@@ -43,7 +43,8 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 - [x] Add `GET /api/v1/invoices/{id}` and `GET /api/v1/collections/{id}` using an exact-ID, tenant-bound RPC that returns only allowlisted scalar fields and counts.
 - [x] Reject incomplete/malformed finance detail projections and mismatched IDs without loading the full workspace snapshot into the Worker.
-- [ ] Implement normalized tenant-scoped invoice, invoice-item, adjustment and collection-follow-up persistence with immutable history and atomic reconciliation; current invoice/collection API reads remain workspace JSONB compatibility reads.
+- [x] Implement normalized tenant-scoped invoice, invoice-item, adjustment and collection-follow-up persistence in source: workspace writes synchronize relational rows transactionally; issued invoice facts/lines and issued notes are immutable; invoice/payment allocation reconciliation is enforced; append-only financial history is recorded; finance list/detail RPCs read normalized tables.
+- [ ] Replay migration/backfill/rollback in disposable PostgreSQL, validate concurrent payment/adjustment writes and query plans, then pass signed-in two-tenant Cloudflare Worker E2E before enabling the normalized finance API.
 
 ## Phase 3 — Workforce and vendor operations
 

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   listFinanceRegistryFromWorkspace,
   normalizeFinanceRegistryPage,
+  normalizeFinanceRegistryRecord,
   parseFinanceRegistryQuery,
 } from './financeRegistryQuery.js';
 
@@ -33,11 +34,10 @@ test('parses bounded invoice filters and defaults to stable page size', () => {
 });
 
 test('parses collection invoice and follow-up filters', () => {
-  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&owner=Finance%20Team&followUpFrom=2026-11-28&followUpTo=2026-11-30'), 'collections');
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&followUpFrom=2026-11-28&followUpTo=2026-11-30'), 'collections');
   assert.equal(parsed.ok, true);
   assert.equal(parsed.value.invoiceId, 'invoice-1');
   assert.equal(parsed.value.ownerId, 'finance-1');
-  assert.equal(parsed.value.owner, 'Finance Team');
   assert.equal(parsed.value.followUpFrom, '2026-11-28');
   assert.equal(parsed.value.followUpTo, '2026-11-30');
 });
@@ -45,7 +45,9 @@ test('parses collection invoice and follow-up filters', () => {
 test('rejects invalid view, status, date ranges, owner scope and excessive offsets', () => {
   assert.equal(parseFinanceRegistryQuery(new URLSearchParams(), 'payments').ok, false);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('status=Refunded'), 'invoices').error, /status filter is invalid/i);
-  assert.match(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').error, /status filter is invalid/i);
+  assert.equal(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').ok, true);
+  assert.equal(parseFinanceRegistryQuery(new URLSearchParams('status=Voided'), 'collections').value.status, 'Voided');
+  assert.match(parseFinanceRegistryQuery(new URLSearchParams('owner=Finance%20Team'), 'collections').error, /owner name filtering is not supported/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-02-30'), 'invoices').error, /valid calendar date/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('dateFrom=2026-12-02&dateTo=2026-12-01'), 'invoices').error, /cannot be later/i);
   assert.match(parseFinanceRegistryQuery(new URLSearchParams('ownerId=finance-1'), 'invoices').error, /not valid for invoices/i);
@@ -70,11 +72,17 @@ test('matches multi-field invoice search terms across client and invoice number'
   assert.equal(result.rows[0].id, 'invoice-1');
 });
 
-test('filters collections by invoice, owner, due date and follow-up date', () => {
-  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&owner=Finance%20Team&dateFrom=2026-11-01&followUpFrom=2026-11-28'), 'collections');
+test('filters collections by invoice, owner ID, due date and follow-up date', () => {
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('invoiceId=invoice-1&ownerId=finance-1&dateFrom=2026-11-01&followUpFrom=2026-11-28'), 'collections');
   const result = listFinanceRegistryFromWorkspace(workspace([], [collection(), collection({ id: 'receipt-2', followUpOwnerId: 'finance-2' })]), parsed.value);
   assert.equal(result.total, 1);
   assert.equal(result.rows[0].id, 'receipt-1');
+});
+
+test('collection search does not match private owner names or follow-up notes', () => {
+  const parsed = parseFinanceRegistryQuery(new URLSearchParams('q=Finance%20Team'), 'collections');
+  const result = listFinanceRegistryFromWorkspace(workspace([], [collection({ followUpNote: 'private collection escalation' })]), parsed.value);
+  assert.equal(result.total, 0);
 });
 
 test('rejects missing and duplicate record IDs before pagination', () => {
@@ -113,7 +121,7 @@ test('normalizes a bounded finance RPC page and preserves source facts', () => {
   const row = invoice();
   const page = normalizeFinanceRegistryPage({ projection_ready: true, total: 1, rows: [row] }, query);
   assert.equal(page.projectionReady, true);
-  assert.equal(page.source, 'workspace_jsonb');
+  assert.equal(page.source, 'normalized_finance');
   assert.deepEqual(page.rows, [row]);
 });
 
@@ -121,6 +129,20 @@ test('accepts only an empty explicit compatibility marker', () => {
   const query = parseFinanceRegistryQuery(new URLSearchParams(), 'collections').value;
   assert.equal(normalizeFinanceRegistryPage({ projection_ready: false, total: 0, rows: [] }, query).projectionReady, false);
   assert.throws(() => normalizeFinanceRegistryPage({ projection_ready: false, total: 1, rows: [collection()] }, query), /inconsistent compatibility marker/i);
+});
+
+test('normalizes adjustment-derived invoice credit balances', () => {
+  const normalized = normalizeFinanceRegistryRecord({
+    projection_ready: true,
+    record: {
+      id: 'invoice-1', invoice: 'INV-001', clientId: 'client-1', agreementId: 'agreement-1',
+      issued: '2026-11-01', dueDate: '2026-12-01', currency: 'INR',
+      subtotal: 1000, tax: 180, tds: 0, total: 1180, balance: 0, creditBalance: 200,
+      status: 'Credited', lineItemCount: 2, adjustmentCount: 1,
+      createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-29T10:00:00.000Z',
+    },
+  }, 'invoices', 'invoice-1');
+  assert.equal(normalized.record.creditBalance, 200);
 });
 
 test('rejects malformed pages and invalid invoice financial facts', () => {

@@ -1,5 +1,5 @@
 const INVOICE_STATUSES = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited']);
-const COLLECTION_STATUSES = new Set(['Pending', 'Partial', 'Collected', 'Overdue']);
+const COLLECTION_STATUSES = new Set(['Pending', 'Partial', 'Collected', 'Overdue', 'Voided']);
 const MAX_QUERY_LENGTH = 120;
 const MAX_ID_LENGTH = 128;
 const MAX_PAGE_SIZE = 50;
@@ -58,6 +58,7 @@ export function parseFinanceRegistryQuery(searchParams, view) {
     filters[key] = value || null;
   }
   if (view === 'invoices' && (filters.ownerId || filters.owner)) return { ok: false, error: 'Collection owner filter is not valid for invoices.' };
+  if (view === 'collections' && filters.owner) return { ok: false, error: 'Collection owner name filtering is not supported; use ownerId.' };
   if (view === 'collections' && (filters.agreementId || filters.candidateId)) return { ok: false, error: 'Agreement and candidate filters are not valid for collections.' };
 
   const dateFrom = dateParam(searchParams?.get?.('dateFrom'), 'Finance date-from');
@@ -98,9 +99,9 @@ function valuesForSearch(record, view) {
     ];
   }
   return [
-    record.id, record.invoice, record.invoiceId, record.client, record.clientId,
-    record.paymentReference, record.paymentMethod, record.followUpOwner, record.followUpOwnerId,
-    record.followUpNote, record.status, record.dueDate, record.followUpDate,
+    record.id, record.invoice, record.invoiceId, record.clientId,
+    record.paymentReference, record.paymentMethod, record.followUpOwnerId,
+    record.status, record.dueDate, record.followUpDate,
   ];
 }
 
@@ -223,12 +224,12 @@ export function normalizeFinanceRegistryPage(data, query) {
     seen.add(idOf(row));
     return row;
   });
-  return { rows, total: data.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'workspace_jsonb' };
+  return { rows, total: data.total, page: query.page, pageSize: query.pageSize, projectionReady: true, source: 'normalized_finance' };
 }
 
 
 const FINANCE_DETAIL_FIELDS = Object.freeze({
-  invoices: new Set(['id','invoice','clientId','agreementId','issued','dueDate','currency','subtotal','tax','tds','total','balance','status','lineItemCount','adjustmentCount','createdAt','updatedAt']),
+  invoices: new Set(['id','invoice','clientId','agreementId','issued','dueDate','currency','subtotal','tax','tds','total','balance','creditBalance','status','lineItemCount','adjustmentCount','createdAt','updatedAt']),
   collections: new Set(['id','invoiceId','clientId','paymentReference','received','currency','paymentMethod','status','receivedAt','followUpOwnerId','followUpDate','createdAt','updatedAt']),
 });
 function validateFinanceDetailText(value, field, maximum, optional = true) {
@@ -263,7 +264,7 @@ export function normalizeFinanceRegistryRecord(data, view, recordId) {
     validateFinanceDetailText(row.invoice,'invoice number',120,false);
     for (const [key,max] of [['clientId',128],['agreementId',128],['status',64],['createdAt',64],['updatedAt',64]]) validateFinanceDetailText(row[key],key,max);
     for (const key of ['issued','dueDate']) validateFinanceDetailDate(row[key],key);
-    for (const key of ['subtotal','tax','tds','total','balance']) validateFinanceDetailMoney(row[key],key);
+    for (const key of ['subtotal','tax','tds','total','balance','creditBalance']) validateFinanceDetailMoney(row[key],key);
     if (typeof row.currency!=='string' || !/^[A-Z]{3}$/.test(row.currency)) throw new Error('RecruitOS finance detail returned invalid currency.');
     for (const key of ['lineItemCount','adjustmentCount']) if (!Number.isSafeInteger(row[key]) || row[key]<0 || row[key]>10000) throw new Error('RecruitOS finance detail returned invalid '+key+'.');
   } else {

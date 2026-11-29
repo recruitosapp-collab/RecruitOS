@@ -71,19 +71,21 @@ Candidate/client/requirement/recruiter/vendor references in these early relation
 
 | Table | Core fields and relationships |
 | --- | --- |
-| `invoices` | generated editable number, client, agreement, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata |
-| `invoice_items` | invoice, candidate/placement/requirement, description, quantity, unit amount, tax rate, agreed-term snapshot, manual adjustment reason |
-| `invoice_adjustments` | invoice, credit/debit type and number, reason, gross amount/tax treatment, date, status/approval events, linked document, issued timestamp and actor; issued amounts recalculate invoice due/credit balances |
-| `payments` | client, reference, date, amount, currency, method, receipt document |
-| `payment_allocations` | payment, invoice, amount; supports partial and split allocation |
-| `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
+| `invoices` | tenant/invoice ID, unique invoice number, client/agreement IDs and client-name snapshot, issue/due dates, ISO currency, subtotal/tax/TDS/total in integer minor units, status, actor/timestamps, source digest and draft archive marker; outstanding balance and credit balance are derived, not stored |
+| `invoice_items` | tenant/invoice/item ID, candidate ID, optional placement/requirement IDs, description, line amount in minor units, source digest and archive marker; quantity/tax-rate/agreed-term snapshots remain a follow-on schema increment |
+| `invoice_adjustments` | tenant/invoice/adjustment ID, unique optional number, Credit/Debit kind, reason, amount in minor units, date, monotonic Draft → Pending Approval → Approved → Issued status, issued timestamp, actor/timestamps and source digest |
+| `invoice_events` / `invoice_adjustment_events` | append-only invoice change and credit/debit approval history; stores changed-field/status metadata and actor/time, not private source snapshots |
+| `payments` | immutable tenant receipt ledger: client, reference, date, amount in minor units, currency, method, status and private receipt metadata |
+| `payment_allocations` | payment, invoice, amount in minor units and invoice-number snapshot; supports partial/split allocation and now has a validated composite tenant/invoice foreign key |
+| `collection_followups` / `collection_followup_events` | payment-linked owner ID/name snapshot, follow-up date/note/outcome, status and next-follow-up time, with append-only change history |
+| `recruitos_finance_registry_state` | tenant workspace timestamp and invoice/collection projection counts used to fail closed on stale normalized finance reads |
 | `recruiters` | linked user, specialties, targets, incentive rules and status |
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
 | `vendors` | generated code, company/contact, specialty, status, commercial terms |
 | `vendor_agreements` | vendor, document/version, commission split, term and payout conditions |
 | `vendor_submissions` / `vendor_payouts` | vendor-candidate-requirement attribution, placement, commission, linked vendor invoice asset ID/reference, amount, due date and approval/payment state; prototype enforces the linked bill balance |
 
-Implementation status (2026-11-29): the current relational finance chain includes `payments`, `payment_allocations` and `payment_events`; invoice registers, invoice items/adjustments and collection follow-ups still use the workspace JSONB compatibility store. Public API invoice/collection detail uses a bounded single-record RPC over that source and is not evidence that the proposed normalized finance tables exist. Do not mark invoice/collection relational persistence complete until tenant-scoped tables, immutable financial history and atomic invoice/receipt reconciliation are implemented and staged.
+Implementation status (2026-11-29): source migrations `20261129110000_recruitos_normalized_invoice_collection_registry.sql` and `20261129120000_recruitos_normalized_finance_api_reads.sql` now define tenant-scoped `invoices`, `invoice_items`, `invoice_adjustments`, append-only invoice/adjustment events and normalized `collection_followups` linked to the immutable `payments` ledger. Workspace writes project finance changes into those tables in the same transaction; issued invoice facts/lines and issued notes are immutable, payment allocations gain a validated `(tenant_id, invoice_id)` foreign key, and Public API list/detail RPCs read the normalized tables with a stale-projection fail-closed check. The migration includes an atomic source backfill, read-only preflight/postflight and disposable-only rollback. It is source-only and unapplied: PostgreSQL replay/backfill/rollback, query-plan, concurrency and two-tenant Worker verification remain release gates. Do not call Finance production-ready until those gates pass.
 
 Payment lifecycle webhook source migration `20261129100000_recruitos_payment_webhook_outbox.sql` adds a direct trigger to append-only `payment_events`. It emits `collection.received` for a recorded receipt and `collection.voided` for the one-way void transition through the existing tenant-scoped outbox. The workspace compatibility trigger filters payment-backed receipt IDs and retains generic events only for legacy collections that have no normalized payment event. The first `legacy-import` projection of a historical receipt is intentionally silent; a later user-attributed void still emits `collection.voided`. Both write orderings remove only same-transaction generic events with zero attempts; the precise event is keyed by the immutable payment event ID. The migration is source-only and unapplied; replay, rollback, concurrent delivery and two-tenant verification remain release gates.
 
@@ -101,7 +103,7 @@ Payment lifecycle webhook source migration `20261129100000_recruitos_payment_web
 
 ## Current implementation gap
 
-The current RecruitOS prototype stores records in local JSON files behind a local Node API. It is a development persistence layer, not a production relational database. This blueprint is the migration target; do not claim tenant isolation, encrypted-at-rest storage or automated backup until implemented and verified.
+The workspace JSONB store remains the compatibility write boundary for existing UI flows. The normalized finance overlay is now defined in source and synchronized transactionally, but its migration/backfill has not been applied or replayed in PostgreSQL staging. Do not claim production relational persistence, verified tenant isolation, encrypted-at-rest storage or automated backup until the ordered migrations, backfill, rollback and two-tenant Worker checks pass.
 
 
 ## SaaS billing, entitlements and AI credits (proposed target)

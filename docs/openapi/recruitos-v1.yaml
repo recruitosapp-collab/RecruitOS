@@ -206,7 +206,7 @@ paths:
     get:
       tags: [Finance]
       operationId: getInvoice
-      description: Returns one exact tenant-scoped invoice through a bounded service-role RPC over the workspace JSONB compatibility source. The allowlisted detail includes invoice identity, client/agreement IDs, dates, currency, totals, balance and line-item/adjustment counts only. Client billing details, GSTIN, candidate names/IDs, line-item descriptions, document references and internal notes are excluded. This is not normalized invoice-table persistence.
+      description: Returns one exact tenant-scoped invoice from the normalized relational finance registry. The allowlisted detail includes invoice identity, client/agreement IDs, dates, currency, subtotal/tax/TDS/total, outstanding balance, credit balance and line-item/adjustment counts. Credit balance reflects issued credit/debit notes; outstanding balance also accounts for active recorded payment allocations. Client billing details, GSTIN, candidate names/IDs, line-item descriptions, adjustment reasons, document references and internal notes are excluded. A stale or incomplete normalized projection returns 503; there is no full-workspace fallback.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}
@@ -219,7 +219,7 @@ paths:
     get:
       tags: [Finance]
       operationId: listCollections
-      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/invoiceId'}, {$ref: '#/components/parameters/ownerId'}, {$ref: '#/components/parameters/owner'}, {$ref: '#/components/parameters/dateFrom'}, {$ref: '#/components/parameters/dateTo'}, {$ref: '#/components/parameters/followUpFrom'}, {$ref: '#/components/parameters/followUpTo'}]
+      parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/invoiceId'}, {$ref: '#/components/parameters/ownerId'}, {$ref: '#/components/parameters/dateFrom'}, {$ref: '#/components/parameters/dateTo'}, {$ref: '#/components/parameters/followUpFrom'}, {$ref: '#/components/parameters/followUpTo'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -230,7 +230,7 @@ paths:
     get:
       tags: [Finance]
       operationId: getCollection
-      description: Returns one exact tenant-scoped collection through a bounded service-role RPC over the workspace JSONB compatibility source. The allowlisted detail includes invoice/client IDs, payment reference, received amount, currency, method, status and follow-up owner ID/date only. Owner names, follow-up notes, client/contact details, candidate data and receipt document keys are excluded. This is not normalized collection-follow-up persistence.
+      description: Returns one exact tenant-scoped receipt from the normalized payments and allocations ledger joined to normalized collection follow-up metadata. The allowlisted detail includes invoice/client IDs, payment reference, received amount, currency, method, status and follow-up owner ID/date only. Owner names, follow-up notes, client/contact details, candidate data and receipt document keys are excluded. Split receipts remain a single collection record; invoice filtering resolves across all allocations.
       parameters: [{$ref: '#/components/parameters/id'}]
       responses:
         '200': {$ref: '#/components/responses/Item'}

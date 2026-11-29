@@ -270,12 +270,12 @@ test('public v1 invoice detail uses a bounded tenant RPC and excludes client/can
   const context = makeRegistryContext({ scope:'invoices:read', module:'Invoices', method:'listFinanceRegistry',
     detail:{ projectionReady:true, record:{ id:'invoice-1', invoice:'INV-001', clientId:'client-1', agreementId:'agreement-1',
       issued:'2026-11-01', dueDate:'2026-12-01', currency:'INR', subtotal:1000, tax:180, tds:0, total:1180,
-      balance:1180, status:'Sent', lineItemCount:2, adjustmentCount:0 } } });
+      balance:1180, creditBalance:0, status:'Sent', lineItemCount:2, adjustmentCount:0 } } });
   const response=await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/invoices/invoice-1',{headers:{Authorization:bearer}}),context);
   assert.equal(response.status,200);
   const body=await response.json();
   assert.equal(body.data.invoiceNumber,'INV-001'); assert.equal(body.data.total,1180);
-  assert.equal(body.data.lineItemCount,2); assert.equal(body.data.adjustmentCount,0);
+  assert.equal(body.data.lineItemCount,2); assert.equal(body.data.adjustmentCount,0); assert.equal(body.data.creditBalance,0);
   assert.equal(body.data.clientName,undefined); assert.equal(body.data.candidateIds,undefined);
   assert.deepEqual(context.financeRegistryDetail,{view:'invoices',id:'invoice-1'}); assert.equal(context.workspaceReads,0);
 });
@@ -518,9 +518,9 @@ test('public v1 invoice and collection lists use bounded finance registry views'
       rows: [{
         id: 'invoice-1', invoice: 'INV-001', clientId: 'client-1', agreementId: 'agreement-1',
         issued: '2026-01-01', dueDate: '2026-02-01', currency: 'INR',
-        subtotal: 1000, tax: 180, tds: 0, total: 1180, balance: 1180, status: 'Sent',
+        subtotal: 1000, tax: 180, tds: 0, total: 1180, balance: 1180, creditBalance: 0, status: 'Sent',
       }],
-      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'workspace_jsonb',
+      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'normalized_finance',
     },
   });
   const invoiceResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/invoices?status=Sent&client_id=client-1&agreement_id=agreement-1&date_from=2026-01-01', {
@@ -531,6 +531,7 @@ test('public v1 invoice and collection lists use bounded finance registry views'
   assert.equal(invoice.invoiceNumber, 'INV-001');
   assert.equal(invoice.issueDate, '2026-01-01');
   assert.equal(invoice.total, 1180);
+  assert.equal(invoice.creditBalance, 0);
   assert.equal(invoiceContext.registryQuery.view, 'invoices');
   assert.equal(invoiceContext.registryQuery.agreementId, 'agreement-1');
   assert.equal(invoiceContext.workspaceReads, 0);
@@ -546,7 +547,7 @@ test('public v1 invoice and collection lists use bounded finance registry views'
         paymentMethod: 'Bank transfer', status: 'Collected', receivedAt: '2026-02-01',
         followUpOwnerId: 'user-1', followUpDate: '2026-02-03',
       }],
-      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'workspace_jsonb',
+      total: 1, page: 1, pageSize: 25, projectionReady: true, source: 'normalized_finance',
     },
   });
   const collectionResponse = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/collections?status=Collected&invoice_id=invoice-1&owner_id=user-1&follow_up_from=2026-02-01', {
@@ -562,6 +563,23 @@ test('public v1 invoice and collection lists use bounded finance registry views'
   assert.equal(collectionContext.registryQuery.view, 'collections');
   assert.equal(collectionContext.registryQuery.ownerId, 'user-1');
   assert.equal(collectionContext.workspaceReads, 0);
+});
+
+test('finance list reads fail closed on a stale projection without workspace fallback', async () => {
+  for (const [resource, scope, module] of [
+    ['invoices', 'invoices:read', 'Invoices'],
+    ['collections', 'collections:read', 'Collections'],
+  ]) {
+    const context = makeRegistryContext({
+      scope, module, method: 'listFinanceRegistry',
+      page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false, source: 'workspace_compatibility' },
+    });
+    const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/' + resource, {
+      headers: { Authorization: bearer },
+    }), context);
+    assert.equal(response.status, 503);
+    assert.equal(context.workspaceReads, 0);
+  }
 });
 
 test('placement and invoice free-text search requires candidate PII scope before any registry read', async () => {
