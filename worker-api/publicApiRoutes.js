@@ -410,8 +410,6 @@ async function handleApiKeyManagement(request, context) {
   }
   if (!sameOrigin(request)) return json({ error: 'A same-origin request is required.' }, 403);
   if (request.method === 'POST' && url.pathname === base) {
-    const allowedHosts = parseWebhookAllowedHosts(env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS);
-    if (!allowedHosts) return json({ error: 'Webhook destination policy is not configured.' }, 503);
     const parsed = await readJsonObject(request, 16_384);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const input = parsed.value;
@@ -470,6 +468,8 @@ async function handleWebhookManagement(request, context) {
   }
   if (!sameOrigin(request)) return json({ error: 'A same-origin request is required.' }, 403);
   if (request.method === 'POST' && url.pathname === base) {
+    const allowedHosts = parseWebhookAllowedHosts(env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS);
+    if (!allowedHosts) return json({ error: 'Webhook destination policy is not configured.' }, 503);
     const parsed = await readJsonObject(request, 16_384);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const input = parsed.value;
