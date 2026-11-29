@@ -670,6 +670,22 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
   assert.equal(h.storePayloads.workspace.candidates.length, 0);
 });
 
+test('signed Production JSON archive cannot be imported into a Preview Worker', async () => {
+  const h = harness({ isPreview: true });
+  const job = await createImportJob(h, 'json', null);
+  const archive = {
+    archiveType: 'recruitos-data-archive', schemaVersion: '1.0.0',
+    source: { system: 'RecruitOS', environment: 'production' },
+    records: { clients: [], requirements: [], candidates: [{ id: 'production-candidate', name: 'Production' }], interviews: [] },
+    documents: [], integrity: { signature: 'test-signature' },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}), h.deps);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'PRODUCTION_ARCHIVE_TO_PREVIEW_BLOCKED');
+  assert.equal(h.storePayloads.workspace.candidates.length, 0);
+});
+
 test('JSON export removes protected identifiers and signs provenance without tenant IDs', async () => {
   const h = harness({ workspace: {
     clients: [{ id: 'client-1', company: 'Acme', ownerId: 'recruiter-1', ownerName: 'Asha', metadata: { ownerId: 'private-user-1' } }], requirements: [], interviews: [],
