@@ -18,11 +18,9 @@ function hasText(value) {
 
 function validBase64Key(value) {
   const encoded = String(value || '').trim();
-  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return false;
-  try {
-    const binary = atob(encoded);
-    return binary.length === 32 && btoa(binary) === encoded;
-  } catch { return false; }
+  // A canonical 32-byte base64 value is 43 alphabet characters plus one
+  // padding character; the final alphabet character must have zero pad bits.
+  return /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/.test(encoded);
 }
 
 function isFamilyPath(path, root) {
