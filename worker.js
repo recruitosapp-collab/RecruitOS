@@ -108,39 +108,17 @@ export default {
     });
 
     if (routeConfig) {
-      // Validate the requested path and method before revealing whether the
-      // backing store is configured. Malformed paths stay 404 and unsupported
-      // methods stay 405 even when native runtime bindings are incomplete.
-      if (!routeConfig.pathSupported) {
-        return Response.json({ error: 'Not found.' }, {
-          status: 404,
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      }
-      if (!routeConfig.methodAllowed) {
-        if (routeConfig.group === 'health') {
-          return Response.json({ error: 'Not found.' }, {
-            status: 404,
-            headers: { 'Cache-Control': 'no-store' },
-          });
-        }
-        return Response.json({ error: 'Method not allowed.' }, {
-          status: 405,
-          headers: {
-            Allow: routeConfig.allowedMethods.join(', '),
-            'Cache-Control': 'no-store',
-          },
-        });
-      }
-      if (!routeConfig.ready) {
-        return Response.json({
-          error: 'The enabled Worker API route is missing required runtime configuration.',
-          code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
-          routeGroup: routeConfig.group,
-        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-      }
-
       if (routeConfig.group === 'health') {
+        if (!routeConfig.ready) {
+          return Response.json({
+            error: 'The enabled Worker API route is missing required runtime configuration.',
+            code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+            routeGroup: routeConfig.group,
+          }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        // Node validates Origin and the configured process tenant before route
+        // matching. Preserve that order even for unsupported health methods.
         const allowedOriginsValue = isPreviewHost
           ? env.RECRUITOS_PREVIEW_ALLOWED_ORIGINS
           : env.RECRUITOS_ALLOWED_ORIGINS;
@@ -164,9 +142,41 @@ export default {
           });
         }
 
+        if (!routeConfig.pathSupported || !routeConfig.methodAllowed) {
+          return Response.json({ error: 'Not found.' }, {
+            status: 404,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+        }
         return Response.json({ status: 'ok' }, {
           headers: { 'Cache-Control': 'no-store' },
         });
+      }
+
+      // Validate the requested path and method before revealing whether the
+      // backing store is configured. Malformed paths stay 404 and unsupported
+      // methods stay 405 even when native runtime bindings are incomplete.
+      if (!routeConfig.pathSupported) {
+        return Response.json({ error: 'Not found.' }, {
+          status: 404,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+      if (!routeConfig.methodAllowed) {
+        return Response.json({ error: 'Method not allowed.' }, {
+          status: 405,
+          headers: {
+            Allow: routeConfig.allowedMethods.join(', '),
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      if (!routeConfig.ready) {
+        return Response.json({
+          error: 'The enabled Worker API route is missing required runtime configuration.',
+          code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
+          routeGroup: routeConfig.group,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
 
       const tenantResolution = resolveRequestTenant({
