@@ -525,6 +525,37 @@ test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
   assert.deepEqual(ready.missingBindings, []);
 });
 
+test('local Ollama compatibility routes are reserved when disabled and use exact methods when enabled', () => {
+  const cases = [
+    ['/api/ai/models', 'GET', 'POST'],
+    ['/api/ai/generate', 'POST', 'GET'],
+  ];
+  for (const [pathname, method, unsupportedMethod] of cases) {
+    const disabled = resolveEnabledRouteConfig({ pathname, method, env: COMMON });
+    assert.equal(disabled.group, 'local-ai-compat');
+    assert.equal(disabled.enabled, false);
+    assert.equal(disabled.pathSupported, true);
+    assert.equal(disabled.methodAllowed, true);
+
+    const enabledConfig = resolveEnabledRouteConfig({
+      pathname,
+      method,
+      env: enabled('RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED'),
+    });
+    assert.equal(enabledConfig.group, 'local-ai-compat');
+    assert.equal(enabledConfig.ready, true);
+
+    const unsupported = resolveEnabledRouteConfig({
+      pathname,
+      method: unsupportedMethod,
+      env: enabled('RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED'),
+    });
+    assert.equal(unsupported.group, 'local-ai-compat');
+    assert.equal(unsupported.pathSupported, true);
+    assert.equal(unsupported.methodAllowed, false);
+  }
+});
+
 test('platform-admin read routes are opt-in and unported paths are reserved', () => {
   const disabled = resolveEnabledRouteConfig({
     pathname: '/api/platform-admin/status',
