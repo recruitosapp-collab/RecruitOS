@@ -49,6 +49,30 @@ test('attempts every cleanup and reports an incomplete rollback', async () => {
   assert.deepEqual(files.removed, ['private-one', 'private-two']);
 });
 
+test('treats a lost write response as committed when the persisted snapshot confirms the new file reference', async () => {
+  const files = fileStore();
+  const result = await withPrivateFileWriteRollback(files, async (tracked) => {
+    await tracked.write('one');
+    throw new Error('response lost after database commit');
+  }, async (createdKeys) => ({
+    committed: createdKeys.includes('private-one'),
+    value: { saved: true },
+  }));
+  assert.deepEqual(result, { saved: true });
+  assert.deepEqual(files.removed, []);
+});
+
+test('retains uploaded files when the persistence outcome cannot be verified', async () => {
+  const files = fileStore();
+  await assert.rejects(withPrivateFileWriteRollback(files, async (tracked) => {
+    await tracked.write('one');
+    throw new Error('database response lost');
+  }, async () => {
+    throw new Error('database read unavailable');
+  }), /persistence outcome is unknown/);
+  assert.deepEqual(files.removed, []);
+});
+
 test('rejects a storage adapter response without a private-file rollback reference', async () => {
   const files = fileStore();
   files.write = async () => ({ privateFile: true });
