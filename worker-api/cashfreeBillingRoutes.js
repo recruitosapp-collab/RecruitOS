@@ -24,11 +24,53 @@ function sameOrigin(request, url) {
   catch { return false; }
 }
 
-async function readJson(request, maxBytes) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) return { error: 'Request is too large.', status: 413 };
+async function readBodyText(request, maxBytes) {
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength !== null) {
+    const normalizedLength = declaredLength.trim();
+    if (!/^\\d+$/.test(normalizedLength)) return { error: 'Invalid Content-Length.', status: 400 };
+    if (Number(normalizedLength) > maxBytes) return { error: 'Request is too large.', status: 413 };
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) return { text: '' };
+  const chunks = [];
+  let totalBytes = 0;
   try {
-    const value = raw ? JSON.parse(raw) : {};
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try { await reader.cancel(); } catch {}
+        return { error: 'Request is too large.', status: 413 };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { error: 'Request body could not be read.', status: 400 };
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    return { error: 'Request body must be valid UTF-8.', status: 400 };
+  }
+}
+
+async function readJson(request, maxBytes) {
+  const body = await readBodyText(request, maxBytes);
+  if (body.error) return body;
+  try {
+    const value = body.text ? JSON.parse(body.text) : {};
     return value && typeof value === 'object' && !Array.isArray(value)
       ? { value }
       : { error: 'Request body must be a JSON object.', status: 400 };
@@ -171,13 +213,17 @@ async function createCheckout(request, {
 }
 
 function normalizeEventType(event) {
-  const direct = typeof event?.type === 'string' ? event.type : '';
-  if (EVENT_TYPES.has(direct)) return direct;
-  const status = String(event?.data?.payment?.payment_status || '').toUpperCase();
-  if (status === 'SUCCESS') return 'PAYMENT_SUCCESS';
-  if (status === 'FAILED') return 'PAYMENT_FAILED';
-  if (status === 'USER_DROPPED') return 'PAYMENT_USER_DROPPED';
-  return '';
+  const direct = typeof event?.type === 'string' ? event.type.trim() : '';
+  const status = String(event?.data?.payment?.payment_status || '').trim().toUpperCase();
+  const fromStatus = status === 'SUCCESS' ? 'PAYMENT_SUCCESS'
+    : status === 'FAILED' ? 'PAYMENT_FAILED'
+      : status === 'USER_DROPPED' ? 'PAYMENT_USER_DROPPED' : '';
+
+  // Cashfree's event name and payment status are two representations of the
+  // same transition. Never let an unsupported or contradictory event name
+  // fall back to a success-looking payment status.
+  if (direct) return EVENT_TYPES.has(direct) && direct === fromStatus ? direct : '';
+  return fromStatus;
 }
 
 async function handleWebhook(request, { repository, provider }) {
@@ -185,8 +231,9 @@ async function handleWebhook(request, { repository, provider }) {
   if (!provider?.ready || provider.mode !== 'sandbox') {
     return json({ error: 'Cashfree sandbox webhook verification is not configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
   }
-  const rawBody = await request.text();
-  if (new TextEncoder().encode(rawBody).byteLength > MAX_WEBHOOK_BODY) return json({ error: 'Webhook is too large.' }, 413);
+  const body = await readBodyText(request, MAX_WEBHOOK_BODY);
+  if (body.error) return json({ error: body.error === 'Request is too large.' ? 'Webhook is too large.' : body.error }, body.status);
+  const rawBody = body.text;
   if (!(await provider.verifyWebhook(request.headers, rawBody))) {
     return json({ error: 'Invalid Cashfree webhook signature.' }, 401);
   }
