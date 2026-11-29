@@ -33,7 +33,11 @@ test('consent mutation locks the tenant, requires an active Owner membership and
   const mutation = functionBody('recruitos_set_ai_processing_consent');
   assert.match(mutation, /pg_advisory_xact_lock\(hashtext\('ai-credit-ledger:'/);
   assert.match(mutation, /recruitos_assert_ai_consent_owner/);
-  assert.match(mutation, /p_scope is distinct from 'tenant'/);
+  assert.match(mutation, /p_scope not in \('tenant', 'candidate'\)/);
+  assert.match(mutation, /p_scope = 'tenant' and p_subject_ref is not null/);
+  assert.match(mutation, /p_scope = 'candidate' and p_subject_ref is null/);
+  assert.match(mutation, /lower\(candidates\.candidate ->> 'id'\) = lower\(p_subject_ref::text\)/);
+  assert.match(mutation, /insert into public\.ai_processing_consents/);
   assert.match(mutation, /p_subject_ref is not null/);
   assert.match(mutation, /v_event\.request_hash <> p_request_hash/);
   assert.match(mutation, /insert into public\.ai_processing_consent_events/);
@@ -48,7 +52,7 @@ test('consent read is restricted to active membership and does not expose eviden
   assert.doesNotMatch(body, /evidence_ref/);
 });
 
-test('consent RPC execution is service-role-only and candidate mutation is not enabled by the Worker lifecycle', () => {
+test('consent RPC execution is service-role-only and candidate references stay tenant-bound', () => {
   assert.match(sql, /revoke all on function public\.recruitos_set_ai_processing_consent\([^;]+from public, anon, authenticated, service_role/);
   assert.match(sql, /grant execute on function public\.recruitos_set_ai_processing_consent\([^;]+to service_role/);
   assert.match(sql, /revoke all on function public\.recruitos_read_ai_processing_consent\([^;]+from public, anon, authenticated, service_role/);
