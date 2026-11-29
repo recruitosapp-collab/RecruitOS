@@ -131,7 +131,7 @@ test('scheduled webhook dispatcher requires an explicit environment and claims o
       ...baseEnv,
       RECRUITOS_WEBHOOK_DELIVERY_ENABLED: 'true',
       RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com',
+      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.acmeintegration.com',
     };
     await worker.scheduled({}, enabled, { waitUntil: (promise) => { task = promise; } });
     assert.equal(calls.length, 0);
@@ -160,7 +160,7 @@ test('Preview webhook dispatcher uses only Preview Supabase and Preview signing 
       RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
       RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS: 'hooks.preview.example.com',
+      RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS: 'hooks.preview-acmeintegration.com',
     }, { waitUntil: (promise) => { task = promise; } });
     await task;
     assert.equal(calls.length, 1);
