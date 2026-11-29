@@ -214,7 +214,11 @@ begin
       updated_at=v_now,source_hash=md5('archived:'||r.recruiter_id),source_kind='workspace'
     where r.tenant_id=p_tenant_id and r.source_kind='workspace' and not exists (
       select 1 from jsonb_array_elements(v_recruiters) as item(value) where value->>'id'=r.recruiter_id
-    );    insert into public.recruiters(
+    );    -- Free existing codes before the upsert so simultaneous code swaps remain atomic.
+    update public.recruiters set recruiter_code=null
+      where tenant_id=p_tenant_id and source_kind='workspace' and is_archived=false and recruiter_code is not null;
+
+    insert into public.recruiters(
       tenant_id,recruiter_id,recruiter_code,status,specialties,target,created_at,updated_at,
       source_hash,source_kind,is_archived,archived_at
     )
@@ -251,7 +255,11 @@ begin
       updated_at=v_now,source_hash=md5('archived:'||v.vendor_id),source_kind='workspace'
     where v.tenant_id=p_tenant_id and v.source_kind='workspace' and not exists (
       select 1 from jsonb_array_elements(v_vendors) as item(value) where value->>'id'=v.vendor_id
-    );    insert into public.vendors(
+    );    -- Vendor codes may also be reassigned in one workspace transaction.
+    update public.vendors set vendor_code=null
+      where tenant_id=p_tenant_id and source_kind='workspace' and is_archived=false and vendor_code is not null;
+
+    insert into public.vendors(
       tenant_id,vendor_id,vendor_code,company_name,status,specialty,commission_percent,
       created_at,updated_at,source_hash,source_kind,is_archived,archived_at
     )
