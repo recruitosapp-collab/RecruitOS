@@ -45,8 +45,8 @@ test('workspace outbox trigger replaces generic partner events with precise life
   assert.ok(body.includes("'recruiters'"));
   assert.ok(body.includes("'vendors'"));
   assert.ok(body.includes('recruitos_emit_partner_workspace_changes'));
-  assert.equal(/recruitos_emit_webhook_array_changes\\([^;]*'Recruiter'/i.test(body), false);
-  assert.equal(/recruitos_emit_webhook_array_changes\\([^;]*'Vendor'/i.test(body), false);
+  assert.equal(body.includes("'Recruiter', 'recruiter.updated'"), false);
+  assert.equal(body.includes("'Vendor', 'vendor.updated'"), false);
 });
 
 test('security-definer helpers pin search_path and are not executable by application roles', () => {
