@@ -154,6 +154,22 @@ const ROUTES = Object.freeze([
     requiredBindings: [],
   },
   {
+    group: 'ai-generation',
+    flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => path === '/api/ai/generate',
+    methodsForPath: (path) => path === '/api/ai/generate' ? ['POST'] : null,
+    requiredBindings: [],
+  },
+  {
+    group: 'ai-billing-reserved',
+    flag: 'RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => isFamilyPath(path, '/api/ai') || isFamilyPath(path, '/api/billing'),
+    methodsForPath: () => null,
+    requiredBindings: [],
+  },
+  {
     group: 'data-migration',
     flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED',
     reserveWhenDisabled: true,
@@ -225,6 +241,9 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
       && env[encryptionBinding].trim() === env[signingBinding].trim()) {
       invalidBindings.push('DATA_MIGRATION_KEYS_MUST_BE_DISTINCT');
     }
+  }
+  if (route.group === 'ai-generation') {
+    requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_GEMINI_API_KEY' : 'GEMINI_API_KEY');
   }
   const upperMethod = String(method).toUpperCase();
   if (route.group === 'public-api') {
