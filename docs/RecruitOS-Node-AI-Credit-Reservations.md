@@ -22,3 +22,10 @@ The Node API's local Ollama generation path uses the same tenant-scoped durable 
 ## Required database state
 
 The non-production database must have the AI credit reservation migrations applied, including the reservation and settlement RPCs. The older post-generation-only RPC is intentionally revoked. Do not apply migrations to production as part of this change.
+
+
+## Production tenant binding
+
+The Node API is intentionally one configured tenant per process. Production startup now requires an explicitly configured, valid `RECRUITOS_TENANT_ID`; it never falls back to the development fixture tenant. Client-supplied `x-tenant-id` values must still match the server-pinned tenant and cannot select another workspace. The reservation client also requires the authenticated actor ID to be a UUID before calling the tenant-pinned RPC.
+
+This is a fail-closed startup requirement. Configure `RECRUITOS_TENANT_ID` for each isolated Node process before deployment; do not copy a Preview tenant ID or use a shared default for multiple tenants.
