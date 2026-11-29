@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261128100000_recruitos_data_migration_jobs.sql', import.meta.url), 'utf8');
+const formats = readFileSync(new URL('../worker-api/dataMigrationFormats.js', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
 const migrationRoutes = readFileSync(new URL('../worker-api/dataMigrationRoutes.js', import.meta.url), 'utf8');
 const routeConfig = readFileSync(new URL('../worker-api/routeConfig.js', import.meta.url), 'utf8');
@@ -155,10 +156,15 @@ test('data migration is registered in the canonical Worker dispatcher and owner-
   assert.ok(wrangler.includes('"crons": ["0 * * * *"]'));
 });
 
-test('database job RPC accepts submissions as a first-class portable entity', () => {
+test('database job RPC accepts every first-class portable entity type', () => {
+  const formatList = formats.match(/DATA_MIGRATION_ENTITY_TYPES = Object.freeze\\(\\[([\\s\\S]*?)\\]\\)/);
+  assert.ok(formatList, 'portable entity registry must exist');
+  const formatEntities = [...formatList[1].matchAll(/'([a-z]+)'/g)].map((match) => match[1]).sort();
   const start = sql.indexOf('if p_entity_type is not null and p_entity_type not in (');
   assert.ok(start >= 0, 'entity allowlist must exist in the job creation RPC');
   const end = sql.indexOf(') then', start);
   assert.ok(end > start, 'entity allowlist must be complete');
-  assert.match(sql.slice(start, end), /'submissions'/);
+  const sqlEntities = [...sql.slice(start, end).matchAll(/'([a-z]+)'/g)].map((match) => match[1]).sort();
+  assert.deepEqual(sqlEntities, formatEntities);
+  assert.ok(formatEntities.includes('submissions'));
 });
