@@ -112,17 +112,24 @@ export function webhookRetryDelayMs(attempt, random = Math.random) {
   return Math.min(12 * 60 * 60 * 1000, base + jitter);
 }
 
-function validClaim(row) {
+const WEBHOOK_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function validClaimLease(row) {
   return row && typeof row === 'object'
-    && /^[0-9a-f-]{36}$/i.test(String(row.delivery_id || row.id || ''))
-    && /^[0-9a-f-]{36}$/i.test(String(row.event_id || ''))
-    && /^[0-9a-f-]{36}$/i.test(String(row.subscription_id || ''))
-    && /^[0-9a-f-]{36}$/i.test(String(row.claim_token || ''))
-    && typeof row.endpoint_url === 'string'
-    && typeof row.secret_ciphertext === 'string'
-    && typeof row.secret_iv === 'string'
-    && typeof row.event_type === 'string'
-    && Number.isInteger(Number(row.attempt_number || row.attempt_count))
+    && WEBHOOK_UUID.test(String(row.delivery_id || row.id || ''))
+    && WEBHOOK_UUID.test(String(row.claim_token || ''));
+}
+
+function validClaim(row) {
+  const attempt = Number(row?.attempt_number ?? row?.attempt_count);
+  return validClaimLease(row)
+    && WEBHOOK_UUID.test(String(row.event_id || ''))
+    && WEBHOOK_UUID.test(String(row.subscription_id || ''))
+    && typeof row.endpoint_url === 'string' && row.endpoint_url.length > 0
+    && typeof row.secret_ciphertext === 'string' && row.secret_ciphertext.length > 0
+    && typeof row.secret_iv === 'string' && row.secret_iv.length > 0
+    && typeof row.event_type === 'string' && row.event_type.length > 0
+    && Number.isInteger(attempt) && attempt >= 1 && attempt <= 8
     && row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload);
 }
 
@@ -133,7 +140,7 @@ function validClaim(row) {
 export async function deliverDueWebhooks({
   repository,
   encryptionKey,
-  fetchImpl = globalThis.fetch,
+  fetchImpl,
   cryptoImpl = globalThis.crypto,
   now = () => Date.now(),
   random = Math.random,
@@ -148,12 +155,27 @@ export async function deliverDueWebhooks({
   decodeBase64(encryptionKey);
   if (!(allowedHosts instanceof Set) || allowedHosts.size === 0) throw new TypeError('Webhook destination allowlist is invalid.');
   if (!['production', 'preview'].includes(String(environment))) throw new TypeError('Webhook delivery environment is invalid.');
+  if (typeof fetchImpl !== 'function') throw new TypeError('Webhook delivery requires an explicit egress fetch implementation.');
   const claimed = await repository.claimDueWebhookDeliveries(Math.max(1, Math.min(50, Number(limit) || 20)), environment);
   if (!Array.isArray(claimed)) throw new Error('Webhook delivery claim returned an invalid result.');
-  const summary = { claimed: claimed.length, delivered: 0, retrying: 0, failed: 0 };
+  const summary = { claimed: claimed.length, delivered: 0, retrying: 0, failed: 0, unconfirmed: 0 };
   for (const row of claimed) {
     if (!validClaim(row)) {
-      summary.failed += 1;
+      if (validClaimLease(row)) {
+        const completion = await repository.completeWebhookDelivery({
+          deliveryId: String(row.delivery_id || row.id),
+          claimToken: String(row.claim_token),
+          httpStatus: null,
+          errorCode: 'INVALID_CLAIM',
+          durationMs: 0,
+          retryable: false,
+          nextAttemptAt: null,
+        });
+        if (completion?.completed === true && completion.status === 'failed') summary.failed += 1;
+        else summary.unconfirmed += 1;
+      } else {
+        summary.unconfirmed += 1;
+      }
       continue;
     }
     const deliveryId = String(row.delivery_id || row.id);
@@ -214,7 +236,7 @@ export async function deliverDueWebhooks({
     const nextAttemptAt = !delivered && retryable && attempt < 8
       ? new Date(now() + retryDelay).toISOString()
       : null;
-    await repository.completeWebhookDelivery({
+    const completion = await repository.completeWebhookDelivery({
       deliveryId,
       claimToken: row.claim_token,
       httpStatus,
@@ -223,9 +245,17 @@ export async function deliverDueWebhooks({
       retryable: Boolean(retryable),
       nextAttemptAt,
     });
-    if (delivered) summary.delivered += 1;
-    else if (nextAttemptAt) summary.retrying += 1;
-    else summary.failed += 1;
+    if (completion?.completed !== true) {
+      summary.unconfirmed += 1;
+    } else if (completion.status === 'delivered') {
+      summary.delivered += 1;
+    } else if (completion.status === 'retrying') {
+      summary.retrying += 1;
+    } else if (completion.status === 'failed') {
+      summary.failed += 1;
+    } else {
+      summary.unconfirmed += 1;
+    }
   }
   return summary;
 }

@@ -92,7 +92,7 @@ test('delivers signed webhook and records a successful attempt without following
       return new Response(null, { status: 204 });
     },
   });
-  assert.deepEqual(result, { claimed: 1, delivered: 1, retrying: 0, failed: 0 });
+  assert.deepEqual(result, { claimed: 1, delivered: 1, retrying: 0, failed: 0, unconfirmed: 0 });
   assert.equal(request.url, 'https://hooks.acmeintegration.com/events');
   assert.equal(request.init.redirect, 'manual');
   assert.equal(request.init.headers['X-RecruitOS-Event-Id'], eventId);
@@ -119,7 +119,7 @@ test('retries transient HTTP errors with a new bounded next-attempt time', async
     repository, encryptionKey, environment: 'production', allowedHosts: new Set(['hooks.acmeintegration.com']), now: () => Date.parse('2026-11-28T04:01:00.000Z'), random: () => 0,
     fetchImpl: async () => new Response('ignored provider body', { status: 503 }),
   });
-  assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 1, failed: 0 });
+  assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 1, failed: 0, unconfirmed: 0 });
   assert.equal(completion.httpStatus, 503);
   assert.equal(completion.retryable, true);
   assert.equal(completion.nextAttemptAt, '2026-11-28T04:02:00.000Z');
@@ -142,12 +142,98 @@ test('does not retry permanent 4xx responses and never persists provider respons
     repository, encryptionKey, environment: 'production', allowedHosts: new Set(['hooks.acmeintegration.com']), now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async () => new Response('sensitive receiver body', { status: 400 }),
   });
-  assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 1 });
+  assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 1, unconfirmed: 0 });
   assert.equal(completion.retryable, false);
   assert.equal(completion.errorCode, 'HTTP_400');
   assert.equal(Object.prototype.hasOwnProperty.call(completion, 'responseBody'), false);
 });
 
+
+
+test('finalizes malformed claimed rows when the delivery lease is still verifiable', async () => {
+  let completion;
+  let fetchCalled = false;
+  const repository = {
+    claimDueWebhookDeliveries: async () => [{
+      delivery_id: deliveryId,
+      event_id: eventId,
+      subscription_id: subscriptionId,
+      claim_token: claimToken,
+      attempt_number: 9,
+      endpoint_url: 'https://hooks.acmeintegration.com/events',
+      secret_ciphertext: 'ciphertext',
+      secret_iv: 'iv',
+      event_type: 'test.ping',
+      payload: {},
+    }],
+    completeWebhookDelivery: async (input) => {
+      completion = input;
+      return { completed: true, status: 'failed' };
+    },
+  };
+  const result = await deliverDueWebhooks({
+    repository,
+    encryptionKey,
+    environment: 'production',
+    allowedHosts: new Set(['hooks.acmeintegration.com']),
+    fetchImpl: async () => {
+      fetchCalled = true;
+      throw new Error('invalid claims must never reach the network');
+    },
+  });
+  assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 1, unconfirmed: 0 });
+  assert.equal(fetchCalled, false);
+  assert.equal(completion.deliveryId, deliveryId);
+  assert.equal(completion.claimToken, claimToken);
+  assert.equal(completion.errorCode, 'INVALID_CLAIM');
+  assert.equal(completion.retryable, false);
+  assert.equal(completion.nextAttemptAt, null);
+});
+
+test('counts delivery only after the database confirms the claim completion', async () => {
+  const encrypted = await encryptWebhookSecret('completion-race-secret-' + 'r'.repeat(20), encryptionKey);
+  const repository = {
+    claimDueWebhookDeliveries: async () => [{
+      delivery_id: deliveryId,
+      event_id: eventId,
+      subscription_id: subscriptionId,
+      claim_token: claimToken,
+      attempt_number: 1,
+      endpoint_url: 'https://hooks.acmeintegration.com/events',
+      secret_ciphertext: encrypted.ciphertext,
+      secret_iv: encrypted.iv,
+      event_type: 'test.ping',
+      payload: { ok: true },
+    }],
+    completeWebhookDelivery: async () => ({ completed: false, reason: 'claim_mismatch' }),
+  };
+  const result = await deliverDueWebhooks({
+    repository,
+    encryptionKey,
+    environment: 'production',
+    allowedHosts: new Set(['hooks.acmeintegration.com']),
+    fetchImpl: async () => new Response(null, { status: 204 }),
+  });
+  assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 0, unconfirmed: 1 });
+});
+
+test('requires an explicit egress fetcher before claiming any delivery', async () => {
+  let claimCalls = 0;
+  const repository = {
+    claimDueWebhookDeliveries: async () => {
+      claimCalls += 1;
+      return [];
+    },
+    completeWebhookDelivery: async () => ({ completed: true }),
+  };
+  await assert.rejects(deliverDueWebhooks({
+    repository,
+    encryptionKey,
+    environment: 'production',
+    allowedHosts: new Set(['hooks.acmeintegration.com']),
+  }), /explicit egress fetch implementation/);
+  assert.equal(claimCalls, 0);
+});
 
 test('refuses to claim webhook deliveries without an explicit environment', async () => {
   const repository = {
