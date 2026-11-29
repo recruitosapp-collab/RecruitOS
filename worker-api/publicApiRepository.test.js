@@ -25,6 +25,25 @@ test('public API repository calls only fixed Supabase RPC names with server-only
   assert.equal(calls[0].init.body.includes('synthetic-service-role-secret'), false);
 });
 
+test('repository verifies owner membership through one fixed service-role RPC', async () => {
+  const calls = [];
+  const api = createPublicApiRepository({
+    supabaseUrl: 'https://recruitos-test.supabase.co',
+    serviceRoleKey: 'synthetic-service-role-secret',
+    fetchImpl: async (url, init) => { calls.push({ url: new URL(url), body: JSON.parse(init.body) }); return Response.json(true); },
+  });
+  const verified = await api.assertIntegrationOwner({
+    tenantId: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    actorId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  });
+  assert.equal(verified, true);
+  assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_verify_integration_owner');
+  assert.deepEqual(calls[0].body, {
+    p_tenant_id: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    p_actor_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  });
+});
+
 test('public API repository rejects malformed origins and missing service keys', () => {
   assert.throws(() => createPublicApiRepository({ supabaseUrl: 'http://recruitos.test', serviceRoleKey: 'x' }));
   assert.throws(() => createPublicApiRepository({ supabaseUrl: 'https://recruitos.test', serviceRoleKey: '' }));
