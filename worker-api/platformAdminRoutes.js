@@ -27,7 +27,7 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
 
   const isStatusRoute = url.pathname === '/api/platform-admin/status' && request.method === 'GET';
   const isWorkspaceListRoute = url.pathname === '/api/platform-admin/workspaces' && request.method === 'GET';
-  const controlsMatch = /^\\/api\\/platform-admin\\/workspaces\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\/controls$/i.exec(url.pathname);
+  const controlsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/controls$/i.exec(url.pathname);
   const isWorkspaceControlsRoute = Boolean(controlsMatch) && request.method === 'GET';
   if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute) return json({ error: 'Not found.' }, 404);
 
