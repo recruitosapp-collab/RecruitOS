@@ -541,3 +541,15 @@ Before writing code, we should convert this PRD into three development documents
 These will make development much easier and reduce costly architectural mistakes.
 
 One Update: there should be hyrarky system for internal all team with all required roles and roles can be manage and editable by owner
+
+# 15. Public REST API and Webhook Requirements (P0)
+
+RecruitOS must expose a stable, tenant-scoped public REST API under `/api/v1` for approved agency integrations. The first release is read-only: clients, requirements, candidates, submissions, interviews, placements, invoices, collections, agreements, recruiters and vendors are exposed only through bounded list/detail projections. Candidate PII requires a separate explicit scope; resume contents, private storage keys, credentials, GSTIN, billing addresses and internal snapshots are never part of public projections.
+
+Authentication uses opaque Bearer credentials. API key secrets are generated once, hashed before persistence, and never stored or logged in plaintext. Credentials are bound to tenant, environment, creator membership, role, scopes, expiry and revocation state. Owners can list, create, rotate and revoke credentials; raw tokens are shown once. Rotation revokes the previous key in the same database transaction. Per-key rate limits are atomic and fail closed. The Bearer contract is OAuth-compatible, but an OAuth authorization server/token issuer is a separate later milestone; do not claim OAuth issuance is implemented.
+
+The API must derive tenant identity from the verified credential, reject caller-supplied tenant selectors, enforce role/module and plan entitlements, validate paths/methods/query/body limits, and preserve a stable versioned contract. Owner-only integration management requires an active workspace owner membership and same-origin mutation checks.
+
+Webhook subscriptions are tenant- and environment-scoped. Signing secrets are generated once and encrypted at rest with AES-GCM using an environment-specific Worker secret. Delivery uses HMAC-SHA256 over timestamp, delivery ID and the exact raw body. Receivers must enforce a short timestamp window and persist event/delivery IDs before side effects. A durable idempotent outbox, bounded retry/backoff, claim leases and metadata-only delivery logs are required. Secrets and provider response bodies must never be logged or persisted.
+
+All API and webhook route flags remain default-off until disposable PostgreSQL replay/rollback, active-membership fixtures, two-tenant isolation, signed receiver/replay tests, webhook egress validation, full tests, build and lint pass. Public API and integration paths are Worker-only and must never fall through to Node/Render. Production credentials, subscriptions and secrets must not be created during development.
