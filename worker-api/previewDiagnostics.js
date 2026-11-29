@@ -97,6 +97,11 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
   const backupSigningKeyValid = validBase64Key(env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY);
   const webhookKeyConfigured = hasText(env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY);
   const webhookKeyValid = validBase64Key(env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY);
+  const geminiApiKeyConfigured = hasText(env.RECRUITOS_PREVIEW_GEMINI_API_KEY);
+  const cashfreeSandboxConfigured = env.RECRUITOS_PREVIEW_CASHFREE_ENV === 'sandbox'
+    && hasText(env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID)
+    && hasText(env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET);
+  const cashfreeWebhookSecretConfigured = hasText(env.RECRUITOS_PREVIEW_CASHFREE_WEBHOOK_SECRET);
 
   const productionBindingsPresent = [
     env.SUPABASE_URL,
@@ -105,6 +110,11 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     env.RECRUITOS_SETUP_TOKEN,
     env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
     env.RECRUITOS_BACKUP_SIGNING_KEY,
+    env.GEMINI_API_KEY,
+    env.CASHFREE_ENV,
+    env.CASHFREE_CLIENT_ID,
+    env.CASHFREE_CLIENT_SECRET,
+    env.CASHFREE_WEBHOOK_SECRET,
   ].some(hasText);
   const supabaseProjectCollision = previewSupabaseUrlConfigured && hasText(env.SUPABASE_URL)
     && sameOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL, env.SUPABASE_URL);
@@ -116,6 +126,8 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     && env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY === env.RECRUITOS_BACKUP_SIGNING_KEY;
   const webhookKeyCollision = webhookKeyConfigured && hasText(env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY)
     && env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY === env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY;
+  const geminiKeyCollision = geminiApiKeyConfigured && hasText(env.GEMINI_API_KEY)
+    && env.RECRUITOS_PREVIEW_GEMINI_API_KEY === env.GEMINI_API_KEY;
   const migrationKeysCollision = documentKeyConfigured && backupSigningKeyConfigured
     && env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY === env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY;
 
@@ -126,6 +138,7 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     || (documentKeyCollision ? 'PREVIEW_DOCUMENT_KEY_COLLISION' : '')
     || (backupKeyCollision ? 'PREVIEW_BACKUP_SIGNING_KEY_COLLISION' : '')
     || (webhookKeyCollision ? 'PREVIEW_WEBHOOK_KEY_COLLISION' : '')
+    || (geminiKeyCollision ? 'PREVIEW_GEMINI_KEY_COLLISION' : '')
     || (productionBindingsPresent ? 'PREVIEW_PRODUCTION_BINDINGS_PRESENT' : '');
 
   const healthRouteEnabled = env.RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED === 'true';
@@ -133,6 +146,8 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
   const documentRoutesEnabled = env.RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED === 'true';
   const dataMigrationRoutesEnabled = env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED === 'true';
   const publicApiRoutesEnabled = env.RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED === 'true';
+  const geminiRoutesEnabled = env.RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED === 'true';
+  const cashfreeRoutesEnabled = env.RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED === 'true';
   const legacyFallbackDisabled = env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true';
 
   const tenantIsolationReady = tenantSource === 'preview'
@@ -149,6 +164,8 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     && !backupKeyCollision
     && !migrationKeysCollision;
   const publicApiReady = publicApiRoutesEnabled && tenantIsolationReady;
+  const geminiReady = geminiRoutesEnabled && tenantIsolationReady && geminiApiKeyConfigured;
+  const cashfreeReady = cashfreeRoutesEnabled && tenantIsolationReady && cashfreeSandboxConfigured;
 
   const missingBindings = [];
   const invalidBindings = [];
@@ -163,6 +180,8 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
   if (authRoutesEnabled && !authReady) missingBindings.push('PREVIEW_AUTH_ISOLATION_GATE');
   if (documentRoutesEnabled && !documentKeyValid) missingBindings.push('RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY');
   if (dataMigrationRoutesEnabled && !backupSigningKeyValid) missingBindings.push('RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY');
+  if (geminiRoutesEnabled && !geminiApiKeyConfigured) missingBindings.push('RECRUITOS_PREVIEW_GEMINI_API_KEY');
+  if (cashfreeRoutesEnabled && !cashfreeSandboxConfigured) missingBindings.push('RECRUITOS_PREVIEW_CASHFREE_SANDBOX_BINDINGS');
   if (previewApiOriginConfigured && !previewApiOriginValid) invalidBindings.push('RECRUITOS_PREVIEW_API_ORIGIN');
   if (documentKeyCollision) invalidBindings.push('PREVIEW_DOCUMENT_KEY_COLLISION');
   if (backupKeyCollision) invalidBindings.push('PREVIEW_BACKUP_SIGNING_KEY_COLLISION');
@@ -190,6 +209,9 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     webhookEncryptionKeyConfigured: webhookKeyConfigured,
     webhookEncryptionKeyValid: webhookKeyValid,
     webhookAllowedHostsConfigured: hasText(env.RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS),
+    geminiApiKeyConfigured,
+    cashfreeSandboxConfigured,
+    cashfreeWebhookSecretConfigured,
     productionBindingsPresent,
     isolationError: collision || null,
     legacyFallbackDisabled,
@@ -203,6 +225,10 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     dataMigrationReady,
     publicApiRoutesEnabled,
     publicApiReady,
+    geminiRoutesEnabled,
+    geminiReady,
+    cashfreeRoutesEnabled,
+    cashfreeReady,
     missingBindings: [...new Set(missingBindings)],
     invalidBindings: [...new Set(invalidBindings)],
   });

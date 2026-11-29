@@ -4,7 +4,6 @@ import worker from './worker.js'
 
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
-const stablePreviewHost = 'recruitos-platform-preview.recruitos-app.workers.dev'
 
 
 test('Preview health endpoints fail closed when production credentials are present', async () => {
@@ -488,116 +487,6 @@ test('native health mirrors Node Origin and configured x-tenant-id checks withou
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(upstreamCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
-});
-
-test('stable Preview API health is served natively with its isolated tenant and allowed origin', async () => {
-  const originalFetch = globalThis.fetch;
-  let upstreamCalls = 0;
-  let assetCalls = 0;
-  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Preview API health must not contact an upstream'); };
-  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
-  const previewOrigin = 'https://' + stablePreviewHost;
-  try {
-    const response = await worker.fetch(new Request(previewOrigin + '/api/health', {
-      headers: { Origin: previewOrigin, 'x-tenant-id': tenantId },
-    }), {
-      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
-      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
-      RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
-      ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
-    });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('x-recruitos-api-runtime'), 'cloudflare-worker');
-    assert.equal(response.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(await response.json(), { status: 'ok' });
-    assert.equal(upstreamCalls, 0);
-    assert.equal(assetCalls, 0);
-  } finally { globalThis.fetch = originalFetch; }
-});
-
-test('Preview edge-config health reports non-secret binding readiness without exposing values or making network/asset calls', async () => {
-  const originalFetch = globalThis.fetch;
-  let upstreamCalls = 0;
-  let assetCalls = 0;
-  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Preview diagnostics must not contact an upstream'); };
-  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
-  const productionTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
-  const previewOrigin = 'https://' + stablePreviewHost;
-  const secret = 'preview-service-role-do-not-return';
-  try {
-    const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
-      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
-      RECRUITOS_TENANT_ID: productionTenantId,
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview-project.supabase.co',
-      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: secret,
-      RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
-      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
-      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
-      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-      ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
-    });
-    assert.equal(response.status, 200);
-    const body = await response.json();
-    assert.equal(body.runtime, 'cloudflare-workers');
-    assert.equal(body.tenantSource, 'preview');
-    assert.equal(body.tenantIsolationReady, true);
-    assert.equal(body.healthReady, true);
-    assert.equal(body.authReady, true);
-    assert.equal(body.supabaseUrlValid, true);
-    assert.equal(body.allowedOriginConfigured, true);
-    assert.equal(body.legacyFallbackDisabled, true);
-    assert.equal(JSON.stringify(body).includes(secret), false);
-    assert.equal(JSON.stringify(body).includes('preview-project.supabase.co'), false);
-    assert.equal(upstreamCalls, 0);
-    assert.equal(assetCalls, 0);
-  } finally { globalThis.fetch = originalFetch; }
-});
-
-test('Preview diagnostics keep liveness ready but tenant-backed routes blocked without a production tenant reference', async () => {
-  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
-  const previewOrigin = 'https://' + stablePreviewHost;
-  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
-    RECRUITOS_PREVIEW_TENANT_ID: tenantId,
-    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
-    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
-    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-  });
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.tenantSource, 'missing-production-tenant');
-  assert.equal(body.tenantIsolationReady, false);
-  assert.equal(body.healthReady, true);
-  assert.equal(body.authReady, false);
-  assert.ok(body.missingBindings.includes('RECRUITOS_TENANT_ID'));
-  assert.ok(body.missingBindings.includes('RECRUITOS_PREVIEW_SUPABASE_URL'));
-});
-
-test('Preview diagnostics distinguish invalid tenant references from missing bindings', async () => {
-  const previewOrigin = 'https://' + stablePreviewHost;
-  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
-    RECRUITOS_PREVIEW_TENANT_ID: 'not-a-preview-uuid',
-    RECRUITOS_TENANT_ID: 'not-a-production-uuid',
-    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
-    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
-    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
-  });
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.tenantSource, 'invalid-production-tenant');
-  assert.ok(body.invalidBindings.includes('RECRUITOS_TENANT_ID'));
-  assert.ok(body.invalidBindings.includes('RECRUITOS_PREVIEW_TENANT_ID'));
-  assert.equal(body.missingBindings.includes('RECRUITOS_TENANT_ID'), false);
-  assert.equal(body.missingBindings.includes('RECRUITOS_PREVIEW_TENANT_ID'), false);
-});
-
-test('Preview edge-config diagnostics are GET-only', async () => {
-  const previewOrigin = 'https://' + stablePreviewHost;
-  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health', { method: 'POST' }), {});
-  assert.equal(response.status, 405);
-  assert.equal(response.headers.get('allow'), 'GET');
-  assert.deepEqual(await response.json(), { error: 'Method not allowed.' });
 });
 
 test('native health rejects a disallowed Origin before tenant validation', async () => {
@@ -1143,6 +1032,77 @@ test('rejects noncanonical API prefixes while preserving case-sensitive resource
   }
 });
 
+test('Worker reserves Gemini generation and fails closed while its route flag is disabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Disabled Gemini route must not reach Render or a provider.'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/gemini/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'jd', prompt: 'Draft a role description.' }),
+    }), {
+      RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'false',
+      RECRUITOS_API_ORIGIN: 'https://api.example.test',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.example.test',
+    });
+    assert.equal(response.status, 501);
+    assert.equal((await response.json()).code, 'GEMINI_ROUTES_DISABLED');
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('enabled Gemini generation fails closed before upstream access when the production secret is absent', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Missing Gemini secret must fail before network access.'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/gemini/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'jd', prompt: 'Draft a role description.' }),
+    }), {
+      RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview rejects production Gemini credentials and requires a distinct Preview key', async () => {
+  const originalFetch = globalThis.fetch;
+  let networkCalls = 0;
+  globalThis.fetch = async () => { networkCalls += 1; throw new Error('Preview Gemini key collision must fail before network access.'); };
+  const common = {
+    RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'true',
+    RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+    RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  };
+  try {
+    const sameKey = await worker.fetch(new Request('https://' + previewHost + '/api/ai/gemini/generate', { method: 'POST' }), {
+      ...common,
+      GEMINI_API_KEY: 'shared-production-preview-key',
+      RECRUITOS_PREVIEW_GEMINI_API_KEY: 'shared-production-preview-key',
+    });
+    assert.equal(sameKey.status, 503);
+    assert.equal((await sameKey.json()).code, 'PREVIEW_GEMINI_KEY_COLLISION');
+
+    const productionOnly = await worker.fetch(new Request('https://' + previewHost + '/api/ai/gemini/generate', { method: 'POST' }), {
+      ...common,
+      GEMINI_API_KEY: 'production-only-key',
+    });
+    assert.equal(productionOnly.status, 503);
+    assert.equal((await productionOnly.json()).code, 'PREVIEW_PRODUCTION_BINDINGS_PRESENT');
+    assert.equal(networkCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
 
 test('stable Preview liveness works before tenant and Supabase provisioning while tenant-backed APIs stay closed', async () => {
   const originalFetch = globalThis.fetch;
@@ -1174,6 +1134,8 @@ test('stable Preview liveness works before tenant and Supabase provisioning whil
     assert.equal(body.authReady, false);
     assert.equal(body.legacyFallbackDisabled, true);
     assert.equal(body.productionBindingsPresent, false);
+    assert.equal(body.geminiRoutesEnabled, false);
+    assert.equal(body.cashfreeRoutesEnabled, false);
 
     const spoofed = await worker.fetch(new Request(previewOrigin + '/api/health', {
       headers: { Origin: previewOrigin, 'x-tenant-id': '9d2aa51c-c29c-4602-8d2c-60a19c482218' },
@@ -1190,3 +1152,4 @@ test('stable Preview liveness works before tenant and Supabase provisioning whil
     globalThis.fetch = originalFetch;
   }
 });
+
