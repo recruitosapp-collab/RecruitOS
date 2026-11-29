@@ -52,8 +52,25 @@ Apply only in disposable PostgreSQL staging, after the current Platform Foundati
 4. `20261129192000_recruitos_worker_ai_entitlement_consent.sql`.
 5. `20261129193000_recruitos_worker_ai_tenant_consent.sql`.
 6. `20261129194000_recruitos_ai_credit_refund_owner_guard.sql`.
+7. `20261129195000_recruitos_worker_subscription_cashfree_lifecycle.sql`.
+8. `20261129196000_recruitos_worker_billing_read_projection.sql`.
+9. `20261129197000_recruitos_ai_credit_fifo_admin_adjustments.sql`.
+10. `20261129198000_recruitos_cashfree_ai_credit_topups.sql`.
 
-The migrations create proposed plans/plan_versions/subscriptions foundations, immutable AI entitlement snapshots, tenant-bound consent/audit tables, reservation-to-snapshot linkage, versioned RPC wrappers and an owner-guarded refund RPC. They do not seed or publish commercial plan values. Without a published plan version/subscription and explicit tenant consent, AI generation fails closed.
+The migrations create proposed plans/plan_versions/subscriptions foundations, immutable AI entitlement snapshots, tenant-bound consent/audit tables, reservation-to-snapshot linkage, versioned RPC wrappers, owner-guarded refunds, subscription/Cashfree order persistence, FIFO purchased/admin credit allocations and Cashfree top-up persistence. They do not seed or publish commercial plan values. Without a published plan version/subscription and explicit tenant consent, AI generation fails closed.
+
+## Subscription, FIFO credits and Cashfree persistence
+
+The current billing foundation is database/RPC work only; no Cashfree provider request or payment is performed by this branch.
+
+- `recruitos_assert_subscription_owner` delegates to `recruitos_assert_ai_consent_owner`, so subscription, billing and owner credit-adjustment mutations require the current active `role_key='owner'` membership and owner snapshot under the transaction-held membership lock.
+- Trial start, cancellation, free-plan switching, order-intent creation, provider-order attachment, payment-event application and expiry reconciliation use tenant-scoped service-role RPCs and tenant advisory locks. Mutation idempotency is keyed by tenant and request/event key.
+- Cashfree subscription order amounts are read from a published immutable plan version; the client cannot supply an amount. Order intents and webhook event history are RLS-forced, direct table grants are revoked, and audit history is append-only.
+- Billing read is a tenant-locked, owner-authorized projection. It is read-only and reports subscription, plan, included-credit, purchased/admin-lot and ledger balances.
+- FIFO reservations consume included credits first, then purchased lots, then admin lots. Purchased/admin grants require explicit future expiry. Each reservation allocation is linked to one exact grant ledger row through composite tenant foreign keys; legacy unlinked usage makes the affected lot bucket fail closed until reconciled.
+- Cashfree AI top-up package versions are immutable after publication. No package price or credit quantity is seeded. A top-up intent requires an eligible subscription and derives INR amount, credit quantity and validity only from a published package version. A verified payment event grants one expiring purchased ledger lot and is protected by tenant-scoped idempotency.
+- The Worker must verify Cashfree webhook signatures against the raw request before calling order-resolution or payment-application RPCs; the database stores a payload hash and event metadata, not the raw webhook body or secrets.
+- The current Node/Render fallback already has an explicit sandbox-only Cashfree gateway guard. **Worker-native Cashfree checkout/webhook routes are not yet implemented in this branch**; the SQL lifecycle is not a claim that checkout is live.
 
 ## Current gates
 
