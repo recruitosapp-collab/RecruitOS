@@ -229,7 +229,7 @@ export function normalizeFinanceRegistryPage(data, query) {
 
 
 const FINANCE_DETAIL_FIELDS = Object.freeze({
-  invoices: new Set(['id','invoice','clientId','agreementId','issued','dueDate','currency','subtotal','tax','tds','total','balance','status','lineItemCount','adjustmentCount','createdAt','updatedAt']),
+  invoices: new Set(['id','invoice','clientId','agreementId','issued','dueDate','currency','subtotal','tax','tds','total','balance','creditBalance','status','lineItemCount','adjustmentCount','createdAt','updatedAt']),
   collections: new Set(['id','invoiceId','clientId','paymentReference','received','currency','paymentMethod','status','receivedAt','followUpOwnerId','followUpDate','createdAt','updatedAt']),
 });
 function validateFinanceDetailText(value, field, maximum, optional = true) {
@@ -264,7 +264,7 @@ export function normalizeFinanceRegistryRecord(data, view, recordId) {
     validateFinanceDetailText(row.invoice,'invoice number',120,false);
     for (const [key,max] of [['clientId',128],['agreementId',128],['status',64],['createdAt',64],['updatedAt',64]]) validateFinanceDetailText(row[key],key,max);
     for (const key of ['issued','dueDate']) validateFinanceDetailDate(row[key],key);
-    for (const key of ['subtotal','tax','tds','total','balance']) validateFinanceDetailMoney(row[key],key);
+    for (const key of ['subtotal','tax','tds','total','balance','creditBalance']) validateFinanceDetailMoney(row[key],key);
     if (typeof row.currency!=='string' || !/^[A-Z]{3}$/.test(row.currency)) throw new Error('RecruitOS finance detail returned invalid currency.');
     for (const key of ['lineItemCount','adjustmentCount']) if (!Number.isSafeInteger(row[key]) || row[key]<0 || row[key]>10000) throw new Error('RecruitOS finance detail returned invalid '+key+'.');
   } else {
