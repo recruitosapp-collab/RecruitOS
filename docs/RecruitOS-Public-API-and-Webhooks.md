@@ -75,7 +75,7 @@ The selected workspace role must also include the corresponding module. Tenant p
 
 ### Owner-only credential management
 
-These routes require the RecruitOS owner session, active tenant membership, exact same-origin Origin header on mutations and a default-off Worker route flag:
+These routes require the RecruitOS owner session, active tenant membership, exact same-origin Origin header on mutations and a default-off Worker route flag. Every owner-only read and mutation, including role discovery, rechecks the active `workspace_memberships` owner row and current active owner record at request time; a stale session cookie or a cached `isOwner` flag alone is insufficient:
 
 - GET /api/integrations/roles (owner-only, minimal role/module projection for credential setup)
 - GET /api/integrations/api-keys
