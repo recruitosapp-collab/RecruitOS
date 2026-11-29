@@ -32,15 +32,20 @@ test('billing RPC repository pins every owner operation to its configured tenant
   assert.equal(calls[1].payload.p_actor_id, actorId);
 });
 
-test('webhook apply rejects any tenant other than the configured runtime tenant', async () => {
+test('webhook apply uses only the persisted order tenant supplied by the resolver', async () => {
+  const resolvedTenant = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  let payload;
   const repository = createCashfreeBillingRepository({
     supabaseUrl: 'https://recruitos-test.supabase.co',
     serviceRoleKey: 'service-role-test',
     tenantId,
-    fetchImpl: async () => { throw new Error('must not be called'); },
+    fetchImpl: async (url, init) => {
+      payload = JSON.parse(init.body);
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    },
   });
-  await assert.rejects(repository.applyPaymentEvent({
-    tenantId: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  await repository.applyPaymentEvent({
+    tenantId: resolvedTenant,
     orderId,
     providerEventKey: 'cashfree:p1:PAYMENT_SUCCESS',
     eventType: 'PAYMENT_SUCCESS',
@@ -48,5 +53,16 @@ test('webhook apply rejects any tenant other than the configured runtime tenant'
     amountPaise: 176900,
     currency: 'INR',
     payloadSha256: 'a'.repeat(64),
+  });
+  assert.equal(payload.p_tenant_id, resolvedTenant);
+  await assert.rejects(repository.applyPaymentEvent({
+    tenantId: 'not-a-tenant',
+    orderId,
+    providerEventKey: 'cashfree:p2:PAYMENT_SUCCESS',
+    eventType: 'PAYMENT_SUCCESS',
+    paymentId: 'p2',
+    amountPaise: 176900,
+    currency: 'INR',
+    payloadSha256: 'b'.repeat(64),
   }));
 });
