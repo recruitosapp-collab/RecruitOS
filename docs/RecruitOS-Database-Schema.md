@@ -261,6 +261,7 @@ Migrations:
 3. 20261128162000_recruitos_webhook_workspace_outbox_trigger.sql
 4. 20261128201000_recruitos_partner_registry_detail_read.sql
 5. 20261128210000_recruitos_client_registry_detail_read.sql
+6. 20261129130000_recruitos_invoice_adjustment_webhook_outbox.sql
 
 New tables:
 - recruitos_public_api_keys: tenant, credential type, environment, SHA-256 secret hash, prefix, scopes, role, rate limit, expiry, revocation, rotation lineage and last-used metadata. Raw tokens are never stored.
