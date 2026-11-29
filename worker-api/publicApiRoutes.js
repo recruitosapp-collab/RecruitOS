@@ -143,7 +143,7 @@ function sameOrigin(request) {
   catch { return false; }
 }
 
-async function ownerContext(request, { sessions, stores, now }) {
+async function ownerContext(request, { sessions, stores, repository, tenantId, now }) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
   try {
@@ -154,6 +154,8 @@ async function ownerContext(request, { sessions, stores, now }) {
     const actor = users.find((user) => user?.id === session.userId && user.active === true);
     if (!actor) return { response: json({ error: 'Sign in required.' }, 401) };
     if (actor.isOwner !== true) return { response: json({ error: 'Only the workspace owner can manage integrations.' }, 403) };
+    const activeOwner = await repository.assertIntegrationOwner({ tenantId, actorId: actor.id });
+    if (activeOwner !== true) return { response: json({ error: 'An active workspace owner membership is required.' }, 403) };
     return { actor, roles };
   } catch {
     return { response: json({ error: 'Workspace owner authorization could not be verified.' }, 503) };
@@ -401,7 +403,7 @@ async function handleApiKeyManagement(request, context) {
   const url = new URL(request.url);
   const base = '/api/integrations/api-keys';
   if (url.pathname !== base && !url.pathname.startsWith(base + '/')) return null;
-  const owner = await ownerContext(request, { sessions, stores, now });
+  const owner = await ownerContext(request, { sessions, stores, repository, tenantId, now });
   if (owner.response) return owner.response;
   const actor = owner.actor;
   if (request.method === 'GET' && url.pathname === base) {
@@ -458,7 +460,7 @@ async function handleWebhookManagement(request, context) {
   const url = new URL(request.url);
   const base = '/api/integrations/webhooks';
   if (url.pathname !== base && !url.pathname.startsWith(base + '/')) return null;
-  const owner = await ownerContext(request, { sessions, stores, now });
+  const owner = await ownerContext(request, { sessions, stores, repository, tenantId, now });
   if (owner.response) return owner.response;
   const actor = owner.actor;
   if (request.method === 'GET' && url.pathname === base + '/events') return json({ events: WEBHOOK_EVENT_REGISTRY });
