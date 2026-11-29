@@ -1,9 +1,9 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `d9b72dd98e69cf68b90498a1dba14d8c829a9184`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `86f4b8f0cee556084f834087a147d5520561540c`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
-- Worker registry: `worker-api/routeConfig.js` blob `0eb94483f1e71b85026addc142915efb10129767`
+- Worker registry: `worker-api/routeConfig.js` blob `be6354117677ef9582f7b95efbb0dce722a116bd`
 - Worker dispatcher: `worker.js` blob `120d6df7eab6d17d959bb7833cf533c23b0dbd72`
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
@@ -81,7 +81,7 @@ The separate Gemini job-description flow remains available only through its own 
 
 The AI-ledger source calls `recruitos_ai_credit_adjust_as_owner`, which verifies active owner membership inside the same transaction, serializes tenant ledger changes, rejects idempotency-key reuse with different content and prevents the admin credit bucket from becoming negative. Migration `20261130110000_recruitos_ai_credit_adjust_owner_atomic.sql` is not applied. Its POST is reserved with HTTP 501 while the billing flag is off. The platform-controls source calls `recruitos_platform_admin_update_workspace_controls`, which rechecks the active global platform-admin registry, locks the target tenant and writes controls, settings overrides and the `update_workspace_controls` audit event in one transaction. Migration `20261130120000_recruitos_platform_admin_controls_atomic.sql` is not applied. It rechecks and locks the active global platform-admin row, locks the target agency and controls/settings rows, fails closed on malformed settings payloads, and writes the controls, settings overrides and the legacy-compatible `update_workspace_controls` audit event in one transaction. Its Worker flag is off and the Node fallback remains active. Do not enable either Worker mutation until disposable PostgreSQL migration replay/rollback and isolated Preview tenant tests pass.
 
-## Remaining functional Node parity gaps (6)
+## Remaining functional Node parity gaps (4)
 
 ### Platform Admin (1)
 
