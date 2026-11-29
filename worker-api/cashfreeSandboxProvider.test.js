@@ -34,6 +34,23 @@ test('provider is disabled unless sandbox mode and all three secrets are explici
   assert.equal(sandbox().ready, true);
 });
 
+test('webhook HMAC falls back to the required Cashfree client secret when no override exists', async () => {
+  const provider = createCashfreeSandboxProvider({
+    mode: 'sandbox',
+    clientId: 'sandbox-id',
+    clientSecret: 'cashfree-app-secret',
+    cryptoImpl: webcrypto,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+  });
+  const timestamp = '1700000000001';
+  const rawBody = '{"type":"PAYMENT_SUCCESS"}';
+  const signature = createHmac('sha256', 'cashfree-app-secret').update(timestamp).update(rawBody).digest('base64');
+  assert.equal(await provider.verifyWebhook(new Headers({
+    'x-webhook-signature': signature,
+    'x-webhook-timestamp': timestamp,
+  }), rawBody), true);
+});
+
 test('order creation uses only the fixed Cashfree sandbox origin and server-derived INR amount', async () => {
   let called;
   const provider = sandbox({
