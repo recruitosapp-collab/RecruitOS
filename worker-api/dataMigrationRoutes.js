@@ -639,14 +639,33 @@ function splitErrorReport(errors) {
   return parts;
 }
 
+async function assertExportSnapshotUnchanged(repository, workspaceSnapshot, documentsSnapshot, actorUserId, includeDocuments) {
+  const [workspaceCurrent, documentsCurrent] = await Promise.all([
+    repository.readStoreSnapshot('workspace', actorUserId),
+    includeDocuments
+      ? repository.readStoreSnapshot('documents', actorUserId)
+      : Promise.resolve(documentsSnapshot),
+  ]);
+  if ((workspaceCurrent.updatedAt ?? null) !== (workspaceSnapshot.updatedAt ?? null)
+    || (includeDocuments && (documentsCurrent.updatedAt ?? null) !== (documentsSnapshot.updatedAt ?? null))) {
+    const error = new Error('Workspace or included document data changed while the export was being assembled. Create a new export job to obtain a consistent snapshot.');
+    error.status = 409;
+    error.code = 'DATA_MIGRATION_EXPORT_SNAPSHOT_STALE';
+    throw error;
+  }
+}
+
 async function buildExport(job, repository, stores, files, isPreview, backupIntegrity, actorUserId) {
+  const options = job.options || {};
+  const includeDocuments = options.includeDocuments === true;
   const [workspaceSnapshot, documentsSnapshot] = await Promise.all([
     repository.readStoreSnapshot('workspace', actorUserId),
-    repository.readStoreSnapshot('documents', actorUserId),
+    includeDocuments
+      ? repository.readStoreSnapshot('documents', actorUserId)
+      : Promise.resolve({ payload: [], updatedAt: null }),
   ]);
   const workspace = workspaceDefaults(workspaceSnapshot.payload);
   const documents = Array.isArray(documentsSnapshot.payload) ? documentsSnapshot.payload : [];
-  const options = job.options || {};
   let bytes;
   let fileName;
   let contentType;
@@ -711,6 +730,7 @@ async function buildExport(job, repository, stores, files, isPreview, backupInte
     }
   }
 
+  await assertExportSnapshotUnchanged(repository, workspaceSnapshot, documentsSnapshot, actorUserId, includeDocuments);
   if (bytes.length > MAX_FILE_BYTES) throw new Error('Export exceeds the 50 MB artifact limit.');
   const chunks = Math.ceil(bytes.length / CHUNK_BYTES);
   if (chunks > MAX_CHUNKS) throw new Error('Export exceeds the resumable chunk limit.');
