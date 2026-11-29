@@ -24,6 +24,9 @@ const sandbox = (overrides = {}) => createCashfreeSandboxProvider({
 test('provider is disabled unless sandbox mode and all three secrets are explicit', () => {
   assert.equal(createCashfreeSandboxProvider({ mode: 'production', clientId: 'live', clientSecret: 'live', webhookSecret: 'hook' }).ready, false);
   assert.equal(createCashfreeSandboxProvider({ mode: 'sandbox', clientId: 'id', clientSecret: 'secret' }).ready, false);
+  assert.equal(createCashfreeSandboxProvider({
+    mode: 'sandbox', clientId: 'id', clientSecret: 'same-secret', webhookSecret: 'same-secret', cryptoImpl: webcrypto,
+  }).ready, false);
   assert.equal(sandbox().ready, true);
 });
 
