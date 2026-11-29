@@ -6,6 +6,7 @@ import { subscriptionSummary } from '../server/subscriptionLifecycle.js';
 const ENTITLEMENTS_PATH = '/api/billing/entitlements';
 const SUBSCRIPTION_PATH = '/api/billing/subscription';
 const AI_LEDGER_PATH = '/api/billing/ai-ledger';
+const MAX_ADJUSTMENT_BODY_BYTES = 16_000;
 
 function json(body, status = 200, headers = {}) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -20,6 +21,33 @@ function cookieValue(request, name) {
 
 function expiredCookie() {
   return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
+}
+
+async function readJsonBody(request) {
+  const declaredLength = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_ADJUSTMENT_BODY_BYTES) return { error: 'Request body is too large.', status: 413 };
+  const reader = request.body?.getReader();
+  if (!reader) return { error: 'Invalid JSON.', status: 400 };
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_ADJUSTMENT_BODY_BYTES) {
+      await reader.cancel();
+      return { error: 'Request body is too large.', status: 413 };
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try {
+    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Invalid JSON.', status: 400 };
+    return { value };
+  } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
 function monthlyAiUsageFromLedger(ledger, month) {
@@ -70,12 +98,38 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
 
   const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH].includes(url.pathname);
   if (!knownPath) return json({ error: 'Not found.' }, 404);
-  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+  const adjustmentRequest = url.pathname === AI_LEDGER_PATH && request.method === 'POST';
+  if (request.method !== 'GET' && !adjustmentRequest) return json({ error: 'Method not allowed.' }, 405);
+  if (adjustmentRequest && !origin) return json({ error: 'Origin is not allowed.' }, 403);
+  if (adjustmentRequest && !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
+    return json({ error: 'Content-Type must be application/json.' }, 415);
+  }
 
   const ownerOnly = url.pathname !== ENTITLEMENTS_PATH;
   try {
     const auth = await authenticate(request, { sessions, stores, now, ownerOnly });
     if (auth.response) return auth.response;
+
+    if (url.pathname === AI_LEDGER_PATH && adjustmentRequest) {
+      const parsed = await readJsonBody(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      if (Object.keys(input).some((key) => !['creditsDelta', 'reason', 'idempotencyKey'].includes(key))) return json({ error: 'Unsupported AI credit adjustment fields.' }, 400);
+      const creditsDelta = typeof input.creditsDelta === 'number' || typeof input.creditsDelta === 'string' ? Number(input.creditsDelta) : NaN;
+      const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+      const idempotencyKey = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
+      if (!Number.isSafeInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000
+        || reason.length < 3 || reason.length > 300 || /[\u0000-\u001f\u007f]/.test(reason)
+        || !/^[A-Za-z0-9._:-]{8,100}$/.test(idempotencyKey)) return json({ error: 'AI credit adjustment details are invalid.' }, 400);
+      if (typeof aiCredits?.adjustLedger !== 'function') return json({ error: 'Atomic owner-authorized AI credit adjustment is not configured.' }, 503);
+      try {
+        const result = await aiCredits.adjustLedger({ creditsDelta, reason, actorId: auth.actor.id, idempotencyKey: 'admin-adjustment:' + idempotencyKey });
+        return json({ ok: true, duplicate: result.duplicate, entry: result.entry }, result.duplicate ? 200 : 201);
+      } catch (error) {
+        const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+        return json({ error: 'AI credit adjustment could not be verified.', code: 'AI_CREDIT_ADJUSTMENT_UNAVAILABLE' }, status);
+      }
+    }
 
     if (url.pathname === AI_LEDGER_PATH) {
       const ledger = normalizeAiCreditLedger(await aiCredits.readLedger({ limit: 10_000 }));

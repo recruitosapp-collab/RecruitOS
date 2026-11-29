@@ -649,27 +649,44 @@ test('platform-admin read routes are opt-in and unported paths are reserved', ()
   assert.equal(notYetPorted.pathSupported, false);
 });
 
-test('billing read routes remain on Node until explicitly enabled, then accept GET only', () => {
-  for (const pathname of ['/api/billing/entitlements', '/api/billing/subscription', '/api/billing/ai-ledger']) {
+test('billing reads stay on Node while disabled; AI-ledger POST is reserved and enabled only with the billing flag', () => {
+  for (const pathname of ['/api/billing/entitlements', '/api/billing/subscription']) {
     assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON }), null);
     const ready = resolveEnabledRouteConfig({
-      pathname,
-      method: 'GET',
-      env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+      pathname, method: 'GET', env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
     });
     assert.equal(ready.group, 'billing-read');
     assert.equal(ready.pathSupported, true);
     assert.equal(ready.methodAllowed, true);
     assert.equal(ready.ready, true);
     const unsupported = resolveEnabledRouteConfig({
-      pathname,
-      method: 'POST',
-      env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+      pathname, method: 'POST', env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
     });
     assert.equal(unsupported.group, 'billing-read');
     assert.equal(unsupported.pathSupported, true);
     assert.equal(unsupported.methodAllowed, false);
   }
+
+  const ledgerPath = '/api/billing/ai-ledger';
+  assert.equal(resolveEnabledRouteConfig({ pathname: ledgerPath, method: 'GET', env: COMMON }), null);
+  const reservedPost = resolveEnabledRouteConfig({ pathname: ledgerPath, method: 'POST', env: COMMON });
+  assert.equal(reservedPost.group, 'billing-read');
+  assert.equal(reservedPost.enabled, false);
+  assert.equal(reservedPost.pathSupported, true);
+  assert.equal(reservedPost.methodAllowed, true);
+  assert.equal(reservedPost.ready, false);
+
+  const readyGet = resolveEnabledRouteConfig({
+    pathname: ledgerPath, method: 'GET', env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+  });
+  assert.equal(readyGet.methodAllowed, true);
+  const readyPost = resolveEnabledRouteConfig({
+    pathname: ledgerPath, method: 'POST', env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+  });
+  assert.equal(readyPost.group, 'billing-read');
+  assert.equal(readyPost.pathSupported, true);
+  assert.equal(readyPost.methodAllowed, true);
+  assert.equal(readyPost.ready, true);
 });
 
 test('backup export is opt-in and requires distinct valid encryption and signing keys', () => {

@@ -66,6 +66,39 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
         ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
       }));
     },
+    async adjustLedger({ creditsDelta, reason, actorId, idempotencyKey }) {
+      if (!Number.isSafeInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000) {
+        throw new TypeError('AI credit adjustment must be a non-zero integer within 10,000 credits.');
+      }
+      const actor = boundedText(actorId, 'AI credit adjustment actor ID', 128);
+      const why = boundedText(reason, 'AI credit adjustment reason', 300);
+      const key = boundedText(idempotencyKey, 'AI credit adjustment idempotency key', 128);
+      if (!UUID.test(actor) || why.length < 3 || !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
+        throw new TypeError('AI credit adjustment identity is invalid.');
+      }
+      const data = await rpc('recruitos_ai_credit_adjust_as_owner', {
+        p_tenant_id: tenant, p_credits_delta: creditsDelta, p_reason: why,
+        p_actor_id: actor, p_idempotency_key: key,
+      });
+      const result = Array.isArray(data) && data.length === 1 ? data[0] : data;
+      const row = result?.entry;
+      const matchesRequest = row
+        && String(row.tenant_id || '').toLowerCase() === tenant
+        && row.entry_type === 'admin_adjustment' && row.bucket === 'admin'
+        && Number(row.credits_delta) === creditsDelta && row.reason === why
+        && row.actor_id === actor && row.idempotency_key === key
+        && UUID.test(String(row.id || ''));
+      if (!result || typeof result.duplicate !== 'boolean' || !matchesRequest) {
+        const error = new Error('AI credit adjustment result did not match the requested tenant, actor or idempotency key.');
+        error.status = 409;
+        throw error;
+      }
+      return { duplicate: result.duplicate, entry: {
+        id: row.id, type: row.entry_type, bucket: row.bucket, creditsDelta: Number(row.credits_delta),
+        month: row.month, idempotencyKey: row.idempotency_key, reason: row.reason,
+        actorId: row.actor_id, createdAt: row.created_at,
+      } };
+    },
     async assertOwner({ actorId }) {
       const actor = boundedText(actorId, 'AI owner actor ID', 128);
       if (!UUID.test(actor)) throw new TypeError('AI owner actor ID must be a UUID.');

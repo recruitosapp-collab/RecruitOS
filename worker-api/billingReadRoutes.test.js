@@ -22,12 +22,22 @@ function harness({ actor = member, failLedger = false, session: sessionOverride 
     async writeStore(...args) { writes.push(args); },
   };
   const sessions = { async get() { calls.sessionReads += 1; return sessionOverride === undefined ? { userId: actor.id, expiresAt: Date.now() + 60_000 } : sessionOverride; }, async revoke() {} };
-  const aiCredits = { async readLedger({ limit }) { if (failLedger) throw new Error('ledger unavailable'); assert.equal(limit, 10_000); return ledger; } };
+  const aiCredits = {
+    async readLedger({ limit }) { if (failLedger) throw new Error('ledger unavailable'); assert.equal(limit, 10_000); return ledger; },
+    async adjustLedger(input) { calls.adjustments ||= []; calls.adjustments.push(input); return { duplicate: false, entry: { id: '55555555-5555-4555-8555-555555555555', ...input } }; },
+  };
   const provider = { ready: true, mode: 'sandbox' };
   return { stores, sessions, aiCredits, provider, writes, calls };
 }
 function request(path, method = 'GET', origin = 'https://recruitos.example') {
   return new Request('https://recruitos.example' + path, { method, headers: { Cookie: 'recruitos_session=valid', Origin: origin } });
+}
+function adjustmentRequest(body, origin = 'https://recruitos.example') {
+  return new Request('https://recruitos.example/api/billing/ai-ledger', {
+    method: 'POST',
+    headers: { Cookie: 'recruitos_session=valid', Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 test('unknown durable sessions are rejected before reading the tenant user store', async () => {

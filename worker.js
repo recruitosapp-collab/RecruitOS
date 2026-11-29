@@ -179,6 +179,12 @@ export default {
         code: 'CASHFREE_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
+    if (routeConfig?.group === 'billing-read' && !routeConfig.enabled && request.method === 'POST') {
+      return Response.json({
+        error: 'RecruitOS owner-authorized billing mutation routes are disabled.',
+        code: 'BILLING_MUTATION_ROUTES_DISABLED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
 
     if (routeConfig) {
       if (routeConfig.group === 'health') {

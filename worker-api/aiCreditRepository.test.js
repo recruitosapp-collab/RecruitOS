@@ -161,3 +161,53 @@ test('AI credit ledger read rejects invalid limits before network access', async
   await assert.rejects(() => repository.readLedger({ limit: 10_001 }), /between 1 and 10,000/);
   assert.equal(called, false);
 });
+
+
+test('admin AI credit adjustment uses the tenant-bound owner RPC and verifies the immutable ledger result', async () => {
+  let call;
+  const key = 'admin-adjustment:123e4567-e89b-42d3-a456-426614174003';
+  const row = {
+    id: reservation, tenant_id: tenant, entry_type: 'admin_adjustment', bucket: 'admin',
+    credits_delta: 25, month: '2026-11', idempotency_key: key,
+    reason: 'Verified billing correction', actor_id: actor, created_at: '2026-11-30T00:00:00Z',
+  };
+  const repository = create(async (url, init) => {
+    call = { url: String(url), init };
+    return Response.json({ duplicate: false, entry: row });
+  });
+  const result = await repository.adjustLedger({
+    creditsDelta: 25, reason: 'Verified billing correction', actorId: actor, idempotencyKey: key,
+  });
+  assert.equal(new URL(call.url).pathname, '/rest/v1/rpc/recruitos_ai_credit_adjust_as_owner');
+  assert.deepEqual(JSON.parse(call.init.body), {
+    p_tenant_id: tenant, p_credits_delta: 25, p_reason: 'Verified billing correction',
+    p_actor_id: actor, p_idempotency_key: key,
+  });
+  assert.equal(result.duplicate, false);
+  assert.equal(result.entry.creditsDelta, 25);
+  assert.equal(result.entry.actorId, actor);
+});
+
+test('admin AI credit adjustment rejects an idempotency key reused with different ledger content', async () => {
+  const key = 'admin-adjustment:123e4567-e89b-42d3-a456-426614174003';
+  const repository = create(async () => Response.json({ duplicate: true, entry: {
+    id: reservation, tenant_id: tenant, entry_type: 'admin_adjustment', bucket: 'admin',
+    credits_delta: 24, month: '2026-11', idempotency_key: key,
+    reason: 'Different correction', actor_id: actor, created_at: '2026-11-30T00:00:00Z',
+  } }));
+  await assert.rejects(repository.adjustLedger({
+    creditsDelta: 25, reason: 'Verified billing correction', actorId: actor, idempotencyKey: key,
+  }), (error) => error.status === 409);
+});
+
+test('admin AI credit adjustment validates inputs before making an RPC call', async () => {
+  let called = false;
+  const repository = create(async () => { called = true; return Response.json({}); });
+  await assert.rejects(repository.adjustLedger({
+    creditsDelta: 0, reason: 'No change', actorId: actor, idempotencyKey: 'adjustment-key-123',
+  }));
+  await assert.rejects(repository.adjustLedger({
+    creditsDelta: 1, reason: 'Bad', actorId: actor, idempotencyKey: 'adjustment-key-123',
+  }));
+  assert.equal(called, false);
+});

@@ -1050,6 +1050,26 @@ test('Worker reserves Gemini generation and fails closed while its route flag is
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('Worker reserves AI-ledger adjustments while billing routes are disabled and never calls the legacy upstream', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Disabled billing mutation must not reach Render.'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/ai-ledger', {
+      method: 'POST',
+      headers: { Origin: 'https://' + productionHost, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ creditsDelta: 10, reason: 'test correction', idempotencyKey: '12345678' }),
+    }), {
+      RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'false',
+      RECRUITOS_API_ORIGIN: 'https://api.example.test',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.example.test',
+    });
+    assert.equal(response.status, 501);
+    assert.equal((await response.json()).code, 'BILLING_MUTATION_ROUTES_DISABLED');
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('enabled Gemini generation fails closed before upstream access when the production secret is absent', async () => {
   const originalFetch = globalThis.fetch;
   let upstreamCalls = 0;
