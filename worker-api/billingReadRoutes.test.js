@@ -8,10 +8,12 @@ const ledger = [
   { id: '33333333-3333-4333-8333-333333333333', type: 'included_grant', bucket: 'included', creditsDelta: 50, month: '2026-11', idempotencyKey: 'grant:2026-11', createdAt: '2026-11-01T00:00:00Z', expiresAt: '2026-12-01T00:00:00Z' },
   { id: '44444444-4444-4444-8444-444444444444', type: 'usage', bucket: 'included', creditsDelta: -3, month: '2026-11', task: 'cv', idempotencyKey: 'usage:1', createdAt: '2026-11-29T00:00:00Z' },
 ];
-function harness({ actor = member, failLedger = false } = {}) {
+function harness({ actor = member, failLedger = false, session: sessionOverride } = {}) {
   const writes = [];
+  const calls = { storeReads: 0, sessionReads: 0 };
   const stores = {
     async readStore(key) {
+      calls.storeReads += 1;
       if (key === 'users') return [owner, member];
       if (key === 'settings') return { billing: { planId: 'growth', enforcementEnabled: true, invoices: [{ id: 'INV-1' }] } };
       if (key === 'workspace') return { requirements: [{ status: 'Open' }, { status: 'Closed' }], candidates: [{ id: 'c1' }] };
@@ -19,14 +21,22 @@ function harness({ actor = member, failLedger = false } = {}) {
     },
     async writeStore(...args) { writes.push(args); },
   };
-  const sessions = { async get() { return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
+  const sessions = { async get() { calls.sessionReads += 1; return sessionOverride === undefined ? { userId: actor.id, expiresAt: Date.now() + 60_000 } : sessionOverride; }, async revoke() {} };
   const aiCredits = { async readLedger({ limit }) { if (failLedger) throw new Error('ledger unavailable'); assert.equal(limit, 10_000); return ledger; } };
   const provider = { ready: true, mode: 'sandbox' };
-  return { stores, sessions, aiCredits, provider, writes };
+  return { stores, sessions, aiCredits, provider, writes, calls };
 }
 function request(path, method = 'GET', origin = 'https://recruitos.example') {
   return new Request('https://recruitos.example' + path, { method, headers: { Cookie: 'recruitos_session=valid', Origin: origin } });
 }
+
+test('unknown durable sessions are rejected before reading the tenant user store', async () => {
+  const h = harness({ session: null });
+  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), h);
+  assert.equal(response.status, 401);
+  assert.equal(h.calls.sessionReads, 1);
+  assert.equal(h.calls.storeReads, 0);
+});
 
 test('billing entitlements are available to authenticated members and never write on GET', async () => {
   const h = harness();

@@ -147,6 +147,13 @@ test('local Ollama compatibility routes still require an active session and AI p
   assert.equal(deniedResponse.status, 403);
 });
 
+test('unknown durable sessions are rejected before reading tenant user or role stores', async () => {
+  const h = harness({ session: null });
+  const response = await handleAiGenerationRoute(request({ task: 'jd', requirementId: 'req-1' }), h);
+  assert.equal(response.status, 401);
+  assert.deepEqual(h.events, ['session:get']);
+});
+
 test('Gemini generation requires POST and same-origin requests', async () => {
   const h = harness();
   assert.equal((await handleAiGenerationRoute(request(undefined, {}, generatePath, 'GET'), h)).status, 405);

@@ -83,12 +83,12 @@ async function readJson(request, maxBytes) {
 async function authenticateOwner(request, { sessions, stores, repository, now }) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
-  const users = await stores.readStore('users');
-  if (!Array.isArray(users)) return { response: json({ error: 'Worker authentication store is unavailable.' }, 503) };
   const session = await sessions.get(token);
   if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
     return { response: json({ error: 'Sign in required.' }, 401) };
   }
+  const users = await stores.readStore('users');
+  if (!Array.isArray(users)) return { response: json({ error: 'Worker authentication store is unavailable.' }, 503) };
   const actor = users.find((user) => user?.id === session.userId && user.active === true);
   if (!actor) {
     await sessions.revoke(token);

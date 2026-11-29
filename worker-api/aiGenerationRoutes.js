@@ -46,16 +46,16 @@ async function authenticate(request, sessions, stores, now) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
 
+  const session = await sessions.get(token);
+  if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
+    return { response: json({ error: 'Sign in required.' }, 401) };
+  }
+
   const users = await stores.readStore('users');
   // Unlike transitional routes, AI generation never falls through to Render
   // when the Worker auth store is absent or not yet migrated.
   if (!Array.isArray(users)) {
     return { response: json({ error: 'Worker authentication store is unavailable.', code: 'AI_AUTH_STORE_UNAVAILABLE' }, 503) };
-  }
-
-  const session = await sessions.get(token);
-  if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
-    return { response: json({ error: 'Sign in required.' }, 401) };
   }
   const actor = users.find((user) => user?.id === session.userId && user.active === true);
   if (!actor) {

@@ -55,6 +55,16 @@ function harness(overrides = {}) {
   return { events, sessions, stores, repository, provider, tenantId, now: () => 1_000_000 };
 }
 
+test('unknown durable sessions are rejected before reading tenant users or asserting owner membership', async () => {
+  const h = harness();
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
+    planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=invalid' }), h);
+  assert.equal(response.status, 401);
+  assert.equal(h.events.some(([name]) => name === 'store'), false);
+  assert.equal(h.events.some(([name]) => name === 'assertOwner'), false);
+});
+
 test('subscription checkout requires an authenticated owner and fresh database owner assertion', async () => {
   const h = harness();
   const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
