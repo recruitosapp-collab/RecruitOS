@@ -744,6 +744,19 @@ export async function handleDataMigrationRoute(request, {
   catch { return json({ error: 'Data migration access could not be verified.' }, 503); }
   if (auth.response) return auth.response;
   const actor = auth.actor;
+  if (typeof repository.assertOwner !== 'function') {
+    return json({ error: 'Workspace owner membership verification is unavailable.' }, 503);
+  }
+  try {
+    await repository.assertOwner(actor.id);
+  } catch (error) {
+    const status = [400, 401, 403].includes(Number(error?.status)) ? 403 : 503;
+    return json({
+      error: status === 403
+        ? 'An active workspace owner membership is required.'
+        : 'Workspace owner membership could not be verified.',
+    }, status);
+  }
   const path = url.pathname;
 
   if (path === '/api/integrations/data-migration/jobs' && request.method === 'GET') {
