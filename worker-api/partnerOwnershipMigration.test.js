@@ -36,7 +36,8 @@ test('workspace projection sync is transactional and fails closed on incomplete 
   assert.match(sql, /create trigger workspace_stores_partner_registry_sync[\s\S]*?after insert or update on public\.workspace_stores/i);
   assert.match(sql, /projection_ready=false/);
   assert.match(sql, /source_payload_hash/);
-  assert.ok(sql.indexOf('lock table public.workspace_stores in share row exclusive mode') < sql.indexOf('select public.recruitos_sync_partner_registry(tenant_id,payload,updated_at)'));
+  assert.match(sql, /lock table public\.workspace_stores,public\.candidates,public\.submissions,public\.placements,[\s\S]*?in share row exclusive mode/i);
+  assert.ok(sql.indexOf('lock table public.workspace_stores') < sql.indexOf('select public.recruitos_sync_partner_registry(tenant_id,payload,updated_at)'));
   assert.match(sql, /create or replace function public\.recruitos_partner_registry_projection_current/i);
   assert.match(sql, /md5\(w\.payload::text\)/i);
 });
