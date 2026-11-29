@@ -82,38 +82,64 @@ test('does not leak the service key when the Supabase request fails', async () =
   })
 })
 
-test('bootstraps the first owner through the tenant-bound atomic RPC', async () => {
+test('bootstraps owner, membership, durable session and audit through one tenant-bound atomic RPC', async () => {
   let captured
   const owner = { id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566', email: 'owner@example.test', roleId: 'owner' }
+  const auditEvent = {
+    id: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566', actorId: owner.id, actorName: 'Owner',
+    action: 'initialized', entityType: 'WorkspaceOwner', entityId: owner.id,
+    changedFields: ['account', 'owner_role'], at: '2026-11-28T12:00:00.000Z',
+  }
+  const session = { token: 's'.repeat(43), tokenHash: 'a'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }
   const repository = createTenantStoreRepository({
     ...config,
     fetchImpl: async (url, init) => {
       captured = { url: new URL(url), init }
-      return Response.json({ created: true, users: [owner] })
+      return Response.json({ created: true, users: [owner], session_created: true })
     },
   })
-  assert.deepEqual(await repository.bootstrapOwner(owner), { created: true, reason: null, users: [owner] })
-  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_bootstrap_workspace_owner')
+  assert.deepEqual(await repository.bootstrapOwner(owner, auditEvent, session), {
+    created: true, reason: null, users: [owner], sessionCreated: true,
+  })
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_bootstrap_workspace_owner_with_audit')
   assert.equal(captured.init.method, 'POST')
-  assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
-  assert.deepEqual(JSON.parse(captured.init.body), { p_tenant_id: config.tenantId, p_user: owner })
+  assert.equal(captured.init.headers.Authorization, 'Bearer ' + config.serviceRoleKey)
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId,
+    p_user: owner,
+    p_audit_event: auditEvent,
+    p_session: { token_hash: session.tokenHash, expires_at: session.expiresAt },
+  })
+})
+
+test('requires an audit event before calling the owner bootstrap RPC', async () => {
+  let called = false
+  const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => { called = true; return Response.json({ created: true, users: [] }) } })
+  await assert.rejects(repository.bootstrapOwner({ id: 'new-owner' }), /owner audit event is invalid/)
+  assert.equal(called, false)
 })
 
 test('reports an already-initialized workspace without overwriting its users', async () => {
   const existing = [{ id: 'existing-user' }]
+  const auditEvent = { id: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566', actorId: 'new-owner', action: 'initialized' }
+  const session = { token: 's'.repeat(43), tokenHash: 'c'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }
   const repository = createTenantStoreRepository({
     ...config,
-    fetchImpl: async () => Response.json({ created: false, reason: 'already_initialized', users: existing }),
+    fetchImpl: async () => Response.json({ created: false, reason: 'already_initialized', users: existing, session_created: false }),
   })
-  assert.deepEqual(await repository.bootstrapOwner({ id: 'new-owner' }), { created: false, reason: 'already_initialized', users: existing })
+  assert.deepEqual(await repository.bootstrapOwner({ id: 'new-owner' }, auditEvent, session), {
+    created: false, reason: 'already_initialized', users: existing, sessionCreated: false,
+  })
 })
 
 test('does not expose RPC response bodies or credentials on owner bootstrap failure', async () => {
+  const auditEvent = { id: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566', actorId: 'new-owner', action: 'initialized' }
+  const session = { token: 's'.repeat(43), tokenHash: 'd'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }
   const repository = createTenantStoreRepository({
     ...config,
     fetchImpl: async () => new Response('private SQL details', { status: 500 }),
   })
-  await assert.rejects(repository.bootstrapOwner({ id: 'new-owner' }), (error) => {
+  await assert.rejects(repository.bootstrapOwner({ id: 'new-owner' }, auditEvent, session), (error) => {
     assert.match(error.message, /HTTP 500/)
     assert.doesNotMatch(error.message, /private SQL details|server-only-test-secret/)
     return true
@@ -144,3 +170,14 @@ test('returns optimistic conflict without overwriting newer user data', async ()
   });
   assert.deepEqual(await repository.replaceUsers([], []), { saved: false, reason: 'conflict' });
 });
+
+
+test('does not return a usable owner session if the atomic RPC omits session persistence', async () => {
+  const auditEvent = { id: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566', actorId: 'new-owner', action: 'initialized' }
+  const session = { token: 's'.repeat(43), tokenHash: 'e'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({ created: true, users: [{ id: 'new-owner' }], session_created: false }),
+  })
+  await assert.rejects(repository.bootstrapOwner({ id: 'new-owner' }, auditEvent, session), /did not persist the prepared session/)
+})
