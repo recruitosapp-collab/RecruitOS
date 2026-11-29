@@ -348,3 +348,27 @@ test('XLSX parser accepts an empty self-closing sheetData element', async () => 
 test('submissions are a first-class portable entity type', () => {
   assert.ok(DATA_MIGRATION_ENTITY_TYPES.includes('submissions'));
 });
+
+
+test('CSV serializer neutralizes formula markers after whitespace and control prefixes', () => {
+  const values = [
+    '=1+1', '+SUM(A1:A2)', '-1+2', '@SUM(A1:A2)',
+    '\t=1+1', '\r=1+1', '\n=1+1', ' \t=1+1', '\uFEFF=1+1',
+    '＝1+1', '＋1+1', '－1+1', '＠SUM(A1:A2)',
+  ];
+  const records = values.map((value, index) => ({ id: 'formula-' + index, value }));
+  const parsed = parseCsv(serializeCsv(records));
+  assert.equal(parsed.records.length, values.length);
+  for (let index = 0; index < values.length; index += 1) {
+    assert.equal(parsed.records[index].record.value, "'" + values[index]);
+    // The canonical record_json column preserves the original business value
+    // for a RecruitOS-to-RecruitOS round-trip.
+    assert.equal(JSON.parse(parsed.records[index].record.record_json).value, values[index]);
+  }
+});
+
+test('CSV serializer also neutralizes formula-like column headers', () => {
+  const header = '\t=HYPERLINK("https://example.invalid","open")';
+  const parsed = parseCsv(serializeCsv([{ [header]: 'safe' }]));
+  assert.equal(parsed.headers[0], "'" + header);
+});
