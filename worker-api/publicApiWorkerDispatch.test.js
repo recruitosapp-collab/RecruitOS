@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../worker.js';
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+const credentialTenantId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const keyId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const productionHost = 'recruitos.recruitos-app.workers.dev';
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev';
@@ -23,13 +24,15 @@ test('disabled public API routes return 501 without reaching the Render fallback
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/v1/requirements'), baseEnv);
     assert.equal(response.status, 501);
-    assert.equal((await response.json()).code, 'PUBLIC_API_ROUTES_DISABLED');
+    assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED');
     assert.equal(upstreamCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
 
 test('enabled public API routes fail closed when required webhook encryption binding is absent', async () => {
-  const response = await worker.fetch(new Request('https://' + productionHost + '/api/integrations/webhooks'), {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/integrations/webhooks', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  }), {
     ...baseEnv,
     RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true',
   });
@@ -44,11 +47,11 @@ test('public v1 API authenticates against Supabase and scopes workspace reads to
     const target = new URL(url);
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/rpc/recruitos_authenticate_public_api_credential') {
-      return Response.json({ tenant_id: tenantId, key_id: keyId, scopes: ['requirements:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'production' });
+      return Response.json({ tenant_id: credentialTenantId, key_id: keyId, scopes: ['requirements:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'production' });
     }
     if (target.pathname === '/rest/v1/rpc/recruitos_consume_public_api_rate_limit') {
       const payload = JSON.parse(init.body);
-      assert.equal(payload.p_tenant_id, tenantId);
+      assert.equal(payload.p_tenant_id, credentialTenantId);
       return Response.json({ allowed: true, remaining: 59, reset_at: '2026-11-28T04:00:00.000Z' });
     }
     if (target.pathname === '/rest/v1/workspace_stores') {
@@ -72,7 +75,7 @@ test('public v1 API authenticates against Supabase and scopes workspace reads to
     assert.equal(calls.length, 5);
     const workspaceCalls = calls.filter((call) => call.target.pathname === '/rest/v1/workspace_stores');
     assert.equal(workspaceCalls.length, 3);
-    assert.ok(workspaceCalls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + tenantId));
+    assert.ok(workspaceCalls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + credentialTenantId));
     assert.ok(calls.every((call) => call.init.headers.Authorization === 'Bearer synthetic-service-role-key'));
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -91,8 +94,11 @@ test('public API rejects a browser tenant selector even when general tenant sele
 
 test('preview public API accepts only a credential for its isolated preview tenant', async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
+  const previewTenantId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  globalThis.fetch = async (url, init) => {
     const target = new URL(url);
+    assert.equal(target.origin, 'https://recruitos-preview.supabase.co');
+    assert.equal(init.headers.Authorization, 'Bearer preview-service-role-key');
     if (target.pathname === '/rest/v1/rpc/recruitos_authenticate_public_api_credential') {
       return Response.json({ tenant_id: tenantId, key_id: keyId, scopes: ['requirements:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'preview' });
     }
@@ -102,8 +108,10 @@ test('preview public API accepts only a credential for its isolated preview tena
     const response = await worker.fetch(new Request('https://' + previewHost + '/api/v1/requirements', {
       headers: { Authorization: 'Bearer ros_test_' + keyId + '_' + 'a'.repeat(43) },
     }), {
-      ...baseEnv,
-      RECRUITOS_PREVIEW_TENANT_ID: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      ASSETS: baseEnv.ASSETS,
       RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true',
     });
     assert.equal(response.status, 403);
@@ -123,6 +131,7 @@ test('scheduled webhook dispatcher requires an explicit environment and claims o
       ...baseEnv,
       RECRUITOS_WEBHOOK_DELIVERY_ENABLED: 'true',
       RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com',
     };
     await worker.scheduled({}, enabled, { waitUntil: (promise) => { task = promise; } });
     assert.equal(calls.length, 0);
@@ -131,5 +140,32 @@ test('scheduled webhook dispatcher requires an explicit environment and claims o
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_claim_due_webhook_deliveries');
     assert.equal(calls[0].body.p_environment, 'production');
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test('Preview webhook dispatcher uses only Preview Supabase and Preview signing bindings', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ target: new URL(url), authorization: init.headers.Authorization, body: JSON.parse(init.body) });
+    return Response.json([]);
+  };
+  try {
+    let task;
+    await worker.scheduled({}, {
+      RECRUITOS_WEBHOOK_DELIVERY_ENABLED: 'true',
+      RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT: 'preview',
+      RECRUITOS_PREVIEW_TENANT_ID: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS: 'hooks.preview.example.com',
+    }, { waitUntil: (promise) => { task = promise; } });
+    await task;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].target.origin, 'https://recruitos-preview.supabase.co');
+    assert.equal(calls[0].authorization, 'Bearer preview-service-role-key');
+    assert.equal(calls[0].body.p_environment, 'preview');
   } finally { globalThis.fetch = originalFetch; }
 });
