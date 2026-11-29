@@ -1,10 +1,10 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `0299bb97b9549cd2c556af4f2ff457eefa2c135d`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `2dade5a1fed72d840feeb36bf40db5d287af80ff`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
-- Worker registry: `worker-api/routeConfig.js` blob `f84c600f7a1737c14ffabbfb84507dbeaa43e599`
-- Worker dispatcher: `worker.js` blob `b017470c1e028017a1204b4d97717d74a1f36993`
+- Worker registry: `worker-api/routeConfig.js` blob `bf290e51ce6a54064a842574a1dc921db366ec75`
+- Worker dispatcher: `worker.js` blob `120d6df7eab6d17d959bb7833cf533c23b0dbd72`
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
 
@@ -15,10 +15,11 @@ The dispatcher now imports a shared API-origin policy. Legacy fallback has no de
 | Explicit Node method/path combinations | 43 |
 | Fully functional native Worker parity combinations | 33 |
 | Additional edge-only compatibility handlers | 2 |
-| Remaining functional Node parity gaps | 8 |
+| Source-implemented but gated pending migration/Preview validation | 1 |
+| Remaining functional Node parity gaps | 7 |
 | Canonical Worker route groups | 14 |
 
-The 33 native registrations are the health, platform-admin status/workspace listing/controls/audit/details reads, auth/session, audit/team, roles, users, workspace, documents, settings, billing-read routes and signed workspace backup export. Platform-admin routes remain disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, checks the global `platform_admins` registry with the server-only service role, and requires an active platform-admin record before listing workspace metadata or reading controls/audit/details. Workspace-list, controls and details views record platform-admin audit events; audit reads are filtered by the target tenant and bounded to 500 events. Details return aggregate workspace, membership, usage and AI-credit summaries, not raw candidate records. Billing-read routes are opt-in and GET-only: entitlements is available to authenticated members, subscription and AI-ledger reads require the active workspace owner, and trial expiry is computed without writing from GET. Other platform-admin workspace mutation routes remain unported and are reserved as unsupported when the native family flag is enabled. A registration is not proof that its feature flag or required bindings are enabled in Preview.
+The 33 native registrations are the health, platform-admin status/workspace listing/controls/audit/details reads, auth/session, audit/team, roles, users, workspace, documents, settings, billing-read routes and signed workspace backup export. Platform-admin routes remain disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, checks the global `platform_admins` registry with the server-only service role, and requires an active platform-admin record before listing workspace metadata or reading controls/audit/details. Workspace-list, controls and details views record platform-admin audit events; audit reads are filtered by the target tenant and bounded to 500 events. Details return aggregate workspace, membership, usage and AI-credit summaries, not raw candidate records. Billing reads are opt-in: entitlements is available to authenticated members, subscription and AI-ledger reads require the active workspace owner, and trial expiry is computed without writing from GET. `POST /api/billing/ai-ledger` now has a source implementation using a new owner-checked atomic RPC with a tenant advisory lock, immutable idempotency matching and a non-negative admin-balance guard. The POST is reserved with HTTP 501 while the shared billing Worker flag is off; GET continues to use the legacy rollback path while that flag is off. Its migration is source-only and has not been applied, so the POST is not counted as accepted native parity. Other platform-admin workspace mutation routes remain unported and are reserved as unsupported when the native family flag is enabled. A registration is not proof that its feature flag or required bindings are enabled in Preview.
 
 ## Native Worker parity (33)
 
@@ -69,7 +70,15 @@ These legacy Node routes depend on an Ollama process at `127.0.0.1:11434`. A Clo
 
 The separate Gemini job-description flow remains available only through its own consented Worker endpoints. It does not silently substitute for candidate matching, CV parsing or email generation.
 
-## Remaining functional Node parity gaps (8)
+## Source-implemented but gated (1)
+
+| Node method/path | Worker group | Status |
+|---|---|---|
+| `POST /api/billing/ai-ledger` | billing-read | Source implementation added; owner-only, same-origin, bounded JSON, session-derived actor, stable idempotency; reserved with HTTP 501 while the billing flag is off |
+
+The source calls `recruitos_ai_credit_adjust_as_owner`, which verifies active owner membership inside the same transaction, serializes tenant ledger changes, rejects idempotency-key reuse with different content and prevents the admin credit bucket from becoming negative. Migration `20261130110000_recruitos_ai_credit_adjust_owner_atomic.sql` is not applied. Do not enable the Worker flag until disposable PostgreSQL migration replay/rollback and isolated Preview tenant tests pass.
+
+## Remaining functional Node parity gaps (7)
 
 ### Platform Admin (4)
 
@@ -88,13 +97,12 @@ The separate Gemini job-description flow remains available only through its own 
 
 `GET /api/backup` is already implemented by the native `backup-read` handler. It is opt-in and requires the Preview-only document-encryption key and a distinct backup-signing key.
 
-### Billing / Cashfree (3)
+### Billing / Cashfree (2)
 
 | Node method/path | Coverage |
 |---|---|
 | `POST /api/billing/cashfree/webhook` | Gated native handler; guarded Node fallback remains when the Worker flag is off |
 | `POST /api/billing/subscription` | Missing |
-| `POST /api/billing/ai-ledger` | Missing |
 
 The webhook is registered in the Cashfree Worker family, but it is not accepted as native cutover coverage while the Preview flag is off and sandbox webhook E2E has not passed. Checkout and AI top-up Worker routes are Worker-only paths, not Node parity routes.
 
@@ -107,4 +115,4 @@ The webhook is registered in the Cashfree Worker family, but it is not accepted 
 
 ## Cutover rule
 
-Do not disable the legacy fallback or remove the Render upstream while any of the 8 functional Node parity gaps remain, or until auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass in isolated Preview. The two local Ollama compatibility routes must remain explicitly fail-closed on Cloudflare, and the gated Cashfree webhook must pass signed sandbox event tests before native cutover.
+Do not disable the legacy fallback or remove the Render upstream while any of the 7 functional Node parity gaps remain, or until auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass in isolated Preview. The two local Ollama compatibility routes must remain explicitly fail-closed on Cloudflare, and the gated Cashfree webhook must pass signed sandbox event tests before native cutover.
