@@ -1,6 +1,6 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `93018b00188f70b8e4710cf856efb9325c160292`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `a65e9bb1673105c3b738447a4c644ee0968aeb2b`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
 - Worker registry: `worker-api/routeConfig.js` blob `7c101867d0d818c165ad15d8b2c66dc9d418f7c8`
@@ -17,7 +17,7 @@ The dispatcher now imports a shared API-origin policy. Legacy fallback has no de
 | Remaining Node parity gaps | 18 |
 | Canonical Worker route groups | 11 |
 
-The 25 native registrations are the health, platform-admin status, auth/session, audit/team, roles, users, workspace, documents and settings routes. Platform-admin status is disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. A registration is not proof that its feature flag or required bindings are enabled in Preview.
+The 25 native registrations are the health, platform-admin status, auth/session, audit/team, roles, users, workspace, documents and settings routes. Platform-admin status is disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, then checks the global `platform_admins` registry with the server-only service role. A registration is not proof that its feature flag or required bindings are enabled in Preview.
 
 ## Native Worker parity (25)
 
