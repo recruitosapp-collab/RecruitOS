@@ -85,7 +85,7 @@ export default {
       const isolationError = previewBindingCollision(env);
       if (isolationError) {
         return Response.json({
-          error: 'Preview must not use the production API origin, tenant, Supabase, document-encryption or setup credentials.',
+          error: 'Preview must not use the production API origin, tenant, Supabase, document-encryption, setup or webhook-encryption credentials.',
           code: isolationError,
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
