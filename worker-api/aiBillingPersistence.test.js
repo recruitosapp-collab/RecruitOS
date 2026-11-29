@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const migrationUrl = new URL('../supabase/migrations/20261127200000_recruitos_worker_ai_entitlement_consent.sql', import.meta.url);
+const migrationUrl = new URL('../supabase/migrations/20261129192000_recruitos_worker_ai_entitlement_consent.sql', import.meta.url);
 
 test('Worker AI migration binds plan snapshots, consent and reservations to one tenant', async () => {
   const sql = await readFile(migrationUrl, 'utf8');
