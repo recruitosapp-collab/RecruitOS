@@ -4,12 +4,62 @@ import worker from '../worker.js';
 
 const previewHost = 'https://codex-cashfree-sandbox.recruitos-app.workers.dev';
 
-test('disabled Cashfree Worker routes are reserved and never fall through to Render', async () => {
-  const response = await worker.fetch(new Request(previewHost + '/api/billing/cashfree/checkout', { method: 'POST' }), {
+test('disabled Worker checkout and top-up routes remain reserved and never fall through to Render', async () => {
+  for (const pathname of ['/api/billing/cashfree/checkout', '/api/billing/cashfree/ai-topups']) {
+    const response = await worker.fetch(new Request(previewHost + pathname, { method: 'POST' }), {
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    });
+    assert.equal(response.status, 501, pathname);
+    assert.equal((await response.json()).code, 'CASHFREE_ROUTES_DISABLED', pathname);
+  }
+});
+
+test('disabled Worker webhook preserves the sandbox-only Node parity fallback', async () => {
+  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const originalFetch = globalThis.fetch;
+  let forwardedRequest = null;
+  globalThis.fetch = async (request) => {
+    forwardedRequest = request;
+    return Response.json({ ok: true, runtime: 'sandbox-node-fallback' });
+  };
+
+  try {
+    const rawBody = '{"type":"PAYMENT_SUCCESS","data":{"order":{"order_id":"sandbox-order"}}}';
+    const response = await worker.fetch(new Request(previewHost + '/api/billing/cashfree/webhook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: rawBody,
+    }), {
+      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.recruitos.test',
+      RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.recruitos.test',
+      RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'false',
+    });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, runtime: 'sandbox-node-fallback' });
+    assert.ok(forwardedRequest instanceof Request);
+    assert.equal(new URL(forwardedRequest.url).origin, 'https://preview-api.recruitos.test');
+    assert.equal(forwardedRequest.method, 'POST');
+    assert.equal(forwardedRequest.headers.get('x-tenant-id'), tenantId);
+    assert.equal(await forwardedRequest.text(), rawBody);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('global legacy fallback kill switch still blocks the disabled Node-parity webhook', async () => {
+  const response = await worker.fetch(new Request(previewHost + '/api/billing/cashfree/webhook', {
+    method: 'POST',
+    body: '{}',
+  }), {
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.recruitos.test',
+    RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.recruitos.test',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
   });
   assert.equal(response.status, 501);
-  assert.equal((await response.json()).code, 'CASHFREE_ROUTES_DISABLED');
+  assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED');
 });
 
 test('enabled Cashfree routes fail closed before repository or provider construction when sandbox secrets are absent', async () => {
