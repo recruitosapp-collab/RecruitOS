@@ -15,5 +15,8 @@
   },
   "compatibility_flags": [
     "nodejs_compat"
-  ]
+  ],
+  "vars": {
+    "RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED": "false"
+  }
 }
