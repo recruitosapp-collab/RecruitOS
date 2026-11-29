@@ -67,9 +67,9 @@ export function parseWebhookAllowedHosts(value) {
   const hosts = new Set();
   for (const hostname of entries) {
     if (hostname.length > 253 || hostname.endsWith('.') || hostname.includes('*')) return null;
-    if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(hostname)) return null;
+    if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(hostname)) return null;
     if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.home', '.lan', '.arpa'].some((suffix) => hostname.endsWith(suffix))) return null;
-    if (/(^|\\.)example\\.(com|net|org)$/.test(hostname) || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(hostname)) return null;
+    if (/(^|\.)example\.(com|net|org)$/.test(hostname) || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return null;
     let parsed;
     try { parsed = new URL('https://' + hostname); } catch { return null; }
     if (parsed.hostname !== hostname || parsed.port || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
@@ -82,12 +82,13 @@ export function isSafeWebhookEndpoint(value, allowedHosts) {
   if (!(allowedHosts instanceof Set) || allowedHosts.size === 0) return false;
   let url;
   try { url = new URL(String(value || '').trim()); } catch { return false; }
-  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  const hostname = url.hostname.toLowerCase();
+  if (hostname.endsWith('.')) return false;
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return false;
   if (url.port && url.port !== '443') return false;
   if (!hostname || hostname === 'localhost' || hostname.includes(':') || !hostname.includes('.')) return false;
   if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.home', '.lan', '.arpa'].some((suffix) => hostname.endsWith(suffix))) return false;
-  if (/(^|\\.)example\\.(com|net|org)$/.test(hostname) || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(hostname)) return false;
+  if (/(^|\.)example\.(com|net|org)$/.test(hostname) || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return false;
   return allowedHosts.has(hostname);
 }
 
