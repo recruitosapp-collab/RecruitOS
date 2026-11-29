@@ -265,6 +265,13 @@ test('OAuth migration binds access tokens to their client and cascades client re
   assert.match(migration, /now\(\) \+ interval '1 hour'/);
 });
 
+test('authoritative PRD records OAuth issuance as implemented but still default-off pending validation', async () => {
+  const prd = await readFile(new URL('../docs/RecruitOS-PRD-v1.0.txt', import.meta.url), 'utf8');
+  assert.match(prd, /OAuth 2\.0 client_credentials token exchange is implemented/);
+  assert.match(prd, /remains default-off/);
+  assert.doesNotMatch(prd, /do not claim OAuth issuance is implemented/);
+});
+
 test('OAuth repository adapter only exposes the dedicated token issuance RPC', async () => {
   const source = await readFile(new URL('./publicApiRepository.js', import.meta.url), 'utf8');
   assert.match(source, /'recruitos_issue_oauth_access_token'/);
