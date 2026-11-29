@@ -523,3 +523,32 @@ test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
   assert.equal(ready.ready, true);
   assert.deepEqual(ready.missingBindings, []);
 });
+
+test('platform-admin status is a single opt-in native GET route', () => {
+  const disabled = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/status',
+    method: 'GET',
+    env: COMMON,
+  });
+  assert.equal(disabled, null);
+
+  const ready = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/status',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(ready.group, 'platform-admin');
+  assert.equal(ready.pathSupported, true);
+  assert.equal(ready.methodAllowed, true);
+  assert.equal(ready.ready, true);
+
+  const unsupported = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/status',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(unsupported.group, 'platform-admin');
+  assert.equal(unsupported.pathSupported, true);
+  assert.equal(unsupported.methodAllowed, false);
+  assert.equal(resolveEnabledRouteConfig({ pathname: '/api/platform-admin/workspaces', method: 'GET', env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED') }), null);
+});
