@@ -87,6 +87,7 @@ test('public API rejects a browser tenant selector even when general tenant sele
     ...baseEnv,
     RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true',
     RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ID: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   });
   assert.equal(response.status, 400);
   assert.equal((await response.json()).code, 'PUBLIC_API_TENANT_SELECTOR_NOT_ALLOWED');
