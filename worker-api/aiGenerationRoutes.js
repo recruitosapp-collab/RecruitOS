@@ -186,6 +186,9 @@ export async function handleAiGenerationRoute(request, {
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const input = parsed.value;
   const task = typeof input.task === 'string' ? input.task : '';
+  if (!['jd', 'match', 'cv', 'email'].includes(task)) {
+    return json({ error: 'Choose a supported Gemini task.', code: 'GEMINI_TASK_UNSUPPORTED' }, 400);
+  }
   if (task !== 'jd') {
     return json({
       error: 'Gemini currently supports structured job-description drafts only. Candidate matching, CV parsing and recruitment email prompts remain local-only until record-bound consent and data sourcing are implemented.',
