@@ -345,3 +345,98 @@ test('health is opt-in and requires only the configured tenant and explicit allo
   assert.equal(unsupported.methodAllowed, false);
   assert.deepEqual(unsupported.allowedMethods, ['GET']);
 });
+
+
+test('Public API v1 and owner integration routes resolve through the canonical registry', () => {
+  const env = enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED');
+  for (const pathname of ['/api/v1', '/api/v1/requirements', '/api/v1/requirements/req-1']) {
+    const config = resolveEnabledRouteConfig({ pathname, method: 'GET', env });
+    assert.equal(config.group, 'public-api', pathname);
+    assert.equal(config.pathSupported, true, pathname);
+    assert.equal(config.methodAllowed, true, pathname);
+    assert.equal(config.ready, true, pathname);
+  }
+
+  const readOnly = resolveEnabledRouteConfig({
+    pathname: '/api/v1/requirements',
+    method: 'POST',
+    env,
+  });
+  assert.equal(readOnly.pathSupported, true);
+  assert.equal(readOnly.methodAllowed, false);
+  assert.deepEqual(readOnly.allowedMethods, ['GET']);
+
+  for (const [pathname, method, allowed] of [
+    ['/api/integrations/roles', 'GET', ['GET']],
+    ['/api/integrations/api-keys', 'POST', ['GET', 'POST']],
+    ['/api/integrations/api-keys/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/rotate', 'POST', ['POST']],
+    ['/api/integrations/api-keys/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'DELETE', ['DELETE']],
+    ['/api/integrations/webhooks/events', 'GET', ['GET']],
+    ['/api/integrations/webhooks', 'GET', ['GET', 'POST']],
+    ['/api/integrations/webhooks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/test', 'POST', ['POST']],
+    ['/api/integrations/webhooks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/deliveries', 'GET', ['GET']],
+    ['/api/integrations/webhooks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'DELETE', ['DELETE']],
+  ]) {
+    const config = resolveEnabledRouteConfig({ pathname, method, env });
+    assert.equal(config.group, 'public-api', pathname);
+    assert.equal(config.pathSupported, true, pathname);
+    assert.equal(config.methodAllowed, true, pathname);
+    assert.deepEqual(config.allowedMethods, allowed, pathname);
+  }
+});
+
+test('Public API webhook creation and rotation require environment-specific encryption and egress bindings', () => {
+  const createMissing = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED'),
+  });
+  assert.ok(createMissing.missingBindings.includes('RECRUITOS_WEBHOOK_ENCRYPTION_KEY'));
+  assert.ok(createMissing.missingBindings.includes('RECRUITOS_WEBHOOK_ALLOWED_HOSTS'));
+  assert.equal(createMissing.ready, false);
+
+  const invalidKey = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', {
+      RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'not-a-key',
+      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.test',
+    }),
+  });
+  assert.ok(invalidKey.invalidBindings.includes('RECRUITOS_WEBHOOK_ENCRYPTION_KEY'));
+  assert.equal(invalidKey.ready, false);
+
+  const validKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+  const createReady = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', {
+      RECRUITOS_WEBHOOK_ENCRYPTION_KEY: validKey,
+      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.test',
+    }),
+  });
+  assert.equal(createReady.ready, true);
+
+  const rotateReady = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/rotate-secret',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', {
+      RECRUITOS_WEBHOOK_ENCRYPTION_KEY: validKey,
+    }),
+  });
+  assert.equal(rotateReady.ready, true);
+
+  const previewMissing = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/webhooks',
+    method: 'POST',
+    isPreview: true,
+    env: {
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true',
+    },
+  });
+  assert.ok(previewMissing.missingBindings.includes('RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY'));
+  assert.ok(previewMissing.missingBindings.includes('RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS'));
+});
