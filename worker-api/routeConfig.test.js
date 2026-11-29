@@ -240,6 +240,37 @@ test('Preview routes require dedicated Supabase and tenant bindings, not product
   assert.deepEqual(ready.missingBindings, []);
 });
 
+test('enabled native routes reject malformed Preview and Production Supabase origins', () => {
+  const preview = resolveEnabledRouteConfig({
+    pathname: '/api/auth/setup-status',
+    method: 'GET',
+    env: {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'http://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    },
+    isPreview: true,
+  });
+  assert.equal(preview.ready, false);
+  assert.deepEqual(preview.invalidBindings, ['RECRUITOS_PREVIEW_SUPABASE_URL']);
+  assert.deepEqual(preview.missingBindings, []);
+  assert.equal(JSON.stringify(preview).includes('preview-service-role-key'), false);
+
+  const production = resolveEnabledRouteConfig({
+    pathname: '/api/auth/setup-status',
+    method: 'GET',
+    env: {
+      ...COMMON,
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://user:pass@recruitos-test.supabase.co/path',
+    },
+  });
+  assert.equal(production.ready, false);
+  assert.deepEqual(production.invalidBindings, ['SUPABASE_URL']);
+  assert.deepEqual(production.missingBindings, []);
+});
+
 test('Preview documents require a separate document encryption key', () => {
   const env = {
     ...COMMON,

@@ -23,6 +23,21 @@ function validBase64Key(value) {
   return /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/.test(encoded);
 }
 
+function validSupabaseOrigin(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    return url.protocol === 'https:'
+      && Boolean(url.hostname)
+      && !url.username
+      && !url.password
+      && url.pathname === '/'
+      && !url.search
+      && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
 function isFamilyPath(path, root) {
   return path === root || path.startsWith(root + '/');
 }
@@ -215,6 +230,12 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_SETUP_TOKEN' : 'RECRUITOS_SETUP_TOKEN');
   }
   const invalidBindings = [];
+  if (route.group !== 'health') {
+    const supabaseUrlBinding = isPreview ? 'RECRUITOS_PREVIEW_SUPABASE_URL' : 'SUPABASE_URL';
+    if (hasText(env[supabaseUrlBinding]) && !validSupabaseOrigin(env[supabaseUrlBinding])) {
+      invalidBindings.push(supabaseUrlBinding);
+    }
+  }
   if (route.group === 'data-migration') {
     const encryptionBinding = isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY';
     const signingBinding = isPreview ? 'RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY' : 'RECRUITOS_BACKUP_SIGNING_KEY';
