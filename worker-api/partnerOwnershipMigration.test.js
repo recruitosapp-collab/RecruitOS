@@ -53,8 +53,8 @@ test('public partner RPCs are bounded, service-role-only and return allowlisted 
 });
 
 test('every security-definer function pins search_path and migration does not drop source tables', () => {
-  const functions = [...sql.matchAll(/create or replace function public\.[\s\S]*?\$function\$/gi)].map((m) => m[0]);
-  assert.ok(functions.length >= 7);
+  const functions = [...sql.matchAll(/create or replace function public\.[\s\S]*?security definer[\s\S]*?\$function\$/gi)].map((m) => m[0]);
+  assert.ok(functions.length >= 6);
   for (const body of functions) {
     assert.match(body, /security definer[\s\S]*?set search_path=pg_catalog,pg_temp/i);
   }
