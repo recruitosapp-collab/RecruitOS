@@ -42,7 +42,7 @@ Preview must not inherit Production Cashfree bindings or reuse any Production Ca
 
 - Reads and verifies the exact raw body using HMAC-SHA256 over timestamp + body.
 - Enforces the checkout/webhook byte ceiling while streaming the request body; an oversized `Content-Length` is rejected before reading, and chunked bodies are cancelled as soon as the limit is crossed.
-- If the provider includes a top-level event type, it must exactly match the normalized `payment_status` (`SUCCESS`, `FAILED` or `USER_DROPPED`). Unsupported or contradictory event names are rejected before order lookup; status-only payloads remain supported.
+- If the provider includes a top-level event type, it must be a non-empty string and must exactly match the normalized `payment_status` (`SUCCESS`, `FAILED` or `USER_DROPPED`). Unsupported or contradictory event names are rejected before order lookup; status-only payloads remain supported.
 - Uses an explicit webhook-secret override when configured, otherwise the required Cashfree API client secret. The fallback matches Cashfree's PG webhook-verification tool, which accepts App ID, Secret Key and the webhook signature/timestamp headers.
 - Resolves the order server-side and obtains its tenant from the stored order.
 - Verifies the provider order reference when present, amount in paise and INR currency.
