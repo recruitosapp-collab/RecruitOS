@@ -9,6 +9,8 @@ const jobId = '00000000-0000-4000-8000-000000000001';
 function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable = true, isPreview = false, workspace = null, documents = [] } = {}) {
   const jobs = new Map();
   const chunks = new Map();
+  const filesWritten = [];
+  const filesRemoved = [];
   const storePayloads = {
     workspace: workspace || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: {} },
     documents,
@@ -68,6 +70,8 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
         job.progress = { ...job.progress, sourceChunks: (job.progress.sourceChunks || 0) + 1 };
       } else if (kind === 'artifact') {
         job.progress = { ...job.progress, artifactChunks: (job.progress.artifactChunks || 0) + 1 };
+      } else if (kind === 'attachments') {
+        job.progress = { ...job.progress, attachmentChunks: (job.progress.attachmentChunks || 0) + 1 };
       } else if (kind === 'errors') {
         job.progress = { ...job.progress, errorChunks: (job.progress.errorChunks || 0) + 1 };
       }
@@ -108,12 +112,15 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
     stores: { async readStore(key) { return key === 'users' ? [user] : storePayloads[key] ?? null; } },
     files: {
       async read() { return 'data:text/plain;base64,QQ=='; },
-      async write() { return { privateFile: true, privateFileKey: '00000000-0000-4000-8000-000000000099', fileSize: 1, mimeType: 'text/plain' }; },
-      async remove() { return { deleted: true }; },
+      async write(dataUrl, fileKey) {
+        filesWritten.push({ dataUrl, fileKey });
+        return { privateFile: true, privateFileKey: fileKey || '00000000-0000-4000-8000-000000000099', fileSize: 1, mimeType: 'text/plain' };
+      },
+      async remove(fileKey) { filesRemoved.push(fileKey); return { deleted: true }; },
     },
     backupIntegrity: { async sign() { return { signature: 'test-signature' }; }, async verify() { return true; } },
   };
-  return { deps, repository, jobs, chunks, storePayloads, actorCalls, get ownerAssertionCalls() { return ownerAssertionCalls; } };
+  return { deps, repository, jobs, chunks, storePayloads, actorCalls, filesWritten, filesRemoved, get ownerAssertionCalls() { return ownerAssertionCalls; } };
 }
 
 function request(path, method = 'GET', body = undefined, extraHeaders = {}) {
@@ -808,10 +815,45 @@ test('private attachment import requires explicit authorization and re-encrypts 
   assert.equal((await preview.json()).summary.errorRows, 0);
   const commit = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
   assert.equal(commit.status, 200);
-  assert.equal(h.storePayloads.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000099');
+  const manifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
+  assert.equal(h.storePayloads.documents[0].privateFileKey, manifest.fileKey);
+  assert.equal(h.filesWritten[0].fileKey, manifest.fileKey);
   assert.equal(h.storePayloads.documents[0].attachmentDataUrl, undefined);
   assert.equal(h.storePayloads.documents[0].attachmentAvailable, true);
   assert.equal(h.storePayloads.documents[0].attachmentMissing, undefined);
+});
+
+test('attachment manifest is durable before storage write and retries reuse the same private object ID', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  const originalWrite = h.deps.files.write;
+  const attemptedKeys = [];
+  let loseFirstResponse = true;
+  h.deps.files.write = async (dataUrl, fileKey) => {
+    attemptedKeys.push(fileKey);
+    if (loseFirstResponse) {
+      loseFirstResponse = false;
+      throw new Error('simulated storage response loss after object acceptance');
+    }
+    return await originalWrite(dataUrl, fileKey);
+  };
+
+  const first = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(first.status, 503);
+  const manifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
+  assert.equal(attemptedKeys[0], manifest.fileKey);
+  assert.equal(h.filesRemoved.length, 0);
+  assert.equal(h.jobs.get(job.id).status, 'previewed');
+
+  const second = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(second.status, 200);
+  assert.equal(attemptedKeys[1], manifest.fileKey);
+  assert.equal(h.storePayloads.documents[0].privateFileKey, manifest.fileKey);
+  assert.equal(h.filesRemoved.length, 0);
 });
 
 test('import commit reconciles a lost RPC response before cleaning staged private files', async () => {
@@ -860,7 +902,7 @@ test('import commit preserves staged files when serialized reconciliation is una
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
-test('import commit cleans staged files after serialized reconciliation confirms an ambiguous RPC rolled back', async () => {
+test('confirmed rollback retains the durable attachment manifest for same-job retry', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
   let removeCalls = 0;
@@ -877,7 +919,9 @@ test('import commit cleans staged files after serialized reconciliation confirms
   assert.equal(body.code, 'DATA_MIGRATION_COMMIT_NOT_APPLIED');
   assert.equal(body.jobId, job.id);
   assert.equal(body.observedJobStatus, 'previewed');
-  assert.equal(removeCalls, 1);
+  assert.equal(body.attachmentsRetainedForRetry, true);
+  assert.equal(removeCalls, 0);
+  assert.equal(h.chunks.has(job.id + ':attachments:0'), true);
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
@@ -902,7 +946,7 @@ test('import commit retains staged files when serialized reconciliation does not
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
-test('import commit cleans staged files after a confirmed transaction conflict', async () => {
+test('confirmed transaction conflict retains staged attachments until the owner cancels the job', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
   let removeCalls = 0;
@@ -914,9 +958,18 @@ test('import commit cleans staged files after a confirmed transaction conflict',
   const response = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
   );
+  const body = await response.json();
   assert.equal(response.status, 409);
-  assert.equal(removeCalls, 1);
+  assert.equal(body.attachmentsRetainedForRetry, true);
+  assert.equal(removeCalls, 0);
   assert.equal(h.storePayloads.documents.length, 0);
+
+  const cancelled = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(cancelled.status, 200);
+  assert.equal((await cancelled.json()).job.status, 'cancelled');
+  assert.equal(removeCalls, 1);
 });
 
 test('authorized JSON export marks included private attachments available', async () => {
