@@ -205,7 +205,7 @@ test('owner consent mutation is tenant-scoped and derives the actor from the ses
   assert.equal(h.events.includes('reserve'), false);
 });
 
-test('tenant consent mutation rejects candidate scope and invalid idempotency metadata', async () => {
+test('tenant consent mutation rejects candidate scope, stale versions and invalid idempotency metadata', async () => {
   const h = harness();
   const invalidScope = await handleAiGenerationRoute(request({
     scope: 'candidate', subjectRef: snapshotId, action: 'grant',
