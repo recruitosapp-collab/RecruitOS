@@ -23,7 +23,6 @@ import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.j
 import { buildPreviewDiagnostics } from './worker-api/previewDiagnostics.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
-const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
 
 function validApiOrigin(value, allowedHost) {
   try {
@@ -44,10 +43,20 @@ function sameUrlOrigin(left, right) {
   try { return new URL(left).origin === new URL(right).origin; } catch { return false; }
 }
 
+function isRenderHostname(value) {
+  try {
+    const hostname = new URL(value).hostname.toLowerCase();
+    return hostname === 'onrender.com' || hostname.endsWith('.onrender.com');
+  } catch {
+    return false;
+  }
+}
+
 function previewBindingCollision(env) {
-  const productionApiOrigin = env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN;
+  const productionApiOrigin = env.RECRUITOS_API_ORIGIN || '';
   if (env.RECRUITOS_PREVIEW_API_ORIGIN
-    && sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, productionApiOrigin)) {
+    && (isRenderHostname(env.RECRUITOS_PREVIEW_API_ORIGIN)
+      || (productionApiOrigin && sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, productionApiOrigin)))) {
     return 'PREVIEW_API_ORIGIN_COLLISION';
   }
 
@@ -131,7 +140,7 @@ export default {
         env,
         incomingUrl.origin,
         previewBindingCollision(env),
-        PRODUCTION_API_ORIGIN,
+        env.RECRUITOS_API_ORIGIN || '',
       ), { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -461,12 +470,14 @@ export default {
     const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env);
     if (fallbackDisabledResponse) return fallbackDisabledResponse;
 
+    // The legacy fallback is retained only as an explicitly configured rollback
+    // path. Never infer a production origin or silently default to Render.
     const configuredApiOrigin = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN
-      : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
+      : env.RECRUITOS_API_ORIGIN;
     const allowedApiHost = isPreviewHost
       ? env.RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST
-      : (env.RECRUITOS_API_ORIGIN_ALLOWED_HOST || new URL(PRODUCTION_API_ORIGIN).hostname);
+      : env.RECRUITOS_API_ORIGIN_ALLOWED_HOST;
 
     if (isApiPath && configuredApiOrigin && !validApiOrigin(configuredApiOrigin, allowedApiHost)) {
       return Response.json({ error: 'RecruitOS API origin is misconfigured.' }, {
