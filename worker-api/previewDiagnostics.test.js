@@ -13,6 +13,7 @@ test('health-only Preview reports platform-admin routes disabled and ready=false
   assert.equal(result.healthReady, true);
   assert.equal(result.platformAdminRoutesEnabled, false);
   assert.equal(result.platformAdminReady, false);
+  assert.equal(result.localAiCompatibilityRoutesEnabled, false);
   assert.equal(result.legacyFallbackDisabled, true);
   assert.equal(result.productionBindingsPresent, false);
 });
