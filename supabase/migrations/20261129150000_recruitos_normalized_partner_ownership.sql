@@ -334,25 +334,34 @@ select public.recruitos_sync_partner_registry(tenant_id,payload,updated_at)
 from public.workspace_stores where store_key='workspace';
 
 -- Preserve historical assignments as archived references before adding foreign keys.
-update public.candidates set recruiter_id=null where recruiter_id is not null and btrim(recruiter_id)='';
-update public.candidates set vendor_id=null where vendor_id is not null and btrim(vendor_id)='';
-update public.submissions set recruiter_id=null where recruiter_id is not null and btrim(recruiter_id)='';
-update public.submissions set vendor_id=null where vendor_id is not null and btrim(vendor_id)='';
-update public.placements set recruiter_id=null where recruiter_id is not null and btrim(recruiter_id)='';
-update public.placements set vendor_id=null where vendor_id is not null and btrim(vendor_id)='';
-update public.requirements set recruiter_id=null where recruiter_id is not null and btrim(recruiter_id)='';
+alter table public.candidates
+  add column if not exists recruiter_registry_id text generated always as (nullif(btrim(recruiter_id),'')) stored,
+  add column if not exists vendor_registry_id text generated always as (nullif(btrim(vendor_id),'')) stored;
+alter table public.submissions
+  add column if not exists recruiter_registry_id text generated always as (nullif(btrim(recruiter_id),'')) stored,
+  add column if not exists vendor_registry_id text generated always as (nullif(btrim(vendor_id),'')) stored;
+alter table public.placements
+  add column if not exists recruiter_registry_id text generated always as (nullif(btrim(recruiter_id),'')) stored,
+  add column if not exists vendor_registry_id text generated always as (nullif(btrim(vendor_id),'')) stored;
+alter table public.requirements
+  add column if not exists recruiter_registry_id text generated always as (nullif(btrim(recruiter_id),'')) stored;
+alter table public.recruiter_incentives
+  add column if not exists recruiter_registry_id text generated always as (nullif(btrim(recruiter_record_id),'')) stored;
+alter table public.recruiter_incentive_events
+  add column if not exists recruiter_registry_id text generated always as (nullif(btrim(recruiter_record_id),'')) stored;
+
 
 insert into public.recruiters(
   tenant_id,recruiter_id,status,specialties,source_hash,source_kind,is_archived,archived_at
 )
 select tenant_id,recruiter_id,'Archived','[]'::jsonb,md5('legacy:'||recruiter_id),'legacy_reference',true,now()
 from (
-  select tenant_id,recruiter_id from public.candidates where recruiter_id is not null
-  union select tenant_id,recruiter_id from public.submissions where recruiter_id is not null
-  union select tenant_id,recruiter_id from public.placements where recruiter_id is not null
-  union select tenant_id,recruiter_id from public.requirements where recruiter_id is not null
-  union select tenant_id,recruiter_record_id from public.recruiter_incentives
-  union select tenant_id,recruiter_record_id from public.recruiter_incentive_events
+  select tenant_id,nullif(btrim(recruiter_id),'') from public.candidates where nullif(btrim(recruiter_id),'') is not null
+  union select tenant_id,nullif(btrim(recruiter_id),'') from public.submissions where nullif(btrim(recruiter_id),'') is not null
+  union select tenant_id,nullif(btrim(recruiter_id),'') from public.placements where nullif(btrim(recruiter_id),'') is not null
+  union select tenant_id,nullif(btrim(recruiter_id),'') from public.requirements where nullif(btrim(recruiter_id),'') is not null
+  union select tenant_id,nullif(btrim(recruiter_record_id),'') from public.recruiter_incentives where nullif(btrim(recruiter_record_id),'') is not null
+  union select tenant_id,nullif(btrim(recruiter_record_id),'') from public.recruiter_incentive_events where nullif(btrim(recruiter_record_id),'') is not null
 ) refs
 on conflict (tenant_id,recruiter_id) do nothing;
 
@@ -361,9 +370,9 @@ insert into public.vendors(
 )
 select tenant_id,vendor_id,'Archived',md5('legacy:'||vendor_id),'legacy_reference',true,now()
 from (
-  select tenant_id,vendor_id from public.candidates where vendor_id is not null
-  union select tenant_id,vendor_id from public.submissions where vendor_id is not null
-  union select tenant_id,vendor_id from public.placements where vendor_id is not null
+  select tenant_id,nullif(btrim(vendor_id),'') from public.candidates where nullif(btrim(vendor_id),'') is not null
+  union select tenant_id,nullif(btrim(vendor_id),'') from public.submissions where nullif(btrim(vendor_id),'') is not null
+  union select tenant_id,nullif(btrim(vendor_id),'') from public.placements where nullif(btrim(vendor_id),'') is not null
 ) refs
 on conflict (tenant_id,vendor_id) do nothing;
 
@@ -371,39 +380,39 @@ do $$
 begin
   if not exists (select 1 from pg_constraint where conrelid='public.candidates'::regclass and conname='candidates_recruiter_partner_fk') then
     alter table public.candidates add constraint candidates_recruiter_partner_fk
-      foreign key (tenant_id,recruiter_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
+      foreign key (tenant_id,recruiter_registry_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.candidates'::regclass and conname='candidates_vendor_partner_fk') then
     alter table public.candidates add constraint candidates_vendor_partner_fk
-      foreign key (tenant_id,vendor_id) references public.vendors(tenant_id,vendor_id) on delete restrict not valid;
+      foreign key (tenant_id,vendor_registry_id) references public.vendors(tenant_id,vendor_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.submissions'::regclass and conname='submissions_recruiter_partner_fk') then
     alter table public.submissions add constraint submissions_recruiter_partner_fk
-      foreign key (tenant_id,recruiter_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
+      foreign key (tenant_id,recruiter_registry_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.submissions'::regclass and conname='submissions_vendor_partner_fk') then
     alter table public.submissions add constraint submissions_vendor_partner_fk
-      foreign key (tenant_id,vendor_id) references public.vendors(tenant_id,vendor_id) on delete restrict not valid;
+      foreign key (tenant_id,vendor_registry_id) references public.vendors(tenant_id,vendor_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.placements'::regclass and conname='placements_recruiter_partner_fk') then
     alter table public.placements add constraint placements_recruiter_partner_fk
-      foreign key (tenant_id,recruiter_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
+      foreign key (tenant_id,recruiter_registry_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.placements'::regclass and conname='placements_vendor_partner_fk') then
     alter table public.placements add constraint placements_vendor_partner_fk
-      foreign key (tenant_id,vendor_id) references public.vendors(tenant_id,vendor_id) on delete restrict not valid;
+      foreign key (tenant_id,vendor_registry_id) references public.vendors(tenant_id,vendor_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.requirements'::regclass and conname='requirements_recruiter_partner_fk') then
     alter table public.requirements add constraint requirements_recruiter_partner_fk
-      foreign key (tenant_id,recruiter_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
+      foreign key (tenant_id,recruiter_registry_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.recruiter_incentives'::regclass and conname='recruiter_incentives_recruiter_partner_fk') then
     alter table public.recruiter_incentives add constraint recruiter_incentives_recruiter_partner_fk
-      foreign key (tenant_id,recruiter_record_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
+      foreign key (tenant_id,recruiter_registry_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.recruiter_incentive_events'::regclass and conname='recruiter_incentive_events_recruiter_partner_fk') then
     alter table public.recruiter_incentive_events add constraint recruiter_incentive_events_recruiter_partner_fk
-      foreign key (tenant_id,recruiter_record_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
+      foreign key (tenant_id,recruiter_registry_id) references public.recruiters(tenant_id,recruiter_id) on delete restrict not valid;
   end if;
 end;
 $$;
@@ -565,8 +574,8 @@ begin
       where r.tenant_id=p_tenant_id and r.is_archived=false and r.source_kind='workspace'
         and (v_status is null or lower(r.status)=v_status)
         and (v_query='' or not exists (
-          select 1 from regexp_split_to_table(v_query,'\s+') term
-          where term<>'' and position(term in lower(concat_ws(' ',r.recruiter_id,r.recruiter_code,r.status,r.specialties::text,r.target::text)))=0
+          select 1 from regexp_split_to_table(v_query,'\s+') as terms(term)
+          where terms.term<>'' and position(terms.term in lower(concat_ws(' ',r.recruiter_id,r.recruiter_code,r.status,r.specialties::text,r.target::text)))=0
         ))
       order by r.updated_at desc nulls last,r.recruiter_id
       limit p_limit offset p_offset
@@ -591,8 +600,8 @@ begin
       where v.tenant_id=p_tenant_id and v.is_archived=false and v.source_kind='workspace'
         and (v_status is null or lower(v.status)=v_status)
         and (v_query='' or not exists (
-          select 1 from regexp_split_to_table(v_query,'\s+') term
-          where term<>'' and position(term in lower(concat_ws(' ',v.vendor_id,v.vendor_code,v.company_name,v.status,v.specialty,v.commission_percent::text)))=0
+          select 1 from regexp_split_to_table(v_query,'\s+') as terms(term)
+          where terms.term<>'' and position(terms.term in lower(concat_ws(' ',v.vendor_id,v.vendor_code,v.company_name,v.status,v.specialty,v.commission_percent::text)))=0
         ))
       order by v.updated_at desc nulls last,v.vendor_id
       limit p_limit offset p_offset
