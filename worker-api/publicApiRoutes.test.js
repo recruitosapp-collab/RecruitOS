@@ -264,7 +264,9 @@ test('webhook creation fails closed when the platform egress allowlist is malfor
 
 
 test('owner-only integration role list returns a minimal role projection', async () => {
-  const context = makeContext();
+  const context = makeContext({ stores: { readStore: async (key) => key === 'users'
+    ? [{ id: ownerId, active: true, isOwner: true }]
+    : [{ id: 'owner', name: 'Owner', active: true, modules: ['Requirements'], canEdit: true, canManageTeam: true, secretInternal: 'never-return' }] } });
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/roles', {
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43) },
   }), context);
