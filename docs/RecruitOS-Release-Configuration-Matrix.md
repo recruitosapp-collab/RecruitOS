@@ -63,7 +63,7 @@ The Production workflow is now manual-dispatch only, restricted to `main`, requi
 
 ## Current evidence and blockers
 
-- Focused Node 22.16.0 tests for API-origin policy and private-file rollback: **10/10 passed**.
+- Focused Node 22.16.0 tests for API-origin policy, private-file rollback and legacy scrypt password compatibility: **13/13 passed**.
 - Route integration regression tests were added but have not been run in the full repository runner.
 - Full `npm test`, lint and Vite build were not run; no complete local checkout/dependency tree is available.
 - The RecruitOS-specific Cloudflare account/API connector is not exposed in this execution. The connector for another project was not used.
