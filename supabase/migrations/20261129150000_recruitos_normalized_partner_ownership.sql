@@ -586,8 +586,8 @@ begin
     where v.tenant_id=p_tenant_id and v.is_archived=false and v.source_kind='workspace'
       and (v_status is null or lower(v.status)=v_status)
       and (v_query='' or not exists (
-        select 1 from regexp_split_to_table(v_query,'\s+') term
-        where term<>'' and position(term in lower(concat_ws(' ',v.vendor_id,v.vendor_code,v.company_name,v.status,v.specialty,v.commission_percent::text)))=0
+        select 1 from regexp_split_to_table(v_query,'\s+') as terms(term)
+        where terms.term<>'' and position(terms.term in lower(concat_ws(' ',v.vendor_id,v.vendor_code,v.company_name,v.status,v.specialty,v.commission_percent::text)))=0
       ));
     select coalesce(jsonb_agg(row_data order by updated_at desc nulls last,vendor_id),'[]'::jsonb)
       into v_rows
