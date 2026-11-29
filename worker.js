@@ -9,6 +9,9 @@ import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
+import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
+import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
+import { deliverDueWebhooks, parseWebhookAllowedHosts } from './worker-api/webhookDelivery.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -60,8 +63,13 @@ function previewBindingCollision(env) {
     && env.RECRUITOS_PREVIEW_SETUP_TOKEN === env.RECRUITOS_SETUP_TOKEN) {
     return 'PREVIEW_SETUP_TOKEN_COLLISION';
   }
+  if (env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY && env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY
+    && env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY === env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) {
+    return 'PREVIEW_WEBHOOK_KEY_COLLISION';
+  }
   if (env.SUPABASE_URL || env.SUPABASE_SECRET_KEY
-    || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN) {
+    || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN
+    || env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) {
     return 'PREVIEW_PRODUCTION_BINDINGS_PRESENT';
   }
   return '';
@@ -203,12 +211,16 @@ export default {
         documentEncryptionKey: env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY,
         setupToken: env.RECRUITOS_PREVIEW_SETUP_TOKEN || '',
         privateDocumentsBucket: env.RECRUITOS_PREVIEW_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
+        webhookEncryptionKey: env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY || '',
+        webhookAllowedHosts: env.RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS || '',
       } : {
         supabaseUrl: env.SUPABASE_URL,
         serviceRoleKey: env.SUPABASE_SECRET_KEY,
         documentEncryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
         setupToken: env.RECRUITOS_SETUP_TOKEN || '',
         privateDocumentsBucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
+        webhookEncryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || '',
+        webhookAllowedHosts: env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS || '',
       };
 
       try {
@@ -247,6 +259,30 @@ export default {
           case 'settings':
             nativeResponse = await handleSettingsRoute(request, { sessions, stores });
             break;
+          case 'public-api': {
+            const repository = createPublicApiRepository({
+              supabaseUrl: runtimeBindings.supabaseUrl,
+              serviceRoleKey: runtimeBindings.serviceRoleKey,
+            });
+            const publicApiEnv = {
+              ...env,
+              RECRUITOS_WEBHOOK_ENCRYPTION_KEY: runtimeBindings.webhookEncryptionKey,
+              RECRUITOS_WEBHOOK_ALLOWED_HOSTS: runtimeBindings.webhookAllowedHosts,
+            };
+            nativeResponse = await handlePublicApiRoute(request, {
+              tenantId: tenantResolution.tenantId,
+              runtimeTenantId: tenantResolution.tenantId,
+              isPreview: isPreviewHost,
+              sessions,
+              stores,
+              repository,
+              createStoresForTenant: (tenantId) => createTenantStoreRepository({ ...repositoryConfig, tenantId }),
+              env: publicApiEnv,
+              cryptoImpl: globalThis.crypto,
+              now: () => Date.now(),
+            });
+            break;
+          }
           default:
             return Response.json({
               error: 'This Worker route family has no registered handler.',
@@ -361,5 +397,43 @@ export default {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
+  },
+  async scheduled(controller, env, ctx) {
+    const deliveryEnvironment = String(env.RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT || '').trim().toLowerCase();
+    if (env.RECRUITOS_WEBHOOK_DELIVERY_ENABLED !== 'true'
+      || !['production', 'preview'].includes(deliveryEnvironment)) return;
+    const isPreview = deliveryEnvironment === 'preview';
+    if (isPreview && previewBindingCollision(env)) return;
+    const runtimeBindings = isPreview ? {
+      supabaseUrl: env.RECRUITOS_PREVIEW_SUPABASE_URL,
+      serviceRoleKey: env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY,
+      webhookEncryptionKey: env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY,
+      webhookAllowedHosts: env.RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS,
+    } : {
+      supabaseUrl: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SECRET_KEY,
+      webhookEncryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
+      webhookAllowedHosts: env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS,
+    };
+    const allowedHosts = parseWebhookAllowedHosts(runtimeBindings.webhookAllowedHosts);
+    if (!runtimeBindings.supabaseUrl || !runtimeBindings.serviceRoleKey
+      || !runtimeBindings.webhookEncryptionKey || !allowedHosts) return;
+    const task = (async () => {
+      const repository = createPublicApiRepository({
+        supabaseUrl: runtimeBindings.supabaseUrl,
+        serviceRoleKey: runtimeBindings.serviceRoleKey,
+      });
+      await deliverDueWebhooks({
+        repository,
+        encryptionKey: runtimeBindings.webhookEncryptionKey,
+        environment: deliveryEnvironment,
+        allowedHosts,
+        limit: 20,
+      });
+    })().catch(() => {
+      console.warn('[RecruitOS webhook dispatcher]', { code: 'WEBHOOK_DELIVERY_BATCH_FAILED' });
+    });
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(task);
+    else await task;
   },
 };
