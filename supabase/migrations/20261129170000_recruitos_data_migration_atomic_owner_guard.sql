@@ -57,7 +57,7 @@ language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
   perform public.recruitos_assert_integration_owner(p_tenant_id, p_actor_user_id);
   return public.recruitos_append_data_migration_chunk(
-    p_tenant_id, p_job_id, p_chunk_kind, p_chunk_index, p_checksum, p_payload
+    p_tenant_id, p_actor_user_id, p_job_id, p_chunk_kind, p_chunk_index, p_checksum, p_payload
   );
 end;
 $$;
