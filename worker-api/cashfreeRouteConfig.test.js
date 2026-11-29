@@ -37,10 +37,10 @@ test('Cashfree sandbox routes require explicit flag, sandbox mode and all dedica
   const missing = resolveEnabledRouteConfig({
     pathname: '/api/billing/cashfree/webhook',
     method: 'POST',
-    env: { ...prod, CASHFREE_ENV: 'sandbox', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret', [flag]: 'true' },
+    env: { ...prod, CASHFREE_ENV: 'sandbox', CASHFREE_CLIENT_ID: 'id', [flag]: 'true' },
   });
   assert.equal(missing.ready, false);
-  assert.ok(missing.missingBindings.includes('CASHFREE_ENV'));
+  assert.ok(missing.missingBindings.includes('CASHFREE_CLIENT_SECRET'));
 });
 
 test('Cashfree webhook route can use the required API client secret when no override is configured', () => {
