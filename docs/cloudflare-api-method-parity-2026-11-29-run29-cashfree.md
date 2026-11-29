@@ -12,7 +12,7 @@ This addendum records the Worker-native Cashfree sandbox routes added after the 
 | POST | `/api/billing/cashfree/ai-topups` | Owner-authenticated published AI-credit package order creation |
 | POST | `/api/billing/cashfree/webhook` | Public signed webhook ingress and payment reconciliation |
 
-The family is reserved when disabled and returns 501 rather than falling through to Node/Render. The flag is exact-string opt-in: `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED=true`. It is not set by this source change.
+The family is reserved when disabled and returns 501 rather than falling through to Node/Render. The flag is exact-string opt-in: `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED=true`; `wrangler.jsonc` explicitly sets it to `false` and this change adds no secret values.
 
 ## Security contract
 
