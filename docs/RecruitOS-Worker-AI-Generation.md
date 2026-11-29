@@ -30,7 +30,7 @@ AI output is an editable draft. The handler does not change candidates, send ema
 3. The Worker derives the actor from the authenticated session; client-supplied tenant/actor IDs are ignored.
 4. `recruitos_set_ai_processing_consent` locks the tenant AI-credit/consent transaction, verifies an active `role_key='owner'` membership and the active owner snapshot, then writes the consent row and append-only event.
 5. `recruitos_authorize_ai_processing` verifies the current tenant grant and writes a metadata-only generation audit event before Gemini receives the structured JD prompt.
-6. Withdrawal is idempotent and blocks subsequent Gemini requests. Existing generated drafts are not deleted.
+6. Withdrawal is idempotent and blocks requests whose consent authorization runs after the withdrawal. A request already authorized before withdrawal may finish in flight; existing generated drafts are not deleted.
 
 ## Durable call order
 
