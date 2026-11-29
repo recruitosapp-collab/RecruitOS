@@ -669,8 +669,8 @@ test('lists Recruiters and Vendors through the fixed-tenant partner registry RPC
   assert.equal(recruiters.rows[0].recruiterCode, 'REC-001');
   assert.equal(vendors.rows[0].companyName, 'Northstar Talent');
   assert.deepEqual(calls.map((call) => call.path.split('/').at(-1)), [
-    'recruitos_list_partner_workspace_registry',
-    'recruitos_list_partner_workspace_registry',
+    'recruitos_list_partner_registry',
+    'recruitos_list_partner_registry',
   ]);
   for (const call of calls) {
     assert.equal(call.body.p_tenant_id, config.tenantId);
