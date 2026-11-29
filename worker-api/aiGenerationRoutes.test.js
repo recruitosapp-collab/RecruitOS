@@ -154,6 +154,16 @@ test('Gemini generation requires an editable AI Assistant role', async () => {
   assert.equal((await handleAiGenerationRoute(request(jdInput()), viewer)).status, 403);
 });
 
+test('Gemini requirement generation also requires Requirements module access', async () => {
+  const member = { id: ownerId, isOwner: false, roleId: 'ai-only', active: true };
+  const h = harness({ actor: member, roles: [{ id: 'ai-only', modules: ['AI Assistant'], canEdit: true }] });
+  const response = await handleAiGenerationRoute(request(jdInput()), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'GEMINI_REQUIREMENT_PERMISSION_REQUIRED');
+  assert.equal(h.events.includes('read:workspace'), false);
+  assert.equal(h.events.includes('reserve'), false);
+});
+
 test('workspace owner can read tenant consent even when Gemini provider secret is absent', async () => {
   const h = harness({
     providerReady: false,
