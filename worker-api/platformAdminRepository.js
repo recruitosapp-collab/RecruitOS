@@ -1,4 +1,4 @@
-const EMAIL_PATTERN = /^\\S+@\\S+\\.\\S+$/;
+const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
 function projectOrigin(value) {
   let url;
@@ -14,7 +14,7 @@ function projectOrigin(value) {
 export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = globalThis.fetch } = {}) {
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
-  if (!secret || secret.length > 4096 || /[\\r\\n]/.test(secret)) {
+  if (!secret || secret.length > 4096 || /[\r\n]/.test(secret)) {
     throw new Error('RecruitOS Supabase service key is invalid.');
   }
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS platform-admin transport is unavailable.');
