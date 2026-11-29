@@ -12,6 +12,7 @@ import Billing from './Billing'
 import DataMigrationPanel from './DataMigrationPanel'
 
 import { useEffect, useState } from 'react'
+import { scheduledInterviewsInPeriod } from './interviewMetrics'
 import { readDocuments } from './documentStorage'
 import { readWorkspace, readWorkspaceSettings, writeWorkspace } from './workspaceStorage'
 import { invoiceAdjustedTotal } from './invoiceTotals'
@@ -308,7 +309,7 @@ const convertToClient = (id) => {
     { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: '▣', tone: 'blue' },
     { label: 'Active Requirements', page: 'Requirements', value: activeRequirements.length.toLocaleString('en-IN'), change: requirements.length + ' total roles', icon: '▧', tone: 'purple' },
     { label: 'Candidate Profiles', page: 'Candidates', value: candidates.length.toLocaleString('en-IN'), change: candidates.filter((candidate) => candidate.status === 'Interview').length + ' at interview', icon: '♙', tone: 'green' },
-    { label: 'Interviews Scheduled', page: 'Interviews', value: interviews.filter((item) => item.status !== 'Completed' && inDashboardPeriod(item.date)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: '◷', tone: 'orange' },
+    { label: 'Interviews Scheduled', page: 'Interviews', value: scheduledInterviewsInPeriod(interviews, inDashboardPeriod).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: '◷', tone: 'orange' },
     { label: 'Joined Placements', page: 'Placements', value: placements.filter((item) => item.status === 'Joined' && inDashboardPeriod(item.joiningDate)).length.toLocaleString('en-IN'), change: dashboardPeriod, icon: '✓', tone: 'green' },
     { label: 'Invoice Value', page: 'Invoices', value: money(invoices.reduce((sum, invoice) => sum + invoiceAdjustedTotal(invoice), 0)), change: invoices.length + ' invoices recorded', icon: '₹', tone: 'blue' },
     { label: 'Active Vendors', page: 'Vendors', value: (workspaceData.Vendors || []).filter((vendor) => vendor.status === 'Active').length.toLocaleString('en-IN'), change: (workspaceData.Vendors || []).length + ' vendors', icon: '♧', tone: 'purple' },
