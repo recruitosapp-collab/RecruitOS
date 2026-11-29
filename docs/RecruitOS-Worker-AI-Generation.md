@@ -23,7 +23,7 @@ Status: current-foundation integration branch / Draft PR. Not enabled in Product
 
 ## Database dependency
 
-Apply only in disposable PostgreSQL staging, in this order:
+Apply only in disposable PostgreSQL staging, after the current Platform Foundation and Data Migration migrations (including 20261129170000 and 20261129180000), in this order:
 1. Current tenant/session schema and ai_credit_ledger.
 2. 20261129190000_recruitos_ai_credit_reservations.sql.
 3. 20261129191000_recruitos_ai_credit_ledger_semantics.sql.
