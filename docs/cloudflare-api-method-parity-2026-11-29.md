@@ -129,3 +129,36 @@ Current inventory: **24/43 native registrations (55.8%)**; **19 missing** Platfo
 Read-only Cloudflare settings for production Worker `recruitos` show version 27 (deployed 2026-11-25 08:04 UTC), ASSETS present, and `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false` (fallback permitted). No `RECRUITOS_WORKER_*` native route flags or `RECRUITOS_ALLOWED_ORIGINS` binding are present. Therefore the native health flag is not ready to enable; production `/api/health` remains Node/Render-backed. The existing PR #188 preview script has synthetic production-named bindings, an invalid Supabase host, no secrets and no ASSETS, so it is not a valid authenticated staging environment. Do not use it to claim CRUD or frontend acceptance.
 
 The Run 22 exact Worker source blob is `857c5e5c3fe88ce1a6be393e03905705e670ec7d`; route registry blob remains `77114d5fef58288e01978d330fa2459cf8d5d680`. See [Run 22 ancestry and cutover evidence](Worker-Open-PR-Ancestry-2026-11-29-run22.md) for the 223-open-PR graph, 75-branch ancestry matrix and current Render/Cloudflare snapshots.
+
+
+## Combined Public API and Data Migration child integration
+
+The combined child branch is based on the current Public API integration branch (PR #245), which itself is based on the latest Platform Foundation head (PR #188). It preserves one `worker-api/routeConfig.js` registry and one `worker.js` dispatcher; it does not replace either file wholesale.
+
+### Route-family ordering and flags
+
+- `public-api`: `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED`, explicitly `false` in Wrangler defaults.
+- `data-migration`: `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED`, explicitly `false` in Wrangler defaults.
+- The Data Migration family is matched before the broad Public API `/api/integrations` family so its owner-session paths cannot be shadowed.
+- Data Migration remains reserved while disabled and returns a fail-closed 501 response; it never falls through to the legacy Render proxy.
+- Public API Bearer credentials authorize only the Public API scopes and do not authorize Data Migration jobs, error reports or private document attachments.
+
+### Data Migration route contract
+
+| Method | Path | Authorization / behavior |
+|---|---|---|
+| GET, POST | `/api/integrations/data-migration/jobs` | Owner session; list or create tenant-scoped job |
+| GET | `/api/integrations/data-migration/jobs/:jobId` | Owner session; tenant/job-bound status |
+| GET | `/api/integrations/data-migration/jobs/:jobId/events` | Owner session; append-only audit events |
+| GET | `/api/integrations/data-migration/jobs/:jobId/errors` | Owner session; row-level error report |
+| GET | `/api/integrations/data-migration/jobs/:jobId/download` | Owner session; export archive chunks |
+| POST | `/api/integrations/data-migration/jobs/:jobId/chunks` | Owner session; resumable encrypted source chunk |
+| POST | `/api/integrations/data-migration/jobs/:jobId/preview` | Owner session; dry-run validation and duplicate report |
+| POST | `/api/integrations/data-migration/jobs/:jobId/commit` | Owner session; idempotent tenant-scoped import |
+| POST | `/api/integrations/data-migration/jobs/:jobId/cancel` | Owner session; cancel uncommitted job |
+
+Production requires its own Supabase URL/service key/tenant ID, document-encryption key and archive-signing key. Preview uses separate Preview Supabase/tenant/encryption/signing bindings. Preview/Production binding collisions are rejected before storage access; both 32-byte base64 keys must be canonical and distinct. The Data Migration flag remains off by default.
+
+### Retention and validation
+
+No scheduled handler or Wrangler Cron trigger is included. Physical encrypted-payload cleanup is deferred to a separately reviewed maintenance release with an operational owner. The four SQL migrations are source-only. Full Node tests/build/lint, disposable PostgreSQL replay/rollback/concurrency, and authenticated isolated two-tenant Cloudflare import/export/attachment E2E remain release gates.
