@@ -172,7 +172,9 @@ Before enabling the feature:
 
 ## Admin UI
 
-No Admin > Integrations UI is included in this increment. The owner-only management API is implemented first to avoid conflicting with parallel Worker entrypoint/UI branches. A later UI can consume these routes without exposing the service-role key or raw secrets after creation.
+The owner-only **Admin > API & Webhooks** page is included in the canonical Worker integration branch. It consumes the existing owner management routes for role discovery, API-key create/list/rotate/revoke, webhook event discovery, subscription create/list/rotate/test/revoke and delivery history. The UI does not call Supabase directly, does not persist one-time API/signing secrets in local or session storage, and displays a newly issued secret only in component memory until the owner dismisses the notice or leaves the page.
+
+The page is owner-gated in navigation and the server still revalidates the active owner membership for every request; UI gating is not an authorization boundary. When the Worker route flag is off, the UI reports the native 501 disabled response and creates no credentials. A queued test event is explicitly labelled queued, not delivered: the scheduled dispatcher and DNS-pinned egress gateway remain separate release gates.
 
 
 ## Current canonical Worker integration
