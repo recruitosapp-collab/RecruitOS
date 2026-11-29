@@ -13,9 +13,9 @@ Tenant identity comes only from the verified Bearer credential and Worker-owned 
 
 ## Invoice projection
 
-The normalized invoice registry returns invoice ID/number, client and agreement IDs, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, line-item count, adjustment count and timestamps. It excludes client names, GSTIN, billing addresses, candidate names/IDs, line-item descriptions, adjustment reasons, document asset IDs and internal notes.
+The normalized invoice registry returns invoice ID/number, client and agreement IDs, issue/due dates, currency, subtotal/tax/TDS/total/balance/creditBalance, status, line-item count, adjustment count and timestamps. It excludes client names, GSTIN, billing addresses, candidate names/IDs, line-item descriptions, adjustment reasons, document asset IDs and internal notes.
 
-Balance is calculated from the base invoice total, issued debit/credit notes and active payment allocations. Voided payments do not reduce the outstanding balance.
+Balance is calculated from the base invoice total, issued debit/credit notes and active payment allocations. `creditBalance` reflects an issued credit-note amount beyond the invoice gross, matching the Finance UI calculation. Voided payments do not reduce the outstanding balance; an issued credit note may leave a credit balance even when the outstanding balance is zero.
 
 ## Collection projection
 
