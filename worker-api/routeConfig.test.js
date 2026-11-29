@@ -470,6 +470,13 @@ test('Gemini consent routes do not require a Gemini provider secret and do not r
   assert.equal(consent.group, 'ai-generation');
   assert.equal(consent.ready, true);
   assert.deepEqual(consent.missingBindings, []);
+  const consentWrite = resolveEnabledRouteConfig({
+    pathname: '/api/ai/gemini/consent',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED'),
+  });
+  assert.equal(consentWrite.ready, true);
+  assert.deepEqual(consentWrite.allowedMethods, ['GET', 'POST']);
 
   const local = resolveEnabledRouteConfig({
     pathname: '/api/ai/generate',
