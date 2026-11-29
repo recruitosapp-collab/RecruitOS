@@ -115,3 +115,22 @@ The integration branch was fast-forwarded from 0ade86a3a43147a1968301ed05c054549
 - No other source PR was merged or closed by this run.
 - No production DB writes/migrations or Preview-to-production data copy.
 - No Render or Cloudflare production settings/deployments changed.
+
+
+## Expanded keyword-sliced branch comparison
+
+A second pass searched branch names under worker, cloudflare, tenant, migration, public-api, webhook, billing, route and cutover. The union contained 148 unique branch refs; all were compared with main. Across this expanded set, 130 have main as exact merge base and 0 behind; 18 are diverged. The 69 Worker-named subset above remains 58 main-ancestor / 11 diverged.
+
+The 7 additional diverged refs outside the Worker-named subset are:
+
+| Branch | Ahead | Behind | Exact merge base |
+|---|---:|---:|---|
+| codex/harden-tenant-membership-sync-search-path-20261127 | 830 | 190 | 49da3a27bcbf6578707fc375585223d3f5024480 |
+| codex/tenant-isolation-foundation | 804 | 190 | 49da3a27bcbf6578707fc375585223d3f5024480 |
+| codex/tenant-registry-preflight | 813 | 190 | 49da3a27bcbf6578707fc375585223d3f5024480 |
+| codex/tenant-session-rpc-active-membership-guard-20261127 | 821 | 190 | 49da3a27bcbf6578707fc375585223d3f5024480 |
+| codex/tenant-session-rpc-membership-guard | 819 | 190 | 49da3a27bcbf6578707fc375585223d3f5024480 |
+| codex/core-agreement-invoice-billing-models | 896 | 190 | 49da3a27bcbf6578707fc375585223d3f5024480 |
+| codex/cloudflare-edge-health-route | 2 | 11 | 7017a2a8e05f3e1eea9d2b910cceeff1cf89ebbd |
+
+The remaining keyword-matched branches outside the 69 Worker-named subset share the exact main merge base and have 0 behind. Duplicate branch names across search slices were counted once. No branch was merged as part of this comparison.
