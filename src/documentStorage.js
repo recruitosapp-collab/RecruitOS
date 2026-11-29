@@ -1,6 +1,15 @@
 const DATABASE = 'recruitos-document-library'
 const STORE = 'documents'
 
+async function responseError(response, fallback) {
+  try {
+    const payload = await response.json()
+    return payload.error || payload.message || `${fallback} (HTTP ${response.status})`
+  } catch {
+    return `${fallback} (HTTP ${response.status})`
+  }
+}
+
 function openDatabase() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1)
@@ -24,12 +33,12 @@ async function sendDocuments(documents) {
     method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ documents }),
   })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not migrate documents.')
+  if (!response.ok) throw new Error(await responseError(response, 'Could not migrate documents.'))
 }
 
 export async function readDocuments() {
   const response = await fetch('/api/documents', { credentials: 'same-origin' })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not load documents.')
+  if (!response.ok) throw new Error(await responseError(response, 'Could not load documents.'))
   const result = await response.json()
   if (result.initialized) return result.documents.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   const legacy = await readLegacyDocuments()
@@ -42,12 +51,12 @@ export async function writeDocument(record) {
     method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ document: record }),
   })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not save document.')
+  if (!response.ok) throw new Error(await responseError(response, 'Could not save document.'))
 }
 
 export async function removeDocument(id) {
   const response = await fetch(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' })
-  if (!response.ok) throw new Error((await response.json()).error || 'Could not delete document.')
+  if (!response.ok) throw new Error(await responseError(response, 'Could not delete document.'))
 }
 
 export async function updateDocumentRetention(id, status, reason = '') {
@@ -55,7 +64,7 @@ export async function updateDocumentRetention(id, status, reason = '') {
     method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status, reason }),
   })
+  if (!response.ok) throw new Error(await responseError(response, 'Could not update the CV retention review.'))
   const result = await response.json()
-  if (!response.ok) throw new Error(result.error || 'Could not update the CV retention review.')
   return result.document
 }
