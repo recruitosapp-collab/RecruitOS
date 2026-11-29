@@ -353,3 +353,26 @@ test('requires the explicit candidate PII scope for candidate and submission tex
     assert.equal(storeReads, 0, 'PII-backed search must be rejected before tenant reads');
   }
 });
+
+
+test('validates the maximum public list offset before tenant store creation', async () => {
+  const boundary = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements?page=500001&per_page=1', {
+    headers: { Authorization: bearer },
+  }), makeContext());
+  assert.equal(boundary.status, 200);
+  assert.equal((await boundary.json()).pagination.page, 500001);
+
+  let storeFactoryCalls = 0;
+  const beyond = makeContext({
+    createStoresForTenant: () => {
+      storeFactoryCalls += 1;
+      return { readStore: async () => [] };
+    },
+  });
+  const rejected = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements?page=500002&per_page=1', {
+    headers: { Authorization: bearer },
+  }), beyond);
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).error.code, 'INVALID_QUERY');
+  assert.equal(storeFactoryCalls, 0);
+});
