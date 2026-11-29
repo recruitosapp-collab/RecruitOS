@@ -60,16 +60,35 @@ export async function decryptWebhookSecret(ciphertext, iv, encodedKey, cryptoImp
   return new TextDecoder('utf-8', { fatal: true }).decode(clear);
 }
 
-export function isSafeWebhookEndpoint(value) {
+export function parseWebhookAllowedHosts(value) {
+  if (typeof value !== 'string') return null;
+  const entries = value.split(',').map((item) => item.trim().toLowerCase());
+  if (!entries.length || entries.length > 50 || entries.some((item) => !item)) return null;
+  const hosts = new Set();
+  for (const hostname of entries) {
+    if (hostname.length > 253 || hostname.endsWith('.') || hostname.includes('*')) return null;
+    if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(hostname)) return null;
+    if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.home', '.lan', '.arpa'].some((suffix) => hostname.endsWith(suffix))) return null;
+    if (/(^|\\.)example\\.(com|net|org)$/.test(hostname) || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(hostname)) return null;
+    let parsed;
+    try { parsed = new URL('https://' + hostname); } catch { return null; }
+    if (parsed.hostname !== hostname || parsed.port || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
+    hosts.add(hostname);
+  }
+  return hosts.size ? hosts : null;
+}
+
+export function isSafeWebhookEndpoint(value, allowedHosts) {
+  if (!(allowedHosts instanceof Set) || allowedHosts.size === 0) return false;
   let url;
   try { url = new URL(String(value || '').trim()); } catch { return false; }
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return false;
   if (url.port && url.port !== '443') return false;
   if (!hostname || hostname === 'localhost' || hostname.includes(':') || !hostname.includes('.')) return false;
-  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example'].some((suffix) => hostname.endsWith(suffix))) return false;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return false;
-  return true;
+  if (['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.home', '.lan', '.arpa'].some((suffix) => hostname.endsWith(suffix))) return false;
+  if (/(^|\\.)example\\.(com|net|org)$/.test(hostname) || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(hostname)) return false;
+  return allowedHosts.has(hostname);
 }
 
 export async function signWebhookPayload(secret, timestamp, deliveryId, body, cryptoImpl = globalThis.crypto) {
@@ -119,12 +138,14 @@ export async function deliverDueWebhooks({
   random = Math.random,
   limit = 20,
   environment,
+  allowedHosts,
 } = {}) {
   if (!repository || typeof repository.claimDueWebhookDeliveries !== 'function'
     || typeof repository.completeWebhookDelivery !== 'function') {
     throw new TypeError('Webhook delivery repository is incomplete.');
   }
   decodeBase64(encryptionKey);
+  if (!(allowedHosts instanceof Set) || allowedHosts.size === 0) throw new TypeError('Webhook destination allowlist is invalid.');
   if (!['production', 'preview'].includes(String(environment))) throw new TypeError('Webhook delivery environment is invalid.');
   const claimed = await repository.claimDueWebhookDeliveries(Math.max(1, Math.min(50, Number(limit) || 20)), environment);
   if (!Array.isArray(claimed)) throw new Error('Webhook delivery claim returned an invalid result.');
@@ -143,7 +164,7 @@ export async function deliverDueWebhooks({
     let retryAfterMs = 0;
     let delivered = false;
     try {
-      if (!isSafeWebhookEndpoint(row.endpoint_url)) throw Object.assign(new Error('Invalid webhook destination.'), { code: 'INVALID_ENDPOINT', retryable: false });
+      if (!isSafeWebhookEndpoint(row.endpoint_url, allowedHosts)) throw Object.assign(new Error('Invalid webhook destination.'), { code: 'INVALID_ENDPOINT', retryable: false });
       const body = JSON.stringify({
         id: row.event_id,
         type: row.event_type,
