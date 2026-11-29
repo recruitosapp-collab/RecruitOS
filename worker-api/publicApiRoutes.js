@@ -160,6 +160,22 @@ async function ownerContext(request, { sessions, stores, now }) {
   }
 }
 
+async function handleIntegrationRoleList(request, context) {
+  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
+  const owner = await ownerContext(request, context);
+  if (owner.response) return owner.response;
+  const roles = owner.roles.filter((role) => role && typeof role.id === 'string' && role.active !== false)
+    .map((role) => ({
+      id: role.id,
+      name: String(role.name || role.label || role.id).slice(0, 80),
+      modules: Array.isArray(role.modules) ? role.modules.filter((module) => typeof module === 'string').slice(0, 30) : [],
+      canEdit: role.canEdit === true,
+      canManageTeam: role.canManageTeam === true,
+      active: role.active !== false,
+    }));
+  return json({ roles });
+}
+
 function validateScopes(scopes, roles, roleId) {
   if (!Array.isArray(scopes) || !scopes.length || scopes.length > 20) return 'Choose one or more supported read scopes.';
   const unique = [...new Set(scopes)];
@@ -520,6 +536,7 @@ export async function handlePublicApiRoute(request, context) {
   if (url.pathname.startsWith('/api/v1')) {
     return handleVersionedApi(request, context);
   }
+  if (url.pathname === '/api/integrations/roles') return handleIntegrationRoleList(request, context);
   if (url.pathname.startsWith('/api/integrations/api-keys')) return handleApiKeyManagement(request, context);
   if (url.pathname.startsWith('/api/integrations/webhooks')) return handleWebhookManagement(request, context);
   return null;
