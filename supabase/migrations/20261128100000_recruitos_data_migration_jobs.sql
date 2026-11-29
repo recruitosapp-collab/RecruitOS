@@ -132,7 +132,7 @@ begin
     raise exception 'Invalid data migration job request' using errcode = '22023';
   end if;
   if p_entity_type is not null and p_entity_type not in (
-    'clients','requirements','candidates','interviews','agreements','placements',
+    'clients','requirements','candidates','submissions','interviews','agreements','placements',
     'invoices','collections','recruiters','vendors','documents'
   ) then
     raise exception 'Unsupported data migration entity type' using errcode = '22023';
