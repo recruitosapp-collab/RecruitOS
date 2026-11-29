@@ -2,6 +2,7 @@ import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans,
 import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
 import { getAiUsageMonth } from '../server/aiCreditUsage.js';
 import { subscriptionSummary } from '../server/subscriptionLifecycle.js';
+import { readJsonObject } from './readJsonBody.js';
 
 const ENTITLEMENTS_PATH = '/api/billing/entitlements';
 const SUBSCRIPTION_PATH = '/api/billing/subscription';
@@ -21,33 +22,6 @@ function cookieValue(request, name) {
 
 function expiredCookie() {
   return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
-}
-
-async function readJsonBody(request) {
-  const declaredLength = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_ADJUSTMENT_BODY_BYTES) return { error: 'Request body is too large.', status: 413 };
-  const reader = request.body?.getReader();
-  if (!reader) return { error: 'Invalid JSON.', status: 400 };
-  const chunks = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_ADJUSTMENT_BODY_BYTES) {
-      await reader.cancel();
-      return { error: 'Request body is too large.', status: 413 };
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  try {
-    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Invalid JSON.', status: 400 };
-    return { value };
-  } catch { return { error: 'Invalid JSON.', status: 400 }; }
 }
 
 function monthlyAiUsageFromLedger(ledger, month) {
@@ -111,7 +85,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
     if (auth.response) return auth.response;
 
     if (url.pathname === AI_LEDGER_PATH && adjustmentRequest) {
-      const parsed = await readJsonBody(request);
+      const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const input = parsed.value;
       if (Object.keys(input).some((key) => !['creditsDelta', 'reason', 'idempotencyKey'].includes(key))) return json({ error: 'Unsupported AI credit adjustment fields.' }, 400);

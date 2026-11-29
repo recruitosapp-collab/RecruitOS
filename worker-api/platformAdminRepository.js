@@ -1,6 +1,13 @@
 import { subscriptionSummary } from '../server/subscriptionLifecycle.js';
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PLATFORM_FEATURE_KEYS = new Set([
+  'dashboard', 'crm', 'agreements', 'requirements', 'ats', 'interviews', 'placements',
+  'replacementTracking', 'invoices', 'collections', 'recruiterManagement', 'vendorManagement',
+  'hierarchy', 'rolePermissions', 'reports', 'exports', 'bulkOperations', 'automation',
+]);
+const PLATFORM_FEATURE_VALUES = new Set(['basic', 'limited', 'standard', 'full', 'configurable', 'advanced']);
 
 function projectOrigin(value) {
   let url;
@@ -271,6 +278,67 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     return true;
   }
 
+  async function updateWorkspaceControls({ targetTenantId, actorEmail, status, featureOverrides, reason } = {}) {
+    const id = String(targetTenantId || '').trim();
+    const actor = String(actorEmail || '').trim().toLowerCase();
+    if (!UUID_PATTERN.test(id)) throw new TypeError('Invalid workspace ID.');
+    if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
+    if (status !== undefined && status !== null && !['active', 'suspended'].includes(status)) {
+      throw new TypeError('Choose active or suspended workspace status.');
+    }
+    let overrides = null;
+    if (featureOverrides !== undefined && featureOverrides !== null) {
+      if (!featureOverrides || typeof featureOverrides !== 'object' || Array.isArray(featureOverrides)
+        || Object.keys(featureOverrides).length > PLATFORM_FEATURE_KEYS.size
+        || Object.keys(featureOverrides).some((key) => !PLATFORM_FEATURE_KEYS.has(key))
+        || Object.values(featureOverrides).some((value) => typeof value !== 'boolean' && !PLATFORM_FEATURE_VALUES.has(value))) {
+        throw new TypeError('Feature overrides contain an invalid key or value.');
+      }
+      overrides = featureOverrides;
+    }
+    if (reason !== undefined && reason !== null && typeof reason !== 'string') throw new TypeError('Control change reason must be text.');
+    const cleanReason = reason == null ? null : reason.trim();
+    if (cleanReason !== null && (cleanReason.length < 3 || cleanReason.length > 300
+      || Array.from(cleanReason).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127))) {
+      throw new TypeError('Control change reason must be between 3 and 300 characters.');
+    }
+    const hasFeatureChanges = overrides !== null && Object.keys(overrides).length > 0;
+    if (((status !== undefined && status !== null) || hasFeatureChanges) && !cleanReason) {
+      throw new TypeError('A reason is required for workspace control changes.');
+    }
+    if ((status === undefined || status === null) && overrides === null) {
+      throw new TypeError('At least one workspace control change is required.');
+    }
+    const response = await fetchImpl(new URL('/rest/v1/rpc/recruitos_platform_admin_update_workspace_controls', origin), {
+      method: 'POST',
+      headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_actor_email: actor,
+        p_target_tenant_id: id,
+        p_status: status ?? null,
+        p_feature_overrides: overrides,
+        p_reason: cleanReason,
+      }),
+    });
+    if (!response?.ok) {
+      const error = new Error('RecruitOS workspace controls update failed.');
+      error.status = response?.status || 503;
+      throw error;
+    }
+    let result;
+    try { result = await response.json(); }
+    catch { throw new Error('RecruitOS workspace controls update returned invalid JSON.'); }
+    const controls = result?.controls;
+    const auditEventId = String(result?.auditEventId || '');
+    if (!controls || String(controls.tenant_id || '').toLowerCase() !== id.toLowerCase()
+      || !['active', 'suspended'].includes(controls.status)
+      || !controls.feature_overrides || typeof controls.feature_overrides !== 'object'
+      || Array.isArray(controls.feature_overrides) || !UUID_PATTERN.test(auditEventId)) {
+      throw new Error('RecruitOS workspace controls update returned an unexpected result.');
+    }
+    return { controls, auditEventId };
+  }
+
   async function listWorkspaces() {
     const [agencies, stores, memberships] = await Promise.all([
       readRows('agencies', 'id,name,created_at,updated_at', 'created_at.desc'),
@@ -360,6 +428,7 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     listWorkspaces,
     recordWorkspaceListAudit,
     getWorkspaceControls,
+    updateWorkspaceControls,
     recordWorkspaceControlsAudit,
     listWorkspaceAudit,
     getWorkspaceDetails,

@@ -1,3 +1,5 @@
+import { readJsonObject } from './readJsonBody.js';
+
 function cookieValue(request, name) {
   const cookies = String(request.headers.get('cookie') || '').split(';');
   const item = cookies.map((part) => part.trim()).find((part) => part.startsWith(name + '='));
@@ -13,7 +15,7 @@ function expiredCookie() {
   return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
 }
 
-/** Read-only platform-admin status and workspace views; tenant session and global-admin checks precede cross-tenant reads. */
+/** Platform-admin status/workspace views and atomic controls mutation; session and global-admin checks precede cross-tenant access. */
 export async function handlePlatformAdminRoute(request, { sessions, stores, repository, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
   const origin = request.headers.get('origin');
@@ -30,7 +32,10 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
   const controlsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/controls$/i.exec(url.pathname);
   const auditMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/audit$/i.exec(url.pathname);
   const detailsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/details$/i.exec(url.pathname);
-  const isWorkspaceControlsRoute = Boolean(controlsMatch) && request.method === 'GET';
+  const isWorkspaceControlsPatch = Boolean(controlsMatch) && request.method === 'PATCH';
+  const isWorkspaceControlsRoute = Boolean(controlsMatch) && ['GET', 'PATCH'].includes(request.method);
+  if (controlsMatch && !isWorkspaceControlsRoute) return json({ error: 'Method not allowed.' }, 405);
+  if (isWorkspaceControlsPatch && !origin) return json({ error: 'Origin is not allowed.' }, 403);
   const isWorkspaceAuditRoute = Boolean(auditMatch) && request.method === 'GET';
   const isWorkspaceDetailsRoute = Boolean(detailsMatch) && request.method === 'GET';
   if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute && !isWorkspaceAuditRoute && !isWorkspaceDetailsRoute) return json({ error: 'Not found.' }, 404);
@@ -58,6 +63,29 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
       const workspaces = await repository.listWorkspaces();
       await repository.recordWorkspaceListAudit({ actorEmail: actor.email, count: workspaces.length });
       return json({ workspaces });
+    }
+    if (isWorkspaceControlsPatch) {
+      const parsed = await readJsonObject(request, 8_192);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      if (Object.keys(input).some((key) => !['status', 'featureOverrides', 'reason'].includes(key))) {
+        return json({ error: 'Unsupported workspace control fields.' }, 400);
+      }
+      try {
+        const result = await repository.updateWorkspaceControls({
+          targetTenantId: controlsMatch[1],
+          actorEmail: actor.email,
+          status: input.status,
+          featureOverrides: input.featureOverrides,
+          reason: input.reason,
+        });
+        return json(result);
+      } catch (error) {
+        const status = [400, 401, 403, 404, 409].includes(Number(error?.status))
+          ? Number(error.status)
+          : error instanceof TypeError ? 400 : 503;
+        return json({ error: 'Workspace controls could not be updated.', code: 'PLATFORM_WORKSPACE_CONTROLS_UPDATE_FAILED' }, status);
+      }
     }
     if (isWorkspaceControlsRoute) {
       const targetTenantId = controlsMatch[1];
