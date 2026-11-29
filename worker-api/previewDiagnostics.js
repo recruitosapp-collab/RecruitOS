@@ -116,6 +116,8 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     && env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY === env.RECRUITOS_BACKUP_SIGNING_KEY;
   const webhookKeyCollision = webhookKeyConfigured && hasText(env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY)
     && env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY === env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY;
+  const migrationKeysCollision = documentKeyConfigured && backupSigningKeyConfigured
+    && env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY === env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY;
 
   const collision = isolationError
     || (tenantSource === 'production-tenant-collision' ? 'TENANT_BINDING_COLLISION' : '')
@@ -144,13 +146,16 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
   const dataMigrationReady = dataMigrationRoutesEnabled && documentsReady
     && backupSigningKeyValid
     && !documentKeyCollision
-    && !backupKeyCollision;
+    && !backupKeyCollision
+    && !migrationKeysCollision;
   const publicApiReady = publicApiRoutesEnabled && tenantIsolationReady;
 
   const missingBindings = [];
   const invalidBindings = [];
-  if (!previewTenantId) missingBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
-  if (!productionTenantId) missingBindings.push('RECRUITOS_TENANT_ID');
+  if (!rawPreviewTenant) missingBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
+  else if (!previewTenantId) invalidBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
+  if (!rawProductionTenant) missingBindings.push('RECRUITOS_TENANT_ID');
+  else if (!productionTenantId) invalidBindings.push('RECRUITOS_TENANT_ID');
   if (!previewSupabaseUrlConfigured) missingBindings.push('RECRUITOS_PREVIEW_SUPABASE_URL');
   else if (!previewSupabaseUrlValid) invalidBindings.push('RECRUITOS_PREVIEW_SUPABASE_URL');
   if (!previewSupabaseSecretConfigured) missingBindings.push('RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY');
@@ -162,6 +167,7 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
   if (documentKeyCollision) invalidBindings.push('PREVIEW_DOCUMENT_KEY_COLLISION');
   if (backupKeyCollision) invalidBindings.push('PREVIEW_BACKUP_SIGNING_KEY_COLLISION');
   if (webhookKeyCollision) invalidBindings.push('PREVIEW_WEBHOOK_KEY_COLLISION');
+  if (migrationKeysCollision) invalidBindings.push('DATA_MIGRATION_KEYS_MUST_BE_DISTINCT');
 
   return Object.freeze({
     runtime: 'cloudflare-workers',

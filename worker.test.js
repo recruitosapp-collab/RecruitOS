@@ -565,6 +565,24 @@ test('Preview diagnostics keep liveness ready but tenant-backed routes blocked w
   assert.ok(body.missingBindings.includes('RECRUITOS_PREVIEW_SUPABASE_URL'));
 });
 
+test('Preview diagnostics distinguish invalid tenant references from missing bindings', async () => {
+  const previewOrigin = 'https://' + stablePreviewHost;
+  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
+    RECRUITOS_PREVIEW_TENANT_ID: 'not-a-preview-uuid',
+    RECRUITOS_TENANT_ID: 'not-a-production-uuid',
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.tenantSource, 'invalid-production-tenant');
+  assert.ok(body.invalidBindings.includes('RECRUITOS_TENANT_ID'));
+  assert.ok(body.invalidBindings.includes('RECRUITOS_PREVIEW_TENANT_ID'));
+  assert.equal(body.missingBindings.includes('RECRUITOS_TENANT_ID'), false);
+  assert.equal(body.missingBindings.includes('RECRUITOS_PREVIEW_TENANT_ID'), false);
+});
+
 test('Preview edge-config diagnostics are GET-only', async () => {
   const previewOrigin = 'https://' + stablePreviewHost;
   const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health', { method: 'POST' }), {});
