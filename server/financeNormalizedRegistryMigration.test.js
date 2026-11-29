@@ -46,6 +46,12 @@ test('credit and debit notes have monotonic approval and immutable issue history
   assert.match(migration, /invoice_adjustment_events_append_only/i);
 });
 
+test('invoice reads preserve adjustment-derived credit balances separately from outstanding balance', () => {
+  assert.match(migration, /creditBalance/i);
+  assert.match(migration, /greatest\(0,-\(page\.total_minor\+page\.adjustment_minor\)\)/i);
+  assert.doesNotMatch(migration, /active payment allocations do not reconcile/i);
+});
+
 test('invoice balance derives from issued adjustments and recorded payment allocations', () => {
   assert.match(migration, /n\.status='Issued'/i);
   assert.match(migration, /p\.status='Recorded'/i);
