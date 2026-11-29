@@ -4,6 +4,10 @@
   "main": "worker.js",
   "previews": {},
   "compatibility_date": "2026-11-19",
+  "vars": {
+    "RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED": "false",
+    "RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED": "false"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
