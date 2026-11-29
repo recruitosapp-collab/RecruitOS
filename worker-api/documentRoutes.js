@@ -1,5 +1,6 @@
 import { readJsonObject } from './readJsonBody.js';
 import { isWorkspaceOwner, roleCanEdit, roleHasModule } from './authorization.js';
+import { withPrivateFileWriteRollback } from './privateFileWriteRollback.js';
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
 const MAX_DOCUMENT_BODY_BYTES = 24_000_000;
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'];
@@ -133,7 +134,10 @@ async function protectDocumentFile(document, existing, files) {
 }
 
 async function secureDocumentList(documents, files) {
-  return Promise.all(documents.map((document) => protectDocumentFile(document, null, files)));
+  const results = await Promise.allSettled(documents.map((document) => protectDocumentFile(document, null, files)));
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return results.map((result) => result.value);
 }
 
 async function hydrateDocuments(documents, files) {
@@ -207,21 +211,27 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
-      let next;
-      if (current == null) {
-        const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
-        next = await secureDocumentList(allowed, files);
-      } else {
-        const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !isWorkspaceOwner(actor)));
-        const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
-        const allowed = await Promise.all(parsed.value.documents
-          .filter((document) => documentAllowed(document, actor, roles, 'write'))
-          .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, existingById.get(String(document.id)), actor), existingById.get(String(document.id)), files)));
-        const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)));
-        const retained = preserved.filter((document) => !documentAllowed(document, actor, roles, 'write') || !allowedIds.has(String(document.id)));
-        next = [...allowed, ...retained];
-      }
-      await stores.writeStore('documents', next);
+      const { next } = await withPrivateFileWriteRollback(files, async (trackedFiles) => {
+        let next;
+        if (current == null) {
+          const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
+          next = await secureDocumentList(allowed, trackedFiles);
+        } else {
+          const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !isWorkspaceOwner(actor)));
+          const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+          const protectedResults = await Promise.allSettled(parsed.value.documents
+            .filter((document) => documentAllowed(document, actor, roles, 'write'))
+            .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, existingById.get(String(document.id)), actor), existingById.get(String(document.id)), trackedFiles)));
+          const failed = protectedResults.find((result) => result.status === 'rejected');
+          if (failed) throw failed.reason;
+          const allowed = protectedResults.map((result) => result.value);
+          const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)));
+          const retained = preserved.filter((document) => !documentAllowed(document, actor, roles, 'write') || !allowedIds.has(String(document.id)));
+          next = [...allowed, ...retained];
+        }
+        await stores.writeStore('documents', next);
+        return { next };
+      });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
       return json({ ok: true });
@@ -240,9 +250,12 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (document.type === 'Candidate CV' && !isWorkspaceOwner(actor) && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
         return json({ error: 'Only the workspace owner can update candidate CV retention reviews.' }, 403);
       }
-      const safe = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing, files);
-      const next = [safe, ...documents.filter((item) => String(item.id) !== String(document.id))];
-      await stores.writeStore('documents', next);
+      const { safe, next } = await withPrivateFileWriteRollback(files, async (trackedFiles) => {
+        const safe = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing, trackedFiles);
+        const next = [safe, ...documents.filter((item) => String(item.id) !== String(document.id))];
+        await stores.writeStore('documents', next);
+        return { safe, next };
+      });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
       return json({ ok: true });
