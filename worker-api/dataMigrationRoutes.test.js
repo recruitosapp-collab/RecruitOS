@@ -828,9 +828,11 @@ test('attachment manifest is durable before storage write and retries reuse the 
   const job = await prepareAuthorizedAttachmentImport(h);
   const originalWrite = h.deps.files.write;
   const attemptedKeys = [];
+  const simulatedStorage = new Map();
   let loseFirstResponse = true;
   h.deps.files.write = async (dataUrl, fileKey) => {
     attemptedKeys.push(fileKey);
+    simulatedStorage.set(fileKey, dataUrl);
     if (loseFirstResponse) {
       loseFirstResponse = false;
       throw new Error('simulated storage response loss after object acceptance');
@@ -844,6 +846,7 @@ test('attachment manifest is durable before storage write and retries reuse the 
   assert.equal(first.status, 503);
   const manifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
   assert.equal(attemptedKeys[0], manifest.fileKey);
+  assert.equal(simulatedStorage.get(manifest.fileKey), 'data:text/plain;base64,QQ==');
   assert.equal(h.filesRemoved.length, 0);
   assert.equal(h.jobs.get(job.id).status, 'previewed');
 
@@ -970,6 +973,30 @@ test('confirmed transaction conflict retains staged attachments until the owner 
   assert.equal(cancelled.status, 200);
   assert.equal((await cancelled.json()).job.status, 'cancelled');
   assert.equal(removeCalls, 1);
+});
+
+test('cancelled attachment cleanup can be retried after a transient Storage failure', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  let removeCalls = 0;
+  h.deps.files.remove = async () => {
+    removeCalls += 1;
+    if (removeCalls === 1) throw Object.assign(new Error('Storage temporarily unavailable'), { status: 503 });
+    return { deleted: true };
+  };
+
+  const first = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(first.status, 503);
+  assert.equal(h.jobs.get(job.id).status, 'cancelled');
+
+  const second = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).job.progress.attachmentsCleanedAt !== undefined, true);
+  assert.equal(removeCalls, 2);
 });
 
 test('authorized JSON export marks included private attachments available', async () => {
