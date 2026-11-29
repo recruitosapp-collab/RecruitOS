@@ -581,7 +581,7 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 test('JSON export removes protected identifiers and signs provenance without tenant IDs', async () => {
   const h = harness({ workspace: {
     clients: [{ id: 'client-1', company: 'Acme', ownerId: 'recruiter-1', ownerName: 'Asha', metadata: { ownerId: 'private-user-1' } }], requirements: [], interviews: [],
-    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', privateKey: 'never-export', privateFileUrl: 'https://private.example/file?token=never-export', signedUrl: 'https://private.example/signed', objectKey: 'tenant/private/file', tenantId, userId: 'owner-1', actorId: 'owner-1', ownerId: 'owner-1', agencyId: 'agency-1', externalAgencyId: 'external-agency-1', organizationId: 'org-1', workspaceId: 'workspace-1', roleId: 'admin', jobRoleId: 'job-role-1', jobRoleKey: 'job-role-sdr', membershipId: 'membership-1', createdBy: 'owner-1', updatedBy: 'owner-1', assignedToUserId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', supabaseServiceKey: 'never-export', serviceKey: 'never-export', supabaseKey: 'never-export', accessKey: 'never-export', privateKey: 'never-export', privateFileUrl: 'https://private.example/file?token=never-export', signedUrl: 'https://private.example/signed', objectKey: 'tenant/private/file', tenantId, userId: 'owner-1', actorId: 'owner-1', ownerId: 'owner-1', agencyId: 'agency-1', externalAgencyId: 'external-agency-1', organizationId: 'org-1', workspaceId: 'workspace-1', roleId: 'admin', jobRoleId: 'job-role-1', jobRoleKey: 'job-role-sdr', membershipId: 'membership-1', createdBy: 'owner-1', updatedBy: 'owner-1', assignedToUserId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
     workspaceData: { Recruiters: [{ id: 'recruiter-1', name: 'Asha' }] },
   } });
   const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
@@ -599,6 +599,10 @@ test('JSON export removes protected identifiers and signs provenance without ten
   assert.equal(archive.records.candidates[0].passwordHash, undefined);
   assert.equal(archive.records.candidates[0].sessionToken, undefined);
   assert.equal(archive.records.candidates[0].serviceRoleKey, undefined);
+  assert.equal(archive.records.candidates[0].supabaseServiceKey, undefined);
+  assert.equal(archive.records.candidates[0].serviceKey, undefined);
+  assert.equal(archive.records.candidates[0].supabaseKey, undefined);
+  assert.equal(archive.records.candidates[0].accessKey, undefined);
   assert.equal(archive.records.candidates[0].privateKey, undefined);
   assert.equal(archive.records.candidates[0].privateFileUrl, undefined);
   assert.equal(archive.records.candidates[0].signedUrl, undefined);
@@ -1043,6 +1047,22 @@ test('attachment authorization applies only to document records, never candidate
 });
 
 
+test('JSON import rejects Supabase service keys and access keys in business records', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  await uploadText(h, job.id, JSON.stringify({
+    records: { candidates: [{ id: 'candidate-1', supabaseServiceKey: 'never-import', accessKey: 'never-import' }] },
+  }));
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Sensitive credential\\/session or attachment field/);
+  assert.deepEqual(h.storePayloads.workspace.candidates, []);
+});
+
+
 test('top-level submissions import with stable candidate, requirement and interview relationships', async () => {
   const h = harness();
   const job = await createImportJob(h, 'json', null);
@@ -1100,12 +1120,15 @@ test('generic ATS CSV submission imports retain source IDs and validate candidat
   assert.equal(h.storePayloads.workspace.submissions[0].externalRefs['generic-ats'], 'ATS-S-100');
 });
 
-test('JSON export emits one top-level submissions collection and stable candidate links', async () => {
+test('JSON export emits one top-level submissions collection and de-duplicates repeated stable IDs', async () => {
   const h = harness({ workspace: {
     clients: [], requirements: [{ id: 'requirement-1', title: 'Engineer' }],
     candidates: [{
       id: 'candidate-1', name: 'Asha',
-      submissions: [{ id: 'submission-1', requirementId: 'requirement-1', stage: 'screening' }],
+      submissions: [
+        { id: 'submission-1', requirementId: 'requirement-1', stage: 'screening' },
+        { id: 'submission-1', requirementId: 'requirement-1', stage: 'screening' },
+      ],
     }],
     interviews: [], workspaceData: {},
   } });
@@ -1126,6 +1149,27 @@ test('JSON export emits one top-level submissions collection and stable candidat
   assert.equal(archive.records.submissions[0].candidateId, 'candidate-1');
   assert.equal(archive.records.candidates[0].submissions, undefined);
   assert.equal(archive.recordCounts.submissions, 1);
+});
+
+test('JSON export rejects conflicting records that reuse the same submission ID', async () => {
+  const h = harness({ workspace: {
+    clients: [], requirements: [],
+    candidates: [{
+      id: 'candidate-1', name: 'Asha',
+      submissions: [
+        { id: 'submission-1', stage: 'screening' },
+        { id: 'submission-1', stage: 'interview' },
+      ],
+    }],
+    interviews: [], workspaceData: {},
+  } });
+  const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
+    operation: 'export', format: 'json', sourceSystem: 'RecruitOS', mapping: {}, options: {},
+    idempotencyKey: 'submission-conflict-12345678',
+  }, { 'idempotency-key': 'submission-conflict-12345678' }), h.deps);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Conflicting duplicate submission ID/);
+  assert.equal([...h.jobs.values()][0].status, 'failed');
 });
 
 
