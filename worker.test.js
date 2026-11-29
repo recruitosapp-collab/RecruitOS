@@ -27,6 +27,65 @@ test('Preview health endpoints fail closed when production credentials are prese
   } finally { globalThis.fetch = originalFetch }
 })
 
+test('Preview rejects a production API origin before health, upstream, or asset handling', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Preview must not reach production API'); };
+  const scenarios = [
+    {
+      previewOrigin: 'https://recruitos-api.onrender.com',
+      allowedHost: 'recruitos-api.onrender.com',
+      productionOrigin: undefined,
+    },
+    {
+      previewOrigin: 'https://prod-api.example.test',
+      allowedHost: 'prod-api.example.test',
+      productionOrigin: 'https://prod-api.example.test',
+    },
+  ];
+  try {
+    for (const scenario of scenarios) {
+      const env = {
+        RECRUITOS_PREVIEW_API_ORIGIN: scenario.previewOrigin,
+        RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: scenario.allowedHost,
+        RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+        ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
+      };
+      if (scenario.productionOrigin) env.RECRUITOS_API_ORIGIN = scenario.productionOrigin;
+      const response = await worker.fetch(new Request('https://' + previewHost + '/api/health'), env);
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).code, 'PREVIEW_API_ORIGIN_COLLISION');
+    }
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview tenant collisions fail before health, edge-health, and legacy API routing', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Preview tenant collision must fail before upstream'); };
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  try {
+    for (const pathname of ['/api/health', '/api/edge-health', '/api/not-yet-native']) {
+      const response = await worker.fetch(new Request('https://' + previewHost + pathname), {
+        RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+        RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+        RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+        RECRUITOS_TENANT_ID: tenantId.toUpperCase(),
+        ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
+      });
+      assert.equal(response.status, 503, pathname);
+      assert.equal((await response.json()).code, 'TENANT_BINDING_COLLISION', pathname);
+    }
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
 test('proxies API requests to configured preview API and preserves method, headers, body, and JSON response', async () => {
   const originalFetch = globalThis.fetch
   let captured
