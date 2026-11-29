@@ -22,7 +22,7 @@ function isForbiddenField(key, allowAttachmentData = false, entityType = null, r
     && (sourceKey === 'ownerId' || sourceKey.toLowerCase() === 'recruiter owner id')) return false;
   const exactProtectedIds = new Set(['agencyid','organizationid','orgid','tenantuserid','tenantuuid','workspaceuuid','useruuid','actoruserid','actoruuid','owneruserid','owneruuid','membershipid','roleid','rolekey','userroleid','userrolekey','ownerroleid','ownerrolekey','assigneeid']);
   return exactProtectedIds.has(normalized)
-    || /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|userid|workspaceid|actorid|ownerid|createdby|updatedby|assignedtouserid|isowner|permissions|membership|platformadmin)/.test(normalized)
+    || /(password|passhash|salt|session|token|jwt|cookie|apikey|credential|authorization|privatekey|servicerolekey|servicekey|supabasekey|accesskey|signingkey|encryptionkey|privatefilekey|privatefileurl|signedurl|fileurl|downloadurl|storageurl|objectkey|filepath|documentpath|storagepath|tenantid|userid|workspaceid|actorid|ownerid|createdby|updatedby|assignedtouserid|isowner|permissions|membership|platformadmin)/.test(normalized)
     || normalized === 'secret' || normalized.endsWith('secret') || normalized.includes('secretkey');
 }
 const RELATIONSHIP_FIELDS = {
@@ -200,6 +200,36 @@ function workspaceDefaults(value) {
   };
 }
 
+function mergeSubmissionRows(rows) {
+  const merged = [];
+  const indexes = new Map();
+  for (const record of rows) {
+    const id = recordId(record);
+    if (!id) {
+      merged.push(record);
+      continue;
+    }
+    const existingIndex = indexes.get(id);
+    if (existingIndex === undefined) {
+      indexes.set(id, merged.length);
+      merged.push(record);
+      continue;
+    }
+    const combined = { ...merged[existingIndex] };
+    for (const [field, value] of Object.entries(record || {})) {
+      if (value === undefined || value === null || value === '') continue;
+      const current = combined[field];
+      if (current === undefined || current === null || current === '') {
+        combined[field] = value;
+      } else if (canonicalJson(current) !== canonicalJson(value)) {
+        throw new Error('Conflicting duplicate submission ID: ' + id + '.');
+      }
+    }
+    merged[existingIndex] = combined;
+  }
+  return merged;
+}
+
 function getRows(workspace, documents, entityType) {
   const normalized = workspaceDefaults(workspace);
   if (entityType === 'submissions') {
@@ -212,10 +242,7 @@ function getRows(workspace, documents, entityType) {
         }))
         : []
     ));
-    if (!topLevel.length) return nested;
-    if (!nested.length) return topLevel;
-    const seen = new Set(topLevel.map(recordId).filter(Boolean));
-    return [...topLevel, ...nested.filter((submission) => !recordId(submission) || !seen.has(recordId(submission)))];
+    return mergeSubmissionRows([...topLevel, ...nested]);
   }
   if (['clients','requirements','candidates','interviews'].includes(entityType)) return normalized[entityType];
   if (entityType === 'documents') return Array.isArray(documents) ? documents : [];
