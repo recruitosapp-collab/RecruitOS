@@ -207,7 +207,7 @@ test('admin AI credit adjustment validates inputs before making an RPC call', as
     creditsDelta: 0, reason: 'No change', actorId: actor, idempotencyKey: 'adjustment-key-123',
   }));
   await assert.rejects(repository.adjustLedger({
-    creditsDelta: 1, reason: 'Bad', actorId: actor, idempotencyKey: 'adjustment-key-123',
+    creditsDelta: 1, reason: 'No', actorId: actor, idempotencyKey: 'adjustment-key-123',
   }));
   assert.equal(called, false);
 });
