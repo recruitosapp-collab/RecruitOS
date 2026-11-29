@@ -197,7 +197,7 @@ Both migrations use SECURITY DEFINER with pinned `search_path = pg_catalog, pg_t
 ### Service-role RPC surface
 
 Credential lifecycle/authentication:
-`recruitos_assert_integration_owner`, `recruitos_create_public_api_key`, `recruitos_list_public_api_keys`, `recruitos_rotate_public_api_key`, `recruitos_revoke_public_api_key`, `recruitos_authenticate_public_api_credential`, `recruitos_consume_public_api_rate_limit`.
+`recruitos_assert_integration_owner`, `recruitos_verify_integration_owner`, `recruitos_create_public_api_key`, `recruitos_list_public_api_keys`, `recruitos_rotate_public_api_key`, `recruitos_revoke_public_api_key`, `recruitos_authenticate_public_api_credential`, `recruitos_consume_public_api_rate_limit`.
 
 Webhook lifecycle/delivery:
 `recruitos_create_webhook_subscription`, `recruitos_list_webhook_subscriptions`, `recruitos_rotate_webhook_secret`, `recruitos_revoke_webhook_subscription`, `recruitos_enqueue_webhook_event`, `recruitos_claim_due_webhook_deliveries`, `recruitos_complete_webhook_delivery`, `recruitos_list_webhook_deliveries`.
@@ -209,5 +209,6 @@ Functions use SECURITY DEFINER with pinned `search_path = pg_catalog, pg_temp`, 
 1. `20261128160000_recruitos_public_api_credentials.sql`
 2. `20261128161000_recruitos_webhook_delivery.sql`
 3. `20261128162000_recruitos_webhook_workspace_outbox_trigger.sql`
+4. `20261129160000_recruitos_integration_owner_membership_check.sql`
 
 These migrations are source-only and unapplied. Replay and rollback in disposable PostgreSQL, then verify RLS/grants, membership locking, key rotation atomicity, rate-limit concurrency, outbox rollback, delivery leases and two-tenant isolation before any environment flag is enabled. The current generic outbox trigger observes workspace snapshot writes only; specialized normalized lifecycle transactions require their own direct outbox hooks.
