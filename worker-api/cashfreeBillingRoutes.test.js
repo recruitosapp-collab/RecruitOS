@@ -73,6 +73,16 @@ test('subscription checkout requires an authenticated owner and fresh database o
   assert.equal(provider.customerId, tenantId);
 });
 
+test('a stale owner snapshot is denied when the database owner assertion reports revocation', async () => {
+  const h = harness();
+  h.repository.assertOwner = async () => { throw Object.assign(new Error('owner revoked'), { status: 403 }); };
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
+    planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=valid' }), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.events.some(([name]) => name === 'createSubscriptionOrderIntent'), false);
+});
+
 test('checkout refuses client-supplied tenant and price fields', async () => {
   const h = harness();
   const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
