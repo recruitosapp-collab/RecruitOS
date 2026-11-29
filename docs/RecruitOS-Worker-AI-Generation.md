@@ -25,9 +25,9 @@ Status: current-foundation integration branch / Draft PR. Not enabled in Product
 
 Apply only in disposable PostgreSQL staging, in this order:
 1. Current tenant/session schema and ai_credit_ledger.
-2. 20261127110000_recruitos_ai_credit_reservations.sql.
-3. 20261127133000_recruitos_ai_credit_ledger_semantics.sql.
-4. 20261127200000_recruitos_worker_ai_entitlement_consent.sql.
+2. 20261129190000_recruitos_ai_credit_reservations.sql.
+3. 20261129191000_recruitos_ai_credit_ledger_semantics.sql.
+4. 20261129192000_recruitos_worker_ai_entitlement_consent.sql.
 
 The migration creates proposed plans/plan_versions/subscriptions foundations, immutable AI entitlement snapshots, tenant-bound consent/audit tables, reservation-to-snapshot linkage, versioned RPC wrappers and refund RPC. It does not seed or publish commercial plan values. Without a published plan version/subscription and explicit consent record, AI generation fails closed.
 
