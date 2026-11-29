@@ -213,11 +213,16 @@ test('tenant consent mutation rejects candidate scope and invalid idempotency me
     idempotencyKey: generationId,
   }, {}, consentPath), h);
   const invalidKey = await handleAiGenerationRoute(request({
-    scope: 'tenant', action: 'grant', consentVersion: 'v1',
+    scope: 'tenant', action: 'grant', consentVersion: 'recruitos-external-ai-v1',
     evidenceRef: 'owner-ack:123', idempotencyKey: 'not-a-uuid',
+  }, {}, consentPath), h);
+  const invalidVersion = await handleAiGenerationRoute(request({
+    scope: 'tenant', action: 'grant', consentVersion: 'old-version',
+    evidenceRef: 'owner-ack:123', idempotencyKey: generationId,
   }, {}, consentPath), h);
   assert.equal(invalidScope.status, 400);
   assert.equal(invalidKey.status, 400);
+  assert.equal(invalidVersion.status, 400);
   assert.equal(h.events.includes('consent:set'), false);
 });
 
