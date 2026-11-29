@@ -269,6 +269,33 @@ test('validation error report chunks are encrypted and checksum-verified on pagi
   assert.deepEqual(chunks[0].payload, { items });
 });
 
+test('private attachment manifests are encrypted and checksum-verified for resumable storage writes', async () => {
+  const jobId = '00000000-0000-4000-8000-000000000001';
+  const items = [{
+    documentId: 'document-1',
+    fileKey: '00000000-0000-4000-8000-000000000099',
+    checksum: 'a'.repeat(64),
+  }];
+  const digest = await checksum(canonicalJson(items));
+  let encryptedPayload;
+  const repo = repository(async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('recruitos_append_data_migration_chunk_authorized')) {
+      encryptedPayload = JSON.parse(init.body).p_payload;
+      return Response.json({ stored: true, duplicate: false, chunkIndex: 0 });
+    }
+    if (path.endsWith('recruitos_read_data_migration_chunks_authorized')) {
+      return Response.json([{ chunkIndex: 0, checksum: digest, payload: encryptedPayload }]);
+    }
+    return Response.json({});
+  });
+  await repo.appendChunk(jobId, 'attachments', 0, digest, { items }, actorId);
+  assert.equal(encryptedPayload.encoding, 'json');
+  assert.notEqual(encryptedPayload.ciphertext, JSON.stringify(items));
+  const chunks = await repo.readChunks(jobId, 'attachments', -1, 10, actorId);
+  assert.deepEqual(chunks[0].payload, { items });
+});
+
 test('AES-GCM chunk authentication binds tenant, job, kind, index, checksum and encoding', async () => {
   const jobId = '00000000-0000-4000-8000-000000000001';
   let encryptedPayload;
@@ -285,6 +312,7 @@ test('AES-GCM chunk authentication binds tenant, job, kind, index, checksum and 
   const mismatches = [
     { tenantId, jobId: '00000000-0000-4000-8000-000000000002', kind: 'source', index: 0, checksum: sourceChecksum },
     { tenantId, jobId, kind: 'artifact', index: 0, checksum: sourceChecksum },
+    { tenantId, jobId, kind: 'attachments', index: 0, checksum: sourceChecksum },
     { tenantId, jobId, kind: 'source', index: 1, checksum: sourceChecksum },
     { tenantId, jobId, kind: 'source', index: 0, checksum: '0'.repeat(64) },
     { tenantId: otherTenant, jobId, kind: 'source', index: 0, checksum: sourceChecksum },
