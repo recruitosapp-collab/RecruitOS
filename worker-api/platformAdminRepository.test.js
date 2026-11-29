@@ -257,7 +257,9 @@ test('workspace details return aggregate-only data and exclude expired credits',
   assert.deepEqual(details.members.roleCounts, { owner: 1, recruiter: 1 });
   assert.equal(details.usage.activeJobs, 1);
   assert.equal(details.usage.candidates, 2);
-  assert.equal(details.aiCredits.totalBalance, 100);
+  assert.equal(details.aiCredits.totalBalance, 80);
+  assert.equal(details.aiCredits.buckets.included, 80);
+  assert.equal(details.aiCredits.buckets.purchased, 0);
   assert.equal(details.aiCredits.usedThisMonth, 20);
   assert.equal(details.aiCredits.ledgerEntries, 3);
   assert.equal(requests.length, 4);
