@@ -63,6 +63,39 @@ function teamMethods(path) {
   return null;
 }
 
+function dataMigrationMethods(path) {
+  const jobs = '/api/integrations/data-migration/jobs';
+  if (path === jobs) return ['GET', 'POST'];
+  const prefix = jobs + '/';
+  if (!path.startsWith(prefix)) return null;
+  const match = /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/(events|errors|chunks|preview|commit|download|cancel))?$/i.exec(path.slice(prefix.length));
+  if (!match || (match[2] && match[2] !== match[2].toLowerCase())) return null;
+  switch (match[2] || '') {
+    case 'events':
+    case 'errors':
+    case 'download':
+      return ['GET'];
+    case 'chunks':
+    case 'preview':
+    case 'commit':
+    case 'cancel':
+      return ['POST'];
+    default:
+      return ['GET'];
+  }
+}
+
+function valid32ByteBase64Key(value) {
+  const encoded = String(value || '').trim();
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) return false;
+  try {
+    const binary = atob(encoded);
+    return binary.length === 32 && btoa(binary) === encoded;
+  } catch {
+    return false;
+  }
+}
+
 const ROUTES = Object.freeze([
   {
     group: 'health',
@@ -102,6 +135,14 @@ const ROUTES = Object.freeze([
     requiredBindings: [],
   },
   {
+    group: 'data-migration',
+    flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => isFamilyPath(path, '/api/integrations/data-migration'),
+    methodsForPath: dataMigrationMethods,
+    requiredBindings: [],
+  },
+  {
     group: 'settings',
     flag: 'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED',
     matchesPath: (path) => isFamilyPath(path, '/api/settings'),
@@ -112,14 +153,16 @@ const ROUTES = Object.freeze([
 
 /**
  * The single route-family registry for the Worker handlers that exist on main.
- * A disabled flag returns null so the explicit legacy rollback path remains
- * available. Once enabled, known paths with unsupported methods or malformed
- * path shapes are captured and cannot fall through to the upstream proxy.
+ * Disabled route families normally return null to preserve the explicit legacy
+ * rollback path. Families marked reserveWhenDisabled remain centrally captured
+ * and fail closed, so a disabled sensitive route cannot reach the upstream proxy.
  */
 export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, isPreview = false } = {}) {
   const candidates = normalizedPathCandidates(pathname);
   const route = ROUTES.find((candidate) => candidates.some(candidate.matchesPath));
-  if (!route || env[route.flag] !== 'true') return null;
+  if (!route) return null;
+  const enabled = env[route.flag] === 'true';
+  if (!enabled && !route.reserveWhenDisabled) return null;
 
   // Match families against normalized candidates, but validate methods against
   // the original-case path. Node accepts case-sensitive user/role IDs, so
@@ -154,15 +197,30 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   if (route.group !== 'health' && !isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
     requiredBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
   }
+  const invalidBindings = [];
+  if (route.group === 'data-migration') {
+    const encryptionBinding = isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY';
+    const signingBinding = isPreview ? 'RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY' : 'RECRUITOS_BACKUP_SIGNING_KEY';
+    requiredBindings.push(encryptionBinding, signingBinding);
+    for (const name of [encryptionBinding, signingBinding]) {
+      if (hasText(env[name]) && !valid32ByteBase64Key(env[name])) invalidBindings.push(name);
+    }
+    if (hasText(env[encryptionBinding]) && hasText(env[signingBinding])
+      && env[encryptionBinding].trim() === env[signingBinding].trim()) {
+      invalidBindings.push('DATA_MIGRATION_KEYS_MUST_BE_DISTINCT');
+    }
+  }
   const missingBindings = [...new Set(requiredBindings)].filter((name) => !hasText(env[name]));
 
   return Object.freeze({
     group: route.group,
     flag: route.flag,
+    enabled,
     pathSupported,
     methodAllowed: pathSupported && safeAllowedMethods.includes(String(method).toUpperCase()),
     allowedMethods: safeAllowedMethods,
     missingBindings,
-    ready: missingBindings.length === 0,
+    invalidBindings,
+    ready: enabled && missingBindings.length === 0 && invalidBindings.length === 0,
   });
 }
