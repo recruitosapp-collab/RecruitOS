@@ -1231,7 +1231,9 @@ async function handleWebhookManagement(request, context) {
       tenantId, subscriptionId: testDelivery[1].toLowerCase(), eventId,
       eventType: 'test.ping', resourceType: 'webhook_subscription', resourceId: testDelivery[1].toLowerCase(),
       idempotencyKey: 'test:' + eventId,
-      payload: { message: 'RecruitOS webhook test delivery.', requestedBy: actor.id },
+      // A ping is a transport check, not an audit event. Keep actor identity in
+      // the owner-only integration audit table, never in the receiver payload.
+      payload: { message: 'RecruitOS webhook test delivery.' },
     });
     return json({ ok: true, queued: Number(queued?.queued) || 0, event_id: eventId }, 202);
   }
@@ -1253,11 +1255,11 @@ async function handleWebhookManagement(request, context) {
 /** Worker-native public REST API and owner-only integration management routes. */
 export async function handlePublicApiRoute(request, context) {
   const url = new URL(request.url);
-  if (url.pathname.startsWith('/api/v1')) {
+  if (url.pathname === '/api/v1' || url.pathname.startsWith('/api/v1/')) {
     return handleVersionedApi(request, context);
   }
   if (url.pathname === '/api/integrations/roles') return handleIntegrationRoleList(request, context);
-  if (url.pathname.startsWith('/api/integrations/api-keys')) return handleApiKeyManagement(request, context);
-  if (url.pathname.startsWith('/api/integrations/webhooks')) return handleWebhookManagement(request, context);
+  if (url.pathname === '/api/integrations/api-keys' || url.pathname.startsWith('/api/integrations/api-keys/')) return handleApiKeyManagement(request, context);
+  if (url.pathname === '/api/integrations/webhooks' || url.pathname.startsWith('/api/integrations/webhooks/')) return handleWebhookManagement(request, context);
   return null;
 }
