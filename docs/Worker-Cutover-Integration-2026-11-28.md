@@ -775,3 +775,14 @@ Render recruitos-api (srv-dbuut5jl550s73bocf9g) remains active as standby: Node/
 The hard-coded HTTPS Render default and one guarded generic upstream fetch remain. The current PR head has not been deployed to RecruitOS Cloudflare staging; the available Cloudflare connector is not scoped to RecruitOS, and the previous preview is stale and lacks a real ASSETS build/binding. No current-head edge HTTP, authenticated CRUD or frontend E2E is claimed.
 
 No full npm test, Vite build or oxlint run was possible without a complete local checkout/dependency tree. No GitHub Actions workflow was manually dispatched, rerun or retried. No production DB writes/migrations, Preview-to-production copies, Render mutations, source PR merges/closures, force-pushes or Recruzant AI work occurred.
+
+
+## Run 20 — opt-in Node-compatible health handler (2026-11-29)
+
+The canonical route registry now includes `GET /api/health` behind `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED`, default-off. It requires only environment-specific tenant and allowed-origin bindings (production: `RECRUITOS_TENANT_ID` + `RECRUITOS_ALLOWED_ORIGINS`; Preview: `RECRUITOS_PREVIEW_TENANT_ID` + `RECRUITOS_PREVIEW_ALLOWED_ORIGINS`). It does not require Supabase because Node's health route does not query storage.
+
+The Worker checks Origin first, then trimmed `x-tenant-id` against the configured tenant, matching `server/index.js` and `server/tenantIsolation.js`. It deliberately does not add workspace-suspension enforcement because Node explicitly excludes `/api/health` from `platform_workspace_controls`. Unsupported methods return 404. With the flag off or required bindings missing, requests stay on the normal guarded Node/Render fallback. `/api/edge-health` remains separate Worker-local liveness.
+
+Focused current-source Worker-entrypoint harness: 7/7 passed across production health success, Origin rejection, tenant mismatch, unsupported-method 404, Preview health with dedicated bindings, Preview-to-production API-origin rejection and Preview tenant collision rejection. Route-config harness: 5/5 passed for default-off, production bindings, Preview bindings, missing-origin fail-closed and method behavior. This is focused harness validation, not the full repository test suite.
+
+Current Node inventory: 43 method/path combinations across 32 templates. PR #188 now has 24 native registrations (55.8%); 19 remain missing (Platform Admin 9, backup 2, billing 6, AI 2). The health flag remains absent in production and has not been enabled.
