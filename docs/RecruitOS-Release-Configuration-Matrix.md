@@ -1,9 +1,9 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Canonical HEAD: `79355a9a7f57fce052edfee05803bafc600b1846`  
-Production base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`  
-Ahead / behind: **189 / 0**. `main` remains the sole Production branch.
+Preview source commit: `79355a9a7f57fce052edfee05803bafc600b1846` (complete frontend and Worker build).  
+Production base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.  
+The later canonical-branch commits update release documentation only; they do not change the deployed application code. `main` remains the sole Production branch.
 
 ## Production vs Preview
 
