@@ -461,7 +461,7 @@ test('AI generation is reserved when disabled and exposes only POST', () => {
   assert.deepEqual(unsupported.allowedMethods, ['POST']);
 });
 
-test('Gemini consent routes do not require a Gemini provider secret and do not reserve the local Ollama path', () => {
+test('Gemini consent routes do not require a Gemini provider secret and local Ollama remains separately reserved', () => {
   const consent = resolveEnabledRouteConfig({
     pathname: '/api/ai/gemini/consent',
     method: 'GET',
@@ -483,7 +483,11 @@ test('Gemini consent routes do not require a Gemini provider secret and do not r
     method: 'POST',
     env: enabled('RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
   });
-  assert.equal(local, null);
+  assert.equal(local.group, 'local-ai-compat');
+  assert.equal(local.enabled, false);
+  assert.equal(local.pathSupported, true);
+  assert.equal(local.methodAllowed, true);
+  assert.equal(local.ready, false);
 });
 
 test('production AI generation requires a Gemini secret and tenant-bound Supabase configuration', () => {
