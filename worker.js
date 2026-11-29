@@ -21,42 +21,13 @@ import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRep
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
 import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.js'
 import { buildPreviewDiagnostics } from './worker-api/previewDiagnostics.js'
+import { hasPreviewApiOriginCollision, sameUrlOrigin, validApiOrigin } from './worker-api/apiOriginPolicy.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 
-function validApiOrigin(value, allowedHost) {
-  try {
-    const url = new URL(value);
-    const expectedHost = String(allowedHost || '').trim().toLowerCase();
-    return url.protocol === 'https:'
-      && Boolean(expectedHost)
-      && url.hostname.toLowerCase() === expectedHost
-      && !url.port
-      && !url.username && !url.password
-      && url.pathname === '/' && !url.search && !url.hash;
-  } catch {
-    return false;
-  }
-}
-
-function sameUrlOrigin(left, right) {
-  try { return new URL(left).origin === new URL(right).origin; } catch { return false; }
-}
-
-function isRenderHostname(value) {
-  try {
-    const hostname = new URL(value).hostname.toLowerCase();
-    return hostname === 'onrender.com' || hostname.endsWith('.onrender.com');
-  } catch {
-    return false;
-  }
-}
-
 function previewBindingCollision(env) {
   const productionApiOrigin = env.RECRUITOS_API_ORIGIN || '';
-  if (env.RECRUITOS_PREVIEW_API_ORIGIN
-    && (isRenderHostname(env.RECRUITOS_PREVIEW_API_ORIGIN)
-      || (productionApiOrigin && sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, productionApiOrigin)))) {
+  if (hasPreviewApiOriginCollision(env.RECRUITOS_PREVIEW_API_ORIGIN, productionApiOrigin)) {
     return 'PREVIEW_API_ORIGIN_COLLISION';
   }
 
