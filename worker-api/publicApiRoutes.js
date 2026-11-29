@@ -244,12 +244,14 @@ function parseListQuery(url) {
   if (!/^[1-9]\d{0,5}$/.test(pageRaw) || !/^(?:[1-9]|[1-9]\d|100)$/.test(sizeRaw)) return { error: 'Pagination values are invalid.' };
   const page = Number(pageRaw);
   const perPage = Number(sizeRaw);
+  const offset = (page - 1) * perPage;
+  if (!Number.isSafeInteger(offset) || offset > 500_000) return { error: 'Requested page exceeds the supported range.' };
   const query = String(url.searchParams.get('q') || '').trim();
   const status = String(url.searchParams.get('status') || '').trim();
   const clientId = String(url.searchParams.get('client_id') || '').trim();
   const requirementId = String(url.searchParams.get('requirement_id') || '').trim();
   if (query.length > 120 || status.length > 64 || clientId.length > 128 || requirementId.length > 128) return { error: 'A filter exceeds its length limit.' };
-  return { value: { page, perPage, query: query.toLowerCase(), status, clientId, requirementId } };
+  return { value: { page, perPage, offset, query: query.toLowerCase(), status, clientId, requirementId } };
 }
 
 function matchesFilters(row, filters) {
@@ -413,8 +415,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
     return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
   }
   const filtered = projected.filter((row) => matchesFilters(row, parsed.value));
-  const offset = (parsed.value.page - 1) * parsed.value.perPage;
-  if (!Number.isSafeInteger(offset) || offset > 500_000) return errorResponse('INVALID_QUERY', 'Requested page exceeds the supported range.', 400, requestId, rateHeaders);
+  const offset = parsed.value.offset;
   const data = filtered.slice(offset, offset + parsed.value.perPage);
   return json({
     version: 'v1',
