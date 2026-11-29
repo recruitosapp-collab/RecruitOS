@@ -856,7 +856,7 @@ test('attachment manifest is durable before storage write and retries reuse the 
   assert.equal(h.filesRemoved.length, 0);
 });
 
-test('import commit reconciles a lost RPC response before cleaning staged private files', async () => {
+test('import commit reconciles a lost RPC response without deleting committed private files', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
   let removeCalls = 0;
