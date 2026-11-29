@@ -1,6 +1,6 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `a65e9bb1673105c3b738447a4c644ee0968aeb2b`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `ec6abdd8adb8aad59477f1d19b88ceac9cf57eb2`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
 - Worker registry: `worker-api/routeConfig.js` blob `7c101867d0d818c165ad15d8b2c66dc9d418f7c8`
