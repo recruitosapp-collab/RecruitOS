@@ -57,10 +57,10 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
       await repository.recordWorkspaceListAudit({ actorEmail: actor.email, count: workspaces.length });
       return json({ workspaces });
     }
-    const targetTenantId = controlsMatch[1];
-    const controls = await repository.getWorkspaceControls(targetTenantId);
-    if (!controls) return json({ error: 'Workspace not found.' }, 404);
     if (isWorkspaceControlsRoute) {
+      const targetTenantId = controlsMatch[1];
+      const controls = await repository.getWorkspaceControls(targetTenantId);
+      if (!controls) return json({ error: 'Workspace not found.' }, 404);
       await repository.recordWorkspaceControlsAudit({ actorEmail: actor.email, targetTenantId });
       return json({ controls });
     }
