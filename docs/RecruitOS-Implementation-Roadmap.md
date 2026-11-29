@@ -746,3 +746,12 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Emit agreement.created, agreement.updated and agreement.status_changed from the normalized agreement transaction; suppress/replace generic workspace duplicates in both write orderings.
 - [ ] Run the new migrations through disposable PostgreSQL replay/rollback and verify both webhook orderings under concurrent dispatch.
 - [ ] Run full Node tests/build/lint and signed-in two-tenant Cloudflare Worker E2E before enabling any integration flag.
+
+## 2026-11-29 — Normalized invoice and adjustment transactional webhooks
+
+- [x] Emit `invoice.created`, `invoice.updated` and `invoice.status_changed` from append-only `invoice_events` in the normalized Finance write transaction.
+- [x] Emit `invoice.adjustment.status_changed` from append-only `invoice_adjustment_events`, with immutable event UUID idempotency and a minimized amount/kind/currency/status payload.
+- [x] Update the Worker event registry, OpenAPI enum, webhook table constraint, enqueue allowlist and subscription-creation allowlist together.
+- [x] Suppress the generic workspace invoice event when the precise event is already queued; replace only same-transaction generic deliveries that have no attempts or claims.
+- [ ] Replay the ordered finance/webhook migrations, exercise both write orderings and concurrent dispatch, then run rollback only in disposable PostgreSQL.
+- [ ] Verify signed webhook receiver delivery, retries and two-tenant Cloudflare Worker isolation before enabling any production flag.
