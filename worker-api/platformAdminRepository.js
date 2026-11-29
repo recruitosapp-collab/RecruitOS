@@ -330,8 +330,17 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     catch { throw new Error('RecruitOS workspace controls update returned invalid JSON.'); }
     const controls = result?.controls;
     const auditEventId = String(result?.auditEventId || '');
+    const overridesMatch = overrides === null || (
+      controls?.feature_overrides && typeof controls.feature_overrides === 'object'
+      && !Array.isArray(controls.feature_overrides)
+      && Object.keys(controls.feature_overrides).length === Object.keys(overrides).length
+      && Object.entries(overrides).every(([key, value]) => controls.feature_overrides[key] === value)
+    );
     if (!controls || String(controls.tenant_id || '').toLowerCase() !== id.toLowerCase()
       || !['active', 'suspended'].includes(controls.status)
+      || (status !== undefined && controls.status !== status)
+      || String(controls.updated_by_email || '').trim().toLowerCase() !== actor
+      || !overridesMatch
       || !controls.feature_overrides || typeof controls.feature_overrides !== 'object'
       || Array.isArray(controls.feature_overrides) || !UUID_PATTERN.test(auditEventId)) {
       throw new Error('RecruitOS workspace controls update returned an unexpected result.');

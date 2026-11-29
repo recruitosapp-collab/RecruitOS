@@ -288,7 +288,7 @@ test('workspace details return null for missing workspace and audit view is tena
 test('updates workspace controls through one owner-checked atomic RPC and verifies the audit result', async () => {
   const targetTenantId = '22222222-2222-4222-8222-222222222222';
   const auditEventId = '33333333-3333-4333-8333-333333333333';
-  const controls = { tenant_id: targetTenantId, status: 'suspended', feature_overrides: { crm: false }, reason: 'policy review' };
+  const controls = { tenant_id: targetTenantId, status: 'suspended', feature_overrides: { crm: false }, reason: 'policy review', updated_by_email: 'owner@example.test' };
   let captured;
   const repository = createPlatformAdminRepository({
     ...config,
