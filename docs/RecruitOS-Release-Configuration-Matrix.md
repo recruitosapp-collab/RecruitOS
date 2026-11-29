@@ -48,6 +48,23 @@ No secret values belong in this file or in chat. Inspect existing bindings in th
 - Data Migration owner checks use the granted verification RPC plus same-transaction `*_authorized` persistence wrappers.
 - Shared Cashfree webhook event validation and bounded streaming body reads are present.
 
+## Cloudflare Workers Builds — existing Preview Worker only
+
+A free-first Workers Builds configuration is attached to the existing Worker tag for `recruitos-platform-preview`:
+
+- GitHub source: `recruitosapp-collab/RecruitOS`.
+- Watched branch for this **Preview Worker only**: `codex/recruitos-clean-consolidation-20261129`.
+- `previews_enabled=false`: no branch-specific Preview Workers are created.
+- Build command: `npm ci && npm test && npm run lint && npm run build`.
+- Build image Node.js: `22.23.4`; automatic dependency install is disabled so the lockfile-driven `npm ci` runs once.
+- Deploy command: `npx --yes wrangler@4.169.0 deploy --config wrangler.preview.jsonc`.
+- The Wrangler config names the existing `recruitos-platform-preview` Worker. The repository's `main` branch remains the sole Production branch; this build configuration does not target the Production Worker.
+- The existing RecruitOS build token was reused; no new token or Worker was created.
+- Cloudflare documents a Workers Builds Free allowance of 3,000 build minutes/month, one concurrent build and a 20-minute timeout. No paid build plan was selected or enabled: https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/
+- Build configuration is saved, but no build has run yet. The next canonical-branch commit is expected to trigger the first build; its status and logs must be inspected before claiming a deploy.
+
+The live Preview Worker currently has `has_modules=true` and `has_assets=false`. Its last 100% deployment, `fa7d1f70-19ec-4999-8dde-627b48a92b78`, was created by the settings-only safety update and is **not** a canonical application build. No frontend assets have been uploaded.
+
 ## Build and deployment path
 
 1. `npm ci` from the exact canonical branch commit.
