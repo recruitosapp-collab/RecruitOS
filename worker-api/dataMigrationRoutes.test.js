@@ -16,6 +16,11 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
   };
   const user = { id: '00000000-0000-4000-8000-000000000002', name: 'Workspace Owner', active: true, isOwner: owner };
   let ownerAssertionCalls = 0;
+  const actorCalls = [];
+  function assertActor(method, actorUserId) {
+    actorCalls.push({ method, actorUserId });
+    if (actorUserId !== user.id) throw Object.assign(new Error('Authenticated owner actor is required for every migration RPC.'), { status: 403 });
+  }
   const repository = {
     tenantId,
     async assertOwner(actorId) {
@@ -25,6 +30,7 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
       return true;
     },
     async createJob(input) {
+      assertActor('createJob', input.actorUserId);
       const existing = [...jobs.values()].find((item) => item.idempotency_key === input.idempotencyKey);
       if (existing) {
         if (existing.request_hash !== input.requestHash) {
@@ -43,10 +49,12 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
       jobs.set(jobId, job);
       return job;
     },
-    async getJob(id) { return jobs.get(id) || null; },
-    async reconcileImportCommit(id) { return { settled: true, job: jobs.get(id) || null }; },
-    async listJobs() { return [...jobs.values()]; },
-    async appendChunk(id, kind, index, checksum, payload) {
+    async getJob(id, actorUserId) { assertActor('getJob', actorUserId); return jobs.get(id) || null; },
+    async reconcileImportCommit(id, actorUserId) { assertActor('reconcileImportCommit', actorUserId); return { settled: true, job: jobs.get(id) || null }; },
+    async listJobs(limit, actorUserId) { assertActor('listJobs', actorUserId); return [...jobs.values()].slice(0, limit || 25); },
+    async listEvents(id, limit, actorUserId) { assertActor('listEvents', actorUserId); return []; },
+    async appendChunk(id, kind, index, checksum, payload, actorUserId) {
+      assertActor('appendChunk', actorUserId);
       const key = id + ':' + kind + ':' + index;
       const existing = chunks.get(key);
       if (existing) {
@@ -65,11 +73,13 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
       }
       return { stored: true, duplicate: false, chunkIndex: index };
     },
-    async readChunks(id, kind, after = -1, limit = 100) {
+    async readChunks(id, kind, after = -1, limit = 100, actorUserId) {
+      assertActor('readChunks', actorUserId);
       return [...chunks.entries()].filter(([key, item]) => key.startsWith(id + ':' + kind + ':') && item.chunkIndex > after)
         .map(([, item]) => item).sort((a, b) => a.chunkIndex - b.chunkIndex).slice(0, limit);
     },
     async updateJob(id, actorId, status, progress, errors, result) {
+      assertActor('updateJob', actorId);
       const job = jobs.get(id);
       job.status = status;
       if (progress) job.progress = progress;
@@ -77,10 +87,12 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
       if (result) job.result = result;
       return job;
     },
-    async readStoreSnapshot(key) {
+    async readStoreSnapshot(key, actorUserId) {
+      assertActor('readStoreSnapshot', actorUserId);
       return { payload: storePayloads[key] ?? null, updatedAt: key + '-version-1' };
     },
     async applyImport(id, actorId, snapshots, workspaceValue, documentsValue, auditValue, result) {
+      assertActor('applyImport', actorId);
       storePayloads.workspace = workspaceValue;
       storePayloads.documents = documentsValue;
       storePayloads['audit-events'] = auditValue;
@@ -101,7 +113,7 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
     },
     backupIntegrity: { async sign() { return { signature: 'test-signature' }; }, async verify() { return true; } },
   };
-  return { deps, repository, jobs, chunks, storePayloads, get ownerAssertionCalls() { return ownerAssertionCalls; } };
+  return { deps, repository, jobs, chunks, storePayloads, actorCalls, get ownerAssertionCalls() { return ownerAssertionCalls; } };
 }
 
 function request(path, method = 'GET', body = undefined, extraHeaders = {}) {
@@ -1567,4 +1579,33 @@ test('a migration job from another tenant is indistinguishable from a missing jo
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: 'Data migration job was not found.' });
   assert.deepEqual(h.storePayloads.workspace.candidates, []);
+});
+
+
+test('every Data Migration persistence operation is bound to the authenticated owner actor', async () => {
+  const h = harness();
+  const idempotencyKey = 'owner-bound-export-123456';
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', {
+      operation: 'export', format: 'json', sourceSystem: 'RecruitOS', mapping: {}, options: {}, idempotencyKey,
+    }, { 'idempotency-key': idempotencyKey }),
+    h.deps,
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.job.status, 'completed');
+  const download = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + body.job.id + '/download'),
+    h.deps,
+  );
+  assert.equal(download.status, 200);
+  const events = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + body.job.id + '/events'),
+    h.deps,
+  );
+  assert.equal(events.status, 200);
+  const expected = new Set(['createJob', 'readStoreSnapshot', 'appendChunk', 'updateJob', 'getJob', 'readChunks', 'listEvents']);
+  for (const method of expected) assert.ok(h.actorCalls.some((call) => call.method === method), method + ' must carry the actor');
+  assert.ok(h.actorCalls.length >= expected.size);
+  assert.ok(h.actorCalls.every((call) => call.actorUserId === '00000000-0000-4000-8000-000000000002'));
 });
