@@ -170,7 +170,10 @@ The AI/Billing child integration registers the following specific groups before 
 
 | Method | Path | Route group | Gate / security |
 |---|---|---|---|
+| GET | `/api/ai/models` | `ai-generation` | Owner session, server-only Gemini key |
 | POST | `/api/ai/generate` | `ai-generation` | Owner session, tenant-scoped reservation, consent and entitlement checks, server-only Gemini key |
+| POST | `/api/ai/extract-resume` | `ai-resume-extraction` | Owner session; bounded UTF-8 TXT only; no Gemini call |
+| GET, POST | `/api/ai/consent` | `ai-consent` | Workspace owner session; explicit grant/withdraw, tenant/candidate-scoped idempotent RPC and append-only audit |
 | GET, POST | `/api/billing/subscription` | `billing-lifecycle` | Owner session; POST requires explicit Cashfree sandbox credentials and safe return URL |
 | POST | `/api/billing/cashfree/webhook` | `cashfree-webhook` | Signed raw-byte HMAC; no tenant selector; tenant resolved from verified durable order; Preview rejected |
 | GET | `/api/billing/entitlements`, `/api/billing/ai-ledger` | `billing-read` | Tenant-scoped read projection |
@@ -181,4 +184,4 @@ Each route group has its own Wrangler flag and every flag is explicitly `false` 
 
 Unimplemented AI/Billing paths are captured by `ai-billing-reserved` and return 503 while disabled rather than reaching the legacy Render API. The route groups do not overlap Public API or Data Migration; Data Migration remains ahead of the broad `/api/integrations` Public API matcher.
 
-The owner-managed AI consent lifecycle, Node API durable reservation fallback, and commercial plan/package publication remain separate prerequisites. All AI/Billing routes stay disabled until full Node/build/lint, disposable PostgreSQL replay/rollback/concurrency and authenticated Preview E2E pass.
+The owner-managed AI consent lifecycle and UI are now registered but remain default-off; no consent is seeded. The Node API rollback path uses durable reservations, while commercial plan/package publication and full staging validation remain release prerequisites. All AI/Billing routes stay disabled until full Node/build/lint, disposable PostgreSQL replay/rollback/concurrency and authenticated Preview E2E pass.
