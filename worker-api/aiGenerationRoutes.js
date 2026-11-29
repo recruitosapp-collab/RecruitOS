@@ -81,6 +81,7 @@ async function authenticate(request, sessions, stores, now) {
 
 const GEMINI_GENERATE_PATH = '/api/ai/gemini/generate';
 const GEMINI_CONSENT_PATH = '/api/ai/gemini/consent';
+const CURRENT_TENANT_CONSENT_VERSION = 'recruitos-external-ai-v1';
 
 function safeJobDescriptionField(value, name, max, required = false) {
   if (value == null) value = '';
@@ -162,7 +163,7 @@ export async function handleAiGenerationRoute(request, {
     const idempotencyKey = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
     if (input.scope !== 'tenant' || input.subjectRef != null
       || !['grant', 'withdraw'].includes(action)
-      || !/^[A-Za-z0-9._:-]{1,64}$/.test(consentVersion)
+      || consentVersion !== CURRENT_TENANT_CONSENT_VERSION
       || !/^[A-Za-z0-9._:-]{3,128}$/.test(evidenceRef)
       || !UUID_PATTERN.test(idempotencyKey)) {
       return json({ error: 'Tenant consent action, version, evidence reference or idempotency key is invalid.' }, 400);
