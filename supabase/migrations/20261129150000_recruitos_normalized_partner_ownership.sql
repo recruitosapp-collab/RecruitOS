@@ -339,6 +339,10 @@ begin
 end;
 $function$;
 
+-- Freeze workspace writes across backfill and trigger installation so no concurrent
+-- update can commit between the snapshot copy and the transactional sync trigger.
+lock table public.workspace_stores in share row exclusive mode;
+
 -- Backfill from the current tenant workspace snapshots. Invalid/incomplete source arrays
 -- remain explicitly not-ready and continue through the same-tenant compatibility reader.
 select public.recruitos_sync_partner_registry(tenant_id,payload,updated_at)
