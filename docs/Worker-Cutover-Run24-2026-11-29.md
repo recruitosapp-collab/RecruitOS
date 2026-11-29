@@ -82,3 +82,12 @@ No production DB writes/migrations, Preview-to-production data copies, productio
 ## Post-snapshot status update — 2026-11-29 05:39:20 UTC
 
 GitHub now records PR #245 as merged by `recruitosapp-collab` at `2026-11-29T05:39:20Z`, with merge commit/head `a53e2d11101265868e45b8adf9facaa5c6f7ed25`. This commit was already an ancestor of the integration branch after the Run 24 fast-forward to #249; this automation run did not call a PR merge operation. The #245 source PR is therefore no longer open. PRs #246, #247, #249 and #251 remain open and Draft. No other source PR was closed by this run.
+
+
+## Final live configuration recheck — 2026-11-29 05:45 UTC
+
+Cloudflare `recruitos` settings expose only the production environment bindings; the settings object has no `preview` or `env` binding block, even though the Workers.dev subdomain reports `previews_enabled=true`. Production has `ASSETS`, `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, Supabase URL/key, tenant ID, document encryption key, setup token and private-document bucket. It does not have `RECRUITOS_ALLOWED_ORIGINS` or any `RECRUITOS_WORKER_*_ROUTES_ENABLED` flag. Secret values were not read.
+
+The `recruitos-platform-preview` script has production-named `SUPABASE_URL`/`SUPABASE_SECRET_KEY` as plain-text bindings plus production/Preview tenant placeholders and no `ASSETS`; the Worker Preview preflight therefore rejects it with `PREVIEW_PRODUCTION_BINDINGS_PRESENT`. The `recruitos-cutover-pr188` and `recruitos-cutover-staging` scripts also lack `ASSETS` and use plain-text placeholders for secret-like values. They are not accepted as isolated staging.
+
+Render service was re-read: active, unsuspended, Node, `main`, one instance, auto-deploy off, maintenance off; latest live deployment remains `dep-dc09s6l6e07s73c4e5pg` at commit `f39904e4f33bd94b488033fe808fb56ef0f3e59a`. The 24-hour application-log query and HTTP/latency/CPU/memory/instance metric queries returned no samples. This does not establish zero upstream traffic.
