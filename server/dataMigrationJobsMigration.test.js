@@ -157,7 +157,7 @@ test('data migration is registered in the canonical Worker dispatcher and owner-
 });
 
 test('database job RPC accepts every first-class portable entity type', () => {
-  const formatList = formats.match(/DATA_MIGRATION_ENTITY_TYPES = Object.freeze\\(\\[([\\s\\S]*?)\\]\\)/);
+  const formatList = formats.match(/DATA_MIGRATION_ENTITY_TYPES = Object.freeze\(\[([\s\S]*?)\]\)/);
   assert.ok(formatList, 'portable entity registry must exist');
   const formatEntities = [...formatList[1].matchAll(/'([a-z]+)'/g)].map((match) => match[1]).sort();
   const start = sql.indexOf('if p_entity_type is not null and p_entity_type not in (');
