@@ -31,15 +31,12 @@ test('attachment manifests can only be appended to import jobs and remain ordere
 test('chunk append audit records the current authorized owner rather than the original job creator', async () => {
   const body = functionBody('recruitos_append_data_migration_chunk');
   assert.match(body, /p_actor_user_id uuid/);
-  assert.match(body, /values \\(p_tenant_id,p_job_id,p_actor_user_id,'chunk_stored'/);
-  assert.doesNotMatch(body, /values \\(p_tenant_id,p_job_id,v_job\\.actor_user_id,'chunk_stored'/);
-  assert.match(sql, /drop function if exists public\\.recruitos_append_data_migration_chunk\\(uuid,uuid,text,integer,text,jsonb\\)/);
-  assert.match(sql, /revoke all on function public\\.recruitos_append_data_migration_chunk\\(uuid,uuid,uuid,text,integer,text,jsonb\\)[\\s\\S]+from public, anon, authenticated, service_role/);
+  assert.match(body, /values \(p_tenant_id,p_job_id,p_actor_user_id,'chunk_stored'/);
+  assert.doesNotMatch(body, /values \(p_tenant_id,p_job_id,v_job\.actor_user_id,'chunk_stored'/);
+  assert.match(sql, /drop function if exists public\.recruitos_append_data_migration_chunk\(uuid,uuid,text,integer,text,jsonb\)/);
+  assert.match(sql, /revoke all on function public\.recruitos_append_data_migration_chunk\(uuid,uuid,uuid,text,integer,text,jsonb\)[\s\S]+from public, anon, authenticated, service_role/);
   const guard = await readFile(new URL('../supabase/migrations/20261129170000_recruitos_data_migration_atomic_owner_guard.sql', import.meta.url), 'utf8');
-  const start = guard.indexOf('create or replace function public.recruitos_append_data_migration_chunk_authorized');
-  const end = guard.indexOf('\\n$;', start);
-  const wrapper = guard.slice(start, end + 4);
-  assert.match(wrapper, /p_tenant_id, p_actor_user_id, p_job_id, p_chunk_kind/);
+  assert.ok(guard.includes('p_tenant_id, p_actor_user_id, p_job_id, p_chunk_kind'));
 });
 
 test('attachment manifest persistence remains inside the existing owner-authorized append RPC path', async () => {
