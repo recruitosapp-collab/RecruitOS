@@ -1,9 +1,9 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `ec6abdd8adb8aad59477f1d19b88ceac9cf57eb2`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `1368b1b5e163296d447b9b67950726aab8fa5df2`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
-- Worker registry: `worker-api/routeConfig.js` blob `7c101867d0d818c165ad15d8b2c66dc9d418f7c8`
+- Worker registry: `worker-api/routeConfig.js` blob `4bb0ebb44575a2fd979872b1b239884acba2aabc`
 - Worker dispatcher: `worker.js` blob `43436f95e389de66e309af6c58ce660c420cd543`
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
@@ -13,18 +13,19 @@ The dispatcher now imports a shared API-origin policy. Legacy fallback has no de
 | Measure | Count |
 |---|---:|
 | Explicit Node method/path combinations | 43 |
-| Native Worker method/path combinations | 25 |
-| Remaining Node parity gaps | 18 |
+| Native Worker method/path combinations | 26 |
+| Remaining Node parity gaps | 17 |
 | Canonical Worker route groups | 11 |
 
-The 25 native registrations are the health, platform-admin status, auth/session, audit/team, roles, users, workspace, documents and settings routes. Platform-admin status is disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, then checks the global `platform_admins` registry with the server-only service role. A registration is not proof that its feature flag or required bindings are enabled in Preview.
+The 26 native registrations are the health, platform-admin status/workspace listing, auth/session, audit/team, roles, users, workspace, documents and settings routes. Platform-admin routes remain disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, checks the global `platform_admins` registry with the server-only service role, and requires an active platform-admin record before listing workspace metadata. Workspace listing records a platform-admin audit event. Other platform-admin workspace controls/details routes remain unported and are reserved as unsupported when the native family flag is enabled. A registration is not proof that its feature flag or required bindings are enabled in Preview.
 
-## Native Worker parity (25)
+## Native Worker parity (26)
 
 | Node method/path | Worker group | Coverage |
 |---|---|---|
 | `GET /api/health` | health | Native |
 | `GET /api/platform-admin/status` | platform-admin | Native; opt-in and tenant-authenticated |
+| `GET /api/platform-admin/workspaces` | platform-admin | Native; platform-admin-only, metadata projection and audited |
 | `GET /api/auth/setup-status` | auth-session | Native |
 | `POST /api/auth/setup` | auth-session | Native |
 | `POST /api/auth/login` | auth-session | Native |
@@ -49,13 +50,12 @@ The 25 native registrations are the health, platform-admin status, auth/session,
 | `GET /api/settings` | settings | Native |
 | `PUT /api/settings` | settings | Native |
 
-## Remaining Node parity gaps (18)
+## Remaining Node parity gaps (17)
 
-### Platform Admin (8)
+### Platform Admin (7)
 
 | Node method/path | Coverage |
 |---|---|
-| `GET /api/platform-admin/workspaces` | Missing |
 | `GET /api/platform-admin/workspaces/:id/controls` | Missing |
 | `PATCH /api/platform-admin/workspaces/:id/controls` | Missing |
 | `PATCH /api/platform-admin/workspaces/:id/plan` | Missing |
@@ -102,4 +102,4 @@ The Gemini Worker routes (`/api/ai/gemini/generate` and `/api/ai/gemini/consent`
 
 ## Cutover rule
 
-Do not disable the legacy fallback or remove the Render upstream while any of the 19 Node parity gaps remain, or until auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass in isolated Preview. The gated Cashfree webhook must also pass signed sandbox event tests before native cutover.
+Do not disable the legacy fallback or remove the Render upstream while any of the 17 Node parity gaps remain, or until auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass in isolated Preview. The gated Cashfree webhook must also pass signed sandbox event tests before native cutover.
