@@ -45,10 +45,6 @@ function displayDate(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
 }
 
-function scopeModule(scope) {
-  return SCOPE_OPTIONS.find(([value]) => value === scope)?.[2] || ''
-}
-
 export default function IntegrationsPanel({ user }) {
   const [tab, setTab] = useState('api')
   const [roles, setRoles] = useState([])
@@ -85,7 +81,7 @@ export default function IntegrationsPanel({ user }) {
     setSubscriptions(Array.isArray(subscriptionResult.subscriptions) ? subscriptionResult.subscriptions : [])
     setKeyForm((current) => ({
       ...current,
-      roleId: current.roleId || nextRoles[0]?.id || '',
+      roleId: nextRoles.some((role) => role.id === current.roleId) ? current.roleId : nextRoles[0]?.id || '',
     }))
   }, [])
 
@@ -255,7 +251,7 @@ export default function IntegrationsPanel({ user }) {
       </div>
 
       <div className="integrations-release-note">
-        <strong>Release status:</strong> API management remains behind the Worker feature flag. Webhook test events are queued only; automatic delivery requires the separately approved dispatcher and egress release.
+        <strong>Release status:</strong> API management remains behind the Worker feature flag. Use API keys only; the OAuth token issuer is not yet available. Webhook test events are queued only; automatic delivery requires the separately approved dispatcher and egress release.
       </div>
 
       {error && <div className="integrations-alert integrations-alert-error" role="alert">{error}</div>}
