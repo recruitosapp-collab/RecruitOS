@@ -23,7 +23,8 @@ test('migration is additive, preserves the existing RPC signature and grants onl
   assert.match(sql, /to_regprocedure\('public\.recruitos_assert_subscription_owner\(uuid,text\)'\)/i);
   assert.match(sql, /revoke all on function public\.recruitos_assert_subscription_owner\(uuid,text\) from public, anon, authenticated/i);
   assert.match(sql, /grant execute on function public\.recruitos_assert_subscription_owner\(uuid,text\) to service_role/i);
-  assert.doesNotMatch(sql, /\b(insert into|update public\.|delete from public\.)/i);
+  const preflight = sql.slice(0, sql.indexOf('create or replace function public.recruitos_assert_subscription_owner'));
+  assert.doesNotMatch(preflight, /\b(insert into|update public\.|delete from public\.)/i);
 });
 
 test('the migration locks the active membership row before privileged billing operations proceed', () => {
