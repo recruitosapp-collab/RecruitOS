@@ -82,7 +82,7 @@ revoke all on table public.recruiters,public.vendors,public.recruitos_partner_re
 create or replace function public.recruitos_partner_try_timestamptz(p_value text)
 returns timestamptz
 language plpgsql
-immutable
+stable
 set search_path=pg_catalog,pg_temp
 as $function$
 begin
@@ -209,7 +209,12 @@ begin
   end if;
 
   if v_ready then
-    insert into public.recruiters(
+    update public.recruiters r set
+      status='Archived',is_archived=true,archived_at=coalesce(r.archived_at,v_now),
+      updated_at=v_now,source_hash=md5('archived:'||r.recruiter_id),source_kind='workspace'
+    where r.tenant_id=p_tenant_id and r.source_kind='workspace' and not exists (
+      select 1 from jsonb_array_elements(v_recruiters) as item(value) where value->>'id'=r.recruiter_id
+    );    insert into public.recruiters(
       tenant_id,recruiter_id,recruiter_code,status,specialties,target,created_at,updated_at,
       source_hash,source_kind,is_archived,archived_at
     )
@@ -218,10 +223,13 @@ begin
       coalesce(value->>'status',''),
       case
         when jsonb_typeof(value->'specialties')='array' then (
-          select coalesce(jsonb_agg(to_jsonb(s.item) order by s.item),'[]'::jsonb)
-          from (select distinct btrim(item #>> '{}') as item
-            from jsonb_array_elements(value->'specialties') as specialty(item)
-            where btrim(item #>> '{}')<>'') s
+          select coalesce(jsonb_agg(to_jsonb(s.item) order by s.first_ordinal),'[]'::jsonb)
+          from (
+            select btrim(specialty.item #>> '{}') as item,min(specialty.ordinality) as first_ordinal
+            from jsonb_array_elements(value->'specialties') with ordinality as specialty(item,ordinality)
+            where btrim(specialty.item #>> '{}')<>''
+            group by btrim(specialty.item #>> '{}')
+          ) s
         )
         when jsonb_typeof(value->'specialties')='string' and btrim(value->>'specialties')<>'' then jsonb_build_array(btrim(value->>'specialties'))
         else '[]'::jsonb
@@ -236,14 +244,14 @@ begin
       target=excluded.target,created_at=excluded.created_at,updated_at=excluded.updated_at,
       source_hash=excluded.source_hash,source_kind='workspace',is_archived=false,archived_at=null;
 
-    update public.recruiters r set
-      status='Archived',is_archived=true,archived_at=coalesce(r.archived_at,v_now),
-      updated_at=v_now,source_hash=md5('archived:'||r.recruiter_id),source_kind='workspace'
-    where r.tenant_id=p_tenant_id and r.source_kind='workspace' and not exists (
-      select 1 from jsonb_array_elements(v_recruiters) as item(value) where value->>'id'=r.recruiter_id
-    );
 
-    insert into public.vendors(
+
+    update public.vendors v set
+      status='Archived',is_archived=true,archived_at=coalesce(v.archived_at,v_now),
+      updated_at=v_now,source_hash=md5('archived:'||v.vendor_id),source_kind='workspace'
+    where v.tenant_id=p_tenant_id and v.source_kind='workspace' and not exists (
+      select 1 from jsonb_array_elements(v_vendors) as item(value) where value->>'id'=v.vendor_id
+    );    insert into public.vendors(
       tenant_id,vendor_id,vendor_code,company_name,status,specialty,commission_percent,
       created_at,updated_at,source_hash,source_kind,is_archived,archived_at
     )
@@ -262,12 +270,7 @@ begin
       created_at=excluded.created_at,updated_at=excluded.updated_at,source_hash=excluded.source_hash,
       source_kind='workspace',is_archived=false,archived_at=null;
 
-    update public.vendors v set
-      status='Archived',is_archived=true,archived_at=coalesce(v.archived_at,v_now),
-      updated_at=v_now,source_hash=md5('archived:'||v.vendor_id),source_kind='workspace'
-    where v.tenant_id=p_tenant_id and v.source_kind='workspace' and not exists (
-      select 1 from jsonb_array_elements(v_vendors) as item(value) where value->>'id'=v.vendor_id
-    );
+
   end if;
 
   insert into public.recruitos_partner_registry_state(
