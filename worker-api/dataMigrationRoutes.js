@@ -1318,7 +1318,8 @@ export async function handleDataMigrationRoute(request, {
           cleanupFailed: cleanup.failed,
         }, 503);
       }
-      if (updated.status === 'cancelled' && cleanup.attempted > 0) {
+      if (updated.status === 'cancelled' && cleanup.attempted > 0
+        && Number.isFinite(Date.parse(updated.expires_at)) && Date.parse(updated.expires_at) > Date.now()) {
         updated = await repository.updateJob(
           job.id, actor.id, 'cancelled',
           { ...(updated.progress || {}), attachmentsCleanedAt: new Date().toISOString() },
