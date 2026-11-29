@@ -203,3 +203,81 @@ test('Production Data Migration cannot select the isolated Preview tenant', asyn
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('disabled Gemini generation is reserved and never falls through to the legacy API proxy', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error('AI generation must not proxy to legacy API'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate'), {
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'false',
+      RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.recruitos.example',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'WORKER_AI_BILLING_ROUTE_DISABLED');
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('enabled Gemini generation fails closed before storage or provider calls when its secret is absent', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('Missing Gemini secret must fail before network calls'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/generate'), {
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.routeGroup, 'ai-generation');
+    assert.ok(body.missingBindings.includes('GEMINI_API_KEY'));
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview rejects a Gemini secret reused from Production', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('Preview secret collision must fail before storage access'); };
+  try {
+    const sharedKey = 'same-gemini-secret-for-negative-test';
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/ai/generate'), {
+      RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_GEMINI_API_KEY: sharedKey,
+      GEMINI_API_KEY: sharedKey,
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'PREVIEW_GEMINI_KEY_COLLISION');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('unimplemented billing lifecycle routes remain reserved and cannot reach Render', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error('Billing must remain reserved until its lifecycle is integrated'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription'), {
+      RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED: 'false',
+      RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.recruitos.example',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'WORKER_AI_BILLING_ROUTE_DISABLED');
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
