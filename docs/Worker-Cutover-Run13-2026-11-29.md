@@ -61,6 +61,10 @@ No Render service setting, environment variable or deployment was modified.
 
 No RecruitOS-specific Cloudflare control-plane connection was available in this run. The last historical production snapshot showed Worker version 27 with legacy fallback permitted; it is not a fresh live assertion. No production Cloudflare settings, secrets or deployments were changed.
 
+## Cashfree route policy review
+
+The #270 source stack adds a `cashfree-billing` route family whose `reserveWhenDisabled` predicate reserves checkout and AI top-up paths but explicitly excludes the exact `/api/billing/cashfree/webhook` path. This keeps the existing Node sandbox-only webhook parity fallback reachable while the native Worker flag is off. A focused Node 22.16.0 route-policy harness passed 4/4 cases (checkout reserved, AI top-up reserved, exact webhook not reserved, nested webhook path reserved). #270 remains unintegrated pending #269's database/tenant acceptance gates.
+
 ## Validation
 
 - Focused formula escaping harness: 19 assertions passed (13 formula markers, 5 ordinary values, 1 control-prefix case).
