@@ -127,3 +127,24 @@ test('Preview Data Migration requires separate valid encryption and signing keys
   assert.equal(missing.ready, false);
   assert.ok(missing.missingBindings.includes('RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY'));
 });
+
+
+test('Data Migration is matched before the broader Public API integrations family', () => {
+  const migration = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/data-migration/jobs',
+    method: 'GET',
+    env: COMMON,
+  });
+  assert.equal(migration.group, 'data-migration');
+  assert.equal(migration.enabled, false);
+  assert.equal(migration.ready, false);
+
+  const publicApi = resolveEnabledRouteConfig({
+    pathname: '/api/integrations/api-keys',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED'),
+  });
+  assert.equal(publicApi.group, 'public-api');
+  assert.equal(publicApi.methodAllowed, true);
+  assert.equal(publicApi.ready, true);
+});
