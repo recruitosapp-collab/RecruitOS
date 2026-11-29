@@ -98,6 +98,15 @@ function aiGenerationMethods(path) {
   return null;
 }
 
+function cashfreeMethods(path) {
+  const methods = {
+    '/api/billing/cashfree/checkout': ['POST'],
+    '/api/billing/cashfree/ai-topups': ['POST'],
+    '/api/billing/cashfree/webhook': ['POST'],
+  };
+  return methods[path] || null;
+}
+
 function publicApiMethods(path) {
   if (path === '/api/v1') return ['GET'];
   if (/^\/api\/v1\/[a-z-]+(?:\/[^/]+)?$/.test(path)) return ['GET'];
@@ -168,6 +177,18 @@ const ROUTES = Object.freeze([
     requiredBindings: [],
   },
   {
+    group: 'cashfree-billing',
+    flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
+    // Checkout and top-up are Worker-only. The exact webhook path has an
+    // existing sandbox-only Node parity handler and remains on that guarded
+    // fallback until the native Worker flag is explicitly enabled.
+    reserveWhenDisabled: (path) => isFamilyPath(path, '/api/billing/cashfree')
+      && path !== '/api/billing/cashfree/webhook',
+    matchesPath: (path) => isFamilyPath(path, '/api/billing/cashfree'),
+    methodsForPath: cashfreeMethods,
+    requiredBindings: [],
+  },
+  {
     group: 'data-migration',
     flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED',
     reserveWhenDisabled: true,
@@ -186,8 +207,9 @@ const ROUTES = Object.freeze([
 
 /**
  * The single route-family registry for the current canonical Worker integration branch.
- * A disabled flag returns null so the explicit legacy rollback path remains
- * available. Once enabled, known paths with unsupported methods or malformed
+ * A disabled flag normally returns null so the explicit legacy rollback path
+ * remains available; a route may reserve all or selected paths while disabled.
+ * Once enabled, known paths with unsupported methods or malformed
  * path shapes are captured and cannot fall through to the upstream proxy.
  */
 export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, isPreview = false } = {}) {
@@ -195,7 +217,10 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   const route = ROUTES.find((candidate) => candidates.some(candidate.matchesPath));
   if (!route) return null;
   const routeEnabled = env[route.flag] === 'true';
-  if (!routeEnabled && !route.reserveWhenDisabled) return null;
+  const reservedWhenDisabled = typeof route.reserveWhenDisabled === 'function'
+    ? candidates.some(route.reserveWhenDisabled)
+    : route.reserveWhenDisabled === true;
+  if (!routeEnabled && !reservedWhenDisabled) return null;
 
   // Match families against normalized candidates, but validate methods against
   // the original-case path. Node accepts case-sensitive user/role IDs, so
@@ -230,6 +255,29 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   const invalidBindings = [];
   if (route.group === 'ai-generation' && canonicalPath === '/api/ai/gemini/generate') {
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_GEMINI_API_KEY' : 'GEMINI_API_KEY');
+  }
+  if (route.group === 'cashfree-billing') {
+    const cashfreeBindings = isPreview ? {
+      mode: 'RECRUITOS_PREVIEW_CASHFREE_ENV',
+      clientId: 'RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID',
+      clientSecret: 'RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET',
+      webhookSecret: 'RECRUITOS_PREVIEW_CASHFREE_WEBHOOK_SECRET',
+      apiVersion: 'RECRUITOS_PREVIEW_CASHFREE_API_VERSION',
+    } : {
+      mode: 'CASHFREE_ENV',
+      clientId: 'CASHFREE_CLIENT_ID',
+      clientSecret: 'CASHFREE_CLIENT_SECRET',
+      webhookSecret: 'CASHFREE_WEBHOOK_SECRET',
+      apiVersion: 'CASHFREE_API_VERSION',
+    };
+    requiredBindings.push(cashfreeBindings.mode, cashfreeBindings.clientId,
+      cashfreeBindings.clientSecret);
+    if (hasText(env[cashfreeBindings.mode]) && env[cashfreeBindings.mode] !== 'sandbox') {
+      invalidBindings.push('CASHFREE_ENV_MUST_BE_SANDBOX');
+    }
+    if (hasText(env[cashfreeBindings.apiVersion]) && !/^\d{4}-\d{2}-\d{2}$/.test(env[cashfreeBindings.apiVersion])) {
+      invalidBindings.push('CASHFREE_API_VERSION_INVALID');
+    }
   }
   if (route.group === 'data-migration') {
     const encryptionBinding = isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY';

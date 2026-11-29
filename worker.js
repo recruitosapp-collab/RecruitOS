@@ -17,6 +17,9 @@ import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
+import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
+import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
+import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -80,9 +83,15 @@ function previewBindingCollision(env) {
     && env.RECRUITOS_PREVIEW_GEMINI_API_KEY === env.GEMINI_API_KEY) {
     return 'PREVIEW_GEMINI_KEY_COLLISION';
   }
+  // A Preview Worker must never inherit live or sandbox Production Cashfree
+  // bindings. Preview uses its own isolated sandbox account and webhook secret.
+  if (env.CASHFREE_ENV || env.CASHFREE_CLIENT_ID || env.CASHFREE_CLIENT_SECRET || env.CASHFREE_WEBHOOK_SECRET) {
+    return 'PREVIEW_PRODUCTION_CASHFREE_BINDINGS_PRESENT';
+  }
   if (env.SUPABASE_URL || env.SUPABASE_SECRET_KEY
     || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN
-    || env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY || env.GEMINI_API_KEY) {
+    || env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY || env.GEMINI_API_KEY
+    || env.CASHFREE_ENV || env.CASHFREE_CLIENT_ID || env.CASHFREE_CLIENT_SECRET || env.CASHFREE_WEBHOOK_SECRET) {
     return 'PREVIEW_PRODUCTION_BINDINGS_PRESENT';
   }
   return '';
@@ -154,6 +163,12 @@ export default {
       return Response.json({
         error: 'RecruitOS Gemini Worker routes are disabled.',
         code: 'GEMINI_ROUTES_DISABLED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (routeConfig?.group === 'cashfree-billing' && !routeConfig.enabled) {
+      return Response.json({
+        error: 'RecruitOS Cashfree sandbox Worker routes are disabled.',
+        code: 'CASHFREE_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -258,6 +273,11 @@ export default {
         webhookAllowedHosts: env.RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS || '',
         geminiApiKey: env.RECRUITOS_PREVIEW_GEMINI_API_KEY || '',
         geminiModel: env.RECRUITOS_PREVIEW_GEMINI_MODEL || env.GEMINI_MODEL || 'gemini-2.5-flash',
+        cashfreeMode: env.RECRUITOS_PREVIEW_CASHFREE_ENV || '',
+        cashfreeClientId: env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID || '',
+        cashfreeClientSecret: env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET || '',
+        cashfreeWebhookSecret: env.RECRUITOS_PREVIEW_CASHFREE_WEBHOOK_SECRET || '',
+        cashfreeApiVersion: env.RECRUITOS_PREVIEW_CASHFREE_API_VERSION || '2025-01-01',
       } : {
         supabaseUrl: env.SUPABASE_URL,
         serviceRoleKey: env.SUPABASE_SECRET_KEY,
@@ -269,6 +289,11 @@ export default {
         webhookAllowedHosts: env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS || '',
         geminiApiKey: env.GEMINI_API_KEY || '',
         geminiModel: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        cashfreeMode: env.CASHFREE_ENV || '',
+        cashfreeClientId: env.CASHFREE_CLIENT_ID || '',
+        cashfreeClientSecret: env.CASHFREE_CLIENT_SECRET || '',
+        cashfreeWebhookSecret: env.CASHFREE_WEBHOOK_SECRET || '',
+        cashfreeApiVersion: env.CASHFREE_API_VERSION || '2025-01-01',
       };
 
       try {
@@ -320,6 +345,25 @@ export default {
               consent: credits,
               entitlements: credits,
               provider,
+            });
+            break;
+          }
+          case 'cashfree-billing': {
+            const repository = createCashfreeBillingRepository(repositoryConfig);
+            const provider = createCashfreeSandboxProvider({
+              mode: runtimeBindings.cashfreeMode,
+              clientId: runtimeBindings.cashfreeClientId,
+              clientSecret: runtimeBindings.cashfreeClientSecret,
+              webhookSecret: runtimeBindings.cashfreeWebhookSecret,
+              apiVersion: runtimeBindings.cashfreeApiVersion,
+            });
+            nativeResponse = await handleCashfreeBillingRoute(request, {
+              sessions,
+              stores,
+              repository,
+              provider,
+              tenantId: tenantResolution.tenantId,
+              now: () => Date.now(),
             });
             break;
           }
