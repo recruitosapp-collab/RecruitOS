@@ -1,10 +1,10 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `28d6c8ca1e177e898b53fd8dfebcc0997beaa88c`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `93018b00188f70b8e4710cf856efb9325c160292`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
-- Worker registry: `worker-api/routeConfig.js` blob `db0ce7191be8935bb7c0347361299d3fd2506874`
-- Worker dispatcher: `worker.js` blob `a35f99ee3e36a40fc1167c16cf08f7bc790cf743`
+- Worker registry: `worker-api/routeConfig.js` blob `7c101867d0d818c165ad15d8b2c66dc9d418f7c8`
+- Worker dispatcher: `worker.js` blob `43436f95e389de66e309af6c58ce660c420cd543`
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
 
@@ -13,17 +13,18 @@ The dispatcher now imports a shared API-origin policy. Legacy fallback has no de
 | Measure | Count |
 |---|---:|
 | Explicit Node method/path combinations | 43 |
-| Native Worker method/path combinations | 24 |
-| Remaining Node parity gaps | 19 |
-| Canonical Worker route groups | 10 |
+| Native Worker method/path combinations | 25 |
+| Remaining Node parity gaps | 18 |
+| Canonical Worker route groups | 11 |
 
-The 24 native registrations are the health, auth/session, audit/team, roles, users, workspace, documents and settings routes. A registration is not proof that its feature flag or required bindings are enabled in Preview.
+The 25 native registrations are the health, platform-admin status, auth/session, audit/team, roles, users, workspace, documents and settings routes. Platform-admin status is disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. A registration is not proof that its feature flag or required bindings are enabled in Preview.
 
-## Native Worker parity (24)
+## Native Worker parity (25)
 
 | Node method/path | Worker group | Coverage |
 |---|---|---|
 | `GET /api/health` | health | Native |
+| `GET /api/platform-admin/status` | platform-admin | Native; opt-in and tenant-authenticated |
 | `GET /api/auth/setup-status` | auth-session | Native |
 | `POST /api/auth/setup` | auth-session | Native |
 | `POST /api/auth/login` | auth-session | Native |
@@ -48,13 +49,12 @@ The 24 native registrations are the health, auth/session, audit/team, roles, use
 | `GET /api/settings` | settings | Native |
 | `PUT /api/settings` | settings | Native |
 
-## Remaining Node parity gaps (19)
+## Remaining Node parity gaps (18)
 
-### Platform Admin (9)
+### Platform Admin (8)
 
 | Node method/path | Coverage |
 |---|---|
-| `GET /api/platform-admin/status` | Missing |
 | `GET /api/platform-admin/workspaces` | Missing |
 | `GET /api/platform-admin/workspaces/:id/controls` | Missing |
 | `PATCH /api/platform-admin/workspaces/:id/controls` | Missing |
