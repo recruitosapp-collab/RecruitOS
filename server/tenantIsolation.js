@@ -17,11 +17,11 @@ const TENANT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
  * Resolve the one tenant pinned to a Node API process. Development may use the
  * explicit local fixture ID; production must never silently fall back to it.
  */
-export function resolveConfiguredTenantId(value, { nodeEnv = 'development', defaultTenantId = '' } = {}) {
+export function resolveConfiguredTenantId(value, { nodeEnv = 'development', defaultTenantId = '', requireExplicit = false } = {}) {
   const configured = String(value || '').trim().toLowerCase()
-  if (nodeEnv === 'production') {
+  if (requireExplicit || nodeEnv === 'production') {
     if (!TENANT_UUID.test(configured)) {
-      throw new Error('Production requires RECRUITOS_TENANT_ID to be explicitly configured as a valid UUID.')
+      throw new Error('Cloud-backed or production RecruitOS API requires RECRUITOS_TENANT_ID to be explicitly configured as a valid UUID.')
     }
     return configured
   }
