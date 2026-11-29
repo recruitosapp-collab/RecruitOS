@@ -1,7 +1,7 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Matrix source snapshot: `392f9005c449939900070b1596723b34c37127b7` (54 commits ahead of `main`, 0 behind).  
+Matrix source snapshot: `7bf9d7832f73a7eaf909e52982cee0300ae5eec6` (59 commits ahead of `main`, 0 behind).  
 Production branch: `main` only.
 
 ## Production vs Preview
@@ -57,7 +57,7 @@ No secret values belong in this file or in chat. Inspect existing bindings in th
 6. Verify homepage, `/api/edge-health`, `/api/health` (including Worker runtime headers) and `/api/edge-config-health`.
 7. Verify login, two-tenant isolation, CRUD, documents, imports/exports, billing sandbox and frontend E2E.
 
-The existing `.github/workflows/recruitos-preview-deploy.yml` is manual-dispatch only and targets the same Preview Worker. Do not dispatch while Actions quota/runners are unavailable.
+The existing `.github/workflows/recruitos-preview-deploy.yml` is manual-dispatch only, restricted to the clean branch, and runs tests, lint and build before deploying to the same Preview Worker. The Production workflow is manual-dispatch only, restricted to `main`, requires explicit confirmation and an explicit fallback origin. CI push checks are restricted to `main`. Do not dispatch while Actions quota/runners are unavailable.
 
 The Production workflow is now manual-dispatch only, restricted to `main`, requires explicit confirmation, and validates the configured fallback origin before deployment. It was not dispatched.
 
