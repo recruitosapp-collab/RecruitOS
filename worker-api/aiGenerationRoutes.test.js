@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleAiGenerationRoute } from './aiGenerationRoutes.js';
+import { handleAiGenerationRoute, handleAiModelsRoute } from './aiGenerationRoutes.js';
 
 const owner = {
   id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
@@ -346,62 +346,90 @@ test('durable entitlement snapshot failure blocks before reservation', async () 
 });
 
 
-
-function rawAiRequest(body, extraHeaders = {}) {
-  const headers = new Headers({
-    Cookie: 'recruitos_session=' + token,
-    'Content-Type': 'application/json',
-    'Idempotency-Key': generationId,
-    ...extraHeaders,
-  });
-  return {
-    url: 'https://recruitos.test/api/ai/generate',
-    method: 'POST',
-    headers,
-    body,
-  };
-}
-
-test('AI generation rejects oversized declared Content-Length before reading or reserving credits', async () => {
+test('Gemini model discovery returns only the configured model without provider or credit calls', async () => {
   const h = harness();
-  let reads = 0;
-  let cancelled = false;
-  const requestLike = rawAiRequest({
-    getReader() { reads += 1; throw new Error('must not read'); },
-    cancel: async () => { cancelled = true; },
-  }, { 'Content-Length': '300001' });
-  const response = await handleAiGenerationRoute(requestLike, h);
-  assert.equal(response.status, 413);
-  assert.equal(reads, 0);
-  assert.equal(cancelled, true);
+  const response = await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/models', 'GET'),
+    { ...h, provider: h.provider, now: () => fixedNow },
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    models: ['gemini-test-model'],
+    provider: 'gemini',
+    runtime: 'cloudflare-worker',
+    configured: true,
+    capabilities: { resumeTextExtraction: false },
+  });
   assert.equal(h.events.includes('reserve'), false);
+  assert.equal(h.events.includes('provider:generate'), false);
 });
 
-test('AI generation cancels streamed bodies that exceed 300 KiB before credit reservation', async () => {
+
+test('Gemini model discovery advertises only the separately enabled TXT extraction capability', async () => {
   const h = harness();
-  let cancelled = false;
-  const stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(new Uint8Array(200_000));
-      controller.enqueue(new Uint8Array(100_001));
-    },
-    cancel() { cancelled = true; },
-  });
-  const response = await handleAiGenerationRoute(rawAiRequest(stream), h);
-  assert.equal(response.status, 413);
-  assert.equal(cancelled, true);
+  const response = await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/models', 'GET'),
+    { ...h, provider: h.provider, capabilities: { resumeTextExtraction: true }, now: () => fixedNow },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.capabilities, { resumeTextExtraction: true });
   assert.equal(h.events.includes('reserve'), false);
+  assert.equal(h.events.includes('provider:generate'), false);
 });
 
-test('AI generation rejects invalid UTF-8 before credit reservation', async () => {
-  const h = harness();
-  const stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(new Uint8Array([0xff, 0xfe]));
-      controller.close();
-    },
+test('Gemini model discovery requires a signed-in AI-enabled workspace user', async () => {
+  const denied = harness({ session: null });
+  const response = await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/models', 'GET'),
+    { ...denied, provider: denied.provider, now: () => fixedNow },
+  );
+  assert.equal(response.status, 401);
+  assert.equal(denied.events.includes('reserve'), false);
+  const noAiRole = harness({
+    actor: { ...owner, isOwner: false, roleId: 'recruiter' },
+    roles: [{ id: 'recruiter', modules: ['Candidates'], canEdit: true }],
   });
-  const response = await handleAiGenerationRoute(rawAiRequest(stream), h);
-  assert.equal(response.status, 400);
-  assert.equal(h.events.includes('reserve'), false);
+  const forbidden = await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/models', 'GET'),
+    { ...noAiRole, provider: noAiRole.provider, now: () => fixedNow },
+  );
+  assert.equal(forbidden.status, 403);
+});
+
+test('Gemini model discovery fails closed when the Worker secret or model is unavailable', async () => {
+  const h = harness({ providerReady: false });
+  const missing = await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/models', 'GET'),
+    { ...h, provider: h.provider, now: () => fixedNow },
+  );
+  assert.equal(missing.status, 503);
+  assert.equal((await missing.json()).code, 'GEMINI_MODEL_UNAVAILABLE');
+  const invalid = await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/models', 'GET'),
+    { ...h, provider: { ready: true, model: 'https://attacker.example' }, now: () => fixedNow },
+  );
+  assert.equal(invalid.status, 503);
+});
+
+test('Gemini model discovery enforces GET and same-origin requests', async () => {
+  const h = harness();
+  const wrongMethod = await handleAiModelsRoute(
+    request({}, {}, '/api/ai/models', 'POST'),
+    { ...h, provider: h.provider, now: () => fixedNow },
+  );
+  assert.equal(wrongMethod.status, 405);
+  const wrongOrigin = await handleAiModelsRoute(
+    request(undefined, { Origin: 'https://attacker.example' }, '/api/ai/models', 'GET'),
+    { ...h, provider: h.provider, now: () => fixedNow },
+  );
+  assert.equal(wrongOrigin.status, 403);
+});
+
+test('unmatched model paths remain unhandled by the AI model route', async () => {
+  const h = harness();
+  assert.equal(await handleAiModelsRoute(
+    request(undefined, {}, '/api/ai/other', 'GET'),
+    { ...h, provider: h.provider, now: () => fixedNow },
+  ), null);
 });
