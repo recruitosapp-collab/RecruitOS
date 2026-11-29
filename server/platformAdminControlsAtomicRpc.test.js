@@ -28,7 +28,7 @@ test('platform workspace controls, settings overrides and audit event are writte
     'insert into public.platform_workspace_controls',
     'insert into public.workspace_stores',
     'insert into public.platform_admin_audit_events',
-    "'workspace.controls.updated'",
+    "'update_workspace_controls'",
     "return pg_catalog.jsonb_build_object",
     'v_settings is null',
     'v_billing is null',

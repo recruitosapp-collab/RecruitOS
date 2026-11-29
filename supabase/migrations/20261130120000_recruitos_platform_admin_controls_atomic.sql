@@ -182,7 +182,7 @@ begin
     actor_email, action, entity_type, entity_id, target_tenant_id, details
   ) values (
     v_actor_email,
-    'workspace.controls.updated',
+    'update_workspace_controls',
     'WorkspaceControls',
     p_target_tenant_id::text,
     p_target_tenant_id,

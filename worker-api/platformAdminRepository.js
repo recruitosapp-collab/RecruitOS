@@ -283,11 +283,11 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     const actor = String(actorEmail || '').trim().toLowerCase();
     if (!UUID_PATTERN.test(id)) throw new TypeError('Invalid workspace ID.');
     if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
-    if (status !== undefined && status !== null && !['active', 'suspended'].includes(status)) {
+    if (status !== undefined && !['active', 'suspended'].includes(status)) {
       throw new TypeError('Choose active or suspended workspace status.');
     }
     let overrides = null;
-    if (featureOverrides !== undefined && featureOverrides !== null) {
+    if (featureOverrides !== undefined) {
       if (!featureOverrides || typeof featureOverrides !== 'object' || Array.isArray(featureOverrides)
         || Object.keys(featureOverrides).length > PLATFORM_FEATURE_KEYS.size
         || Object.keys(featureOverrides).some((key) => !PLATFORM_FEATURE_KEYS.has(key))
@@ -297,8 +297,8 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
       overrides = featureOverrides;
     }
     if (reason !== undefined && reason !== null && typeof reason !== 'string') throw new TypeError('Control change reason must be text.');
-    const cleanReason = reason == null ? null : reason.trim();
-    if (cleanReason !== null && (cleanReason.length < 3 || cleanReason.length > 300
+    const cleanReason = reason == null ? null : reason.trim().slice(0, 300);
+    if (cleanReason !== null && (cleanReason.length < 3
       || Array.from(cleanReason).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127))) {
       throw new TypeError('Control change reason must be between 3 and 300 characters.');
     }
