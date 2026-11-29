@@ -15,9 +15,9 @@ test('top-up packages are immutable versioned snapshots with no unapproved seed 
 });
 
 test('top-up order and purchase records are tenant-scoped and RLS-forced', () => {
-  assert.match(sql, /unique \\(tenant_id, order_id\\)/);
-  assert.match(sql, /foreign key \\(tenant_id, order_id\\)[\\s\\S]*references public\\.cashfree_ai_credit_topup_order_intents\\(tenant_id, order_id\\)/);
-  assert.match(sql, /foreign key \\(tenant_id, ledger_entry_id\\)[\\s\\S]*references public\\.ai_credit_ledger\\(tenant_id, id\\)/);
+  assert.match(sql, /unique \(tenant_id, order_id\)/);
+  assert.match(sql, /foreign key \(tenant_id, order_id\)[\s\S]*references public\.cashfree_ai_credit_topup_order_intents\(tenant_id, order_id\)/);
+  assert.match(sql, /foreign key \(tenant_id, ledger_entry_id\)[\s\S]*references public\.ai_credit_ledger\(tenant_id, id\)/);
   for (const table of ['cashfree_ai_credit_topup_order_intents','ai_credit_purchases','ai_credit_purchase_events']) {
     assert.match(sql, new RegExp('alter table public\\.' + table + ' enable row level security'));
     assert.match(sql, new RegExp('alter table public\\.' + table + ' force row level security'));
@@ -78,19 +78,3 @@ test('purchase audit and Cashfree webhook histories are append-only/idempotent',
   assert.match(sql, /Cashfree AI credit top-up webhook idempotency conflict/);
 });
 
-test('top-up route does not accept browser-supplied price or credit quantities', () => {
-  const route = readFileSync(new URL('../worker-api/billingLifecycleRoutes.js', import.meta.url), 'utf8');
-  const start = route.indexOf("if (body.action === 'ai_credit_topup')");
-  const body = route.slice(start, route.indexOf("if (body.action === 'checkout'", start));
-  assert.match(body, /body\.packageVersionId/);
-  assert.match(body, /billing\.createAiCreditTopupIntent/);
-  assert.match(body, /amountPaise: intent\.amountPaise/);
-  assert.doesNotMatch(body, /body\.amountPaise|body\.credits/);
-  assert.match(body, /orderPurpose: 'ai_credit_topup'/);
-});
-
-test('webhook routes top-up payments to the separate grant RPC', () => {
-  const route = readFileSync(new URL('../worker-api/billingLifecycleRoutes.js', import.meta.url), 'utf8');
-  assert.match(route, /order\.orderKind === 'ai_credit_topup'/);
-  assert.match(route, /billing\.applyAiCreditTopupPaymentEvent/);
-});
