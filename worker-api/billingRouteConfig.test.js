@@ -11,6 +11,8 @@ const CASHFREE = {
   CASHFREE_ENV: 'sandbox',
   CASHFREE_CLIENT_ID: 'sandbox-client-id',
   CASHFREE_CLIENT_SECRET: 'sandbox-client-secret',
+  RECRUITOS_BILLING_RETURN_URL: 'https://app.recruitos.example/billing/return?order_id={order_id}',
+  RECRUITOS_BILLING_WEBHOOK_URL: 'https://recruitos.recruitos-app.workers.dev/api/billing/cashfree/webhook',
 };
 
 test('subscription reads are tenant-scoped and do not require Cashfree credentials', () => {
