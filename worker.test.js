@@ -425,7 +425,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('proxies production /api/health to Node so tenant and workspace checks remain authoritative', async () => {
+test('keeps /api/health on Node fallback while the native health flag is disabled', async () => {
   const originalFetch = globalThis.fetch
   let captured
   globalThis.fetch = async (request) => { captured = request; return Response.json({ status: 'ok' }) }
@@ -437,6 +437,78 @@ test('proxies production /api/health to Node so tenant and workspace checks rema
     assert.equal(new URL(captured.url).pathname, '/api/health')
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('native health mirrors Node Origin and configured x-tenant-id checks without storage or upstream calls', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('native health must not contact upstream'); };
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', {
+      headers: {
+        Origin: 'https://app.example.test',
+        'x-tenant-id': tenantId,
+        'x-recruitos-tenant-id': '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      },
+    }), {
+      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+      RECRUITOS_TENANT_ID: tenantId,
+      RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'ok' });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('native health rejects a disallowed Origin before tenant validation', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', {
+    headers: { Origin: 'https://evil.example.test', 'x-tenant-id': 'wrong-tenant' },
+  }), {
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+  });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'Origin is not allowed.' });
+});
+
+test('native health rejects a client-selected tenant exactly like Node', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', {
+    headers: { Origin: 'https://app.example.test', 'x-tenant-id': 'wrong-tenant' },
+  }), {
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+  });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'Tenant context cannot be changed by the client.' });
+});
+
+test('Preview native health uses only its dedicated tenant and allowed-origin bindings', async () => {
+  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/health', {
+    headers: { Origin: 'https://preview.example.test', 'x-tenant-id': tenantId },
+  }), {
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: 'https://preview.example.test',
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: 'ok' });
+});
+
+test('native health returns Node-compatible 404 for unsupported methods', async () => {
+  const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), {
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+  });
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: 'Not found.' });
+});
+
 
 test('forwards non-GET /api/health methods to Node instead of inventing a Worker 405', async () => {
   const originalFetch = globalThis.fetch
