@@ -259,24 +259,28 @@ declare
   v_event_id uuid;
   v_idempotency_key text;
   v_payload jsonb;
+  v_old_rows jsonb;
+  v_new_rows jsonb;
 begin
   if p_tenant_id is null or p_view is null or p_view not in ('recruiters', 'vendors') or p_updated_at is null then
     return;
   end if;
-  if jsonb_typeof(coalesce(p_new_rows, '[]'::jsonb)) is distinct from 'array'
-    or jsonb_typeof(coalesce(p_old_rows, '[]'::jsonb)) is distinct from 'array' then
+  v_new_rows := case when p_new_rows is null or p_new_rows = 'null'::jsonb then '[]'::jsonb else p_new_rows end;
+  v_old_rows := case when p_old_rows is null or p_old_rows = 'null'::jsonb then '[]'::jsonb else p_old_rows end;
+  if jsonb_typeof(v_new_rows) is distinct from 'array'
+    or jsonb_typeof(v_old_rows) is distinct from 'array' then
     raise exception 'RecruitOS partner webhook source must be an array' using errcode = '22023';
   end if;
   v_resource_type := case when p_view = 'recruiters' then 'Recruiter' else 'Vendor' end;
 
-  for v_new in select value from jsonb_array_elements(coalesce(p_new_rows, '[]'::jsonb)) as rows(value)
+  for v_new in select value from jsonb_array_elements(v_new_rows) as rows(value)
   loop
     if jsonb_typeof(v_new) is distinct from 'object' then continue; end if;
     v_id := nullif(btrim(v_new->>'id'), '');
     if v_id is null or char_length(v_id) > 128 then continue; end if;
     v_old := null;
     select item.value into v_old
-    from jsonb_array_elements(coalesce(p_old_rows, '[]'::jsonb)) as item(value)
+    from jsonb_array_elements(v_old_rows) as item(value)
     where item.value->>'id' = v_id
     limit 1;
     if v_old is not null and jsonb_typeof(v_old) is distinct from 'object' then v_old := null; end if;
@@ -315,13 +319,13 @@ begin
   end loop;
 
   -- Removed partner rows are soft-archive events, never hard deletes.
-  for v_old in select value from jsonb_array_elements(coalesce(p_old_rows, '[]'::jsonb)) as rows(value)
+  for v_old in select value from jsonb_array_elements(v_old_rows) as rows(value)
   loop
     if jsonb_typeof(v_old) is distinct from 'object' then continue; end if;
     v_id := nullif(btrim(v_old->>'id'), '');
     if v_id is null or char_length(v_id) > 128 then continue; end if;
     if exists (
-      select 1 from jsonb_array_elements(coalesce(p_new_rows, '[]'::jsonb)) as current_row(value)
+      select 1 from jsonb_array_elements(v_new_rows) as current_row(value)
       where current_row.value->>'id' = v_id
     ) then
       continue;
@@ -497,14 +501,14 @@ begin
   end if;
   v_resource_type := case when p_view = 'recruiters' then 'Recruiter' else 'Vendor' end;
 
-  for v_new in select value from jsonb_array_elements(coalesce(p_new_rows, '[]'::jsonb)) as rows(value)
+  for v_new in select value from jsonb_array_elements(v_new_rows) as rows(value)
   loop
     if jsonb_typeof(v_new) is distinct from 'object' then continue; end if;
     v_id := nullif(btrim(v_new->>'id'), '');
     if v_id is null or char_length(v_id) > 128 then continue; end if;
     v_old := null;
     select item.value into v_old
-    from jsonb_array_elements(coalesce(p_old_rows, '[]'::jsonb)) as item(value)
+    from jsonb_array_elements(v_old_rows) as item(value)
     where item.value->>'id' = v_id
     limit 1;
     if v_old is not null and jsonb_typeof(v_old) is distinct from 'object' then v_old := null; end if;
@@ -543,13 +547,13 @@ begin
   end loop;
 
   -- Removed partner rows are soft-archive events, never hard deletes.
-  for v_old in select value from jsonb_array_elements(coalesce(p_old_rows, '[]'::jsonb)) as rows(value)
+  for v_old in select value from jsonb_array_elements(v_old_rows) as rows(value)
   loop
     if jsonb_typeof(v_old) is distinct from 'object' then continue; end if;
     v_id := nullif(btrim(v_old->>'id'), '');
     if v_id is null or char_length(v_id) > 128 then continue; end if;
     if exists (
-      select 1 from jsonb_array_elements(coalesce(p_new_rows, '[]'::jsonb)) as current_row(value)
+      select 1 from jsonb_array_elements(v_new_rows) as current_row(value)
       where current_row.value->>'id' = v_id
     ) then
       continue;
