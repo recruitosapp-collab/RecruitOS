@@ -168,3 +168,8 @@ The trigger is source-only and must be replayed after the base data-migration jo
 ## Authorization invariant
 
 Every Data Migration request requires both the existing authenticated owner session and a fresh database assertion through `recruitos_assert_integration_owner`. The assertion is tenant-pinned by the Worker repository and requires an active `workspace_memberships` row with `role_key = 'owner'` plus the matching active owner snapshot in that same tenant. A stale `users.isOwner` value cannot preserve migration access after owner membership revocation. Missing RPC/configuration fails closed with 503; an inactive or non-owner membership is denied with 403. Public API bearer credentials do not satisfy this owner-session requirement.
+
+
+## Spreadsheet formula safety
+
+CSV exports are intended to be safe to open in common spreadsheet applications. Every header and cell is checked for formula-leading markers (=, +, -, @ and their full-width variants), including markers preceded by whitespace, a byte-order mark, or control characters. Leading tab/CR/LF and other C0/DEL control prefixes are also neutralized by prefixing the exported cell with an apostrophe. This intentionally changes the visible CSV cell representation for spreadsheet safety; the canonical record_json column retains the original RecruitOS field values for a data-preserving RecruitOS import. XLSX exports use explicit OOXML inline-string cells rather than formula cells.
