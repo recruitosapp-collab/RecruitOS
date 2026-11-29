@@ -276,7 +276,7 @@ The shared durable session repository checks workspace_memberships on both sessi
 
 The live build-phase inventory has zero membership rows and zero Auth users, so there is no signed-in production test user. Membership revocation, cross-tenant denial and session creation must still be exercised with synthetic users in disposable PostgreSQL/Worker staging.
 
-The first-owner transaction now creates the owner user, active membership, optional Worker session digest and audit event atomically. Other generic user/role/settings/workspace mutations still require the corresponding atomic RPC integration and staging tests. Keep all five route flags default-off until those gates pass.
+The first-owner transaction now creates the owner user, active membership, optional Worker session digest and audit event atomically. Other generic user/role/settings/workspace mutations still require the corresponding atomic RPC integration and staging tests. Keep all six route flags default-off until those gates pass.
 
 ## Run 11 — membership-aware sessions and strict permissions
 
