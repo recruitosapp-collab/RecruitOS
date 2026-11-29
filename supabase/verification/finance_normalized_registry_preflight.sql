@@ -21,11 +21,11 @@ invoice_values as (
     nullif(btrim(coalesce(nullif(value->>'invoice',''),nullif(value->>'invoiceNumber',''))),'') invoice_number,
     nullif(btrim(coalesce(nullif(value->>'client',''),nullif(value->>'clientName',''))),'') client_name,
     upper(coalesce(nullif(btrim(value->>'currency'),''),'INR')) currency,
-    coalesce(nullif(value->>'status',''),'Draft') status,
-    coalesce(nullif(value->>'amount',''),nullif(value->>'total','')) amount_text,
-    nullif(value->>'subtotal','') subtotal_text,
-    coalesce(nullif(value->>'gstAmount',''),nullif(value->>'tax','')) tax_text,
-    coalesce(nullif(value->>'tdsAmount',''),nullif(value->>'tds','')) tds_text
+    coalesce(nullif(btrim(value->>'status'),''),'Draft') status,
+    coalesce(nullif(btrim(value->>'amount'),''),nullif(btrim(value->>'total'),'')) amount_text,
+    nullif(btrim(value->>'subtotal'),'') subtotal_text,
+    coalesce(nullif(btrim(value->>'gstAmount'),''),nullif(btrim(value->>'tax'),'')) tax_text,
+    coalesce(nullif(btrim(value->>'tdsAmount'),''),nullif(btrim(value->>'tds'),'')) tds_text
   from invoice_rows
 ),
 line_rows as (
@@ -84,7 +84,7 @@ issues as (
   select 'blocker','invoice_line_item_invalid' from line_rows
     where jsonb_typeof(value) is distinct from 'object'
       or nullif(btrim(value->>'candidateId'),'') is null
-      or coalesce(value->>'amount','') !~ '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$'
+      or coalesce(btrim(value->>'amount'),'') !~ '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$'
   union all
   select 'blocker','invoice_line_candidate_duplicate' from line_rows
     group by tenant_id,invoice_id,value->>'candidateId' having count(*)>1
@@ -96,10 +96,18 @@ issues as (
   select 'blocker','invoice_adjustment_invalid' from adjustment_rows
     where jsonb_typeof(value) is distinct from 'object'
       or nullif(btrim(value->>'id'),'') is null
-      or value->>'kind' is null or value->>'kind' not in ('Credit','Debit')
-      or value->>'status' is null or value->>'status' not in ('Draft','Pending Approval','Approved','Issued')
+      or nullif(btrim(value->>'kind'),'') is null or btrim(value->>'kind') not in ('Credit','Debit')
+      or nullif(btrim(value->>'status'),'') is null or btrim(value->>'status') not in ('Draft','Pending Approval','Approved','Issued')
       or nullif(btrim(value->>'reason'),'') is null
       or coalesce(value->>'amount','') !~ '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$'
+  union all
+  select 'blocker','invoice_adjustment_id_duplicate' from adjustment_rows
+    where nullif(btrim(value->>'id'),'') is not null
+    group by tenant_id,invoice_id,btrim(value->>'id') having count(*)>1
+  union all
+  select 'blocker','invoice_adjustment_number_duplicate' from adjustment_rows
+    where nullif(btrim(value->>'number'),'') is not null
+    group by tenant_id,lower(btrim(value->>'number')) having count(*)>1
   union all
   select 'blocker','collection_payment_count_mismatch' from payment_counts p
     full join collection_counts c using (tenant_id)
