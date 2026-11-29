@@ -1,7 +1,7 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Matrix source snapshot: `a65e9bb1673105c3b738447a4c644ee0968aeb2b` (84 commits ahead of `main`, 0 behind).  
+Matrix source snapshot before this live-evidence update: `89b0ecd8a66f655b6154c4fba5812c81690c0e02` (88 commits ahead of `main`, 0 behind).  
 Production branch: `main` only.
 
 ## Production vs Preview
@@ -17,8 +17,8 @@ Production branch: `main` only.
 | Hard-coded Render origin | None in Worker source; Render hostnames are not a default | Preview policy rejects `*.onrender.com` origins |
 | Health route | Live Production bindings not freshly inspected | `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED=true` in source config |
 | Platform-admin status | `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false` | `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false` |
-| Allowed origin | Live Production value not freshly inspected | Stable Preview URL in source config |
-| Supabase / tenant | Production environment; no values recorded here | Dedicated Preview project/tenant/storage bindings not present in checked-in JSON; live bindings not inspected |
+| Allowed origin | Live Production value not freshly inspected | Stable Preview URL in source config; live binding was absent in the inspected Worker settings |
+| Supabase / tenant | Production environment; no values recorded here | Shared project has no isolated free branch. Live Preview production DB bindings were removed; only the non-secret Preview tenant reference remains. No Supabase data-plane binding is configured in checked-in Preview JSON |
 | Auth / documents / workspace / team / settings | Production live flags not freshly inspected | Not enabled by checked-in Preview vars; do not assume usable |
 | Data Migration / Public API | Production live flags not freshly inspected | Not enabled by checked-in Preview vars |
 | Gemini / Cashfree | Production live flags not freshly inspected | Both explicitly false; no real payment/webhook |
@@ -67,8 +67,12 @@ The Production workflow is now manual-dispatch only, restricted to `main`, requi
 - Focused Node 22.16.0 tests for API-origin policy, private-file rollback, legacy scrypt password compatibility and platform-admin repository/route behavior: **25/25 passed**.
 - Route integration regression tests were added but have not been run in the full repository runner.
 - Full `npm test`, lint and Vite build were not run; no complete local checkout/dependency tree is available.
-- The RecruitOS-specific Cloudflare account/API connector is not exposed in this execution. The connector for another project was not used.
-- The Preview homepage/API health have not been verified live. No partial Worker or placeholder asset upload was made.
+- The RecruitOS-specific Cloudflare connector was available and used against the RecruitOS account only. Read-only inspection found the existing `recruitos-platform-preview` Worker has `has_modules=true` but `has_assets=false`; therefore it is not a complete frontend deployment.
+- The live Worker settings initially contained `SUPABASE_SECRET_KEY`, `SUPABASE_URL`, and the Production `RECRUITOS_TENANT_ID` as `plain_text` bindings. These three Production-bound bindings were removed from the existing Preview Worker. No secret values were read or emitted. The remaining live bindings are the legacy-fallback-disable flag, the approved Preview tenant reference, and an older AI-generation flag.
+- The settings-only Cloudflare API update created deployment version `fa7d1f70-19ec-4999-8dde-627b48a92b78` (100% allocation). It did not upload canonical application code or frontend assets. The live settings still do not match the checked-in Preview config: the live binding set lacks `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED` and `RECRUITOS_PREVIEW_ALLOWED_ORIGINS`; no `ASSETS` binding is present.
+- Live HTTP verification is blocked by connector egress: requests to the Preview hostname are rejected before reaching the Worker; the web fetch path also reports the hostname inaccessible. Homepage, API health and login behavior are therefore unverified.
+- Cloudflare reports Worker `usage_model=standard`; no paid service/plan was created or enabled. The account subscription/billing read required an interactive authorization step unavailable in this non-interactive run, so the existing account plan could not be independently confirmed. No usage-generating test or code upload was attempted.
+- No partial Worker or placeholder asset upload was made. A complete canonical source checkout, dependency install, `dist/` build and Wrangler artifact are still required.
 - GitHub Actions were not dispatched, retried or rerun.
 
 ## Render standby — fresh service metadata inspection
