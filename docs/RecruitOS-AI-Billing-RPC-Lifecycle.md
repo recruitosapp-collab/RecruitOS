@@ -55,3 +55,17 @@ All provider settlement is separate from order-intent creation. Browser-supplied
 3. Exercise concurrent reserve/settle/refund/grant/revoke and Cashfree webhook replay under two synthetic tenants.
 4. Integrate routes with owner-session auth and verify separate Preview credentials/tenant bindings.
 5. Keep all flags off until authenticated Cloudflare Preview E2E and rollback evidence exist.
+
+## Subscription and billing owner-role hardening — proposed migration 20261128060000
+
+The initial subscription owner assertion checked that the actor had an active tenant membership and a matching active `users.isOwner` snapshot, but it did not require `workspace_memberships.role_key = 'owner'`. A stale owner snapshot could therefore keep billing, subscription, AI grant/revoke mutations available after the membership role had been changed to a non-owner role.
+
+The follow-up migration replaces the same RPC signature and requires all of the following before owner-only billing and consent mutations:
+- The actor belongs to the requested tenant.
+- The actor membership is active and has `role_key = 'owner'`.
+- The matching tenant `users` snapshot is still active and marked owner.
+- The membership row is locked `FOR SHARE` during the transaction so a concurrent role change cannot race the privileged operation.
+
+This migration is source-only and unapplied. It must run after `20261128050000` and be tested in disposable PostgreSQL with owner, active-member, revoked-member, stale-owner-snapshot and two-tenant fixtures. Do not enable billing or consent routes until that validation passes.
+
+The same migration also replaces `recruitos_set_ai_processing_consent` so both tenant-wide and candidate-scoped consent grant/withdraw operations call the shared owner assertion under the existing tenant AI-credit advisory lock. The separate consent-read RPC remains available to active tenant members; only consent mutations are owner-managed.

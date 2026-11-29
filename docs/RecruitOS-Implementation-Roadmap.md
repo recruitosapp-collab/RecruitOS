@@ -390,3 +390,10 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Replay migrations in exact order in disposable PostgreSQL; verify RLS/FORCE RLS, service-role grants, no commercial seeds, advisory-lock concurrency, idempotent webhook/settlement replay, expiry, refund and rollback. No Production apply.
 - [ ] Selectively integrate Worker Gemini/consent, subscription/Cashfree, billing-read and AI-credit adjustment routes into the current canonical Worker registry; keep all flags default-off and public bearer-key access separate from owner-only billing operations.
 - [ ] Complete authenticated two-tenant Cloudflare Preview E2E with synthetic memberships only. Do not make Gemini/Cashfree provider calls or enable real payment flows.
+
+## Run 11 owner authorization follow-up — 2026-11-29
+
+- [x] Add a source-only follow-up migration requiring `workspace_memberships.role_key = 'owner'` in the shared subscription/billing owner assertion; lock the membership row during owner-only operations, and route tenant/candidate consent mutations through the same owner assertion.
+- [x] Add five SQL contract tests for active owner role, same-tenant active owner snapshot, service-role-only execution and membership locking.
+- [ ] Execute the complete Node test suite and replay `20261128060000` after the AI/Billing migration chain in disposable PostgreSQL; test owner, active non-owner, revoked membership, stale owner snapshot, concurrent role change and two-tenant isolation.
+- [ ] Keep subscription, billing, credit adjustment, top-up and AI consent routes default-off until the owner-role migration and full staging gates pass.
