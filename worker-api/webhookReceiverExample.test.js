@@ -70,7 +70,7 @@ test('rejects a body changed after the sender calculated its HMAC', () => {
 test('rejects an incorrect signing secret and a modified signature', () => {
   assertVerificationFailure(signedRequest({ secret: SECRET + '-wrong' }));
   const input = signedRequest();
-  input.headers['x-recruitos-signature'] = input.headers['x-recruitos-signature'].replace(/.$/, '0');
+  input.headers['x-recruitos-signature'] = input.headers['x-recruitos-signature'].split(',v1=')[0] + ',v1=' + '0'.repeat(64);
   assertVerificationFailure(input);
 });
 
