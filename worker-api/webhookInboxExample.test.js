@@ -58,12 +58,13 @@ function fakePool({ insertRowCount = 1, updateRowCount = 1, failRollback = false
     async query(statement, values = []) {
       statements.push({ statement, values });
       if (statement === 'ROLLBACK' && failRollback) throw new Error('rollback transport failure');
-      if (statement.startsWith('INSERT INTO recruitos_receiver_webhook_inbox')) {
+      const normalized = statement.trimStart();
+      if (normalized.startsWith('INSERT INTO recruitos_receiver_webhook_inbox')) {
         return insertRowCount === 1
           ? { rowCount: 1, rows: [{ event_id: EVENT_ID }] }
           : { rowCount: 0, rows: [] };
       }
-      if (statement.startsWith('UPDATE recruitos_receiver_webhook_inbox')) {
+      if (normalized.startsWith('UPDATE recruitos_receiver_webhook_inbox')) {
         return updateRowCount === 1
           ? { rowCount: 1, rows: [{ event_id: EVENT_ID }] }
           : { rowCount: 0, rows: [] };
