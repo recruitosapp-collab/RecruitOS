@@ -120,53 +120,7 @@ test('preview public API accepts only a credential for its isolated preview tena
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('scheduled webhook dispatcher requires an explicit environment and claims only that environment', async () => {
-  const originalFetch = globalThis.fetch;
-  const calls = [];
-  globalThis.fetch = async (url, init) => { calls.push({ url: new URL(url), body: JSON.parse(init.body) }); return Response.json([]); };
-  try {
-    let task;
-    await worker.scheduled({}, { ...baseEnv }, { waitUntil: (promise) => { task = promise; } });
-    assert.equal(calls.length, 0);
-    const enabled = {
-      ...baseEnv,
-      RECRUITOS_WEBHOOK_DELIVERY_ENABLED: 'true',
-      RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.acmeintegration.com',
-    };
-    await worker.scheduled({}, enabled, { waitUntil: (promise) => { task = promise; } });
-    assert.equal(calls.length, 0);
-    await worker.scheduled({}, { ...enabled, RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT: 'production' }, { waitUntil: (promise) => { task = promise; } });
-    await task;
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_claim_due_webhook_deliveries');
-    assert.equal(calls[0].body.p_environment, 'production');
-  } finally { globalThis.fetch = originalFetch; }
-});
-
-
-test('Preview webhook dispatcher uses only Preview Supabase and Preview signing bindings', async () => {
-  const originalFetch = globalThis.fetch;
-  const calls = [];
-  globalThis.fetch = async (url, init) => {
-    calls.push({ target: new URL(url), authorization: init.headers.Authorization, body: JSON.parse(init.body) });
-    return Response.json([]);
-  };
-  try {
-    let task;
-    await worker.scheduled({}, {
-      RECRUITOS_WEBHOOK_DELIVERY_ENABLED: 'true',
-      RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT: 'preview',
-      RECRUITOS_PREVIEW_TENANT_ID: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
-      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
-      RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS: 'hooks.preview-acmeintegration.com',
-    }, { waitUntil: (promise) => { task = promise; } });
-    await task;
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].target.origin, 'https://recruitos-preview.supabase.co');
-    assert.equal(calls[0].authorization, 'Bearer preview-service-role-key');
-    assert.equal(calls[0].body.p_environment, 'preview');
-  } finally { globalThis.fetch = originalFetch; }
+ 
+test('canonical Worker does not register an unapproved scheduled dispatcher', () => {
+  assert.equal(worker.scheduled, undefined);
 });
