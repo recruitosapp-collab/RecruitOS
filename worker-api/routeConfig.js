@@ -183,18 +183,18 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   if (route.group === 'auth-session' && canonicalPath === '/api/auth/setup' && String(method).toUpperCase() === 'POST') {
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_SETUP_TOKEN' : 'RECRUITOS_SETUP_TOKEN');
   }
+  const invalidBindings = [];
   const upperMethod = String(method).toUpperCase();
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
     const webhookRotate = /^\/api\/integrations\/webhooks\/[0-9a-f-]{36}\/rotate-secret$/i.test(canonicalPath) && upperMethod === 'POST';
     if (webhookCreate || webhookRotate) {
       const keyBinding = isPreview ? 'RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY' : 'RECRUITOS_WEBHOOK_ENCRYPTION_KEY';
-      if (!hasText(env[keyBinding])) missingBindings.push(keyBinding);
-      else if (!validBase64Key(env[keyBinding])) invalidBindings.push(keyBinding);
+      requiredBindings.push(keyBinding);
+      if (hasText(env[keyBinding]) && !validBase64Key(env[keyBinding])) invalidBindings.push(keyBinding);
     }
     if (webhookCreate) {
-      const hostsBinding = isPreview ? 'RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS' : 'RECRUITOS_WEBHOOK_ALLOWED_HOSTS';
-      if (!hasText(env[hostsBinding])) missingBindings.push(hostsBinding);
+      requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS' : 'RECRUITOS_WEBHOOK_ALLOWED_HOSTS');
     }
   }
   if (route.group !== 'health' && !isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
@@ -209,6 +209,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     methodAllowed: pathSupported && safeAllowedMethods.includes(String(method).toUpperCase()),
     allowedMethods: safeAllowedMethods,
     missingBindings,
-    ready: missingBindings.length === 0,
+    invalidBindings,
+    ready: missingBindings.length === 0 && invalidBindings.length === 0,
   });
 }
