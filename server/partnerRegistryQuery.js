@@ -142,12 +142,16 @@ export function normalizePartnerRegistryPage(result, query) {
 }
 
 /** Normalizes a single bounded recruiter/vendor detail RPC response. */
-export function normalizePartnerRegistryRecord(result, view) {
+export function normalizePartnerRegistryRecord(result, view, expectedRecordId) {
   if (!Object.prototype.hasOwnProperty.call(VIEWS, view)) throw new Error('Partner registry view is invalid.');
   const page = normalizePartnerRegistryPage(result, { view, page: 1, pageSize: 1 });
   if (!page.projectionReady) return { record: null, projectionReady: false, source: page.source };
   if (page.total !== page.rows.length || page.rows.length > 1) {
     throw new Error('Partner detail RPC returned an inconsistent record count.');
+  }
+  const expectedId = text(expectedRecordId);
+  if (!expectedId || (page.rows[0] && page.rows[0].id !== expectedId)) {
+    throw new Error('Partner detail RPC returned a mismatched record ID.');
   }
   return { record: page.rows[0] || null, projectionReady: true, source: page.source };
 }
