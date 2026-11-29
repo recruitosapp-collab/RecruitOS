@@ -141,6 +141,58 @@ test('expired owner trial is persisted through the atomic tenant RPC and returne
   assert.equal(body.billingInvoices[0].id, 'INV-EXPIRED');
 });
 
+test('concurrent trial expiry re-reads the committed owner state instead of reporting a false conflict', async () => {
+  const expiredSettings = {
+    billing: {
+      planId: 'growth',
+      subscription: {
+        status: 'trialing',
+        planId: 'growth',
+        trialUsed: true,
+        trialStartedAt: '2026-11-01T00:00:00.000Z',
+        trialEndsAt: '2026-11-15T00:00:00.000Z',
+      },
+    },
+  };
+  const persistedSettings = {
+    billing: {
+      planId: 'free',
+      subscription: {
+        status: 'expired',
+        planId: 'free',
+        trialUsed: true,
+        trialStartedAt: '2026-11-01T00:00:00.000Z',
+        trialEndsAt: '2026-11-15T00:00:00.000Z',
+        currentPeriodEnd: '2026-11-15T00:00:00.000Z',
+        updatedAt: '2026-11-30T00:00:00.000Z',
+      },
+    },
+  };
+  const h = harness({
+    actor: owner,
+    settings: expiredSettings,
+    subscriptionMutation: async () => ({ saved: false, reason: 'not_expired' }),
+  });
+  let settingsReads = 0;
+  h.stores.readStore = async (key) => {
+    if (key === 'users') return [owner];
+    if (key === 'settings') return settingsReads++ === 0 ? expiredSettings : persistedSettings;
+    return {};
+  };
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), {
+    ...h,
+    cryptoImpl: { randomUUID: () => '55555555-5555-4555-8555-555555555555' },
+    now: () => Date.parse('2026-11-30T00:00:00.000Z'),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.subscription.status, 'expired');
+  assert.equal(body.subscription.trialExpired, false);
+  assert.equal(body.plan.id, 'free');
+  assert.equal(settingsReads, 2);
+  assert.equal(h.calls.subscriptionMutations[0][0], 'expire_trial');
+});
+
 test('a non-expired owner trial remains read-only', async () => {
   const settings = {
     billing: {
