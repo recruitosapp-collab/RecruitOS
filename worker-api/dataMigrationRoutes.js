@@ -1313,7 +1313,7 @@ export async function handleDataMigrationRoute(request, {
       if (!['cancelled','expired'].includes(job.status) && !expiredByTime) {
         updated = await repository.updateJob(job.id, actor.id, 'cancelled', job.progress || {}, job.error_report || [], job.result || {}, 'job_cancelled');
       }
-      if (updated.progress?.attachmentsCleanedAt) return json({ job: updated, attachmentCleanup: { removed: 0, alreadyCleaned: true } });
+      if (updated.progress?.attachmentsCleanedAt) return json({ job: updated, jobExpired: expiredByTime || updated.status === 'expired', attachmentCleanup: { removed: 0, alreadyCleaned: true } });
       const cleanup = await cleanupAttachmentManifest(repository, files, job.id, actor);
       if (cleanup.failed) {
         return json({
