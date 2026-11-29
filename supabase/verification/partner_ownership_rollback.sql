@@ -46,8 +46,8 @@ drop function if exists public.recruitos_guard_partner_assignment_active();
 drop function if exists public.recruitos_sync_partner_registry(uuid,jsonb,timestamptz);
 drop function if exists public.recruitos_partner_try_timestamptz(text);
 
-drop index if exists public.placements_tenant_recruiter_vendor_idx;
-drop index if exists public.recruiter_incentive_events_tenant_recruiter_idx;
+drop index if exists public.placements_tenant_partner_assignment_registry_idx;
+drop index if exists public.recruiter_incentive_events_tenant_partner_registry_idx;
 
 drop table if exists public.recruitos_partner_registry_state;
 drop table if exists public.recruiters;
