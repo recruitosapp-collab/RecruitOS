@@ -158,7 +158,7 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     && !collision;
   const healthReady = healthRouteEnabled && previewAllowedOriginConfigured && !collision;
   const authReady = authRoutesEnabled && tenantIsolationReady;
-  const platformAdminReady = platformAdminRoutesEnabled && authReady;
+  const platformAdminReady = platformAdminRoutesEnabled && tenantIsolationReady;
   const documentsReady = documentRoutesEnabled && authReady && documentKeyValid;
   const dataMigrationReady = dataMigrationRoutesEnabled && documentsReady
     && backupSigningKeyValid
@@ -180,7 +180,7 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
   if (!previewSupabaseSecretConfigured) missingBindings.push('RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY');
   if (!previewAllowedOriginConfigured) missingBindings.push('RECRUITOS_PREVIEW_ALLOWED_ORIGINS');
   if (authRoutesEnabled && !authReady) missingBindings.push('PREVIEW_AUTH_ISOLATION_GATE');
-  if (platformAdminRoutesEnabled && !platformAdminReady) missingBindings.push('PREVIEW_PLATFORM_ADMIN_ISOLATION_GATE');
+  if (platformAdminRoutesEnabled && !tenantIsolationReady) missingBindings.push('PREVIEW_PLATFORM_ADMIN_ISOLATION_GATE');
   if (documentRoutesEnabled && !documentKeyValid) missingBindings.push('RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY');
   if (dataMigrationRoutesEnabled && !backupSigningKeyValid) missingBindings.push('RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY');
   if (geminiRoutesEnabled && !geminiApiKeyConfigured) missingBindings.push('RECRUITOS_PREVIEW_GEMINI_API_KEY');
