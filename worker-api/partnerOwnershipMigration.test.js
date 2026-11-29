@@ -23,6 +23,11 @@ test('backfills legacy assignments and adds tenant-composite foreign keys', () =
   assert.match(sql, /foreign key \(tenant_id,vendor_registry_id\) references public\.vendors\(tenant_id,vendor_id\)/i);
   assert.match(sql, /source_kind='legacy_reference'/i);
   assert.match(sql, /validate constraint recruiter_incentive_events_recruiter_partner_fk/i);
+  assert.match(sql, /with ordinality as specialty\(item,ordinality\)/i);
+  assert.ok(sql.indexOf("update public.recruiters r set") < sql.indexOf("insert into public.recruiters("));
+  assert.ok(sql.indexOf("update public.recruiters set recruiter_code=null") < sql.indexOf("insert into public.recruiters("));
+  assert.ok(sql.indexOf("update public.vendors v set") < sql.indexOf("insert into public.vendors("));
+  assert.ok(sql.indexOf("update public.vendors set vendor_code=null") < sql.indexOf("insert into public.vendors("));
 });
 
 test('workspace projection sync is transactional and fails closed on incomplete registers', () => {
