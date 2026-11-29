@@ -296,36 +296,45 @@ test('owner-only integration role list rejects an owner session without active w
 
 test('rejects invalid list query parameters before any tenant store read', async () => {
   for (const query of ['?unknown=1', '?page=1&page=2', '?per_page=0']) {
+    let storeFactoryCalls = 0;
     let storeReads = 0;
     const context = makeContext({
-      createStoresForTenant: () => ({
-        readStore: async () => {
-          storeReads += 1;
-          return [];
-        },
-      }),
+      createStoresForTenant: () => {
+        storeFactoryCalls += 1;
+        return {
+          readStore: async () => {
+            storeReads += 1;
+            return [];
+          },
+        };
+      },
     });
     const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements' + query, {
       headers: { Authorization: bearer },
     }), context);
     assert.equal(response.status, 400, query);
     assert.equal((await response.json()).error.code, 'INVALID_QUERY', query);
+    assert.equal(storeFactoryCalls, 0, 'invalid list queries must be rejected before tenant store creation');
     assert.equal(storeReads, 0, 'invalid list queries must be rejected before tenant reads');
   }
 });
 
 test('requires the explicit candidate PII scope for candidate and submission text search before tenant reads', async () => {
   for (const resource of ['candidates', 'submissions']) {
+    let storeFactoryCalls = 0;
     let storeReads = 0;
     const context = makeContext({
-      createStoresForTenant: () => ({
-        readStore: async () => {
-          storeReads += 1;
-          return resource === 'roles'
-            ? [{ id: 'owner', active: true, modules: ['Candidates'] }]
-            : {};
-        },
-      }),
+      createStoresForTenant: () => {
+        storeFactoryCalls += 1;
+        return {
+          readStore: async () => {
+            storeReads += 1;
+            return resource === 'roles'
+              ? [{ id: 'owner', active: true, modules: ['Candidates'] }]
+              : {};
+          },
+        };
+      },
     });
     context.repository.authenticateCredential = async () => ({
       tenant_id: tenantId,
@@ -340,6 +349,7 @@ test('requires the explicit candidate PII scope for candidate and submission tex
     }), context);
     assert.equal(response.status, 403, resource);
     assert.equal((await response.json()).error.code, 'INSUFFICIENT_SCOPE', resource);
+    assert.equal(storeFactoryCalls, 0, 'PII-backed search must be rejected before tenant store creation');
     assert.equal(storeReads, 0, 'PII-backed search must be rejected before tenant reads');
   }
 });
