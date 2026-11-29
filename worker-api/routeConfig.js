@@ -133,6 +133,14 @@ function billingReadMethods(path) {
   return BILLING_READ_METHODS[path] || null;
 }
 
+const BACKUP_READ_METHODS = Object.freeze({
+  '/api/backup': ['GET'],
+});
+
+function backupReadMethods(path) {
+  return BACKUP_READ_METHODS[path] || null;
+}
+
 function cashfreeMethods(path) {
   const methods = {
     '/api/billing/cashfree/checkout': ['POST'],
@@ -238,6 +246,13 @@ const ROUTES = Object.freeze([
     requiredBindings: [],
   },
   {
+    group: 'backup-read',
+    flag: 'RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED',
+    matchesPath: (path) => Object.hasOwn(BACKUP_READ_METHODS, path),
+    methodsForPath: backupReadMethods,
+    requiredBindings: [],
+  },
+  {
     group: 'data-migration',
     flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED',
     reserveWhenDisabled: true,
@@ -327,6 +342,18 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     const supabaseUrlBinding = isPreview ? 'RECRUITOS_PREVIEW_SUPABASE_URL' : 'SUPABASE_URL';
     if (hasText(env[supabaseUrlBinding]) && !validSupabaseOrigin(env[supabaseUrlBinding])) {
       invalidBindings.push(supabaseUrlBinding);
+    }
+  }
+  if (route.group === 'backup-read') {
+    const encryptionBinding = isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY';
+    const signingBinding = isPreview ? 'RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY' : 'RECRUITOS_BACKUP_SIGNING_KEY';
+    requiredBindings.push(encryptionBinding, signingBinding);
+    for (const name of [encryptionBinding, signingBinding]) {
+      if (hasText(env[name]) && !validBase64Key(env[name])) invalidBindings.push(name);
+    }
+    if (hasText(env[encryptionBinding]) && hasText(env[signingBinding])
+      && env[encryptionBinding].trim() === env[signingBinding].trim()) {
+      invalidBindings.push('BACKUP_KEYS_MUST_BE_DISTINCT');
     }
   }
   if (route.group === 'data-migration') {

@@ -636,3 +636,43 @@ test('billing read routes remain on Node until explicitly enabled, then accept G
     assert.equal(unsupported.methodAllowed, false);
   }
 });
+
+test('backup export is opt-in and requires distinct valid encryption and signing keys', () => {
+  const pathname = '/api/backup';
+  assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON }), null);
+  const encryption = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+  const signing = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
+  const ready = resolveEnabledRouteConfig({
+    pathname,
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: encryption,
+      RECRUITOS_BACKUP_SIGNING_KEY: signing,
+    }),
+  });
+  assert.equal(ready.group, 'backup-read');
+  assert.equal(ready.pathSupported, true);
+  assert.equal(ready.methodAllowed, true);
+  assert.equal(ready.ready, true);
+
+  const sameKey = resolveEnabledRouteConfig({
+    pathname,
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: encryption,
+      RECRUITOS_BACKUP_SIGNING_KEY: encryption,
+    }),
+  });
+  assert.equal(sameKey.ready, false);
+  assert.ok(sameKey.invalidBindings.includes('BACKUP_KEYS_MUST_BE_DISTINCT'));
+
+  const missingKey = resolveEnabledRouteConfig({
+    pathname,
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: encryption,
+    }),
+  });
+  assert.equal(missingKey.ready, false);
+  assert.ok(missingKey.missingBindings.includes('RECRUITOS_BACKUP_SIGNING_KEY'));
+});

@@ -3,6 +3,7 @@ import { createSessionRepository } from './worker-api/sessionStore.js'
 import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
+import { handleBackupRoute } from './worker-api/backupRoutes.js'
 import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
 import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
 import { handleDocumentRoute } from './worker-api/documentRoutes.js'
@@ -389,7 +390,28 @@ export default {
             });
             break;
           }
-          case 'data-migration': {
+          case 'backup-read': {
+              const files = createPrivateDocumentRepository({
+                ...repositoryConfig,
+                bucket: runtimeBindings.privateDocumentsBucket,
+                encryptionKey: runtimeBindings.documentEncryptionKey,
+              });
+              const aiCredits = createAiCreditReservationRepository(repositoryConfig);
+              const backupIntegrity = createBackupIntegrityService({
+                signingKey: runtimeBindings.backupSigningKey,
+              });
+              nativeResponse = await handleBackupRoute(request, {
+                sessions,
+                stores,
+                files,
+                aiCredits,
+                backupIntegrity,
+                tenantId: tenantResolution.tenantId,
+                now: () => Date.now(),
+              });
+              break;
+            }
+            case 'data-migration': {
             const repository = createDataMigrationRepository({
               ...repositoryConfig,
               encryptionKey: runtimeBindings.documentEncryptionKey,
