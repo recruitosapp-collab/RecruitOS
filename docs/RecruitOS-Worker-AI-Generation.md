@@ -1,12 +1,13 @@
 # RecruitOS Worker-native AI generation and durable entitlement contract
 
-Status: implementation branch / Draft PR. Not enabled in production.
+Status: current-foundation integration branch / Draft PR. Not enabled in Production or Preview.
 
 ## Worker route
 
-- POST /api/ai/generate is registered by the Platform Foundation child integration.
-- Gate: RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED=true.
-- Required bindings: SUPABASE_URL, SUPABASE_SECRET_KEY, resolved tenant binding, and GEMINI_API_KEY as a Cloudflare Worker secret.
+- POST /api/ai/generate is registered in the current canonical Worker route registry and dispatcher.
+- Gate: RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED=true; Wrangler defaults this flag to false and the route is reserved while disabled so it cannot fall through to the Render proxy.
+- Production requires SUPABASE_URL, SUPABASE_SECRET_KEY, the resolved Production tenant binding, and GEMINI_API_KEY as a Cloudflare Worker secret.
+- Preview requires RECRUITOS_PREVIEW_SUPABASE_URL, RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY, RECRUITOS_PREVIEW_TENANT_ID, and a separate RECRUITOS_PREVIEW_GEMINI_API_KEY secret. A Production GEMINI_API_KEY in Preview is rejected; equal Preview/Production Gemini keys are rejected.
 - Gemini uses the fixed Google Generative Language origin and x-goog-api-key header. The key is never returned, logged, placed in a URL, or sent to the browser.
 - AI output is an editable draft. The handler does not change candidates, send email, rank/reject people, or trigger consequential workflows.
 
@@ -24,18 +25,18 @@ Status: implementation branch / Draft PR. Not enabled in production.
 
 Apply only in disposable PostgreSQL staging, in this order:
 1. Current tenant/session schema and ai_credit_ledger.
-2. PR #118 durable reservation migration.
-3. PR #132 ledger semantics migration.
+2. 20261127110000_recruitos_ai_credit_reservations.sql.
+3. 20261127133000_recruitos_ai_credit_ledger_semantics.sql.
 4. 20261127200000_recruitos_worker_ai_entitlement_consent.sql.
 
 The migration creates proposed plans/plan_versions/subscriptions foundations, immutable AI entitlement snapshots, tenant-bound consent/audit tables, reservation-to-snapshot linkage, versioned RPC wrappers and refund RPC. It does not seed or publish commercial plan values. Without a published plan version/subscription and explicit consent record, AI generation fails closed.
 
 ## Current gates
 
-- Production Worker secret inventory contains SUPABASE_SECRET_KEY, RECRUITOS_DOCUMENT_ENCRYPTION_KEY and RECRUITOS_SETUP_TOKEN; GEMINI_API_KEY is absent. Secret values were not read.
-- No disposable PostgreSQL branch exists. The migration has not been applied. Reservation migrations #118/#132 are still Draft and not part of the Platform Foundation ancestry.
+- Gemini secrets were not read or modified. No secret values are included in this branch.
+- No disposable PostgreSQL database was used. These migrations have not been applied to any connected database.
 - No DPDP consent-grant workflow currently populates tenant_ai_processing_consents or ai_processing_consents; all Gemini calls remain denied until tenant-level approval and (for candidate tasks) per-subject consent are recorded through a reviewed workflow.
-- No production or preview Worker deployment, external Gemini call, Cashfree call, payment or route-flag change is part of this PR.
+- No Production or Preview Worker deployment, external Gemini call, Cashfree call, payment, or secret change is part of this PR. The route flag remains false by default.
 
 ## Verification
 
