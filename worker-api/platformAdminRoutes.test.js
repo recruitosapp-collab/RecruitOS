@@ -14,7 +14,7 @@ function harness({
   failList = false,
   failAudit = false,
 } = {}) {
-  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [], workspaceLists: 0, audits: [], controls: [], controlsAudits: [] };
+  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [], workspaceLists: 0, audits: [], controls: [], controlsAudits: [], workspaceAudit: [] };
   return {
     calls,
     sessions: {
@@ -48,6 +48,10 @@ function harness({
         calls.controlsAudits.push(input);
         if (failAudit) throw new Error('audit unavailable');
         return true;
+      },
+      async listWorkspaceAudit(targetTenantId, limit) {
+        calls.workspaceAudit.push({ targetTenantId, limit });
+        return [{ id: 'event-1' }];
       },
     },
   };
@@ -172,4 +176,19 @@ test('returns not found for a missing workspace without writing an audit event',
   const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/controls'), h);
   assert.equal(response.status, 404);
   assert.equal(h.calls.controlsAudits.length, 0);
+});
+
+test('lists tenant-scoped platform audit events only for a platform admin', async () => {
+  const h = harness();
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/audit?limit=50'), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { events: [{ id: 'event-1' }] });
+  assert.deepEqual(h.calls.workspaceAudit, [{ targetTenantId: '11111111-1111-4111-8111-111111111111', limit: '50' }]);
+});
+
+test('denies non-platform-admin before reading tenant audit events', async () => {
+  const h = harness({ isPlatformAdmin: false });
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/audit'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.calls.workspaceAudit.length, 0);
 });

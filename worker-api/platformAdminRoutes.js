@@ -28,8 +28,10 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
   const isStatusRoute = url.pathname === '/api/platform-admin/status' && request.method === 'GET';
   const isWorkspaceListRoute = url.pathname === '/api/platform-admin/workspaces' && request.method === 'GET';
   const controlsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/controls$/i.exec(url.pathname);
+  const auditMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/audit$/i.exec(url.pathname);
   const isWorkspaceControlsRoute = Boolean(controlsMatch) && request.method === 'GET';
-  if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute) return json({ error: 'Not found.' }, 404);
+  const isWorkspaceAuditRoute = Boolean(auditMatch) && request.method === 'GET';
+  if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute && !isWorkspaceAuditRoute) return json({ error: 'Not found.' }, 404);
 
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return json({ error: 'Sign in required.' }, 401);
@@ -58,8 +60,13 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
     const targetTenantId = controlsMatch[1];
     const controls = await repository.getWorkspaceControls(targetTenantId);
     if (!controls) return json({ error: 'Workspace not found.' }, 404);
-    await repository.recordWorkspaceControlsAudit({ actorEmail: actor.email, targetTenantId });
-    return json({ controls });
+    if (isWorkspaceControlsRoute) {
+      await repository.recordWorkspaceControlsAudit({ actorEmail: actor.email, targetTenantId });
+      return json({ controls });
+    }
+    const events = await repository.listWorkspaceAudit(auditMatch[1], url.searchParams.get('limit'));
+    if (!events) return json({ error: 'Workspace not found.' }, 404);
+    return json({ events });
   } catch {
     return json({ error: 'Platform admin status could not be verified.' }, 503);
   }

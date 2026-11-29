@@ -200,3 +200,30 @@ test('workspace controls audit records target tenant and normalized actor', asyn
     entity_id: '11111111-1111-4111-8111-111111111111', target_tenant_id: '11111111-1111-4111-8111-111111111111', details: {},
   });
 });
+
+test('lists workspace audit events with a bounded limit after verifying the target workspace', async () => {
+  let captured;
+  const events = [{ id: 'event-1', action: 'view_workspace_controls' }];
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/rest/v1/agencies') return Response.json([{ id: '11111111-1111-4111-8111-111111111111' }]);
+      captured = { url: parsed, init };
+      return Response.json(events);
+    },
+  });
+  assert.deepEqual(await repository.listWorkspaceAudit('11111111-1111-4111-8111-111111111111', '900'), events);
+  assert.equal(captured.url.searchParams.get('target_tenant_id'), 'eq.11111111-1111-4111-8111-111111111111');
+  assert.equal(captured.url.searchParams.get('order'), 'created_at.desc');
+  assert.equal(captured.url.searchParams.get('limit'), '500');
+});
+
+test('workspace audit returns null for missing tenant and rejects invalid tenant IDs', async () => {
+  let called = false;
+  const repository = createPlatformAdminRepository({ ...config, fetchImpl: async () => { called = true; return Response.json([]); } });
+  assert.equal(await repository.listWorkspaceAudit('11111111-1111-4111-8111-111111111111'), null);
+  called = false;
+  await assert.rejects(() => repository.listWorkspaceAudit('not-a-uuid'), /Invalid workspace ID/);
+  assert.equal(called, false);
+});

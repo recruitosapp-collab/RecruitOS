@@ -100,6 +100,34 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     };
   }
 
+  async function listWorkspaceAudit(targetTenantId, requestedLimit = 100) {
+    const id = String(targetTenantId || '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      throw new TypeError('Invalid workspace ID.');
+    }
+    const agency = await readSingle('agencies', 'id', 'id', id);
+    if (!agency) return null;
+    const numericLimit = Number(requestedLimit);
+    const boundedLimit = Math.min(500, Math.max(1, numericLimit || 100));
+    const url = new URL('/rest/v1/platform_admin_audit_events', origin);
+    url.searchParams.set('select', 'id,actor_email,action,entity_type,entity_id,target_tenant_id,details,created_at');
+    url.searchParams.set('target_tenant_id', 'eq.' + id);
+    url.searchParams.set('order', 'created_at.desc');
+    url.searchParams.set('limit', String(boundedLimit));
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json' },
+    });
+    if (!response?.ok) throw new Error('RecruitOS workspace audit lookup failed.');
+    let rows;
+    try { rows = await response.json(); }
+    catch { throw new Error('RecruitOS workspace audit lookup returned invalid JSON.'); }
+    if (!Array.isArray(rows) || rows.length > boundedLimit) {
+      throw new Error('RecruitOS workspace audit lookup returned an unexpected result.');
+    }
+    return rows;
+  }
+
   async function recordWorkspaceControlsAudit({ actorEmail, targetTenantId } = {}) {
     const normalized = String(actorEmail || '').trim().toLowerCase();
     const id = String(targetTenantId || '').trim();
@@ -221,5 +249,6 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     recordWorkspaceListAudit,
     getWorkspaceControls,
     recordWorkspaceControlsAudit,
+    listWorkspaceAudit,
   });
 }
