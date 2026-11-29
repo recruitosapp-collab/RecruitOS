@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleCashfreeBillingRoute } from './cashfreeBillingRoutes.js';
+
+const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+const actorId = '123e4567-e89b-42d3-a456-426614174000';
+const orderId = 'rco_123e4567-e89b-42d3-a456-426614174001';
+const planVersionId = '123e4567-e89b-42d3-a456-426614174002';
+
+function request(path, body, method = 'POST', headers = {}) {
+  return new Request('https://recruitos-preview.recruitos-app.workers.dev' + path, {
+    method,
+    headers: {
+      ...(method === 'POST' ? { Origin: 'https://recruitos-preview.recruitos-app.workers.dev', 'Content-Type': 'application/json' } : {}),
+      ...headers,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+function harness(overrides = {}) {
+  const events = [];
+  const actor = { id: actorId, name: 'Owner', email: 'owner@example.test', active: true, isOwner: true };
+  const sessions = {
+    async get(token) { events.push(['session', token]); return token === 'valid' ? { userId: actorId, expiresAt: 2_000_000_000_000 } : null; },
+    async revoke() { events.push(['revoke']); },
+  };
+  const stores = { async readStore(key) { events.push(['store', key]); return key === 'users' ? [actor] : []; } };
+  const repository = {
+    async assertOwner(input) { events.push(['assertOwner', input]); },
+    async createSubscriptionOrderIntent(input) {
+      events.push(['createSubscriptionOrderIntent', input]);
+      return { ok: true, duplicate: false, orderId, amountPaise: 176900, currency: 'INR', status: 'intent' };
+    },
+    async attachSubscriptionProviderOrder(input) { events.push(['attachSubscriptionProviderOrder', input]); return { ok: true }; },
+    async createAiTopupIntent(input) {
+      events.push(['createAiTopupIntent', input]);
+      return { ok: true, duplicate: false, orderId, amountPaise: 9900, currency: 'INR', credits: 100, validityDays: 90, status: 'intent' };
+    },
+    async attachAiTopupProviderOrder(input) { events.push(['attachAiTopupProviderOrder', input]); return { ok: true }; },
+    async resolveWebhookOrder(input) {
+      events.push(['resolveWebhookOrder', input]);
+      return overrides.resolved || { found: true, tenantId, orderId, orderKind: 'subscription', amountPaise: 176900, currency: 'INR', providerOrderId: '987654' };
+    },
+    async applyPaymentEvent(input) { events.push(['applyPaymentEvent', input]); return { ok: true, duplicate: false, outcome: 'applied' }; },
+    async applyAiTopupPaymentEvent(input) { events.push(['applyAiTopupPaymentEvent', input]); return { ok: true, duplicate: false, outcome: 'ai_credits_granted' }; },
+  };
+  const provider = {
+    ready: true,
+    mode: 'sandbox',
+    async createOrder(input) { events.push(['providerCreateOrder', input]); return { paymentSessionId: 'session-safe', providerOrderId: '987654' }; },
+    async verifyWebhook() { return overrides.signatureValid !== false; },
+    async sha256Hex() { return 'a'.repeat(64); },
+  };
+  return { events, sessions, stores, repository, provider, tenantId, now: () => 1_000_000 };
+}
+
+test('subscription checkout requires an authenticated owner and fresh database owner assertion', async () => {
+  const h = harness();
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
+    planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=valid' }), h);
+  const body = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(body.paymentSessionId, 'session-safe');
+  assert.equal(body.amountPaise, 176900);
+  assert.equal(body.mode, 'sandbox');
+  assert.equal(h.events.some(([name]) => name === 'assertOwner'), true);
+  const intent = h.events.find(([name]) => name === 'createSubscriptionOrderIntent');
+  assert.deepEqual(intent[1], { actorId, planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123' });
+  const provider = h.events.find(([name]) => name === 'providerCreateOrder')[1];
+  assert.equal(provider.amountPaise, 176900);
+  assert.equal(provider.customerId, tenantId);
+});
+
+test('checkout refuses client-supplied tenant and price fields', async () => {
+  const h = harness();
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
+    tenantId: 'attacker', amountPaise: 1, planVersionId, billingInterval: 'monthly',
+    idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=valid' }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.some(([name]) => name === 'createSubscriptionOrderIntent'), false);
+});
+
+test('checkout refuses missing sandbox secrets before creating an intent', async () => {
+  const h = harness();
+  h.provider.ready = false;
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
+    planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=valid' }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.events.some(([name]) => name === 'createSubscriptionOrderIntent'), false);
+});
+
+test('checkout requires a same-origin browser request', async () => {
+  const h = harness();
+  const req = request('/api/billing/cashfree/checkout', {
+    planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=valid', Origin: 'https://attacker.example' });
+  assert.equal((await handleCashfreeBillingRoute(req, h)).status, 403);
+  assert.equal(h.events.some(([name]) => name === 'createSubscriptionOrderIntent'), false);
+});
+
+test('signed webhook resolves tenant from the stored order and applies an idempotent subscription event', async () => {
+  const h = harness();
+  const payload = {
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: orderId, cf_order_id: 987654 },
+      payment: { cf_payment_id: 'payment-1', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.outcome, 'applied');
+  const apply = h.events.find(([name]) => name === 'applyPaymentEvent')[1];
+  assert.equal(apply.tenantId, tenantId);
+  assert.equal(apply.orderId, orderId);
+  assert.equal(apply.amountPaise, 176900);
+  assert.equal(apply.eventType, 'PAYMENT_SUCCESS');
+});
+
+test('webhook signature failure never resolves or applies an order', async () => {
+  const h = harness({ signatureValid: false });
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  });
+  assert.equal((await handleCashfreeBillingRoute(req, h)).status, 401);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
+
+test('signed AI top-up webhook applies the purchased-credit grant RPC only after stored intent match', async () => {
+  const h = harness({ resolved: { found: true, tenantId, orderId, orderKind: 'ai_credit_topup', amountPaise: 9900, currency: 'INR', providerOrderId: '987654' } });
+  const payload = {
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: orderId, cf_order_id: 987654 },
+      payment: { cf_payment_id: 'payment-2', payment_status: 'SUCCESS', payment_amount: 99, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 200);
+  assert.equal(h.events.some(([name]) => name === 'applyAiTopupPaymentEvent'), true);
+});
+
+test('webhook rejects amount and provider-order mismatches before the apply RPC', async () => {
+  const h = harness();
+  const payload = {
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: orderId, cf_order_id: 123 },
+      payment: { cf_payment_id: 'payment-3', payment_status: 'SUCCESS', payment_amount: 1, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 409);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
