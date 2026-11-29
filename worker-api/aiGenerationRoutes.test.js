@@ -324,8 +324,9 @@ test('successful provider output is never returned before durable settlement', a
   const h = harness({ settle: async () => { throw new Error('database unavailable'); } });
   const response = await handleAiGenerationRoute(request(jdInput()), h);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).code, 'AI_CREDIT_SETTLEMENT_PENDING');
-  assert.equal('content' in await response.clone().json(), false);
+  const body = await response.json();
+  assert.equal(body.code, 'AI_CREDIT_SETTLEMENT_PENDING');
+  assert.equal('content' in body, false);
 });
 
 test('missing or withdrawn processing consent releases the reservation and blocks Gemini', async () => {
