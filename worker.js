@@ -172,7 +172,11 @@ export default {
           });
         }
         return Response.json({ status: 'ok' }, {
-          headers: { 'Cache-Control': 'no-store' },
+          headers: {
+            'Cache-Control': 'no-store',
+            // Distinguishes the native Worker handler from a successful Node/Render fallback.
+            'X-RecruitOS-API-Runtime': 'cloudflare-worker',
+          },
         });
       }
 
