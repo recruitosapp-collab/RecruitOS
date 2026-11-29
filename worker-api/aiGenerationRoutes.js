@@ -1,24 +1,8 @@
 import { createDefaultRoles } from './defaultRoles.js';
 import { getAiUsageMonth, normalizeAiCreditReservationInput } from './aiCreditReservation.js';
 
-const TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 300_000;
-const MAX_PROMPT_CHARS = 250_000;
-const MAX_SUBJECT_REFS = 50;
-
-function subjectReferences(value, task) {
-  if (value == null) value = [];
-  if (!Array.isArray(value) || value.length > MAX_SUBJECT_REFS) throw new TypeError('AI subject references are invalid.');
-  const refs = value.map((item) => typeof item === 'string' ? item.trim().toLowerCase() : '');
-  if (refs.some((item) => !UUID_PATTERN.test(item)) || new Set(refs).size !== refs.length) {
-    throw new TypeError('AI subject references are invalid.');
-  }
-  if (['cv', 'match', 'email'].includes(task) && refs.length === 0) {
-    throw new TypeError('Candidate-related AI tasks require an opaque candidate reference.');
-  }
-  return refs;
-}
 
 async function releaseReservation(credits, generationId) {
   const result = await credits.settle({ generationId, outcome: 'failure' });
