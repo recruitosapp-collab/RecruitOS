@@ -21,13 +21,15 @@ create table if not exists public.ai_credit_reservation_allocations (
   tenant_id uuid not null references public.agencies(id) on delete cascade,
   generation_id text not null check (length(btrim(generation_id)) between 1 and 128),
   reservation_id uuid not null,
-  grant_ledger_entry_id uuid not null references public.ai_credit_ledger(id) on delete restrict,
+  grant_ledger_entry_id uuid not null,
   credits integer not null check (credits = 1),
   created_at timestamptz not null default statement_timestamp(),
   primary key (tenant_id, generation_id),
   unique (tenant_id, reservation_id),
   foreign key (tenant_id, reservation_id)
-    references public.ai_credit_reservations(tenant_id, id) on delete restrict
+    references public.ai_credit_reservations(tenant_id, id) on delete restrict,
+  foreign key (tenant_id, grant_ledger_entry_id)
+    references public.ai_credit_ledger(tenant_id, id) on delete restrict
 );
 
 create index if not exists ai_credit_reservation_allocations_grant_idx
