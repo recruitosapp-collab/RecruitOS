@@ -116,7 +116,7 @@ test('Preview Data Migration jobs use only the isolated Preview Supabase project
       assert.equal(input.p_actor_id, ownerId);
       return Response.json(true);
     }
-    if (url.pathname === '/rest/v1/rpc/recruitos_list_data_migration_jobs') {
+    if (url.pathname === '/rest/v1/rpc/recruitos_list_data_migration_jobs_authorized') {
       assert.equal(method, 'POST');
       assert.equal(JSON.parse(init.body).p_tenant_id, previewTenantId);
       return Response.json([]);
@@ -148,7 +148,7 @@ test('Preview Data Migration jobs use only the isolated Preview Supabase project
     assert.ok(calls.every((call) => call.headers.get('authorization') === 'Bearer ' + previewServiceKey));
     assert.ok(calls.some((call) => call.url.pathname === '/rest/v1/workspace_memberships'));
     assert.ok(calls.some((call) => call.url.pathname === '/rest/v1/rpc/recruitos_verify_integration_owner'));
-    assert.ok(calls.some((call) => call.url.pathname === '/rest/v1/rpc/recruitos_list_data_migration_jobs'));
+    assert.ok(calls.some((call) => call.url.pathname === '/rest/v1/rpc/recruitos_list_data_migration_jobs_authorized'));
   } finally {
     globalThis.fetch = originalFetch;
   }

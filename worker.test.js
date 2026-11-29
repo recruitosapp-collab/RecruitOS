@@ -343,7 +343,7 @@ test('routes first-owner setup and its audit event through one atomic Supabase R
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
     calls.push({ target, init });
-    if (target.pathname === '/rest/v1/workspace_stores' && init.method === 'GET') {
+    if (target.pathname === '/rest/v1/workspace_stores' && (!init.method || init.method === 'GET')) {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ payload: [] }]);
       if (key === 'eq.roles') return Response.json([{ payload: [{ id: 'owner', name: 'Agency Owner', modules: ['Dashboard'], canEdit: true, canManageTeam: true }] }]);
