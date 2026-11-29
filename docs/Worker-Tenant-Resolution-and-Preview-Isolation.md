@@ -20,7 +20,7 @@ worker.js resolves one tenant context before creating tenant-store, session-stor
 
 worker-api/routeConfig.js now evaluates environment-specific required bindings. A Preview route cannot become ready merely because production SUPABASE_URL, SUPABASE_SECRET_KEY and RECRUITOS_TENANT_ID are present. Documents and owner setup additionally require their environment-specific encryption/setup bindings.
 
-All five route-family flags remain default-off.
+All six route-family flags remain default-off.
 
 ## Required isolated Preview configuration
 
@@ -51,6 +51,6 @@ Regression tests were added for tenant normalization, production/Preview default
 
 Preview isolation runs before both `/api/health` and `/api/edge-health`. In addition to rejecting production-named Supabase, document-encryption and setup bindings, the Worker now rejects a Preview API origin that equals the production API origin (including the configured `RECRUITOS_API_ORIGIN` override or the default Render origin) and rejects equal Preview/production tenant IDs. These checks execute before health responses, legacy upstream fetches or static asset access, including for routes that are not yet native Worker handlers.
 
-Production `GET /api/health` is **Node-backed**, not a local Worker response. The guarded upstream preserves Node's `x-tenant-id` validation; Node explicitly excludes `/api/health` from `platform_workspace_controls` suspension enforcement. `GET /api/edge-health` is the separate Worker-local liveness endpoint and does not prove API/Render health.
+`GET /api/health` has an opt-in native Worker route behind `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED` (default-off). Production requires `RECRUITOS_TENANT_ID` and `RECRUITOS_ALLOWED_ORIGINS`; Preview requires `RECRUITOS_PREVIEW_TENANT_ID` and `RECRUITOS_PREVIEW_ALLOWED_ORIGINS`. The handler checks Origin first, then compares trimmed `x-tenant-id` with the configured environment tenant exactly as Node does. It does not use `x-recruitos-tenant-id` and does not enforce workspace suspension because `server/index.js` explicitly excludes `/api/health` from `platform_workspace_controls`. Unsupported methods return Node-compatible 404. Until the flag and both bindings are configured, `/api/health` remains on the guarded Node/Render fallback. `GET /api/edge-health` is separate Worker-local liveness and does not prove API/Render health.
 
 Regression tests cover default and overridden production API-origin collisions plus case-insensitive tenant-ID collisions across health, edge-health and a legacy API path. The full repository test suite remains pending.
