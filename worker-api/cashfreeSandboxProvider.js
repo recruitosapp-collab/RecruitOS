@@ -33,6 +33,7 @@ export function createCashfreeSandboxProvider({
   const version = String(apiVersion || '').trim();
   const ready = mode === 'sandbox'
     && Boolean(id && secret && hookSecret)
+    && hookSecret !== secret
     && id.length <= 512 && secret.length <= 4096 && hookSecret.length <= 4096
     && !/[\r\n]/.test(id + secret + hookSecret)
     && /^\d{4}-\d{2}-\d{2}$/.test(version)
