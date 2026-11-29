@@ -20,8 +20,8 @@ invoice_values as (
     nullif(btrim(value->>'id'),'') invoice_id,
     nullif(btrim(coalesce(nullif(value->>'invoice',''),nullif(value->>'invoiceNumber',''))),'') invoice_number,
     nullif(btrim(coalesce(nullif(value->>'client',''),nullif(value->>'clientName',''))),'') client_name,
-    upper(nullif(btrim(value->>'currency'),'')) currency,
-    nullif(value->>'status','') status,
+    upper(coalesce(nullif(btrim(value->>'currency'),''),'INR')) currency,
+    coalesce(nullif(value->>'status',''),'Draft') status,
     coalesce(nullif(value->>'amount',''),nullif(value->>'total','')) amount_text,
     nullif(value->>'subtotal','') subtotal_text,
     coalesce(nullif(value->>'gstAmount',''),nullif(value->>'tax','')) tax_text,
@@ -78,6 +78,7 @@ issues as (
   union all
   select 'blocker','invoice_line_items_invalid' from invoice_rows
     where value ? 'lineItems' and (jsonb_typeof(value->'lineItems') is distinct from 'array'
+      or jsonb_array_length(case when jsonb_typeof(value->'lineItems')='array' then value->'lineItems' else '[]'::jsonb end)=0
       or jsonb_array_length(case when jsonb_typeof(value->'lineItems')='array' then value->'lineItems' else '[]'::jsonb end)>500)
   union all
   select 'blocker','invoice_line_item_invalid' from line_rows
