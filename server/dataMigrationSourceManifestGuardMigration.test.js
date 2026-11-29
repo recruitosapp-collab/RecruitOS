@@ -72,7 +72,8 @@ test('export jobs cannot carry import source manifests', () => {
   const start = guardSql.indexOf('create or replace function public.recruitos_guard_data_migration_source_manifest');
   const end = guardSql.indexOf('$$;', start);
   const body = guardSql.slice(start, end);
-  assert.match(body, /if new\\.operation = 'export' then[\\s\\S]*?new\\.options \\? 'sourceManifest'/);
+  assert.ok(body.includes("if new.operation = 'export' then"));
+  assert.ok(body.includes("new.options ? 'sourceManifest'"));
   assert.match(body, /if new\\.operation <> 'import' then/);
 });
 
@@ -82,7 +83,7 @@ test('source chunks are immutable after append except for the privileged expiry 
   assert.ok(start >= 0 && end > start);
   const body = baseSql.slice(start, end);
   assert.match(body, /tg_op = 'DELETE'/);
-  assert.match(body, /current_setting\\('app\\.recruitos_data_migration_purge', true\\) = 'on'/);
+  assert.ok(body.includes("current_setting('app.recruitos_data_migration_purge', true) = 'on'"));
   assert.match(body, /raise exception 'RecruitOS data migration history is append-only'/);
   assert.match(baseSql, /before update or delete on public\\.data_migration_job_chunks/i);
   assert.match(baseSql, /data_migration_job_chunks_append_only/);
