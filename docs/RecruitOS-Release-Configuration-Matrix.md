@@ -1,7 +1,7 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Matrix source snapshot before this live-evidence update: `89b0ecd8a66f655b6154c4fba5812c81690c0e02` (88 commits ahead of `main`, 0 behind).  
+Run 11 source snapshot: `f93e2a3ea2719da5e97cd72c32fe0947f5ff7bac` (113 commits ahead of `main`, 0 behind).  
 Production branch: `main` only.
 
 ## Production vs Preview
@@ -17,6 +17,7 @@ Production branch: `main` only.
 | Hard-coded Render origin | None in Worker source; Render hostnames are not a default | Preview policy rejects `*.onrender.com` origins |
 | Health route | Live Production bindings not freshly inspected | `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED=true` in source config |
 | Platform-admin status | `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false` | `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false` |
+| Billing read routes | `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=false` | `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=false` |
 | Allowed origin | Live Production value not freshly inspected | Stable Preview URL in source config; live binding was absent in the inspected Worker settings |
 | Supabase / tenant | Production environment; no values recorded here | Shared project has no isolated free branch. Live Preview production DB bindings were removed; only the non-secret Preview tenant reference remains. No Supabase data-plane binding is configured in checked-in Preview JSON |
 | Auth / documents / workspace / team / settings | Production live flags not freshly inspected | Not enabled by checked-in Preview vars; do not assume usable |
@@ -30,6 +31,8 @@ Production branch: `main` only.
 
 - `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`
 - `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED=true`
+- `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false`
+- `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=false`
 - `RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED=false`
 - `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED=false`
 - `RECRUITOS_PREVIEW_ALLOWED_ORIGINS=https://recruitos-platform-preview.recruitos-app.workers.dev`
@@ -41,7 +44,7 @@ No secret values belong in this file or in chat. Inspect existing bindings in th
 ## Worker and document safety
 
 - One `worker.js` dispatcher and one canonical `worker-api/routeConfig.js`.
-- Nine native route families; 25/43 Node method/path combinations have native Worker registrations; 18 remain.
+- Twelve native route groups; 32/43 Node method/path combinations have native Worker registrations; 11 remain. Billing-read routes are opt-in, GET-only, tenant-bound and disabled in both source configs; subscription and AI-ledger reads require the active workspace owner.
 - `worker-api/apiOriginPolicy.js` requires explicit HTTPS origin/host allowlisting and blocks Render-hosted Preview origins.
 - The legacy fallback remains generic and guarded for unported Node routes; it does not infer or default to Render.
 - `worker-api/documentRoutes.js` tracks new private uploads, compensates when metadata persistence fails, verifies ambiguous writes against the tenant document snapshot, and retains objects if the write outcome cannot be verified.
@@ -118,3 +121,16 @@ Keep Render active and unchanged until Preview acceptance, Production data/auth 
 - Existing Worker metadata still reports `usage_model=standard`; this setting was not changed. Cloudflare documents Standard as a Workers Paid usage model, while the Builds API separately confirms the Free build-minute allowance. The account's Worker billing subscription was not read in this non-interactive run; owner should verify the existing subscription before any increase in usage. No new spend or paid-plan activation was performed.
 - Current source changes include the owner-only Data Migration UI, a forward-only AI entitlement period-validation migration `20261130100000`, fail-closed subscription period checks, and tests aligned to the canonical route registry and migration versions. No SQL migration was applied.
 - Exact next task: allow the queued build to acquire the Free-tier concurrency slot; inspect its test output. If tests pass, allow lint/build/deploy to run, then verify the existing Preview homepage, `/api/health`, `/api/edge-health` and `/api/edge-config-health`. If it remains queued, continue source-level work without upgrading or dispatching another build.
+
+
+## 2026-11-30 Run 11 implementation update
+
+- Canonical branch HEAD at implementation snapshot: `f93e2a3ea2719da5e97cd72c32fe0947f5ff7bac`; 113 commits ahead of `main`, zero behind. One branch only; no clean consolidation PR has been opened.
+- Added the `billing-read` Worker group and three Node-parity GET routes: `/api/billing/entitlements`, `/api/billing/subscription`, and `/api/billing/ai-ledger`. The flag is false in both Production and Preview source configs, so existing Node behavior remains active until explicitly enabled.
+- Added tenant-scoped, bounded AI credit ledger reads to `worker-api/aiCreditRepository.js`. Subscription and ledger endpoints require the active workspace owner; entitlements requires an authenticated active tenant user. These handlers do not write on GET. Expired trial state is computed in the response but is not persisted from a GET request.
+- Focused local validation: Platform Admin workspace/list/controls/audit/details harness 17/17; billing read-route harness 3/3; AI ledger repository read harness 2/2; route-family assertions 7/7; Platform Admin path matcher assertions 4/4; Wrangler JSON syntax 2/2. These are isolated Node harnesses; billing/Platform Admin harnesses use stubbed shared service modules. They are not the full repository test suite.
+- Full `npm test`, lint and Vite build remain unverified. The local GitHub checkout attempt failed with DNS resolution for `github.com`; no GitHub Actions workflow was dispatched, retried or rerun.
+- Stable Preview URL remains https://recruitos-platform-preview.recruitos-app.workers.dev/. The last previously recorded Worker deployment was settings-only version `fa7d1f70-19ec-4999-8dde-627b48a92b78` at 100% allocation, with `has_modules=true` and `has_assets=false`. This was not freshly rechecked in Run 11; homepage, API health, login and frontend behavior remain unverified.
+- The last recorded Cloudflare Workers Builds queue item `78c7ea69-4332-43dc-b9ff-b6171dc20ad5` targeted the older `ec6abdd8` commit. Current build state was not inspected. The approved RecruitOS Cloudflare control-plane access was not available through the permitted connection in this run, so no upload or deployment was attempted.
+- No migrations or RLS changes were applied. No production Worker/DB/DNS/traffic change, Render change, payment or webhook was made. New spend: **zero**.
+- Next task: resume the free Preview build path for the exact latest canonical commit; inspect the existing RecruitOS Preview bindings and Workers Builds state through the approved account, then produce and deploy a complete `dist/` plus Worker artifact to the existing Preview Worker only. If that access remains unavailable, continue with the remaining 11 parity routes, starting with safe read-only backup metadata only after confirming its encryption/authorization contract.
