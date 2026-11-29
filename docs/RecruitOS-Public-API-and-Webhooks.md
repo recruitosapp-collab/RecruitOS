@@ -136,7 +136,7 @@ A retry keeps the same event and delivery IDs but gets a fresh timestamp and HMA
 
 ### Delivery and retries
 
-A one-minute Worker Cron invokes the scheduled handler only when RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true. Each tick claims up to 20 due rows with FOR UPDATE SKIP LOCKED and a two-minute claim lease. It records HTTP status, duration and a safe error code only; provider response bodies and signing secrets are never stored.
+The delivery engine is implemented in `worker-api/webhookDelivery.js` and exposes `deliverDueWebhooks`, which claims up to 20 due rows with `FOR UPDATE SKIP LOCKED` and a two-minute claim lease. It records HTTP status, duration and a safe error code only; provider response bodies and signing secrets are never stored. The canonical Worker intentionally has no `scheduled` handler or Cron trigger in this branch: Platform Foundation has deferred scheduled execution until a separately reviewed maintenance release has an operational owner and verified production-only bindings. Do not enable delivery until that dispatcher release is accepted.
 
 Transient network failures, timeouts, HTTP 408/425/429 and 5xx are retried with exponential backoff and jitter. The maximum is eight attempts; retry delays begin at 30 seconds and double per attempt. For 429 responses, a valid `Retry-After` value is honored but capped at twelve hours. Provider response bodies are canceled/discarded, never read or persisted. Other 4xx and redirects are terminal. Delivery logs are owner-only.
 
@@ -146,10 +146,9 @@ Transient network failures, timeouts, HTTP 408/425/429 and 5xx are retried with 
 - RECRUITOS_WEBHOOK_ENCRYPTION_KEY — production-only secret, canonical base64 for 32 bytes; required for production webhook create/rotate and delivery.
 - RECRUITOS_WEBHOOK_ALLOWED_HOSTS — production-only comma-separated exact public hostnames; required for production subscription creation and delivery.
 - Preview uses separate `RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY` and `RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS`; never copy the production encryption key into a Preview deployment.
-- RECRUITOS_WEBHOOK_DELIVERY_ENABLED=true — enables the scheduled dispatcher; leave unset/false until staging acceptance.
-- RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT=production|preview — required exact environment for scheduled claims; missing/invalid values leave the dispatcher inert. Set `production` only on the production deployment; use `preview` only on an isolated Preview dispatcher.
+- `RECRUITOS_WEBHOOK_DELIVERY_ENABLED` and `RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT` are reserved for a separately reviewed dispatcher release; this branch does not register a scheduled handler or Cron trigger.
 - Existing SUPABASE_URL and SUPABASE_SECRET_KEY are server-side bindings only. Preview must use `RECRUITOS_PREVIEW_SUPABASE_URL` and `RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY` with its own tenant binding.
-- The canonical Wrangler config schedules one-minute Cron invocations; the handler is inert unless the delivery flag, explicit delivery environment, environment-matched Supabase credentials, encryption key and exact-host allowlist are present. Preview dispatch additionally rejects any production Supabase or webhook-encryption binding collision.
+- The canonical Wrangler config intentionally has no Cron trigger. A future dispatcher must require an explicit environment, environment-matched Supabase credentials, encryption key and exact-host allowlist, and must reject Preview/production binding collisions.
 
 When the public API flag is off, /api/v1 and /api/integrations return HTTP 501 inside the Worker and do not proxy to Render. When enabled but bindings are missing/invalid, they return 503.
 
@@ -182,6 +181,6 @@ The Public API and owner-only integration routes are registered as the `public-a
 
 The route family is default-off. API data requests resolve tenant identity from the authenticated credential row; `x-recruitos-tenant-id` and tenant-selector query parameters are rejected by the public API. Owner management requests use the Worker-bound tenant session and require an active owner membership. The current build-phase configuration has no active workspace memberships, so credential/subscription management must remain unenabled until the isolated owner-bootstrap fixture and membership tests pass.
 
-The dispatcher uses separate production and Preview Supabase bindings, webhook encryption keys and exact-host allowlists. It records only a fixed batch-failure code on an unexpected scheduled error. No request bodies, secrets, provider response bodies or destination query strings are logged.
+Subscription creation and the delivery engine use separate production and Preview Supabase bindings, webhook encryption keys and exact-host allowlists. No request bodies, secrets, provider response bodies or destination query strings are logged. The delivery engine has no automatic Worker trigger in this branch; a separately reviewed maintenance dispatcher is still required.
 
 The current Public API read adapter still uses tenant-scoped `workspace_stores` compatibility snapshots with explicit field projections. Normalized resource-specific detail RPCs and direct outbox hooks for specialized lifecycle transactions are subsequent parity work; the generic workspace outbox must not be described as complete coverage of every specialized ATS/CRM write.
