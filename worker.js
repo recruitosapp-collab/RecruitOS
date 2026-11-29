@@ -5,6 +5,11 @@ import { createPrivateDocumentRepository } from './worker-api/privateFileStorage
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
+import { handleAiCreditAdjustmentRoute } from './worker-api/aiCreditAdjustmentRoutes.js'
+import { handleAiCreditRefundRoute } from './worker-api/aiCreditRefundRoutes.js'
+import { handleBillingLifecycleRoute } from './worker-api/billingLifecycleRoutes.js'
+import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
+import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
 import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
@@ -80,9 +85,18 @@ function previewBindingCollision(env) {
     && env.RECRUITOS_PREVIEW_GEMINI_API_KEY === env.GEMINI_API_KEY) {
     return 'PREVIEW_GEMINI_KEY_COLLISION';
   }
+  if (env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID && env.CASHFREE_CLIENT_ID
+    && env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID === env.CASHFREE_CLIENT_ID) {
+    return 'PREVIEW_CASHFREE_CLIENT_ID_COLLISION';
+  }
+  if (env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET && env.CASHFREE_CLIENT_SECRET
+    && env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET === env.CASHFREE_CLIENT_SECRET) {
+    return 'PREVIEW_CASHFREE_SECRET_COLLISION';
+  }
   if (env.SUPABASE_URL || env.SUPABASE_SECRET_KEY
     || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN
-    || env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY || env.GEMINI_API_KEY) {
+    || env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY || env.GEMINI_API_KEY
+    || env.CASHFREE_ENV || env.CASHFREE_CLIENT_ID || env.CASHFREE_CLIENT_SECRET) {
     return 'PREVIEW_PRODUCTION_BINDINGS_PRESENT';
   }
   return '';
@@ -93,6 +107,17 @@ export default {
     const incomingUrl = new URL(request.url);
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
       && incomingUrl.hostname !== PRODUCTION_HOST;
+    const isCashfreeWebhook = incomingUrl.pathname === '/api/billing/cashfree/webhook';
+    if (isCashfreeWebhook && isPreviewHost) {
+      return Response.json({ error: 'Cashfree webhooks are not accepted on Preview Workers.', code: 'CASHFREE_WEBHOOK_PREVIEW_DISABLED' }, {
+        status: 503, headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+    if (isCashfreeWebhook && (request.headers.has('x-recruitos-tenant-id') || request.headers.has('x-tenant-id'))) {
+      return Response.json({ error: 'Payment webhooks resolve tenant identity from the verified durable order.', code: 'TENANT_SELECTOR_NOT_ALLOWED' }, {
+        status: 400, headers: { 'Cache-Control': 'no-store' },
+      });
+    }
 
     if (isPreviewHost) {
       const isolationError = previewBindingCollision(env);
@@ -134,7 +159,8 @@ export default {
         code: 'DATA_MIGRATION_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
-    if ((routeConfig?.group === 'ai-generation' || routeConfig?.group === 'ai-billing-reserved')
+    if (['ai-generation', 'ai-billing-reserved', 'billing-lifecycle', 'cashfree-webhook',
+      'ai-credit-refund', 'ai-credit-adjustment', 'billing-read'].includes(routeConfig?.group)
       && !routeConfig.enabled) {
       return Response.json({
         error: 'RecruitOS Worker AI/billing routes are disabled.',
@@ -218,13 +244,15 @@ export default {
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
 
-      const tenantResolution = resolveRequestTenant({
-        request,
-        env,
-        isPreview: isPreviewHost,
-        previewTenantId: env.RECRUITOS_PREVIEW_TENANT_ID,
-        productionTenantId: env.RECRUITOS_TENANT_ID,
-      });
+      const tenantResolution = isCashfreeWebhook
+        ? { ok: true, tenantId: null, source: 'verified-cashfree-order' }
+        : resolveRequestTenant({
+          request,
+          env,
+          isPreview: isPreviewHost,
+          previewTenantId: env.RECRUITOS_PREVIEW_TENANT_ID,
+          productionTenantId: env.RECRUITOS_TENANT_ID,
+        });
       if (!tenantResolution.ok) {
         return Response.json({ error: tenantResolution.error, code: tenantResolution.code }, {
           status: tenantResolution.status,
@@ -243,6 +271,9 @@ export default {
         webhookAllowedHosts: env.RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS || '',
         geminiApiKey: env.RECRUITOS_PREVIEW_GEMINI_API_KEY || '',
         geminiModel: env.RECRUITOS_PREVIEW_GEMINI_MODEL || 'gemini-2.5-flash',
+        cashfreeEnv: { CASHFREE_ENV: env.RECRUITOS_PREVIEW_CASHFREE_ENV || '', CASHFREE_CLIENT_ID: env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID || '', CASHFREE_CLIENT_SECRET: env.RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET || '', CASHFREE_API_VERSION: env.RECRUITOS_PREVIEW_CASHFREE_API_VERSION || '2025-01-01' },
+        billingReturnUrl: env.RECRUITOS_PREVIEW_BILLING_RETURN_URL || '',
+        billingWebhookUrl: env.RECRUITOS_PREVIEW_BILLING_WEBHOOK_URL || '',
       } : {
         supabaseUrl: env.SUPABASE_URL,
         serviceRoleKey: env.SUPABASE_SECRET_KEY,
@@ -254,13 +285,16 @@ export default {
         webhookAllowedHosts: env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS || '',
         geminiApiKey: env.GEMINI_API_KEY || '',
         geminiModel: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        cashfreeEnv: { CASHFREE_ENV: env.CASHFREE_ENV || '', CASHFREE_CLIENT_ID: env.CASHFREE_CLIENT_ID || '', CASHFREE_CLIENT_SECRET: env.CASHFREE_CLIENT_SECRET || '', CASHFREE_API_VERSION: env.CASHFREE_API_VERSION || '2025-01-01' },
+        billingReturnUrl: env.RECRUITOS_BILLING_RETURN_URL || '',
+        billingWebhookUrl: env.RECRUITOS_BILLING_WEBHOOK_URL || '',
       };
 
       try {
         const repositoryConfig = {
           supabaseUrl: runtimeBindings.supabaseUrl,
           serviceRoleKey: runtimeBindings.serviceRoleKey,
-          tenantId: tenantResolution.tenantId,
+          ...(tenantResolution.tenantId ? { tenantId: tenantResolution.tenantId } : {}),
         };
         const stores = createTenantStoreRepository(repositoryConfig);
         const sessions = createSessionRepository(repositoryConfig);
@@ -306,6 +340,38 @@ export default {
               entitlements: credits,
               provider,
             });
+            break;
+          }
+          case 'billing-lifecycle':
+          case 'cashfree-webhook':
+          case 'billing-read': {
+            const billing = createCashfreeBillingRepository({
+              ...repositoryConfig,
+              tenantId: tenantResolution.tenantId,
+            });
+            const provider = createCashfreeSandboxProvider({ env: runtimeBindings.cashfreeEnv });
+            const billingEnv = {
+              ...env,
+              RECRUITOS_BILLING_RETURN_URL: runtimeBindings.billingReturnUrl,
+              RECRUITOS_BILLING_WEBHOOK_URL: runtimeBindings.billingWebhookUrl,
+            };
+            nativeResponse = await handleBillingLifecycleRoute(request, {
+              sessions: isCashfreeWebhook ? undefined : sessions,
+              stores: isCashfreeWebhook ? undefined : stores,
+              billing,
+              provider,
+              env: billingEnv,
+            });
+            break;
+          }
+          case 'ai-credit-refund': {
+            const credits = createAiCreditReservationRepository(repositoryConfig);
+            nativeResponse = await handleAiCreditRefundRoute(request, { sessions, stores, credits });
+            break;
+          }
+          case 'ai-credit-adjustment': {
+            const credits = createAiCreditReservationRepository(repositoryConfig);
+            nativeResponse = await handleAiCreditAdjustmentRoute(request, { sessions, stores, credits });
             break;
           }
           case 'data-migration': {
