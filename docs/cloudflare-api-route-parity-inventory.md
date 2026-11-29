@@ -16,7 +16,8 @@ The dispatcher now imports a shared API-origin policy. Legacy fallback has no de
 | Fully functional native Worker parity combinations | 33 |
 | Additional edge-only compatibility handlers | 2 |
 | Source-implemented but gated pending migration/Preview validation | 5 |
-| Remaining functional Node parity gaps | 3 |
+| Partially implemented native Node method/path | 1 |
+| Remaining functional Node parity gaps | 2 |
 | Canonical Worker route groups | 14 |
 
 The 33 native registrations are the health, platform-admin status/workspace listing/controls/audit/details reads, auth/session, audit/team, roles, users, workspace, documents, settings, billing-read routes and signed workspace backup export. Platform-admin routes remain disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, checks the global `platform_admins` registry with the server-only service role, and requires an active platform-admin record before listing workspace metadata or reading controls/audit/details. Workspace-list, controls and details views record platform-admin audit events; audit reads are filtered by the target tenant and bounded to 500 events. Details return aggregate workspace, membership, usage and AI-credit summaries, not raw candidate records. Billing reads are opt-in: entitlements is available to authenticated members, subscription and AI-ledger reads require the active workspace owner, and trial expiry is computed without writing from GET. `POST /api/billing/ai-ledger` now has a source implementation using a new owner-checked atomic RPC with a tenant advisory lock, immutable idempotency matching and a non-negative admin-balance guard. The POST is reserved with HTTP 501 while the shared billing Worker flag is off; GET continues to use the legacy rollback path while that flag is off. Its migration is source-only and has not been applied, so the POST is not counted as accepted native parity. Platform-admin plan and trial mutations now have source handlers and a dedicated atomic SQL RPC migration; they remain disabled until disposable PostgreSQL replay/rollback and isolated Preview tests pass. The platform-admin plan, trial and credits mutations are source-implemented but remain disabled until disposable PostgreSQL replay/rollback and isolated Preview tests pass. A registration is not proof that its feature flag or required bindings are enabled in Preview.
@@ -82,7 +83,13 @@ The separate Gemini job-description flow remains available only through its own 
 
 The AI-ledger source calls `recruitos_ai_credit_adjust_as_owner`, which verifies active owner membership inside the same transaction, serializes tenant ledger changes, rejects idempotency-key reuse with different content and prevents the admin credit bucket from becoming negative. Migration `20261130110000_recruitos_ai_credit_adjust_owner_atomic.sql` is not applied. Its POST is reserved with HTTP 501 while the billing flag is off. The platform-controls source calls `recruitos_platform_admin_update_workspace_controls`, which rechecks the active global platform-admin registry, locks the target tenant and writes controls, settings overrides and the `update_workspace_controls` audit event in one transaction. Migration `20261130120000_recruitos_platform_admin_controls_atomic.sql` is not applied. It rechecks and locks the active global platform-admin row, locks the target agency and controls/settings rows, fails closed on malformed settings payloads, and writes the controls, settings overrides and the legacy-compatible `update_workspace_controls` audit event in one transaction. Its Worker flag is off and the Node fallback remains active. Do not enable these Worker mutations until their disposable PostgreSQL migration replay/rollback, tenant isolation and authenticated Preview tests pass.
 
-## Remaining functional Node parity gaps (3)
+## Partially implemented native Node method/path (1)
+
+| Node method/path | Current native behavior | Remaining limitation |
+|---|---|---|
+| `POST /api/billing/subscription` | Owner-authorized `start_trial`, `switch_to_free` and `change_plan: free` use a tenant-locked settings+audit RPC. Route flag remains off so the existing Node fallback is preserved. | Paid `start_checkout` and `verify_checkout` are not native; they return a clear Cashfree-required conflict when the Worker route is enabled. Trial-expiry persistence on GET remains a behavioral parity item. |
+
+## Remaining functional Node parity gaps (2)
 
 ### Platform Admin (0)
 
@@ -96,12 +103,12 @@ All four platform-admin write method/path combinations now have source handlers.
 
 `GET /api/backup` is already implemented by the native `backup-read` handler. It is opt-in and requires the Preview-only document-encryption key and a distinct backup-signing key.
 
-### Billing / Cashfree (2)
+### Billing / Cashfree (1)
 
 | Node method/path | Coverage |
 |---|---|
 | `POST /api/billing/cashfree/webhook` | Gated native handler; guarded Node fallback remains when the Worker flag is off |
-| `POST /api/billing/subscription` | Missing |
+
 
 The webhook is registered in the Cashfree Worker family, but it is not accepted as native cutover coverage while the Preview flag is off and sandbox webhook E2E has not passed. Checkout and AI top-up Worker routes are Worker-only paths, not Node parity routes.
 
@@ -114,4 +121,4 @@ The webhook is registered in the Cashfree Worker family, but it is not accepted 
 
 ## Cutover rule
 
-Do not disable the legacy fallback or remove the Render upstream while any of the 3 remaining functional Node parity gaps remain, or until auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass in isolated Preview. The two local Ollama compatibility routes must remain explicitly fail-closed on Cloudflare, and the gated Cashfree webhook must pass signed sandbox event tests before native cutover.
+Do not disable the legacy fallback or remove the Render upstream while either remaining functional Node parity gap or the partial subscription checkout/verification behavior remains, or until auth, tenant isolation, CRUD, billing, documents, imports/exports and frontend E2E pass in isolated Preview. The two local Ollama compatibility routes must remain explicitly fail-closed on Cloudflare, and the gated Cashfree webhook must pass signed sandbox event tests before native cutover.
