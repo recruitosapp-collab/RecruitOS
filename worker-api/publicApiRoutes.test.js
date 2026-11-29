@@ -20,6 +20,7 @@ function makeContext(overrides = {}) {
     consumeRateLimit: async () => ({ allowed: true, remaining: 59, retry_after_seconds: 60, reset_at: '2026-11-28T04:00:00.000Z' }),
     createApiKey: async (input) => { calls.createKey = input; return { id: input.keyId, name: input.name, key_prefix: input.keyPrefix }; },
     listApiKeys: async () => [],
+    assertIntegrationOwner: async (input) => { calls.assertOwner = input; return true; },
     rotateApiKey: async () => ({ revoked: true, key: { id: keyId } }),
     revokeApiKey: async () => ({ revoked: true }),
     createWebhookSubscription: async (input) => { calls.createWebhook = input; return { id: input.subscriptionId, name: input.name }; },
@@ -275,4 +276,18 @@ test('owner-only integration role list returns a minimal role projection', async
   assert.equal(body.roles[0].id, 'owner');
   assert.ok(Array.isArray(body.roles[0].modules));
   assert.equal(body.roles[0].secretInternal, undefined);
+  assert.deepEqual(context.calls.assertOwner, { tenantId, actorId: ownerId });
+});
+
+test('owner-only integration role list rejects an owner session without active workspace owner membership', async () => {
+  const base = makeContext();
+  const context = makeContext({ repository: {
+    ...base.repository,
+    assertIntegrationOwner: async () => false,
+  } });
+  const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/roles', {
+    headers: { Cookie: 'recruitos_session=' + 's'.repeat(43) },
+  }), context);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, 'An active workspace owner membership is required.');
 });
