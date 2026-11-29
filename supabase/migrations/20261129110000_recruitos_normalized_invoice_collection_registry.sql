@@ -430,7 +430,7 @@ begin
       select 1 from jsonb_array_elements(v_lines) item(value)
       group by btrim(value ->> 'candidateId') having count(*) > 1
     ) then
-      raise exception using errcode = '23514', message = 'Invoice candidate line items must have unique candidate IDs.';
+      raise exception using errcode = '23514', message = 'Invoice line item IDs and candidate IDs must be unique.';
     end if;
     for v_line in select value from jsonb_array_elements(v_lines)
     loop
