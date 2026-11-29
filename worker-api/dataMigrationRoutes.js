@@ -927,7 +927,10 @@ export async function handleDataMigrationRoute(request, {
   try { job = await repository.getJob(jobId, actor.id); } catch { return json({ error: 'Could not load data migration job.' }, 503); }
   if (!job || String(job.tenant_id).toLowerCase() !== currentTenant) return json({ error: 'Data migration job was not found.' }, 404);
   if (String(job.actor_user_id) !== String(actor.id) && actor.isOwner !== true) return json({ error: 'Data migration job was not found.' }, 404);
-  if (new Date(job.expires_at).getTime() <= now()) return json({ error: 'Data migration job has expired.' }, 410);
+  const jobExpiredByTime = new Date(job.expires_at).getTime() <= now();
+  if (jobExpiredByTime && !(action === 'cancel' && request.method === 'POST')) {
+    return json({ error: 'Data migration job has expired.' }, 410);
+  }
 
   if (action === 'errors' && request.method === 'GET') {
     if (job.operation !== 'import' || !['previewed','failed'].includes(job.status)) return json({ error: 'Validation errors are available only after an import preview.' }, 409);
@@ -1306,8 +1309,7 @@ export async function handleDataMigrationRoute(request, {
     if (job.status === 'completed') return json({ error: 'Completed migration jobs cannot be cancelled.' }, 409);
     try {
       let updated = job;
-      const expiresAt = Date.parse(job.expires_at);
-      const expiredByTime = Number.isFinite(expiresAt) && expiresAt <= Date.now();
+      const expiredByTime = jobExpiredByTime;
       if (!['cancelled','expired'].includes(job.status) && !expiredByTime) {
         updated = await repository.updateJob(job.id, actor.id, 'cancelled', job.progress || {}, job.error_report || [], job.result || {}, 'job_cancelled');
       }
