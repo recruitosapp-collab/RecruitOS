@@ -376,3 +376,17 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Replay both migrations in disposable PostgreSQL; test concurrent reservations, same-key retries, success/failure settlement, expired reservations, RLS/grants and rollback. Do not apply to Production.
 - [ ] Integrate Worker-native Gemini, immutable plan-version snapshots and tenant/candidate consent separately; the Node path in this increment contacts only local Ollama.
 - [ ] Integrate purchased/admin FIFO grant allocations, owner adjustment RPCs, Cashfree AI top-ups, subscription lifecycle and refund reconciliation in dependency order. No commercial packages or prices are seeded; Cashfree remains explicit sandbox-only.
+
+
+## Run 11 follow-up — AI entitlements, subscription, FIFO and Cashfree RPC schema (2026-11-29)
+
+- [x] Stage the plan/version and immutable AI entitlement snapshot migration `20261127200000` after the durable reservation pair.
+- [x] Stage tenant-locked subscription and Cashfree order/webhook lifecycle RPCs `20261127210000` plus owner-only billing read projection `20261128010000`.
+- [x] Stage purchased/admin FIFO allocation and owner grant/revoke migration `20261128030000`; preserve included → purchased → admin order, explicit lot expiry and stable FIFO tie-breakers.
+- [x] Stage versioned Cashfree AI top-up package/order/purchase RPCs `20261128040000`; no package, price, credit quantity or customer rows are seeded.
+- [x] Stage idempotent tenant/candidate AI consent grant/withdraw lifecycle `20261128050000`; consent audit stores metadata and evidence hashes only.
+- [x] Add 41 migration contract cases across subscription/billing, FIFO, top-up and consent migrations, in addition to the 6 reservation migration cases.
+- [ ] Run the complete authored migration-contract tests in a complete local checkout; run full `npm test`, Vite build and oxlint when repository dependencies are available.
+- [ ] Replay migrations in exact order in disposable PostgreSQL; verify RLS/FORCE RLS, service-role grants, no commercial seeds, advisory-lock concurrency, idempotent webhook/settlement replay, expiry, refund and rollback. No Production apply.
+- [ ] Selectively integrate Worker Gemini/consent, subscription/Cashfree, billing-read and AI-credit adjustment routes into the current canonical Worker registry; keep all flags default-off and public bearer-key access separate from owner-only billing operations.
+- [ ] Complete authenticated two-tenant Cloudflare Preview E2E with synthetic memberships only. Do not make Gemini/Cashfree provider calls or enable real payment flows.
