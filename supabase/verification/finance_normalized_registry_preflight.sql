@@ -87,7 +87,7 @@ issues as (
       or coalesce(btrim(value->>'amount'),'') !~ '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$'
   union all
   select 'blocker','invoice_line_candidate_duplicate' from line_rows
-    group by tenant_id,invoice_id,value->>'candidateId' having count(*)>1
+    group by tenant_id,invoice_id,btrim(value->>'candidateId') having count(*)>1
   union all
   select 'blocker','invoice_adjustments_invalid' from invoice_rows
     where value ? 'adjustments' and (jsonb_typeof(value->'adjustments') is distinct from 'array'
@@ -114,7 +114,7 @@ issues as (
     where coalesce(p.payment_count,0)<>coalesce(c.collection_count,0)
   union all
   select 'blocker','collection_payment_missing' from collection_rows c
-    where not exists(select 1 from public.payments p where p.tenant_id=c.tenant_id and p.payment_id=c.value->>'id')
+    where not exists(select 1 from public.payments p where p.tenant_id=c.tenant_id and p.payment_id=btrim(c.value->>'id'))
   union all
   select 'blocker','payment_allocation_invoice_missing' from public.payment_allocations a
     where not exists(select 1 from invoice_values i where i.tenant_id=a.tenant_id and i.invoice_id=a.invoice_id)
