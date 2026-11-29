@@ -31,17 +31,34 @@ Apply only in a disposable non-production PostgreSQL database after review:
 2. `20261127110000_recruitos_ai_credit_reservations.sql`.
 3. `20261127133000_recruitos_ai_credit_ledger_semantics.sql`.
 4. `20261127200000_recruitos_worker_ai_entitlement_consent.sql`.
-5. `20261128030000_recruitos_ai_credit_fifo_admin_adjustments.sql`.
+5. `20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql`.
+6. `20261128010000_recruitos_worker_billing_read_projection.sql`.
+7. `20261128030000_recruitos_ai_credit_fifo_admin_adjustments.sql`.
+8. `20261128040000_recruitos_cashfree_ai_credit_topups.sql`.
 
-The migrations add tenant-scoped reservation/entitlement linkage, RLS + FORCE RLS, append-only history and tenant advisory-lock serialization. No migration was applied in this integration.
+The migrations add tenant-scoped reservation/entitlement linkage, subscription snapshots, billing read projections, FIFO allocation lots, Cashfree order intents and append-only payment history with RLS + FORCE RLS and tenant advisory-lock serialization. All are source-only; none was applied in this integration.
+
+## Subscription, billing and Cashfree routes added (still default-off)
+
+The current Worker registry now includes these separate route groups:
+
+- `GET/POST /api/billing/subscription` for subscription read and owner-authorized lifecycle actions.
+- `POST /api/billing/cashfree/webhook` for signed Cashfree sandbox events.
+- `GET /api/billing/entitlements` and `GET /api/billing/ai-ledger` for tenant-scoped billing projections.
+- `POST /api/billing/ai-credits/admin-adjustment` for owner-approved, expiring grant/revoke operations.
+- `POST /api/billing/ai-credits/refund` for idempotent owner-approved full refunds.
+
+Every route has its own default-off flag. Checkout and webhook verification require explicit `CASHFREE_ENV=sandbox`, a client ID and client secret; the provider is pinned to `https://sandbox.cashfree.com/pg`. Production mode is rejected. Preview uses separate `RECRUITOS_PREVIEW_CASHFREE_*` bindings and separate billing return/webhook URLs. Cashfree webhooks are rejected on Preview and never accept a client-selected tenant; the tenant is resolved only from the verified durable order. Missing sandbox credentials or safe URLs fail closed before a provider request.
+
+Top-up package versions and commercial prices/credit quantities are not seeded. Purchased credits are granted only after verified sandbox payment and are allocated through the FIFO ledger. No Cashfree request or payment was made.
 
 ## Deliberately not enabled / remaining work
 
-- The route remains default-off until Gemini secret presence, consent lifecycle, published plan snapshots and authenticated staging are verified.
-- The owner-managed consent grant/withdraw UI and its lifecycle migration remain a separate dependency to integrate.
-- Subscription mutation/renewal/cancellation/grace routes and Cashfree subscription/top-up/refund lifecycle are not registered in this increment. Their paths are reserved and return 503 rather than reaching Render.
-- Worker owner adjustment/refund routes and Admin UI remain follow-up work.
-- Node API fallback must use the durable reservation RPC before the reservation migration is applied; the separate Node reservation integration remains a release dependency.
+- Gemini generation, subscription, billing-read, AI refund, AI adjustment and Cashfree route flags all remain false in Wrangler defaults.
+- The owner-managed tenant/candidate consent grant/withdraw UI and its lifecycle migration (PR #197 chain) remain a prerequisite before AI generation can be enabled.
+- The Node API fallback still needs the durable reservation RPC integration from PR #230 before the reservation migration is applied.
+- Admin subscription/plan publication and commercial package approval remain separate prerequisites; no plan or top-up package is seeded.
+- Full PostgreSQL migration replay/rollback/concurrency and authenticated two-tenant Cloudflare E2E remain release gates.
 - No real payment or Gemini request is permitted in this Draft.
 
 ## Verification gates
