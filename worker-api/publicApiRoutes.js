@@ -1,6 +1,6 @@
 import { readJsonObject } from './readJsonBody.js';
 import { resolveWorkspaceEntitlements, isModuleEnabled } from '../server/entitlementService.js';
-import { encryptWebhookSecret, isSafeWebhookEndpoint } from './webhookDelivery.js';
+import { encryptWebhookSecret, isSafeWebhookEndpoint, parseWebhookAllowedHosts } from './webhookDelivery.js';
 import { normalizeTenantId } from './requestTenant.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -394,6 +394,8 @@ async function handleApiKeyManagement(request, context) {
   }
   if (!sameOrigin(request)) return json({ error: 'A same-origin request is required.' }, 403);
   if (request.method === 'POST' && url.pathname === base) {
+    const allowedHosts = parseWebhookAllowedHosts(env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS);
+    if (!allowedHosts) return json({ error: 'Webhook destination policy is not configured.' }, 503);
     const parsed = await readJsonObject(request, 16_384);
     if (parsed.error) return json({ error: parsed.error }, parsed.status);
     const input = parsed.value;
@@ -458,7 +460,7 @@ async function handleWebhookManagement(request, context) {
     const name = String(input.name || '').trim();
     const endpointUrl = String(input.url || '').trim();
     const events = input.events;
-    if (!name || name.length > 80 || !isSafeWebhookEndpoint(endpointUrl)
+    if (!name || name.length > 80 || !isSafeWebhookEndpoint(endpointUrl, allowedHosts)
       || !Array.isArray(events) || !events.length || events.length > 20
       || new Set(events).size !== events.length
       || events.some((event) => !WEBHOOK_EVENT_REGISTRY.some((item) => item.type === event))) {
@@ -493,7 +495,7 @@ async function handleWebhookManagement(request, context) {
       tenantId, subscriptionId: testDelivery[1].toLowerCase(), eventId,
       eventType: 'test.ping', resourceType: 'webhook_subscription', resourceId: testDelivery[1].toLowerCase(),
       idempotencyKey: 'test:' + eventId,
-      payload: { message: 'RecruitOS webhook test delivery.', requestedBy: actor.id },
+      payload: { message: 'RecruitOS webhook test delivery.' },
     });
     return json({ ok: true, queued: Number(queued?.queued) || 0, event_id: eventId }, 202);
   }
