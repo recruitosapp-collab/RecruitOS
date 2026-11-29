@@ -40,6 +40,17 @@ function signedInput() {
   };
 }
 
+function resign(input) {
+  const timestamp = input.headers['x-recruitos-delivered-at'];
+  const deliveryId = input.headers['x-recruitos-delivery-id'];
+  const signature = createHmac('sha256', input.secret)
+    .update(Buffer.from(timestamp + '.' + deliveryId + '.', 'utf8'))
+    .update(input.rawBody)
+    .digest('hex');
+  input.headers['x-recruitos-signature'] = 't=' + timestamp + ',v1=' + signature;
+  return input;
+}
+
 function fakePool({ insertRowCount = 1, updateRowCount = 1, failRollback = false } = {}) {
   const statements = [];
   let released = 0;
@@ -119,6 +130,27 @@ test('acknowledges a duplicate event without repeating its business side effect'
   assert.equal(fake.statements[2].statement, 'COMMIT');
   assert.match(fake.statements[1].statement, /ON CONFLICT DO NOTHING/i);
   assert.equal(fake.released, 1);
+});
+
+test('rejects an invalid event creation timestamp before opening a database transaction', async () => {
+  const fake = fakePool();
+  const inbox = createPostgresWebhookInbox({ pool: fake.pool, consumerId: CONSUMER_ID });
+  const input = signedInput();
+  const event = JSON.parse(input.rawBody.toString('utf8'));
+  event.created_at = 'not-a-timestamp';
+  input.rawBody = Buffer.from(JSON.stringify(event), 'utf8');
+  resign(input);
+
+  await assert.rejects(
+    processRecruitOSWebhook({
+      ...input,
+      inbox,
+      processEvent: async () => {},
+    }),
+    /verification failed/i,
+  );
+  assert.equal(fake.statements.length, 0);
+  assert.equal(fake.released, 0);
 });
 
 test('rolls back the inbox insert when the consumer business handler fails', async () => {
