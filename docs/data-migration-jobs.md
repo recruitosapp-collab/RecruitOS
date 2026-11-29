@@ -114,13 +114,13 @@ All three tables use RLS + FORCE RLS; direct table access is revoked from browse
 
 Source, preview, validation-error and export-artifact chunks are AES-256-GCM encrypted in the Worker using a tenant-derived key (HKDF-SHA-256 from the document-encryption master key and tenant UUID) before JSONB persistence. The database stores the plaintext SHA-256 checksum for idempotency/integrity, a random 96-bit IV and ciphertext. Readback authenticates/decrypts and rechecks the plaintext checksum before parsing or downloading.
 
-A Cloudflare Cron Trigger is registered hourly. It calls the service-role-only `recruitos_purge_expired_data_migration_payloads` RPC only when `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED=true` and production Supabase bindings are present; `wrangler.jsonc` sets this flag to `false` by default. The maintenance flag is independent of the route flag, so cleanup can continue after import/export routes are disabled. Preview Supabase bindings cause the scheduled cleanup to fail closed. After seven days it deletes encrypted source/preview/error/export chunks, clears the small row-level error sample/mapping/result payloads and marks jobs expired. Minimal job metadata and append-only audit events remain. This retention RPC does not read or export tenant business records.
+Physical payload cleanup is deliberately **not scheduled by this integration**. The expiry RPC remains available for a separately reviewed maintenance release, but this Worker does not register a Cron Trigger or invoke the purge. Job APIs enforce the seven-day `expires_at` boundary; encrypted source/preview/error/export payload cleanup must be enabled only after a dedicated retention schedule, production-only bindings review, disposable PostgreSQL verification and an operational owner are approved. Minimal job metadata and append-only audit events are retained. No Preview environment can invoke production cleanup.
 
 ## Verification and rollout gates
 
-The migration and Worker code are source-only on a review branch. `wrangler.jsonc` defaults both Data Migration flags to `false`. No migration has been applied to the shared Supabase project, no Preview data has been copied into production, no retention purge has been executed, and no production workspace has been mutated.
+The migration and Worker code are source-only on a review branch. `wrangler.jsonc` defaults the Data Migration route flag to `false`; no retention Cron Trigger is registered. No migration has been applied to the shared Supabase project, no Preview data has been copied into production, no retention purge has been executed, and no production workspace has been mutated.
 
-Before enabling `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED` or `RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED`:
+Before enabling `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED`:
 
 1. Run the data-migration Node route/repository/format/SQL tests, full repository tests, Vite build and oxlint.
 2. Apply the SQL migration only to a disposable non-production Supabase branch.
