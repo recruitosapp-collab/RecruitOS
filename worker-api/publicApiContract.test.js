@@ -139,18 +139,34 @@ test('public API detail routes reject unsupported query parameters and malformed
   assert.equal((await validDetail.json()).data.id, 'req-1');
 
   for (const query of ['?include=contacts', '?status=Open', '?page=1&page=2']) {
+    let storeReads = 0;
+    const context = apiContext();
+    const createStoresForTenant = context.createStoresForTenant;
+    context.createStoresForTenant = (tenantId) => {
+      const stores = createStoresForTenant(tenantId);
+      return { readStore: async (key) => { storeReads += 1; return stores.readStore(key); } };
+    };
     const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements/req-1' + query, {
       headers: { Authorization: bearer },
-    }), apiContext());
+    }), context);
     assert.equal(response.status, 400, query);
     assert.equal((await response.json()).error.code, 'INVALID_QUERY', query);
+    assert.equal(storeReads, 0, 'invalid detail queries must be rejected before tenant data reads');
   }
 
   for (const identifier of ['%2F..%2Fsecret', '%5C..%5Csecret', '%00', 'a'.repeat(257)]) {
+    let storeReads = 0;
+    const context = apiContext();
+    const createStoresForTenant = context.createStoresForTenant;
+    context.createStoresForTenant = (tenantId) => {
+      const stores = createStoresForTenant(tenantId);
+      return { readStore: async (key) => { storeReads += 1; return stores.readStore(key); } };
+    };
     const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements/' + identifier, {
       headers: { Authorization: bearer },
-    }), apiContext());
+    }), context);
     assert.equal(response.status, 400, identifier.slice(0, 40));
     assert.equal((await response.json()).error.code, 'INVALID_ID', identifier.slice(0, 40));
+    assert.equal(storeReads, 0, 'invalid detail identifiers must be rejected before tenant data reads');
   }
 });
