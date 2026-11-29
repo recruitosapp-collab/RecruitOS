@@ -7,9 +7,9 @@ Snapshot: 2026-11-29. This is a source and infrastructure audit; not a productio
 - PR #188: Open, Draft, GitHub mergeable.
 - Base `main`: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
 - Integration branch: `codex/worker-cutover-integration-main-20261128-r11`.
-- Head: `56e13b725fa7a9750f728089cc16f045d2e168aa`.
-- Compare: 380 ahead / 0 behind; merge base equals main.
-- 133 changed files, 27,266 additions, 348 deletions.
+- Head: `eeaaafd8e7ba54b80c48ce89f82497107bfca696`.
+- Compare: 383 ahead / 0 behind; merge base equals main.
+- 136 changed files, 27,555 additions, 348 deletions.
 
 ## Run 13 implementation
 
