@@ -263,3 +263,21 @@ test('webhook enforces its byte ceiling while reading a chunked body', async () 
   assert.equal(response.status, 413);
   assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
 });
+
+
+test('webhook rejects a malformed non-string event type even when payment status is successful', async () => {
+  const h = harness();
+  const payload = {
+    type: 123,
+    data: {
+      order: { order_id: orderId },
+      payment: { cf_payment_id: 'payment-malformed-type', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
