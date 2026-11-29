@@ -791,7 +791,7 @@ components:
       description: >-
         Event types available for owner-managed tenant webhook subscriptions.
         collection.voided is emitted from an immutable normalized payment event.
-        invoice.adjustment.status_changed is emitted from append-only normalized adjustment history;
+        invoice.adjustment.status_changed represents an adjustment status changed event emitted from append-only normalized adjustment history;
         it includes invoice/adjustment IDs, kind, amount, currency and status, but excludes free-text reason and actor identity.
       enum:
         - client.created
