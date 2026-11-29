@@ -135,6 +135,28 @@ test('signed webhook resolves tenant from the stored order and applies an idempo
   assert.equal(apply.eventType, 'PAYMENT_SUCCESS');
 });
 
+test('webhook apply tenant is derived from the resolved persisted order, not the Worker default tenant', async () => {
+  const orderTenant = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const h = harness({ resolved: {
+    found: true, tenantId: orderTenant, orderId, orderKind: 'subscription',
+    amountPaise: 176900, currency: 'INR', providerOrderId: '987654',
+  } });
+  const payload = {
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: orderId, cf_order_id: 987654 },
+      payment: { cf_payment_id: 'payment-cross-tenant', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  assert.equal((await handleCashfreeBillingRoute(req, h)).status, 200);
+  const apply = h.events.find(([name]) => name === 'applyPaymentEvent')[1];
+  assert.equal(apply.tenantId, orderTenant);
+  assert.notEqual(apply.tenantId, tenantId);
+});
+
 test('webhook signature failure never resolves or applies an order', async () => {
   const h = harness({ signatureValid: false });
   const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
