@@ -124,3 +124,22 @@ test('preview public API accepts only a credential for its isolated preview tena
 test('canonical Worker does not register an unapproved scheduled dispatcher', () => {
   assert.equal(worker.scheduled, undefined);
 });
+
+
+test('Preview Worker rejects a production webhook encryption binding before repository access', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; throw new Error('Preview must not reach a production binding.'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/v1/requirements'), {
+      RECRUITOS_PREVIEW_TENANT_ID: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      ASSETS: baseEnv.ASSETS,
+      RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true',
+    });
+    assert.equal(response.status, 503);
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
