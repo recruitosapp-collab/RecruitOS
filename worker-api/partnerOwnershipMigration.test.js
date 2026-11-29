@@ -71,7 +71,7 @@ test('every security-definer function pins search_path and migration does not dr
 
 test('rollback is disposable-only and removes only objects introduced by this migration', () => {
   assert.match(rollback, /current_setting\('app\.recruitos_disposable_staging',true\) is distinct from 'true'/i);
-  assert.match(rollback, /drop index if exists public\.placements_tenant_recruiter_vendor_idx/i);
-  assert.match(rollback, /drop index if exists public\.recruiter_incentive_events_tenant_recruiter_idx/i);
+  assert.match(rollback, /drop index if exists public\.placements_tenant_partner_assignment_registry_idx/i);
+  assert.match(rollback, /drop index if exists public\.recruiter_incentive_events_tenant_partner_registry_idx/i);
   assert.doesNotMatch(rollback, /drop table public\.(?:workspace_stores|candidates|submissions|placements|requirements|recruiter_incentives)/i);
 });
