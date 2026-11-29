@@ -23,3 +23,18 @@ test('ignores empty tenant header and handles missing configured tenant safely',
   })
   assert.deepEqual(resolveRequestTenant({ headers: {} }, ''), { tenantId: '', error: null })
 })
+
+test('production tenant binding requires an explicit valid UUID and never uses the development default', async () => {
+  const { resolveConfiguredTenantId } = await import('./tenantIsolation.js')
+  const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
+  assert.throws(() => resolveConfiguredTenantId('', { nodeEnv: 'production', defaultTenantId }), /explicitly configured/)
+  assert.throws(() => resolveConfiguredTenantId('not-a-uuid', { nodeEnv: 'production', defaultTenantId }), /explicitly configured/)
+  assert.equal(resolveConfiguredTenantId('00000000-0000-4000-8000-000000000020', { nodeEnv: 'production', defaultTenantId }), '00000000-0000-4000-8000-000000000020')
+})
+
+test('development may use its local fixture tenant when no tenant is configured', async () => {
+  const { resolveConfiguredTenantId } = await import('./tenantIsolation.js')
+  const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
+  assert.equal(resolveConfiguredTenantId('', { nodeEnv: 'development', defaultTenantId }), defaultTenantId)
+  assert.equal(resolveConfiguredTenantId('00000000-0000-4000-8000-000000000020', { nodeEnv: 'development', defaultTenantId }), '00000000-0000-4000-8000-000000000020')
+})
