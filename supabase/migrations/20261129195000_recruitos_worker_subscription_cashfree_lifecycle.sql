@@ -472,15 +472,21 @@ begin
   select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id for update;
   if not found then return jsonb_build_object('ok', true, 'changed', false, 'reason', 'SUBSCRIPTION_NOT_PROVISIONED'); end if;
   v_old_status := v_subscription.status;
-  if v_old_status = 'trialing' and (v_subscription.trial_started_at is null or v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp()) then
-    v_event_type := 'trial_expired'; v_reason := 'trial_period_elapsed'; v_new_status := 'expired';
+  if v_old_status = 'trialing' and (
+    (v_subscription.trial_started_at is null or v_subscription.trial_ends_at is null)
+    or (v_subscription.trial_started_at is null or v_subscription.trial_started_at > statement_timestamp())
+    or v_subscription.trial_ends_at <= statement_timestamp()
+  ) then
+    v_event_type := 'trial_expired'; v_reason := 'trial_period_invalid_or_elapsed'; v_new_status := 'expired';
   elsif v_old_status in ('past_due','grace_period') and (v_subscription.grace_ends_at is null or v_subscription.grace_ends_at <= statement_timestamp()) then
     v_event_type := 'downgraded'; v_reason := 'payment_grace_elapsed'; v_new_status := 'expired';
-  elsif v_subscription.cancel_at_period_end and (v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp()) then
-    v_event_type := 'cancelled'; v_reason := 'paid_period_elapsed'; v_new_status := 'cancelled';
   elsif v_old_status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_end is null) then
     v_event_type := 'downgraded'; v_reason := 'active_period_missing'; v_new_status := 'expired';
-  elsif v_old_status = 'active' and v_subscription.current_period_end <= statement_timestamp() then
+  elsif v_old_status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_start > statement_timestamp()) then
+    v_event_type := 'downgraded'; v_reason := 'active_period_not_started'; v_new_status := 'expired';
+  elsif v_subscription.cancel_at_period_end and (v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp()) then
+    v_event_type := 'cancelled'; v_reason := 'paid_period_elapsed'; v_new_status := 'cancelled';
+  elsif v_old_status = 'active' and (v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp()) then
     v_event_type := 'grace_started'; v_reason := 'paid_period_elapsed_without_renewal';
     v_new_status := 'grace_period'; v_grace_ends_at := statement_timestamp() + interval '7 days';
   else

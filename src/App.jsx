@@ -9,6 +9,7 @@ import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
+import DataMigrationPanel from './DataMigrationPanel'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -41,6 +42,10 @@ const menuGroups = [
       ['Vendors', '♧'],
       ['Reports', '▥'],
     ],
+  },
+  {
+    title: 'Integrations & Data Migration',
+    items: [['Data Migration', '⇄']],
   },
   {
     title: 'PREFERENCES',
@@ -93,7 +98,7 @@ function App() {
 function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
-  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : ['Billing', 'Data Migration'].includes(page) ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
     try {
       const orderId = new URLSearchParams(window.location.search).get('order_id')
@@ -552,6 +557,8 @@ const convertToClient = (id) => {
             <AIAssistant requirements={requirements} candidates={candidates} setDocuments={setDocuments} user={user} />
           ) : activePage === 'Documents' ? (
             <Documents documents={documents} setDocuments={setDocuments} settings={workspaceSettings} documentsReady={documentsReady} prefillRecords={candidates} user={user} />
+          ) : activePage === 'Data Migration' ? (
+            <DataMigrationPanel user={user} />
           ) : ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'Settings'].includes(activePage) ? (
             <WorkspaceModules activePage={activePage} workspaceData={workspaceData} setWorkspaceData={setWorkspaceData} settings={workspaceSettings} setSettings={setWorkspaceSettings} requirements={requirements} candidates={candidates} setCandidates={setCandidates} clients={clients} interviews={interviews} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} user={user} />
           ) : activePage === 'Interviews' ? (

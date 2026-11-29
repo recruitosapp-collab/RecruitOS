@@ -69,20 +69,23 @@ test('active and grace subscription periods fail closed when incomplete', async 
   assert.match(migration, /v_subscription\.trial_started_at is null or v_subscription\.trial_started_at > statement_timestamp\(\)/);
 });
 
-test('AI entitlement snapshots no longer read legacy JSON usage', async () => {
-  migration ||= await readFile(migrationUrl, 'utf8');
+test('AI entitlement snapshots preserve legacy usage until ledger reconciliation', async () => {
   aiEntitlement ||= await readFile(aiEntitlementUrl, 'utf8');
   const snapshotStart = aiEntitlement.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
   const snapshotEnd = aiEntitlement.indexOf('create or replace function public.recruitos_authorize_ai_processing', snapshotStart);
   assert.ok(snapshotStart >= 0 && snapshotEnd > snapshotStart);
   const snapshot = aiEntitlement.slice(snapshotStart, snapshotEnd);
   assert.match(snapshot, /v_prior_usage integer := 0/);
-  assert.match(snapshot, /v_prior_usage := 0/);
-  assert.doesNotMatch(snapshot, /aiUsageMonthly|workspace_stores|ai_credit_ledger/);
-  assert.match(snapshot, /v_subscription\.current_period_end is null/);
+  assert.match(snapshot, /v_legacy_usage integer := 0/);
+  assert.match(snapshot, /aiUsageMonthly/);
+  assert.match(snapshot, /workspace_stores/);
+  assert.match(snapshot, /ai_credit_ledger/);
+  assert.match(snapshot, /greatest\\(v_prior_usage, v_legacy_usage\\)/);
+  assert.match(snapshot, /where ws\\.tenant_id = p_tenant_id and ws\\.store_key = 'settings'/);
+  assert.match(snapshot, /where l\\.tenant_id = p_tenant_id and l\\.month = p_month/);
+  assert.match(snapshot, /v_subscription\\.current_period_end is null/);
   assert.match(aiEntitlement, /ai_credit_entitlement_snapshots/);
 });
-
 test('subscription and Cashfree owner operations reuse the active Owner membership assertion', async () => {
   migration ||= await readFile(migrationUrl, 'utf8');
   const start = migration.indexOf('create or replace function public.recruitos_assert_subscription_owner');

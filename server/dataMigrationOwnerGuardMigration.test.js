@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const sql = await readFile(new URL('../supabase/migrations/20261129170000_recruitos_data_migration_atomic_owner_guard.sql', import.meta.url), 'utf8');
+const jobsSql = await readFile(new URL('../supabase/migrations/20261128100000_recruitos_data_migration_jobs.sql', import.meta.url), 'utf8');
 
 const wrappers = [
   ['recruitos_create_data_migration_job_authorized', 'recruitos_create_data_migration_job'],
@@ -57,6 +58,13 @@ test('only service_role can execute the authorized wrappers', () => {
 });
 
 test('platform payload purge remains separate from customer owner operations', () => {
-  assert.match(sql, /recruitos_purge_expired_data_migration_payloads/);
-  assert.doesNotMatch(sql, /recruitos_purge_expired_data_migration_payloads\([^)]*p_actor_user_id/);
+  const start = jobsSql.indexOf('create or replace function public.recruitos_purge_expired_data_migration_payloads');
+  assert.ok(start >= 0, 'the privileged retention RPC must remain in the base jobs migration');
+  const end = jobsSql.indexOf('$migration_purge$;', start);
+  assert.ok(end > start, 'the retention RPC body must be complete');
+  const purgeBody = jobsSql.slice(start, end);
+  assert.match(purgeBody, /p_limit integer/);
+  assert.doesNotMatch(purgeBody, /p_actor_user_id/);
+  assert.match(jobsSql, /grant execute on function public\\.recruitos_purge_expired_data_migration_payloads\\(integer\\) to service_role/i);
+  assert.doesNotMatch(sql, /create or replace function public\\.recruitos_purge_expired_data_migration_payloads/);
 });
