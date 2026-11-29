@@ -289,12 +289,17 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   }
   const upperMethod = String(method).toUpperCase();
   if ((route.group === 'billing-lifecycle' && upperMethod === 'POST') || route.group === 'cashfree-webhook') {
-    const prefix = isPreview ? 'RECRUITOS_PREVIEW_' : '';
-    const modeBinding = prefix + 'CASHFREE_ENV';
-    const clientIdBinding = prefix + 'CASHFREE_CLIENT_ID';
-    const clientSecretBinding = prefix + 'CASHFREE_CLIENT_SECRET';
-    requiredBindings.push(modeBinding, clientIdBinding, clientSecretBinding);
-    if (hasText(env[modeBinding]) && env[modeBinding] !== 'sandbox') invalidBindings.push(modeBinding);
+    if (isPreview) {
+      invalidBindings.push(route.group === 'cashfree-webhook'
+        ? 'CASHFREE_PREVIEW_WEBHOOK_DISABLED'
+        : 'CASHFREE_PREVIEW_CHECKOUT_DISABLED');
+    } else {
+      requiredBindings.push('CASHFREE_ENV', 'CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET');
+      if (hasText(env.CASHFREE_ENV) && env.CASHFREE_ENV !== 'sandbox') invalidBindings.push('CASHFREE_ENV');
+      if (route.group === 'billing-lifecycle') {
+        requiredBindings.push('RECRUITOS_BILLING_RETURN_URL', 'RECRUITOS_BILLING_WEBHOOK_URL');
+      }
+    }
   }
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
