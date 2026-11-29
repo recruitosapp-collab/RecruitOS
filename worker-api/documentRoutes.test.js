@@ -17,13 +17,13 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles, failStoreWriteKey = null } = {}) {
+function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles, failStoreWriteKey = null, failAfterStoreWriteKey = null } = {}) {
   const data = { users, roles: initialRoles, documents: docs, workspace, 'audit-events': [] };
   const writes = [];
   const fileCalls = { write: [], read: [], remove: [] };
   const stores = {
     async readStore(key) { return data[key] ?? null; },
-    async writeStore(key, value) { if (key === failStoreWriteKey) throw new Error('injected store write failure'); data[key] = value; writes.push({ key, value }); },
+    async writeStore(key, value) { if (key === failStoreWriteKey) throw new Error('injected store write failure'); data[key] = value; writes.push({ key, value }); if (key === failAfterStoreWriteKey) throw new Error('injected lost response after store commit'); },
   };
   const sessions = {
     async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; },
@@ -84,6 +84,18 @@ test('POST removes a newly uploaded private file when document metadata persiste
   assert.equal(h.data.documents.length, 0);
   assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
   assert.deepEqual(h.writes, []);
+});
+
+test('POST confirms a committed document when the store response is lost after persistence', async () => {
+  const h = harness({ failAfterStoreWriteKey: 'documents' });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'doc-committed', title: 'Candidate CV', type: 'Candidate CV', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.data.documents[0].privateFile, true);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.equal(h.data['audit-events'].length, 1);
 });
 
 test('PUT removes uploaded files when initial legacy document migration cannot persist metadata', async () => {
