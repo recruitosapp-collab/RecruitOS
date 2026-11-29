@@ -990,7 +990,7 @@ test('Node/Render fallback health cannot satisfy the native Cloudflare release m
 });
 
 
-test('rejects noncanonical API path prefixes before legacy proxying or SPA assets', async () => {
+test('rejects noncanonical API prefixes while preserving case-sensitive resource IDs', async () => {
   const originalFetch = globalThis.fetch;
   let upstreamCalls = 0;
   let assetCalls = 0;
@@ -1015,6 +1015,18 @@ test('rejects noncanonical API path prefixes before legacy proxying or SPA asset
     }
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
+
+    let forwardedUrl = '';
+    globalThis.fetch = async (request) => {
+      forwardedUrl = request.url;
+      return Response.json({ ok: true });
+    };
+    const caseSensitiveId = await worker.fetch(new Request('https://' + productionHost + '/api/roles/Owner-ABC'), {
+      RECRUITOS_API_ORIGIN: 'https://api.recruitos.example',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.recruitos.example',
+    });
+    assert.equal(caseSensitiveId.status, 200);
+    assert.equal(forwardedUrl, 'https://api.recruitos.example/api/roles/Owner-ABC');
   } finally {
     globalThis.fetch = originalFetch;
   }

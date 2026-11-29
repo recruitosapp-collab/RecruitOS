@@ -89,8 +89,9 @@ export default {
     // Treat encoded, case-variant and repeated-separator API prefixes as API
     // requests, then reject them before either the legacy proxy or SPA assets.
     // This prevents malformed API paths from being served as a successful HTML page.
+    const apiPrefix = incomingUrl.pathname.split('/')[1] || '';
     if (isApiPath && (
-      incomingUrl.pathname !== incomingUrl.pathname.toLowerCase()
+      apiPrefix !== 'api'
       || incomingUrl.pathname.includes('//')
       || /%[0-9a-f]{2}/i.test(incomingUrl.pathname)
     )) {
