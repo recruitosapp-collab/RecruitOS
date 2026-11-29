@@ -66,7 +66,7 @@ test('normalizes a safe database page and derives bounded pagination metadata', 
   const query = parsePartnerRegistryQuery(new URLSearchParams('page=2'), 'recruiters').value;
   const page = normalizePartnerRegistryPage({ projection_ready: true, total: 30, rows: [{ id: 'recruiter-1', recruiterCode: 'REC-001', status: 'Active', specialties: ['SaaS'], target: 8 }] }, query);
   assert.equal(page.projectionReady, true);
-  assert.equal(page.source, 'workspace_jsonb');
+  assert.equal(page.source, 'relational');
   assert.equal(page.page, 2);
   assert.equal(page.pageSize, 25);
   assert.equal(page.total, 30);
