@@ -86,3 +86,51 @@ test('billing read routes reject cross-origin requests and fail closed on ledger
   assert.equal((await handleBillingReadRoute(request('/api/billing/entitlements'), failed)).status, 503);
   assert.equal(failed.writes.length, 0);
 });
+
+
+test('AI credit adjustment is owner-only, same-origin and sends the session actor with a stable idempotency key', async () => {
+  const h = harness({ actor: owner });
+  const response = await handleBillingReadRoute(adjustmentRequest({
+    creditsDelta: 25, reason: 'Verified billing correction', idempotencyKey: '123e4567-e89b-42d3-a456-426614174003',
+  }), h);
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.duplicate, false);
+  assert.deepEqual(h.calls.adjustments, [{
+    creditsDelta: 25,
+    reason: 'Verified billing correction',
+    actorId: owner.id,
+    idempotencyKey: 'admin-adjustment:123e4567-e89b-42d3-a456-426614174003',
+  }]);
+});
+
+test('AI credit adjustment rejects non-owners, cross-origin requests and invalid payloads before the RPC', async () => {
+  const nonOwner = harness();
+  assert.equal((await handleBillingReadRoute(adjustmentRequest({
+    creditsDelta: 25, reason: 'Verified billing correction', idempotencyKey: '123e4567-e89b-42d3-a456-426614174003',
+  }), nonOwner)).status, 403);
+  assert.equal((nonOwner.calls.adjustments || []).length, 0);
+
+  const crossOrigin = harness({ actor: owner });
+  assert.equal((await handleBillingReadRoute(adjustmentRequest({
+    creditsDelta: 25, reason: 'Verified billing correction', idempotencyKey: '123e4567-e89b-42d3-a456-426614174003',
+  }, 'https://evil.example'), crossOrigin)).status, 403);
+  assert.equal((crossOrigin.calls.adjustments || []).length, 0);
+
+  const invalid = harness({ actor: owner });
+  assert.equal((await handleBillingReadRoute(adjustmentRequest({
+    creditsDelta: 0, reason: 'No change', idempotencyKey: '123e4567-e89b-42d3-a456-426614174003',
+  }), invalid)).status, 400);
+  assert.equal((invalid.calls.adjustments || []).length, 0);
+});
+
+test('AI credit adjustment returns a retry-safe conflict when the atomic repository rejects idempotency reuse', async () => {
+  const h = harness({ actor: owner });
+  h.aiCredits.adjustLedger = async () => { throw Object.assign(new Error('idempotency conflict'), { status: 409 }); };
+  const response = await handleBillingReadRoute(adjustmentRequest({
+    creditsDelta: 25, reason: 'Verified billing correction', idempotencyKey: '123e4567-e89b-42d3-a456-426614174003',
+  }), h);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'AI_CREDIT_ADJUSTMENT_UNAVAILABLE');
+});
