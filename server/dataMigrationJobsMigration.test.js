@@ -137,23 +137,23 @@ test('data migration is registered in the canonical Worker dispatcher and owner-
   assert.match(worker, /isDataMigrationPath/);
   assert.match(worker, /handleDataMigrationRoute/);
   assert.match(worker, /createDataMigrationRepository/);
-  assert.match(worker, /encryptionKey: runtimeBindings\\.documentEncryptionKey/);
+  assert.match(worker, /encryptionKey: runtimeBindings\.documentEncryptionKey/);
   assert.match(worker, /createPrivateDocumentRepository/);
   assert.match(worker, /createBackupIntegrityService/);
-  assert.match(worker, /async scheduled\\(controller, env, ctx\\)/);
+  assert.match(worker, /async scheduled\(controller, env, ctx\)/);
   assert.match(worker, /purgeExpiredDataMigrationPayloads/);
   assert.match(worker, /RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED/);
   assert.match(routeConfig, /RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED/);
   assert.ok(legacyFallback.includes("WORKER_ONLY_PUBLIC_API_ROOTS"));
   assert.ok(legacyFallback.includes("'/api/integrations'"));
   assert.match(migrationRoutes, /authenticateOwner/);
-  assert.match(migrationRoutes, /actor\\.isOwner !== true/);
-  assert.match(dataMigrationPanel, /api\\/integrations\\/data-migration\\/jobs/);
+  assert.match(migrationRoutes, /actor\.isOwner !== true/);
+  assert.match(dataMigrationPanel, /api\/integrations\/data-migration\/jobs/);
   assert.match(app, /Integrations & Data Migration/);
   assert.match(app, /DataMigrationPanel/);
-  assert.match(app, /user\\.isOwner/);
+  assert.match(app, /user\.isOwner/);
   assert.ok(wrangler.includes('"crons": ["0 * * * *"]'));
-});;
+});
 
 test('database job RPC accepts submissions as a first-class portable entity', () => {
   const start = sql.indexOf('if p_entity_type is not null and p_entity_type not in (');
