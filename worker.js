@@ -410,8 +410,17 @@ export default {
   async scheduled(controller, env, ctx) {
     if (controller?.cron !== '0 * * * *'
       || env.RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED !== 'true'
+      || env.RECRUITOS_DATA_MIGRATION_RETENTION_ENVIRONMENT !== 'production'
+      || !env.RECRUITOS_TENANT_ID
       || !env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY
-      || env.RECRUITOS_PREVIEW_SUPABASE_URL || env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY) return;
+      || env.RECRUITOS_PREVIEW_TENANT_ID
+      || env.RECRUITOS_PREVIEW_API_ORIGIN
+      || env.RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST
+      || env.RECRUITOS_PREVIEW_SUPABASE_URL
+      || env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY
+      || env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY
+      || env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY
+      || env.RECRUITOS_PREVIEW_SETUP_TOKEN) return;
     const task = purgeExpiredDataMigrationPayloads({
       supabaseUrl: env.SUPABASE_URL,
       serviceRoleKey: env.SUPABASE_SECRET_KEY,
