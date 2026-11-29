@@ -181,3 +181,75 @@ test('does not return a usable owner session if the atomic RPC omits session per
   })
   await assert.rejects(repository.bootstrapOwner({ id: 'new-owner' }, auditEvent, session), /did not persist the prepared session/)
 })
+
+
+test('persists an expired trial through the tenant-bound owner subscription RPC', async () => {
+  let captured;
+  const actorId = '123e4567-e89b-42d3-a456-426614174000';
+  const trialEndsAt = '2026-11-15T00:00:00.000Z';
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({
+        saved: true,
+        subscription: {
+          status: 'expired',
+          planId: 'free',
+          trialUsed: true,
+          trialEndsAt,
+          currentPeriodEnd: trialEndsAt,
+          updatedAt: '2026-11-30T00:00:00.000Z',
+        },
+      });
+    },
+  });
+  const auditEvent = {
+    id: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566',
+    actorId,
+    actorName: 'Owner',
+    action: 'expired',
+    entityType: 'Subscription',
+    entityId: 'workspace',
+    changedFields: ['status', 'planId'],
+    at: '2026-11-30T00:00:00.000Z',
+  };
+  const result = await repository.updateSubscriptionWithAudit('expire_trial', null, auditEvent);
+  assert.equal(result.saved, true);
+  assert.equal(result.subscription.status, 'expired');
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_owner_update_workspace_subscription');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId,
+    p_actor_id: actorId,
+    p_action: 'expire_trial',
+    p_plan_id: null,
+    p_audit_event: auditEvent,
+  });
+});
+
+test('rejects an expired-trial RPC result that does not preserve the trial end boundary', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      saved: true,
+      subscription: {
+        status: 'expired',
+        planId: 'free',
+        trialUsed: true,
+        trialEndsAt: '2026-11-15T00:00:00.000Z',
+        currentPeriodEnd: null,
+      },
+    }),
+  });
+  const auditEvent = {
+    id: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566',
+    actorId: '123e4567-e89b-42d3-a456-426614174000',
+    actorName: 'Owner',
+    action: 'expired',
+    entityType: 'Subscription',
+    entityId: 'workspace',
+    changedFields: ['status', 'planId'],
+    at: '2026-11-30T00:00:00.000Z',
+  };
+  await assert.rejects(repository.updateSubscriptionWithAudit('expire_trial', null, auditEvent), /unexpected subscription/);
+});

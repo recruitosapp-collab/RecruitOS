@@ -1,4 +1,4 @@
--- Atomic owner-authorized trial start and free-plan downgrade.
+-- Atomic owner-authorized trial start, expiry persistence and free-plan downgrade.
 -- Source-only until isolated Preview tenant, backup and rollback gates are proven.
 do $migration$
 begin
@@ -26,6 +26,8 @@ declare
   v_now timestamptz := pg_catalog.statement_timestamp();
   v_now_iso text;
   v_trial_end_iso text;
+  v_trial_end_text text;
+  v_trial_end timestamptz;
   v_settings jsonb;
   v_billing jsonb;
   v_subscription jsonb;
@@ -40,11 +42,11 @@ declare
   v_expected_entity_id text;
 begin
   if p_tenant_id is null or p_actor_id is null
-    or p_action is null or p_action not in ('start_trial', 'switch_to_free') then
+    or p_action is null or p_action not in ('start_trial', 'switch_to_free', 'expire_trial') then
     raise exception 'Invalid workspace subscription mutation arguments' using errcode = '22023';
   end if;
   if (p_action = 'start_trial' and (p_plan_id is null or p_plan_id not in ('starter', 'growth', 'professional')))
-    or (p_action = 'switch_to_free' and p_plan_id is not null) then
+    or (p_action in ('switch_to_free', 'expire_trial') and p_plan_id is not null) then
     raise exception 'Invalid workspace subscription plan' using errcode = '22023';
   end if;
   if pg_catalog.jsonb_typeof(p_audit_event) is distinct from 'object'
@@ -60,6 +62,11 @@ begin
     v_expected_entity_type := 'Subscription trial';
     v_expected_entity_id := p_plan_id;
     v_expected_fields := pg_catalog.to_jsonb(array['status', 'planId', 'trialStartedAt', 'trialEndsAt']::text[]);
+  elsif p_action = 'expire_trial' then
+    v_expected_action := 'expired';
+    v_expected_entity_type := 'Subscription';
+    v_expected_entity_id := 'workspace';
+    v_expected_fields := pg_catalog.to_jsonb(array['status', 'planId']::text[]);
   else
     v_expected_action := 'changed';
     v_expected_entity_type := 'Subscription';
@@ -144,6 +151,29 @@ begin
       'startedAt', v_now_iso, 'currentPeriodStart', v_now_iso, 'currentPeriodEnd', v_trial_end_iso,
       'cancelledAt', null, 'updatedAt', v_now_iso
     );
+  elsif p_action = 'expire_trial' then
+    if v_status <> 'trialing' then
+      return pg_catalog.jsonb_build_object('saved', false, 'reason', 'not_expired');
+    end if;
+    v_trial_end_text := v_subscription ->> 'trialEndsAt';
+    if coalesce(v_trial_end_text, '') = '' then
+      return pg_catalog.jsonb_build_object('saved', false, 'reason', 'not_expired');
+    end if;
+    begin
+      v_trial_end := v_trial_end_text::timestamptz;
+    exception when others then
+      return pg_catalog.jsonb_build_object('saved', false, 'reason', 'not_expired');
+    end;
+    if v_trial_end > v_now then
+      return pg_catalog.jsonb_build_object('saved', false, 'reason', 'not_expired');
+    end if;
+    v_now_iso := pg_catalog.to_char(v_now at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+    v_subscription := v_subscription || pg_catalog.jsonb_build_object(
+      'status', 'expired',
+      'planId', 'free',
+      'currentPeriodEnd', v_subscription -> 'trialEndsAt',
+      'updatedAt', v_now_iso
+    );
   else
     v_now_iso := pg_catalog.to_char(v_now at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
     v_cancelled_at := case when v_status = 'trialing'
@@ -184,4 +214,4 @@ revoke all on function public.recruitos_owner_update_workspace_subscription(uuid
 grant execute on function public.recruitos_owner_update_workspace_subscription(uuid, uuid, text, text, jsonb)
   to service_role;
 comment on function public.recruitos_owner_update_workspace_subscription(uuid, uuid, text, text, jsonb) is
-  'Atomically verifies active tenant-owner membership and user record, starts one no-card trial or downgrades to free, and appends the matching audit event.';
+  'Atomically verifies active tenant-owner membership and user record, starts one no-card trial, persists expired-trial downgrade, or switches to free, and appends the matching audit event.';

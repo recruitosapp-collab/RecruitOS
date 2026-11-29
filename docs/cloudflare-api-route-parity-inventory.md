@@ -88,9 +88,11 @@ The AI-ledger source calls `recruitos_ai_credit_adjust_as_owner`, which verifies
 
 ## Partially implemented native Node method/path (1)
 
+`GET /api/billing/subscription` now persists an expired trial through the same tenant advisory lock, active-owner check and same-transaction settings/audit RPC used by explicit subscription mutations. The change remains source-only until disposable PostgreSQL replay/rollback and isolated Preview tests pass.
+
 | Node method/path | Current native behavior | Remaining limitation |
 |---|---|---|
-| `POST /api/billing/subscription` | Owner-authorized `start_trial`, `switch_to_free` and `change_plan: free` use a tenant-locked settings+audit RPC. Route flag remains off so the existing Node fallback is preserved. | Paid `start_checkout` and `verify_checkout` are not native; they return a clear Cashfree-required conflict when the Worker route is enabled. Trial-expiry persistence on GET remains a behavioral parity item. |
+| `POST /api/billing/subscription` | Owner-authorized `start_trial`, `switch_to_free` and `change_plan: free` use a tenant-locked settings+audit RPC. Route flag remains off so the existing Node fallback is preserved. | Paid `start_checkout` and `verify_checkout` are not native; they return a clear Cashfree-required conflict when the Worker route is enabled. Trial-expiry GET persistence now uses the same owner-checked atomic RPC; source migration remains unapplied. |
 
 ## Remaining functional Node parity gaps (2)
 

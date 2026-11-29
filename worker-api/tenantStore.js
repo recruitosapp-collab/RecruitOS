@@ -232,9 +232,9 @@ export function createTenantStoreRepository({
     },
 
     async updateSubscriptionWithAudit(action, planId, auditEvent) {
-      if (!['start_trial', 'switch_to_free'].includes(action)
+      if (!['start_trial', 'switch_to_free', 'expire_trial'].includes(action)
         || (action === 'start_trial' && !['starter', 'growth', 'professional'].includes(planId))
-        || (action === 'switch_to_free' && planId !== null && planId !== undefined)) {
+        || ((action === 'switch_to_free' || action === 'expire_trial') && planId !== null && planId !== undefined)) {
         throw new Error('RecruitOS subscription mutation action is invalid.');
       }
       if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent)) {
@@ -263,7 +263,10 @@ export function createTenantStoreRepository({
       const subscription = result.subscription;
       if (!subscription || typeof subscription !== 'object' || Array.isArray(subscription)
         || (action === 'start_trial' && (subscription.status !== 'trialing' || subscription.planId !== planId))
-        || (action === 'switch_to_free' && (subscription.status !== 'free' || subscription.planId !== 'free'))) {
+        || (action === 'switch_to_free' && (subscription.status !== 'free' || subscription.planId !== 'free'))
+        || (action === 'expire_trial' && (subscription.status !== 'expired' || subscription.planId !== 'free'
+          || !Number.isFinite(Date.parse(subscription.trialEndsAt || ''))
+          || subscription.currentPeriodEnd !== subscription.trialEndsAt))) {
         throw new Error('RecruitOS atomic subscription update returned an unexpected subscription.');
       }
       return { saved: true, reason: null, subscription };

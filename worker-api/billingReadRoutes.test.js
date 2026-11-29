@@ -8,18 +8,24 @@ const ledger = [
   { id: '33333333-3333-4333-8333-333333333333', type: 'included_grant', bucket: 'included', creditsDelta: 50, month: '2026-11', idempotencyKey: 'grant:2026-11', createdAt: '2026-11-01T00:00:00Z', expiresAt: '2026-12-01T00:00:00Z' },
   { id: '44444444-4444-4444-8444-444444444444', type: 'usage', bucket: 'included', creditsDelta: -3, month: '2026-11', task: 'cv', idempotencyKey: 'usage:1', createdAt: '2026-11-29T00:00:00Z' },
 ];
-function harness({ actor = member, failLedger = false, session: sessionOverride } = {}) {
+function harness({ actor = member, failLedger = false, session: sessionOverride, settings: settingsOverride, subscriptionMutation } = {}) {
   const writes = [];
   const calls = { storeReads: 0, sessionReads: 0 };
   const stores = {
     async readStore(key) {
       calls.storeReads += 1;
       if (key === 'users') return [owner, member];
-      if (key === 'settings') return { billing: { planId: 'growth', enforcementEnabled: true, invoices: [{ id: 'INV-1' }] } };
+      if (key === 'settings') return settingsOverride ?? { billing: { planId: 'growth', enforcementEnabled: true, invoices: [{ id: 'INV-1' }] } };
       if (key === 'workspace') return { requirements: [{ status: 'Open' }, { status: 'Closed' }], candidates: [{ id: 'c1' }] };
       return {};
     },
     async writeStore(...args) { writes.push(args); },
+    async updateSubscriptionWithAudit(...args) {
+      calls.subscriptionMutations ||= [];
+      calls.subscriptionMutations.push(args);
+      if (typeof subscriptionMutation === 'function') return subscriptionMutation(...args);
+      throw new Error('Unexpected subscription mutation in this test.');
+    },
   };
   const sessions = { async get() { calls.sessionReads += 1; return sessionOverride === undefined ? { userId: actor.id, expiresAt: Date.now() + 60_000 } : sessionOverride; }, async revoke() {} };
   const aiCredits = {
@@ -87,6 +93,102 @@ test('billing read routes reject cross-origin requests and fail closed on ledger
   assert.equal(failed.writes.length, 0);
 });
 
+
+
+test('expired owner trial is persisted through the atomic tenant RPC and returned as Free', async () => {
+  const settings = {
+    billing: {
+      planId: 'growth',
+      enforcementEnabled: true,
+      invoices: [{ id: 'INV-EXPIRED' }],
+      subscription: {
+        status: 'trialing',
+        planId: 'growth',
+        trialUsed: true,
+        trialStartedAt: '2026-11-01T00:00:00.000Z',
+        trialEndsAt: '2026-11-15T00:00:00.000Z',
+      },
+    },
+  };
+  const persisted = {
+    status: 'expired',
+    planId: 'free',
+    trialUsed: true,
+    trialStartedAt: '2026-11-01T00:00:00.000Z',
+    trialEndsAt: '2026-11-15T00:00:00.000Z',
+    currentPeriodEnd: '2026-11-15T00:00:00.000Z',
+    updatedAt: '2026-11-30T00:00:00.000Z',
+  };
+  const h = harness({
+    actor: owner,
+    settings,
+    subscriptionMutation: async () => ({ saved: true, subscription: persisted }),
+  });
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), {
+    ...h,
+    cryptoImpl: { randomUUID: () => '55555555-5555-4555-8555-555555555555' },
+    now: () => Date.parse('2026-11-30T00:00:00.000Z'),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.subscription.status, 'expired');
+  assert.equal(body.subscription.planId, 'free');
+  assert.equal(body.subscription.trialExpired, true);
+  assert.equal(body.plan.id, 'free');
+  assert.deepEqual(h.calls.subscriptionMutations[0].slice(0, 2), ['expire_trial', null]);
+  assert.equal(h.calls.subscriptionMutations[0][2].action, 'expired');
+  assert.deepEqual(h.calls.subscriptionMutations[0][2].changedFields, ['status', 'planId']);
+  assert.equal(body.billingInvoices[0].id, 'INV-EXPIRED');
+});
+
+test('a non-expired owner trial remains read-only', async () => {
+  const settings = {
+    billing: {
+      planId: 'growth',
+      subscription: {
+        status: 'trialing',
+        planId: 'growth',
+        trialUsed: true,
+        trialStartedAt: '2026-11-15T00:00:00.000Z',
+        trialEndsAt: '2026-12-01T00:00:00.000Z',
+      },
+    },
+  };
+  const h = harness({ actor: owner, settings });
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), {
+    ...h,
+    now: () => Date.parse('2026-11-30T00:00:00.000Z'),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).subscription.trialExpired, false);
+  assert.equal((h.calls.subscriptionMutations || []).length, 0);
+});
+
+test('an expired trial fails closed when the atomic persistence RPC is unavailable', async () => {
+  const settings = {
+    billing: {
+      subscription: {
+        status: 'trialing',
+        planId: 'growth',
+        trialUsed: true,
+        trialStartedAt: '2026-11-01T00:00:00.000Z',
+        trialEndsAt: '2026-11-15T00:00:00.000Z',
+      },
+    },
+  };
+  const h = harness({
+    actor: owner,
+    settings,
+    subscriptionMutation: async () => { throw new Error('database unavailable'); },
+  });
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), {
+    ...h,
+    cryptoImpl: { randomUUID: () => '55555555-5555-4555-8555-555555555555' },
+    now: () => Date.parse('2026-11-30T00:00:00.000Z'),
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE');
+});
 
 test('AI credit adjustment is owner-only, same-origin and sends the session actor with a stable idempotency key', async () => {
   const h = harness({ actor: owner });

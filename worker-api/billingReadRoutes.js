@@ -1,7 +1,7 @@
 import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
 import { getAiUsageMonth } from '../server/aiCreditUsage.js';
-import { startTrial, subscriptionSummary } from '../server/subscriptionLifecycle.js';
+import { expireTrial, startTrial, subscriptionSummary } from '../server/subscriptionLifecycle.js';
 import { readJsonObject } from './readJsonBody.js';
 
 const ENTITLEMENTS_PATH = '/api/billing/entitlements';
@@ -56,8 +56,8 @@ async function authenticate(request, { sessions, stores, now, ownerOnly = false 
 }
 
 /**
- * Read-only Worker parity for billing summary routes. Trial expiry is reflected
- * in the computed summary but never persisted from a GET request.
+ * Worker billing parity. Expired trials are persisted through the tenant-locked
+ * owner RPC so the settings snapshot and audit event commit atomically.
  */
 export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, provider, cryptoImpl = globalThis.crypto, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
@@ -190,8 +190,70 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
     const billing = settings.billing || {};
     if (url.pathname === SUBSCRIPTION_PATH) {
       const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false };
-      const subscription = subscriptionSummary(current, new Date(now()));
-      const { plan, entitlements } = resolveWorkspaceEntitlements(settings, new Date(now()));
+      let subscription = subscriptionSummary(current, new Date(now()));
+      let responseSettings = settings;
+      let responseBilling = billing;
+
+      if (subscription.trialExpired && billing.subscription) {
+        if (typeof cryptoImpl?.randomUUID !== 'function' || typeof stores.updateSubscriptionWithAudit !== 'function') {
+          return json({
+            error: 'Expired trial could not be persisted safely.',
+            code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
+          }, 503);
+        }
+        const auditEvent = {
+          id: cryptoImpl.randomUUID(),
+          actorId: auth.actor.id,
+          actorName: String(auth.actor.name || auth.actor.email || 'Workspace owner').slice(0, 100),
+          action: 'expired',
+          entityType: 'Subscription',
+          entityId: 'workspace',
+          changedFields: ['status', 'planId'],
+          at: new Date(now()).toISOString(),
+        };
+        let saved;
+        try {
+          saved = await stores.updateSubscriptionWithAudit('expire_trial', null, auditEvent);
+        } catch {
+          return json({
+            error: 'Expired trial could not be persisted safely.',
+            code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
+          }, 503);
+        }
+        if (saved?.saved === true) {
+          if (!saved.subscription || saved.subscription.status !== 'expired' || saved.subscription.planId !== 'free'
+            || saved.subscription.currentPeriodEnd !== saved.subscription.trialEndsAt) {
+            return json({
+              error: 'Expired trial persistence returned an unexpected result.',
+              code: 'SUBSCRIPTION_EXPIRY_RESULT_INVALID',
+            }, 503);
+          }
+          responseSettings = {
+            ...settings,
+            billing: { ...billing, subscription: saved.subscription, planId: 'free' },
+          };
+          responseBilling = responseSettings.billing;
+        } else {
+          // Another request may have won the expiry race. Re-read the committed
+          // tenant snapshot rather than reporting an unpersisted expiry as done.
+          responseSettings = await stores.readStore('settings') ?? {};
+          responseBilling = responseSettings.billing || {};
+          const latest = responseBilling.subscription || {
+            status: 'free',
+            planId: responseBilling.planId || 'free',
+            trialUsed: false,
+          };
+          subscription = subscriptionSummary(latest, new Date(now()));
+          if (subscription.trialExpired) {
+            return json({
+              error: 'Expired trial persistence conflicted with a newer workspace update.',
+              code: 'SUBSCRIPTION_EXPIRY_CONFLICT',
+            }, 409);
+          }
+        }
+      }
+
+      const { plan, entitlements } = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
       return json({
         subscription,
         plan: { id: plan.id, name: plan.name },
@@ -199,7 +261,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
         publicPlans: getPublicDraftPlans(),
         checkoutAvailable: provider?.ready === true,
         checkoutMode: provider?.mode || null,
-        billingInvoices: Array.isArray(billing.invoices) ? billing.invoices : [],
+        billingInvoices: Array.isArray(responseBilling.invoices) ? responseBilling.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
       });
     }
