@@ -103,8 +103,14 @@ export const WEBHOOK_EVENT_REGISTRY = Object.freeze([
   { type: 'invoice.adjustment.status_changed', description: 'A credit or debit adjustment approval status changed.' },
   { type: 'collection.received', description: 'A payment or collection was recorded.' },
   { type: 'collection.voided', description: 'A recorded payment receipt was voided.' },
-  { type: 'recruiter.updated', description: 'A recruiter profile or attribution changed.' },
-  { type: 'vendor.updated', description: 'A vendor profile or attribution changed.' },
+  { type: 'recruiter.created', description: 'A recruiter profile was created.' },
+  { type: 'recruiter.updated', description: 'A recruiter public profile or attribution changed.' },
+  { type: 'recruiter.status_changed', description: 'A recruiter status changed.' },
+  { type: 'recruiter.archived', description: 'A recruiter profile was removed from the active workspace register.' },
+  { type: 'vendor.created', description: 'A vendor profile was created.' },
+  { type: 'vendor.updated', description: 'A vendor public profile or attribution changed.' },
+  { type: 'vendor.status_changed', description: 'A vendor status changed.' },
+  { type: 'vendor.archived', description: 'A vendor profile was removed from the active workspace register.' },
   { type: 'test.ping', description: 'A test delivery requested by the workspace owner.' },
 ]);
 
