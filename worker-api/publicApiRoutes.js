@@ -349,6 +349,19 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   const definition = RESOURCE_DEFINITIONS[resource];
   if (!authenticated.scopes.includes(definition.scope)) return errorResponse('INSUFFICIENT_SCOPE', 'The API credential does not include ' + definition.scope + '.', 403, requestId, rateHeaders);
 
+  let detailId = null;
+  if (match[2]) {
+    if ([...url.searchParams.keys()].length > 0) {
+      return errorResponse('INVALID_QUERY', 'Detail endpoints do not accept query parameters.', 400, requestId, rateHeaders);
+    }
+    try { detailId = decodeURIComponent(match[2]); } catch {
+      return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders);
+    }
+    if (detailId.length > 256 || /[\\/\u0000-\u001f\u007f]/.test(detailId)) {
+      return errorResponse('INVALID_ID', 'Resource ID must be a single path segment of at most 256 characters.', 400, requestId, rateHeaders);
+    }
+  }
+
   let stores;
   let roles;
   let workspace;
@@ -377,16 +390,8 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   const allRows = resourceRows(workspace, definition);
   const allowPii = ['candidates', 'submissions'].includes(resource) && authenticated.scopes.includes('candidates:pii:read');
   const projected = allRows.map((row) => projectRecord(row, definition, allowPii));
-  if (match[2]) {
-    if ([...url.searchParams.keys()].length > 0) {
-      return errorResponse('INVALID_QUERY', 'Detail endpoints do not accept query parameters.', 400, requestId, rateHeaders);
-    }
-    let id;
-    try { id = decodeURIComponent(match[2]); } catch { return errorResponse('INVALID_ID', 'Resource ID is invalid.', 400, requestId, rateHeaders); }
-    if (id.length > 256 || /[\\/\u0000-\u001f\u007f]/.test(id)) {
-      return errorResponse('INVALID_ID', 'Resource ID must be a single path segment of at most 256 characters.', 400, requestId, rateHeaders);
-    }
-    const record = projected.find((row) => String(row.id || row.submissionId || '') === id);
+  if (detailId !== null) {
+    const record = projected.find((row) => String(row.id || row.submissionId || '') === detailId);
     if (!record) return errorResponse('NOT_FOUND', 'Resource was not found.', 404, requestId, rateHeaders);
     return json({ version: 'v1', data: record, request_id: requestId }, 200, rateHeaders);
   }
