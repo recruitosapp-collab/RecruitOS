@@ -2,7 +2,7 @@
 
 **Snapshot:** PR #188 integration branch after the 2026-11-29 opt-in native health-parity implementation. Node source remains `main`; Worker blob is recorded below.  
 **Node source:** `server/index.js`, blob `885d5dd34fe1cff049478f4972e070bdd52223ec`.  
-**Worker source:** `worker.js`, blob `def0f9146565fddbc6c0179edba209476a8d0211` (opt-in Node-compatible health handler and Preview isolation).  
+**Worker source:** `worker.js`, blob `a1b3fabbe6e423107d810be381864cbfacb42e2f` (opt-in Node-compatible health handler and Preview isolation).  
 **Route registry:** `worker-api/routeConfig.js`, blob `77114d5fef58288e01978d330fa2459cf8d5d680`.  
 **Tenant resolution:** `worker-api/requestTenant.js`, Preview-only Supabase credentials and tenant bindings are now enforced before native repository construction.  
 **Path reservation/normalization:** `worker-api/legacyFallback.js`, blob `494fbf9c9c0a6c989fae21fdbf9c560a419ae102`.  
