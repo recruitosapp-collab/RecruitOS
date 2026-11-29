@@ -1737,3 +1737,32 @@ test('every Data Migration persistence operation is bound to the authenticated o
   assert.ok(h.actorCalls.length >= expected.size);
   assert.ok(h.actorCalls.every((call) => call.actorUserId === '00000000-0000-4000-8000-000000000002'));
 });
+
+
+for (const changedStore of ['workspace', 'documents']) {
+  test('JSON export refuses a non-repeatable ' + changedStore + ' snapshot before persisting an artifact', async () => {
+    const h = harness({ documents: [{ id: 'document-1', title: 'Resume', relatedTo: 'candidate-1' }] });
+    const originalRead = h.repository.readStoreSnapshot.bind(h.repository);
+    let reads = 0;
+    h.repository.readStoreSnapshot = async (key, actorUserId) => {
+      const snapshot = await originalRead(key, actorUserId);
+      if (key !== changedStore) return snapshot;
+      reads += 1;
+      return { ...snapshot, updatedAt: reads === 1 ? changedStore + '-version-1' : changedStore + '-version-2' };
+    };
+    const idempotencyKey = 'export-snapshot-' + changedStore;
+    const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
+      operation: 'export',
+      format: 'json',
+      sourceSystem: 'generic',
+      mapping: {},
+      options: { includeDocuments: changedStore === 'documents' },
+      idempotencyKey,
+    }, { 'idempotency-key': idempotencyKey }), h.deps);
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).code, 'DATA_MIGRATION_EXPORT_SNAPSHOT_STALE');
+    assert.equal(reads, 2);
+    assert.equal(h.chunks.size, 0);
+    assert.equal([...h.jobs.values()][0].status, 'failed');
+  });
+}
