@@ -1584,6 +1584,11 @@ test('a migration job from another tenant is indistinguishable from a missing jo
 
 test('every Data Migration persistence operation is bound to the authenticated owner actor', async () => {
   const h = harness();
+  const listResponse = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs'),
+    h.deps,
+  );
+  assert.equal(listResponse.status, 200);
   const idempotencyKey = 'owner-bound-export-123456';
   const response = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs', 'POST', {
@@ -1604,7 +1609,7 @@ test('every Data Migration persistence operation is bound to the authenticated o
     h.deps,
   );
   assert.equal(events.status, 200);
-  const expected = new Set(['createJob', 'readStoreSnapshot', 'appendChunk', 'updateJob', 'getJob', 'readChunks', 'listEvents']);
+  const expected = new Set(['listJobs', 'createJob', 'readStoreSnapshot', 'appendChunk', 'updateJob', 'getJob', 'readChunks', 'listEvents']);
   for (const method of expected) assert.ok(h.actorCalls.some((call) => call.method === method), method + ' must carry the actor');
   assert.ok(h.actorCalls.length >= expected.size);
   assert.ok(h.actorCalls.every((call) => call.actorUserId === '00000000-0000-4000-8000-000000000002'));
