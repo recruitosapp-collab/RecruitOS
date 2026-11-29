@@ -795,10 +795,13 @@ begin
   end if;
   perform 1 from public.agencies where id=p_tenant_id for share;
   if not found then raise exception using errcode='P0002',message='Workspace not found.'; end if;
-  select ws.updated_at,s.workspace_updated_at into v_workspace_updated_at,v_state_updated_at
-  from public.workspace_stores ws
-  join public.recruitos_finance_registry_state s on s.tenant_id=ws.tenant_id
-  where ws.tenant_id=p_tenant_id and ws.store_key='workspace' for share of ws,s;
+  select updated_at into v_workspace_updated_at from public.workspace_stores
+  where tenant_id=p_tenant_id and store_key='workspace' for share;
+  if not found then
+    return jsonb_build_object('projection_ready',false,'rows','[]'::jsonb,'total',0);
+  end if;
+  select workspace_updated_at into v_state_updated_at from public.recruitos_finance_registry_state
+  where tenant_id=p_tenant_id for share;
   if not found or v_workspace_updated_at is distinct from v_state_updated_at then
     return jsonb_build_object('projection_ready',false,'rows','[]'::jsonb,'total',0);
   end if;
@@ -937,9 +940,11 @@ begin
   end if;
   perform 1 from public.agencies where id=p_tenant_id for share;
   if not found then raise exception using errcode='P0002',message='Finance detail tenant does not exist.'; end if;
-  select ws.updated_at,s.workspace_updated_at into v_workspace_updated_at,v_state_updated_at
-  from public.workspace_stores ws join public.recruitos_finance_registry_state s on s.tenant_id=ws.tenant_id
-  where ws.tenant_id=p_tenant_id and ws.store_key='workspace' for share of ws,s;
+  select updated_at into v_workspace_updated_at from public.workspace_stores
+  where tenant_id=p_tenant_id and store_key='workspace' for share;
+  if not found then return jsonb_build_object('projection_ready',false,'record',null); end if;
+  select workspace_updated_at into v_state_updated_at from public.recruitos_finance_registry_state
+  where tenant_id=p_tenant_id for share;
   if not found or v_workspace_updated_at is distinct from v_state_updated_at then
     return jsonb_build_object('projection_ready',false,'record',null);
   end if;
