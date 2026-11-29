@@ -1,6 +1,16 @@
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
+function normalizeActorUserId(value) {
+  const actor = String(value || '').trim().toLowerCase();
+  if (!UUID_PATTERN.test(actor)) {
+    const error = new Error('Authenticated workspace owner ID is invalid.');
+    error.status = 403;
+    throw error;
+  }
+  return actor;
+}
+
 function projectOrigin(value) {
   let url;
   try { url = new URL(String(value || '').trim()); } catch { throw new Error('RecruitOS Supabase URL is invalid.'); }
@@ -231,9 +241,10 @@ export function createDataMigrationRepository({
     },
 
     async createJob(input) {
-      return await client.rpc('recruitos_create_data_migration_job', {
+      const actorUserId = normalizeActorUserId(input.actorUserId);
+      return await client.rpc('recruitos_create_data_migration_job_authorized', {
         p_tenant_id: tenant,
-        p_actor_user_id: String(input.actorUserId),
+        p_actor_user_id: actorUserId,
         p_operation: input.operation,
         p_format: input.format,
         p_entity_type: input.entityType || null,
@@ -245,25 +256,28 @@ export function createDataMigrationRepository({
       });
     },
 
-    async getJob(jobId) {
+    async getJob(jobId, actorUserId) {
       if (!UUID_PATTERN.test(String(jobId || ''))) return null;
-      return await client.rpc('recruitos_get_data_migration_job', { p_tenant_id: tenant, p_job_id: jobId });
+      const actor = normalizeActorUserId(actorUserId);
+      return await client.rpc('recruitos_get_data_migration_job_authorized', { p_tenant_id: tenant, p_actor_user_id: actor, p_job_id: jobId });
     },
 
-    async listJobs(limit = 25) {
-      const result = await client.rpc('recruitos_list_data_migration_jobs', { p_tenant_id: tenant, p_limit: limit });
+    async listJobs(limit = 25, actorUserId) {
+      const actor = normalizeActorUserId(actorUserId);
+      const result = await client.rpc('recruitos_list_data_migration_jobs_authorized', { p_tenant_id: tenant, p_actor_user_id: actor, p_limit: limit });
       if (!Array.isArray(result)) throw new Error('RecruitOS data migration job list is invalid.');
       return result;
     },
 
-    async listEvents(jobId, limit = 100) {
+    async listEvents(jobId, limit = 100, actorUserId) {
       if (!UUID_PATTERN.test(String(jobId || ''))) throw new Error('RecruitOS data migration job ID is invalid.');
-      const result = await client.rpc('recruitos_read_data_migration_job_events', { p_tenant_id: tenant, p_job_id: jobId, p_limit: limit });
+      const actor = normalizeActorUserId(actorUserId);
+      const result = await client.rpc('recruitos_read_data_migration_job_events_authorized', { p_tenant_id: tenant, p_actor_user_id: actor, p_job_id: jobId, p_limit: limit });
       if (!Array.isArray(result)) throw new Error('RecruitOS data migration audit history is invalid.');
       return result;
     },
 
-    async appendChunk(jobId, kind, index, checksum, payload) {
+    async appendChunk(jobId, kind, index, checksum, payload, actorUserId) {
       const normalizedJobId = String(jobId || '').trim().toLowerCase();
       const normalizedChecksum = String(checksum || '').trim().toLowerCase();
       if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors'].includes(kind)
@@ -278,8 +292,10 @@ export function createDataMigrationRepository({
       }
       const context = { tenantId: tenant, jobId: normalizedJobId, index, checksum: normalizedChecksum };
       const encrypted = await encryptChunk(kind, payload, key, cryptoImpl, context);
-      return await client.rpc('recruitos_append_data_migration_chunk', {
+      const actor = normalizeActorUserId(actorUserId);
+      return await client.rpc('recruitos_append_data_migration_chunk_authorized', {
         p_tenant_id: tenant,
+        p_actor_user_id: actor,
         p_job_id: normalizedJobId,
         p_chunk_kind: kind,
         p_chunk_index: index,
@@ -288,13 +304,15 @@ export function createDataMigrationRepository({
       });
     },
 
-    async readChunks(jobId, kind, afterIndex = -1, limit = 100) {
+    async readChunks(jobId, kind, afterIndex = -1, limit = 100, actorUserId) {
       const normalizedJobId = String(jobId || '').trim().toLowerCase();
       if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors'].includes(kind)) {
         throw new Error('Unsupported data migration chunk context.');
       }
-      const result = await client.rpc('recruitos_read_data_migration_chunks', {
+      const actor = normalizeActorUserId(actorUserId);
+      const result = await client.rpc('recruitos_read_data_migration_chunks_authorized', {
         p_tenant_id: tenant,
+        p_actor_user_id: actor,
         p_job_id: normalizedJobId,
         p_chunk_kind: kind,
         p_after_index: afterIndex,
@@ -311,10 +329,11 @@ export function createDataMigrationRepository({
     },
 
     async updateJob(jobId, actorUserId, status, progress = null, errorReport = null, result = null, eventType = 'job_updated') {
-      return await client.rpc('recruitos_update_data_migration_job', {
+      const actor = normalizeActorUserId(actorUserId);
+      return await client.rpc('recruitos_update_data_migration_job_authorized', {
         p_tenant_id: tenant,
+        p_actor_user_id: actor,
         p_job_id: jobId,
-        p_actor_user_id: String(actorUserId),
         p_status: status,
         p_progress: progress,
         p_error_report: errorReport,
@@ -323,10 +342,12 @@ export function createDataMigrationRepository({
       });
     },
 
-    async readStoreSnapshot(storeKey) {
+    async readStoreSnapshot(storeKey, actorUserId) {
       if (!['workspace', 'documents', 'audit-events'].includes(storeKey)) throw new Error('Unsupported data migration store.');
-      const snapshot = await client.rpc('recruitos_read_data_migration_store_snapshot', {
+      const actor = normalizeActorUserId(actorUserId);
+      const snapshot = await client.rpc('recruitos_read_data_migration_store_snapshot_authorized', {
         p_tenant_id: tenant,
+        p_actor_user_id: actor,
         p_store_key: storeKey,
       });
       if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
@@ -335,11 +356,13 @@ export function createDataMigrationRepository({
       return { payload: snapshot.payload ?? null, updatedAt: snapshot.updatedAt ?? null };
     },
 
-    async reconcileImportCommit(jobId) {
+    async reconcileImportCommit(jobId, actorUserId) {
       const normalizedJobId = String(jobId || '').trim().toLowerCase();
       if (!UUID_PATTERN.test(normalizedJobId)) throw new Error('RecruitOS data migration job ID is invalid.');
-      const result = await client.rpc('recruitos_reconcile_data_migration_import', {
+      const actor = normalizeActorUserId(actorUserId);
+      const result = await client.rpc('recruitos_reconcile_data_migration_import_authorized', {
         p_tenant_id: tenant,
+        p_actor_user_id: actor,
         p_job_id: normalizedJobId,
       });
       if (!result || typeof result !== 'object' || Array.isArray(result)
@@ -352,11 +375,12 @@ export function createDataMigrationRepository({
     },
 
     async applyImport(jobId, actorUserId, snapshots, workspace, documents, auditEvents, result) {
+      const actor = normalizeActorUserId(actorUserId);
       try {
-        return await client.rpc('recruitos_apply_data_migration_import', {
+        return await client.rpc('recruitos_apply_data_migration_import_authorized', {
           p_tenant_id: tenant,
+          p_actor_user_id: actor,
           p_job_id: jobId,
-          p_actor_user_id: String(actorUserId),
           p_expected_workspace_updated_at: snapshots.workspace.updatedAt,
           p_expected_documents_updated_at: snapshots.documents.updatedAt,
           p_expected_audit_updated_at: snapshots.audit.updatedAt,
