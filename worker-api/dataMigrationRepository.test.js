@@ -352,3 +352,44 @@ test('assertOwner propagates database membership rejection for route-level 403 h
   );
 });
 
+
+
+test('customer-facing repository operations require an authenticated owner UUID before any RPC', async () => {
+  let calls = 0;
+  const repo = repository(async () => { calls += 1; return Response.json({}); });
+  const jobId = '00000000-0000-4000-8000-000000000001';
+  await assert.rejects(() => repo.getJob(jobId), (error) => error.status === 403);
+  await assert.rejects(() => repo.listJobs(25), (error) => error.status === 403);
+  await assert.rejects(() => repo.listEvents(jobId, 25), (error) => error.status === 403);
+  await assert.rejects(() => repo.readStoreSnapshot('workspace'), (error) => error.status === 403);
+  await assert.rejects(() => repo.reconcileImportCommit(jobId), (error) => error.status === 403);
+  assert.equal(calls, 0);
+});
+
+test('job read, list, update and import commit use only actor-authorized RPCs', async () => {
+  const jobId = '00000000-0000-4000-8000-000000000001';
+  const calls = [];
+  const repo = repository(async (url, init) => {
+    const path = new URL(url).pathname;
+    const body = JSON.parse(init.body);
+    calls.push({ path, body });
+    return path.endsWith('recruitos_list_data_migration_jobs_authorized')
+      ? Response.json([])
+      : Response.json({ id: jobId, tenant_id: tenantId, status: 'completed' });
+  });
+  await repo.getJob(jobId, actorId);
+  await repo.listJobs(10, actorId);
+  await repo.updateJob(jobId, actorId, 'cancelled', {}, [], {}, 'job_cancelled');
+  await repo.applyImport(jobId, actorId, {
+    workspace: { updatedAt: 'workspace-v1' },
+    documents: { updatedAt: 'documents-v1' },
+    audit: { updatedAt: 'audit-v1' },
+  }, { candidates: [] }, [], [], { totalImported: 0 });
+  assert.deepEqual(calls.map((call) => call.path.split('/').pop()), [
+    'recruitos_get_data_migration_job_authorized',
+    'recruitos_list_data_migration_jobs_authorized',
+    'recruitos_update_data_migration_job_authorized',
+    'recruitos_apply_data_migration_import_authorized',
+  ]);
+  assert.ok(calls.every((call) => call.body.p_tenant_id === tenantId && call.body.p_actor_user_id === actorId));
+});
