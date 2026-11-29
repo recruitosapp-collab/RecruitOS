@@ -499,6 +499,34 @@ test('Preview native health uses only its dedicated tenant and allowed-origin bi
   assert.deepEqual(await response.json(), { status: 'ok' });
 });
 
+test('native health validates Origin and tenant before unmatched methods or paths', async () => {
+  const env = {
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_ALLOWED_ORIGINS: 'https://app.example.test',
+  };
+  const disallowedOrigin = await worker.fetch(new Request('https://' + productionHost + '/api/health', {
+    method: 'POST',
+    headers: { Origin: 'https://evil.example.test', 'x-tenant-id': 'wrong' },
+  }), env);
+  assert.equal(disallowedOrigin.status, 403);
+  assert.deepEqual(await disallowedOrigin.json(), { error: 'Origin is not allowed.' });
+
+  const wrongTenant = await worker.fetch(new Request('https://' + productionHost + '/api/health', {
+    method: 'POST',
+    headers: { Origin: 'https://app.example.test', 'x-tenant-id': 'wrong' },
+  }), env);
+  assert.equal(wrongTenant.status, 403);
+  assert.deepEqual(await wrongTenant.json(), { error: 'Tenant context cannot be changed by the client.' });
+
+  const malformedPath = await worker.fetch(new Request('https://' + productionHost + '/api/health/', {
+    headers: { Origin: 'https://evil.example.test' },
+  }), env);
+  assert.equal(malformedPath.status, 403);
+  assert.deepEqual(await malformedPath.json(), { error: 'Origin is not allowed.' });
+});
+
+
 test('native health returns Node-compatible 404 for unsupported methods', async () => {
   const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), {
     RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
