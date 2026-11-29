@@ -180,7 +180,7 @@ test('blocks preview API access when no isolated preview API origin is configure
     const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 503)
     assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), { error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.' })
+    assert.deepEqual(await response.json(), { error: 'This RecruitOS deployment has no explicitly configured API origin. Legacy API proxying is blocked.', code: 'LEGACY_API_ORIGIN_MISSING' })
     assert.equal(called, false)
   } finally { globalThis.fetch = originalFetch }
 })
@@ -311,25 +311,23 @@ test('serves the authenticated session from Worker-native Supabase session and u
 })
 
 
-test('keeps auth routes on the legacy API until the explicit Worker auth rollout flag is enabled', async () => {
+test('fails closed when production legacy API fallback has no explicit origin binding', async () => {
   const originalFetch = globalThis.fetch
-  let upstreamTarget
-  globalThis.fetch = async (request) => {
-    upstreamTarget = new URL(request.url).origin
-    return Response.json({ user: { id: 'legacy-session-user' } })
-  }
+  let upstreamCalled = false
+  globalThis.fetch = async () => { upstreamCalled = true; return Response.json({ user: { id: 'unexpected' } }) }
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
       headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
     }), {
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'false',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
       RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
       ASSETS: { fetch: () => Response.error() },
     })
-    assert.equal(response.status, 200)
-    assert.equal(upstreamTarget, 'https://recruitos-api.onrender.com')
-    assert.deepEqual(await response.json(), { user: { id: 'legacy-session-user' } })
+    assert.equal(response.status, 503)
+    assert.equal((await response.json()).code, 'LEGACY_API_ORIGIN_MISSING')
+    assert.equal(upstreamCalled, false)
   } finally { globalThis.fetch = originalFetch }
 })
 
