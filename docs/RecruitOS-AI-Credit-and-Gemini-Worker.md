@@ -35,8 +35,17 @@ Apply only in a disposable non-production PostgreSQL database after review:
 6. `20261128010000_recruitos_worker_billing_read_projection.sql`.
 7. `20261128030000_recruitos_ai_credit_fifo_admin_adjustments.sql`.
 8. `20261128040000_recruitos_cashfree_ai_credit_topups.sql`.
+9. `20261128050000_recruitos_ai_processing_consent_lifecycle.sql`.
 
-The migrations add tenant-scoped reservation/entitlement linkage, subscription snapshots, billing read projections, FIFO allocation lots, Cashfree order intents and append-only payment history with RLS + FORCE RLS and tenant advisory-lock serialization. All are source-only; none was applied in this integration.
+The migrations add tenant-scoped reservation/entitlement linkage, subscription snapshots, billing read projections, FIFO allocation lots, Cashfree order intents, append-only payment history and append-only tenant/candidate consent events with RLS + FORCE RLS and tenant advisory-lock serialization. The final consent migration preflights the preceding Cashfree top-up tables. All are source-only; none was applied in this integration.
+
+## Owner-managed external-AI consent
+
+- `GET/POST /api/ai/consent` is a separate owner-session route behind `RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED=false` by default. It does not require Gemini credentials.
+- The AI Assistant shows the consent panel only to workspace owners. It distinguishes tenant-wide and candidate-specific status and never implies consent was collected merely because a record exists.
+- POST requires same-origin confirmation, a consent version, a non-PII evidence reference and matching `Idempotency-Key` header/body.
+- Tenant-scoped `recruitos_set_ai_processing_consent` and `recruitos_read_ai_processing_consent` RPCs bind to the Worker tenant, require active membership/current candidate existence, serialize with the AI authorization lock and append immutable audit events. The event stores a SHA-256 hash of the evidence reference, not the evidence document.
+- Candidate grants are accepted only for current candidate UUIDs in the same tenant. Generation rechecks tenant and candidate consent immediately before external processing. No consent records are seeded or presumed.
 
 ## Subscription, billing and Cashfree routes added (still default-off)
 
@@ -56,7 +65,7 @@ Top-up package versions and commercial prices/credit quantities are not seeded. 
 
 - Gemini generation, subscription, billing-read, AI refund, AI adjustment and Cashfree route flags all remain false in Wrangler defaults.
 - The owner-managed tenant/candidate consent grant/withdraw UI and its lifecycle migration (PR #197 chain) remain a prerequisite before AI generation can be enabled.
-- The Node API fallback still needs the durable reservation RPC integration from PR #230 before the reservation migration is applied.
+- The Node API rollback path now reserves and settles through the durable tenant-scoped reservation RPC client instead of the revoked legacy usage-record RPC. Full Node tests and staging concurrency remain release gates.
 - Admin subscription/plan publication and commercial package approval remain separate prerequisites; no plan or top-up package is seeded.
 - Full PostgreSQL migration replay/rollback/concurrency and authenticated two-tenant Cloudflare E2E remain release gates.
 - No real payment or Gemini request is permitted in this Draft.
