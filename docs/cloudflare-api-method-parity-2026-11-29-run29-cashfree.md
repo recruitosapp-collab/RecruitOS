@@ -19,7 +19,7 @@ The family is reserved when disabled and returns 501 rather than falling through
 - Checkout requires the active workspace owner session and a fresh `recruitos_assert_subscription_owner` database assertion.
 - Checkout body cannot choose tenant, amount, credits, currency or order ID. Published plan/package snapshots and tenant-scoped SQL RPCs derive them.
 - Provider calls are pinned to `https://sandbox.cashfree.com/pg`; there is no configurable provider origin.
-- Cashfree mode must be exactly `sandbox`; client ID, client secret and a separate webhook secret are required.
+- Cashfree mode must be exactly `sandbox`; client ID and client secret are required. An optional webhook-secret override is supported; otherwise the required client secret is used for HMAC verification, matching Cashfree's PG webhook-verification tool.
 - Preview uses dedicated `RECRUITOS_PREVIEW_CASHFREE_*` bindings. Any Production Cashfree binding present in a Preview Worker causes an isolation failure.
 - Webhooks verify HMAC-SHA256 over the exact timestamp plus raw body before parsing or resolving an order. The dedicated webhook secret is required; there is no API-secret fallback.
 - The service-role-only order resolver returns the persisted tenant and amount. The apply RPC receives that database-derived tenant, not a client or webhook tenant selector.
