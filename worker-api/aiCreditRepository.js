@@ -9,13 +9,19 @@ function boundedText(value, name, max) {
   if (typeof value !== 'string' || !value.trim() || value.length > max || /[\r\n]/.test(value)) throw new TypeError(name + ' is invalid.');
   return value.trim();
 }
-export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = globalThis.fetch }) {
+async function sha256Hex(value, cryptoImpl) {
+  if (!cryptoImpl?.subtle?.digest) throw new Error('RecruitOS AI consent hashing is unavailable.');
+  const digest = new Uint8Array(await cryptoImpl.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKey, tenantId, fetchImpl = globalThis.fetch, cryptoImpl = globalThis.crypto }) {
   const origin = projectOrigin(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
   const tenant = String(tenantId || '').trim().toLowerCase();
   if (!secret || secret.length > 4096 || /[\r\n]/.test(secret)) throw new Error('RecruitOS Supabase service key is invalid.');
   if (!UUID.test(tenant)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS AI-credit fetch implementation is unavailable.');
+  if (!cryptoImpl?.subtle?.digest) throw new Error('RecruitOS AI-consent hashing is unavailable.');
   async function rpc(name, payload) {
     const response = await fetchImpl(new URL('/rest/v1/rpc/' + name, origin), { method: 'POST', headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     if (!response?.ok) throw new Error('RecruitOS AI-credit RPC failed (HTTP ' + (Number(response?.status) || 502) + ').');
@@ -45,6 +51,73 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
       const data = await rpc('recruitos_authorize_ai_processing', { p_tenant_id: tenant, p_actor_id: actor, p_generation_id: generation, p_task: task, p_provider: provider, p_purpose: purpose, p_subject_refs: subjectRefs });
       if (!data || typeof data.allowed !== 'boolean' || !UUID.test(String(data.auditReference || ''))) throw new Error('AI processing consent audit result is invalid.');
       return { allowed: data.allowed, auditReference: data.auditReference, reason: typeof data.reason === 'string' ? data.reason.slice(0, 120) : null };
+    },
+    async readConsent({ actorId }) {
+      const actor = boundedText(actorId, 'AI consent actor ID', 128);
+      const data = await rpc('recruitos_read_ai_processing_consent', {
+        p_tenant_id: tenant,
+        p_actor_id: actor,
+        p_subject_ref: null,
+      });
+      const tenantConsent = data?.tenant;
+      if (!tenantConsent || !['missing', 'granted', 'withdrawn'].includes(tenantConsent.status)) {
+        throw new Error('Tenant AI consent status is invalid.');
+      }
+      return {
+        status: tenantConsent.status,
+        consentVersion: typeof tenantConsent.consentVersion === 'string' ? tenantConsent.consentVersion : null,
+        grantedAt: tenantConsent.grantedAt || null,
+        withdrawnAt: tenantConsent.withdrawnAt || null,
+        updatedAt: tenantConsent.updatedAt || null,
+      };
+    },
+    async setConsent({ actorId, action, consentVersion, evidenceRef, idempotencyKey }) {
+      const actor = boundedText(actorId, 'AI consent actor ID', 128);
+      const normalizedAction = boundedText(action, 'AI consent action', 16);
+      const version = boundedText(consentVersion, 'AI consent version', 64);
+      const evidence = boundedText(evidenceRef, 'AI consent evidence reference', 128);
+      const key = boundedText(idempotencyKey, 'AI consent idempotency key', 128);
+      if (!['grant', 'withdraw'].includes(normalizedAction)
+        || !/^[A-Za-z0-9._:-]{1,64}$/.test(version)
+        || !/^[A-Za-z0-9._:-]{3,128}$/.test(evidence)
+        || !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
+        throw new TypeError('Tenant AI consent mutation is invalid.');
+      }
+      const requestValue = {
+        scope: 'tenant',
+        subjectRef: null,
+        action: normalizedAction,
+        consentVersion: version,
+        evidenceRef: evidence,
+        idempotencyKey: key,
+      };
+      const [evidenceRefHash, requestHash] = await Promise.all([
+        sha256Hex(evidence, cryptoImpl),
+        sha256Hex(JSON.stringify(requestValue), cryptoImpl),
+      ]);
+      const data = await rpc('recruitos_set_ai_processing_consent', {
+        p_tenant_id: tenant,
+        p_actor_id: actor,
+        p_scope: 'tenant',
+        p_subject_ref: null,
+        p_action: normalizedAction,
+        p_consent_version: version,
+        p_evidence_ref: evidence,
+        p_evidence_ref_hash: evidenceRefHash,
+        p_idempotency_key: key,
+        p_request_hash: requestHash,
+      });
+      if (!data || data.allowed !== true || !['granted', 'withdrawn'].includes(data.status)
+        || !UUID.test(String(data.auditReference || ''))) {
+        throw new Error('Tenant AI consent mutation was not confirmed.');
+      }
+      return {
+        status: data.status,
+        duplicate: data.duplicate === true,
+        consentVersion: typeof data.consentVersion === 'string' ? data.consentVersion : version,
+        auditReference: data.auditReference,
+        recordedAt: data.recordedAt || null,
+      };
     },
     async reserve(input) {
       const normalized = normalizeAiCreditReservationInput(input);
