@@ -511,7 +511,9 @@ async function handleOAuthTokenRequest(request, context) {
   }
   const parsed = await readUrlEncodedForm(request);
   if (parsed.error) return oauthError('invalid_request', parsed.error, parsed.status);
-  if (parsed.value.get('grant_type') !== 'client_credentials') {
+  const grantType = parsed.value.get('grant_type');
+  if (!grantType) return oauthError('invalid_request', 'grant_type is required.', 400);
+  if (grantType !== 'client_credentials') {
     return oauthError('unsupported_grant_type', 'Only the client_credentials grant is supported.', 400);
   }
   const scopeValue = parsed.value.get('scope');

@@ -125,7 +125,13 @@ test('OAuth requires Basic client authentication and rejects browser-origin requ
   assert.equal((await browser.json()).error, 'invalid_request');
 });
 
-test('OAuth rejects unsupported grants and scopes before client persistence', async () => {
+test('OAuth rejects missing/unsupported grants and scopes before client persistence', async () => {
+  const missingContext = makeContext();
+  const missing = await handlePublicApiRoute(request(''), missingContext);
+  assert.equal(missing.status, 400);
+  assert.equal((await missing.json()).error, 'invalid_request');
+  assert.equal(missingContext.calls.issue, undefined);
+
   const grantContext = makeContext();
   const grant = await handlePublicApiRoute(request('grant_type=password'), grantContext);
   assert.equal(grant.status, 400);
