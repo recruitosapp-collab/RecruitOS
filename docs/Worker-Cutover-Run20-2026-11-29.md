@@ -103,3 +103,10 @@ The Worker retains one guarded generic upstream fetch and default origin `https:
 - Observability and rollback to the live Render standby.
 
 Keep PR #188 Draft. Do not disable fallback until every gate passes; then disable in controlled stages and verify rollback. No production DB writes/migrations, Preview-to-production data copies, Render mutations, source-PR closures, force-pushes or Recruzant AI changes.
+
+
+## Run 20 follow-up — pin Preview legacy fallback to the isolated tenant
+
+The Worker now requires `RECRUITOS_PREVIEW_TENANT_ID` before any Preview API fallback request. A caller-supplied `x-tenant-id` differing from the Preview binding returns HTTP 403 before upstream access. Accepted Preview fallback requests receive an injected `x-tenant-id` equal to the Preview binding, so the Preview Node process must validate that exact tenant against its own configured process tenant. A mismatched Preview backend therefore returns its Node tenant error rather than serving another tenant. The local `/api/edge-health` endpoint remains independent of API tenant configuration.
+
+Focused actual Worker-entrypoint proxy harness: **5/5 passed** — missing Preview tenant blocks proxy, caller cannot select a different tenant, Preview tenant is injected when absent, a matching supplied tenant is preserved, and production fallback does not invent a tenant header. Full repository tests remain pending.
