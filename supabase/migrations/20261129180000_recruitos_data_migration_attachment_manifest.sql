@@ -10,6 +10,7 @@ alter table public.data_migration_job_chunks
 
 create or replace function public.recruitos_append_data_migration_chunk(
   p_tenant_id uuid,
+  p_actor_user_id uuid,
   p_job_id uuid,
   p_chunk_kind text,
   p_chunk_index integer,
@@ -26,6 +27,9 @@ declare
   v_existing public.data_migration_job_chunks%rowtype;
   v_inserted integer := 0;
 begin
+  if p_actor_user_id is null then
+    raise exception 'Authenticated migration actor is required' using errcode = '22023';
+  end if;
   if p_chunk_kind not in ('source','preview','artifact','errors','attachments')
     or p_chunk_index < 0 or p_chunk_index >= 1000
     or p_checksum !~ '^[0-9a-f]{64}$'
@@ -72,8 +76,16 @@ begin
       updated_at = now()
   where tenant_id=p_tenant_id and id=p_job_id;
   insert into public.data_migration_job_events (tenant_id,job_id,actor_user_id,event_type,details)
-  values (p_tenant_id,p_job_id,v_job.actor_user_id,'chunk_stored',
+  values (p_tenant_id,p_job_id,p_actor_user_id,'chunk_stored',
     pg_catalog.jsonb_build_object('kind',p_chunk_kind,'index',p_chunk_index,'checksum',p_checksum));
   return pg_catalog.jsonb_build_object('stored',v_inserted=1,'duplicate',false,'chunkIndex',p_chunk_index);
 end;
-$$;
+$;
+
+-- The authorized wrapper is the only service-role entry point. Remove the legacy
+-- six-argument overload so chunk audit events always carry the current actor.
+drop function if exists public.recruitos_append_data_migration_chunk(uuid,uuid,text,integer,text,jsonb);
+revoke all on function public.recruitos_append_data_migration_chunk(uuid,uuid,uuid,text,integer,text,jsonb)
+  from public, anon, authenticated, service_role;
+comment on function public.recruitos_append_data_migration_chunk(uuid,uuid,uuid,text,integer,text,jsonb) is
+  'Appends an encrypted tenant/job-scoped chunk and attributes its append-only audit event to the currently authorized workspace owner.';
