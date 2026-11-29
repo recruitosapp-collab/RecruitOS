@@ -549,6 +549,80 @@ async function assembleChunks(repository, jobId, kind, actorUserId) {
   return chunks;
 }
 
+async function loadOrCreateAttachmentManifest(repository, jobId, actor, documents) {
+  const attachments = documents.filter((document) => typeof document?.attachmentDataUrl === 'string');
+  if (!attachments.length) return new Map();
+  const expected = new Map();
+  for (const document of attachments) {
+    const documentId = String(recordId(document) || '').trim();
+    if (!documentId || expected.has(documentId)) throw new Error('Attachment import requires unique stable document IDs.');
+    expected.set(documentId, {
+      documentId,
+      checksum: await sha256(new TextEncoder().encode(document.attachmentDataUrl)),
+    });
+  }
+
+  function parseManifest(chunks) {
+    const manifest = new Map();
+    const fileKeys = new Set();
+    for (const chunk of chunks) {
+      if (!Array.isArray(chunk.payload?.items)) throw new Error('Stored attachment manifest is invalid.');
+      for (const item of chunk.payload.items) {
+        const documentId = String(item?.documentId || '').trim();
+        const fileKey = String(item?.fileKey || '').trim().toLowerCase();
+        const checksum = String(item?.checksum || '').trim().toLowerCase();
+        const source = expected.get(documentId);
+        if (!source || source.checksum !== checksum || !UUID_PATTERN.test(fileKey)
+          || manifest.has(documentId) || fileKeys.has(fileKey)) {
+          throw new Error('Stored attachment manifest does not match the immutable import preview.');
+        }
+        manifest.set(documentId, { documentId, fileKey, checksum });
+        fileKeys.add(fileKey);
+      }
+    }
+    return manifest;
+  }
+
+  let chunks = await assembleChunks(repository, jobId, 'attachments', actor.id);
+  let manifest = parseManifest(chunks);
+  while (manifest.size < expected.size) {
+    if (chunks.length >= MAX_CHUNKS) throw new Error('Attachment manifest exceeds the supported 200-page limit.');
+    const missing = [...expected.values()].filter((item) => !manifest.has(item.documentId)).slice(0, 500);
+    const batch = missing.map((item) => ({ ...item, fileKey: crypto.randomUUID() }));
+    const checksum = await sha256(new TextEncoder().encode(canonicalJson(batch)));
+    try {
+      await repository.appendChunk(jobId, 'attachments', chunks.length, checksum, { items: batch }, actor.id);
+    } catch (error) {
+      const refreshed = await assembleChunks(repository, jobId, 'attachments', actor.id).catch(() => []);
+      if (refreshed.length <= chunks.length) throw error;
+    }
+    const refreshed = await assembleChunks(repository, jobId, 'attachments', actor.id);
+    if (refreshed.length <= chunks.length) throw new Error('Attachment manifest could not be durably resumed.');
+    chunks = refreshed;
+    manifest = parseManifest(chunks);
+  }
+  if (manifest.size !== expected.size) throw new Error('Attachment manifest contains unexpected document references.');
+  return manifest;
+}
+
+async function readAttachmentManifestFileKeys(repository, jobId, actor) {
+  const chunks = await assembleChunks(repository, jobId, 'attachments', actor.id);
+  const keys = new Set();
+  for (const chunk of chunks) {
+    for (const item of chunk.payload.items) {
+      if (UUID_PATTERN.test(String(item?.fileKey || ''))) keys.add(String(item.fileKey).toLowerCase());
+    }
+  }
+  return [...keys];
+}
+
+async function cleanupAttachmentManifest(repository, files, jobId, actor) {
+  const fileKeys = await readAttachmentManifestFileKeys(repository, jobId, actor);
+  const results = await Promise.allSettled(fileKeys.map((fileKey) => files.remove(fileKey)));
+  const failed = results.filter((result) => result.status === 'rejected').length;
+  return { attempted: fileKeys.length, removed: fileKeys.length - failed, failed };
+}
+
 function splitErrorReport(errors) {
   const parts = []; let current = [];
   for (const error of errors) {
@@ -1049,7 +1123,7 @@ export async function handleDataMigrationRoute(request, {
     const validationErrorCount = Number(job.progress?.errorRows ?? job.error_report?.length ?? 0);
     if (validationErrorCount > 0) return json({ error: 'Resolve all validation errors before committing this import.', code: 'DATA_MIGRATION_VALIDATION_ERRORS', errorCount: validationErrorCount, errorReportUrl: '/api/integrations/data-migration/jobs/' + job.id + '/errors' }, 409);
 
-    const stagedFiles = [];
+    let attachmentManifestCount = 0;
     let applyStarted = false;
     try {
       const previewChunks = await assembleChunks(repository, job.id, 'preview', actor.id);
@@ -1081,12 +1155,19 @@ export async function handleDataMigrationRoute(request, {
       }
       const importedDocuments = seen.documents || [];
       const options = job.options || {};
+      const attachmentManifest = await loadOrCreateAttachmentManifest(repository, job.id, actor, importedDocuments);
+      attachmentManifestCount = attachmentManifest.size;
       for (const document of importedDocuments) {
         if (document.attachmentDataUrl) {
           if (options.includeAttachments !== true || options.confirmSensitiveData !== true) throw new Error('Document attachment import requires explicit sensitive-data confirmation.');
-          const metadata = await files.write(document.attachmentDataUrl);
-          if (UUID_PATTERN.test(String(metadata?.privateFileKey || ''))) stagedFiles.push(metadata.privateFileKey);
-          if (metadata?.privateFile !== true || !UUID_PATTERN.test(String(metadata.privateFileKey || ''))) throw new Error('Imported private attachment storage returned invalid metadata.');
+          const documentId = String(recordId(document) || '').trim();
+          const manifestEntry = attachmentManifest.get(documentId);
+          if (!manifestEntry) throw new Error('Private attachment is missing its durable migration manifest entry.');
+          const metadata = await files.write(document.attachmentDataUrl, manifestEntry.fileKey);
+          if (metadata?.privateFile !== true || metadata.privateFileKey !== manifestEntry.fileKey
+            || !UUID_PATTERN.test(String(metadata.privateFileKey || ''))) {
+            throw new Error('Imported private attachment storage returned invalid metadata.');
+          }
           document.privateFile = true;
           document.privateFileKey = metadata.privateFileKey;
           document.fileSize = metadata.fileSize;
@@ -1135,18 +1216,14 @@ export async function handleDataMigrationRoute(request, {
       if (!applied || applied.status !== 'completed') {
         throw Object.assign(new Error('Import transaction did not confirm completion.'), { code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN' });
       }
-      if (applied.duplicate === true && stagedFiles.length) await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
       return json({ job: applied, result: applied.result || result, duplicate: applied.duplicate === true });
     } catch (error) {
-      // Storage writes happen before the Postgres transaction. If its response is
-      // lost, first reconcile the durable job before deleting staged objects: the
-      // transaction may have committed document references successfully.
+      // Attachment manifests are persisted as encrypted, tenant/job-bound chunks
+      // before any object write. Keep them on retryable failures so the same
+      // storage IDs can be safely upserted after a Worker restart or lost response.
       let reconciledJob = null;
       if (applyStarted) {
         let reconciliation = null;
-        // This RPC takes the same tenant advisory lock as applyImport. It waits
-        // for any in-flight transaction to commit or roll back before exposing
-        // the authoritative job state; an ordinary SELECT can observe stale data.
         try { reconciliation = await repository.reconcileImportCommit(job.id, actor.id); } catch {}
         reconciledJob = reconciliation?.job || null;
         if (reconciledJob?.status === 'completed') {
@@ -1162,36 +1239,56 @@ export async function handleDataMigrationRoute(request, {
           && ['previewed','failed','cancelled','expired'].includes(reconciledJob.status);
         if (!settledNonCommit) {
           return json({
-            error: 'Import commit outcome could not be confirmed. Staged private files were retained to avoid breaking a possibly committed document reference. Retry this same job or reconcile it before cleanup.',
+            error: 'Import commit outcome could not be confirmed. The encrypted attachment manifest and private objects were retained; retry the same job or cancel it for cleanup.',
             code: 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN',
             jobId: job.id,
-            stagedFileCount: stagedFiles.length,
+            stagedFileCount: attachmentManifestCount,
+            attachmentsRetainedForRetry: true,
             observedJobStatus: reconciledJob?.status || null,
           }, 503);
         }
       }
-      const cleanup = await Promise.allSettled(stagedFiles.map((id) => files.remove(id)));
-      const cleanupFailed = cleanup.filter((result) => result.status === 'rejected').length;
-      if (cleanupFailed) return json({ error: 'Import failed and some staged private files need reviewed cleanup.', code: 'DATA_MIGRATION_FILE_CLEANUP_PENDING', cleanupFailed }, 503);
+      const retainedFileCount = await readAttachmentManifestFileKeys(repository, job.id, actor)
+        .then((keys) => keys.length).catch(() => attachmentManifestCount);
       if (error.code === 'DATA_MIGRATION_PREVIEW_STALE') {
-        return json({ error: error.message, code: error.code }, 409);
+        return json({
+          error: error.message,
+          code: error.code,
+          jobId: job.id,
+          stagedFileCount: retainedFileCount,
+          attachmentsRetainedForRetry: retainedFileCount > 0,
+        }, 409);
       }
       if (error.code === 'DATA_MIGRATION_CONCURRENT_MODIFICATION' || String(error.message || '').includes('changed after import preview')) {
-        return json({ error: 'Workspace data changed during import commit. Create a fresh import job and run preview again.', code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION' }, 409);
+        return json({
+          error: 'Workspace data changed during import commit. Create a fresh import job; cancel this job to clean its staged private attachments.',
+          code: 'DATA_MIGRATION_CONCURRENT_MODIFICATION',
+          jobId: job.id,
+          stagedFileCount: retainedFileCount,
+          attachmentsRetainedForRetry: retainedFileCount > 0,
+        }, 409);
       }
       if (applyStarted && reconciledJob) {
         const code = error.code === 'DATA_MIGRATION_COMMIT_OUTCOME_UNKNOWN'
           ? 'DATA_MIGRATION_COMMIT_NOT_APPLIED' : (error.code || 'DATA_MIGRATION_COMMIT_NOT_APPLIED');
         return json({
-          error: 'The import transaction was confirmed not committed. Staged private files were cleaned; retry the same job if it remains previewed.',
+          error: 'The import transaction was confirmed not committed. Encrypted attachment manifests and private objects were retained for same-job retry; cancel the job to clean them.',
           code,
           jobId: job.id,
           observedJobStatus: reconciledJob.status,
+          stagedFileCount: retainedFileCount,
+          attachmentsRetainedForRetry: retainedFileCount > 0,
         }, error.status === 409 ? 409 : error.status === 400 ? 400 : 503);
       }
-      if (error.status === 409) return json({ error: error.message }, 409);
-      if (error.status === 400) return json({ error: error.message }, 400);
-      return json({ error: error.message || 'Import commit failed.' }, 503);
+      if (error.status === 409) return json({ error: error.message, stagedFileCount: retainedFileCount, attachmentsRetainedForRetry: retainedFileCount > 0 }, 409);
+      if (error.status === 400) return json({ error: error.message, stagedFileCount: retainedFileCount, attachmentsRetainedForRetry: retainedFileCount > 0 }, 400);
+      return json({
+        error: error.message || 'Import commit failed.',
+        code: 'DATA_MIGRATION_ATTACHMENT_STAGING_RETRYABLE',
+        jobId: job.id,
+        stagedFileCount: retainedFileCount,
+        attachmentsRetainedForRetry: retainedFileCount > 0,
+      }, 503);
     }
   }
 
@@ -1206,11 +1303,30 @@ export async function handleDataMigrationRoute(request, {
   }
 
   if (action === 'cancel' && request.method === 'POST') {
-    if (['completed','cancelled'].includes(job.status)) return json({ error: 'Completed migration jobs cannot be cancelled.' }, 409);
+    if (job.status === 'completed') return json({ error: 'Completed migration jobs cannot be cancelled.' }, 409);
     try {
-      const updated = await repository.updateJob(job.id, actor.id, 'cancelled', job.progress || {}, job.error_report || [], job.result || {}, 'job_cancelled');
-      return json({ job: updated });
-    } catch { return json({ error: 'Migration job could not be cancelled.' }, 503); }
+      let updated = job;
+      if (!['cancelled','expired'].includes(job.status)) {
+        updated = await repository.updateJob(job.id, actor.id, 'cancelled', job.progress || {}, job.error_report || [], job.result || {}, 'job_cancelled');
+      }
+      if (updated.progress?.attachmentsCleanedAt) return json({ job: updated, attachmentCleanup: { removed: 0, alreadyCleaned: true } });
+      const cleanup = await cleanupAttachmentManifest(repository, files, job.id, actor);
+      if (cleanup.failed) {
+        return json({
+          error: 'Migration job was cancelled, but some staged private attachments still need cleanup. Retry cancellation to resume cleanup.',
+          code: 'DATA_MIGRATION_FILE_CLEANUP_PENDING',
+          cleanupFailed: cleanup.failed,
+        }, 503);
+      }
+      if (updated.status === 'cancelled' && cleanup.attempted > 0) {
+        updated = await repository.updateJob(
+          job.id, actor.id, 'cancelled',
+          { ...(updated.progress || {}), attachmentsCleanedAt: new Date().toISOString() },
+          updated.error_report || [], updated.result || {}, 'private_attachments_cleaned',
+        );
+      }
+      return json({ job: updated, attachmentCleanup: { removed: cleanup.removed } });
+    } catch { return json({ error: 'Migration job cancellation or private attachment cleanup failed.' }, 503); }
   }
 
   return json({ error: 'Method not allowed.' }, 405);
