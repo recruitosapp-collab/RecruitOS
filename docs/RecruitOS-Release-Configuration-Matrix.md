@@ -1,7 +1,7 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Last audited branch head before this document: `802f0295078804ff5d87e3397f877c829cd4f514` (28 commits ahead of `main`, 0 behind).
+Matrix refresh source head: `fd6dd214e752fcb7a2cb4ae2cde783fc8280fbd7` (33 commits ahead of `main`, 0 behind).
 
 ## Production vs Preview
 
@@ -18,7 +18,7 @@ Last audited branch head before this document: `802f0295078804ff5d87e3397f877c82
 | Supabase / tenant | Production environment; no values recorded here | Dedicated Preview project/tenant bindings are not present in checked-in JSON; live bindings not inspected |
 | Auth / documents / workspace / team / settings | Production live flags not freshly inspected | Not enabled by checked-in Preview vars; do not assume usable |
 | Data Migration / Public API | Production live flags not freshly inspected | Not enabled by checked-in Preview vars |
-| Gemini / Cashfree | Production live flags not freshly inspected | Both explicitly false |
+| Gemini / Cashfree | Production live flags not freshly inspected | Both explicitly false; Gemini UI is present but backend generation remains disabled in Preview |
 | Production database | No changes made | No Production DB access or data copy permitted |
 
 ### Checked-in Preview vars
@@ -27,7 +27,7 @@ Last audited branch head before this document: `802f0295078804ff5d87e3397f877c82
 
 - `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`
 - `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED=true`
-- `RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED=false`
+- `RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED=false` (Gemini consent UI is committed, but generation is intentionally unavailable until Preview-only secrets and consent bindings are verified)
 - `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED=false`
 - `RECRUITOS_PREVIEW_ALLOWED_ORIGINS=https://recruitos-platform-preview.recruitos-app.workers.dev`
 - `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`
