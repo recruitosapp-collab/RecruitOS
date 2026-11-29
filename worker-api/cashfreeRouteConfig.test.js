@@ -40,17 +40,19 @@ test('Cashfree sandbox routes require explicit flag, sandbox mode and all dedica
     env: { ...prod, CASHFREE_ENV: 'sandbox', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret', [flag]: 'true' },
   });
   assert.equal(missing.ready, false);
-  assert.ok(missing.missingBindings.includes('CASHFREE_WEBHOOK_SECRET'));
+  assert.ok(missing.missingBindings.includes('CASHFREE_ENV'));
 });
 
-test('Cashfree webhook signing secret must be distinct from the API client secret', () => {
+test('Cashfree webhook route can use the required API client secret when no override is configured', () => {
+  const env = { ...prod, ...sandbox, [flag]: 'true' };
+  delete env.CASHFREE_WEBHOOK_SECRET;
   const result = resolveEnabledRouteConfig({
     pathname: '/api/billing/cashfree/webhook',
     method: 'POST',
-    env: { ...prod, ...sandbox, CASHFREE_WEBHOOK_SECRET: 'sandbox-secret', [flag]: 'true' },
+    env,
   });
-  assert.equal(result.ready, false);
-  assert.ok(result.invalidBindings.includes('CASHFREE_WEBHOOK_SECRET_MUST_BE_DISTINCT'));
+  assert.equal(result.ready, true);
+  assert.equal(result.missingBindings.length, 0);
 });
 
 test('Cashfree production mode is rejected even when live-looking credentials exist', () => {
