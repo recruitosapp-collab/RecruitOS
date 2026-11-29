@@ -95,10 +95,25 @@ async function authenticate(request, sessions, stores, now) {
   return { actor };
 }
 
+const GEMINI_GENERATE_PATH = '/api/ai/gemini/generate';
+const GEMINI_CONSENT_PATH = '/api/ai/gemini/consent';
+
+function safeJobDescriptionField(value, name, max, required = false) {
+  if (value == null) value = '';
+  if (typeof value !== 'string') throw new TypeError(name + ' must be text.');
+  const normalized = value.trim();
+  if ((required && !normalized) || normalized.length > max || /[\u0000-\u001f\u007f]/.test(normalized)
+    || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(normalized)
+    || /(?:\+?\d[\d\s().-]{8,}\d)/.test(normalized)) {
+    throw new TypeError(name + ' is invalid or contains personal contact data.');
+  }
+  return normalized;
+}
+
 /**
- * Worker-native, review-first AI generation endpoint.
- * Route registration belongs to Platform Foundation; this handler deliberately
- * never returns null for an enabled route's missing auth/provider/RPC dependency.
+ * Worker-native Gemini route. Candidate-bearing prompts are deliberately not
+ * accepted here: Gemini currently receives only structured, non-candidate JD
+ * fields. The legacy /api/ai/generate Ollama endpoint remains untouched.
  */
 export async function handleAiGenerationRoute(request, {
   sessions,
@@ -110,42 +125,133 @@ export async function handleAiGenerationRoute(request, {
   now = () => Date.now(),
 } = {}) {
   const url = new URL(request.url);
-  if (url.pathname !== '/api/ai/generate') return null;
-  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  const isGenerate = url.pathname === GEMINI_GENERATE_PATH;
+  const isConsent = url.pathname === GEMINI_CONSENT_PATH;
+  if (!isGenerate && !isConsent) return null;
+
+  const methodAllowed = isGenerate
+    ? request.method === 'POST'
+    : ['GET', 'POST'].includes(request.method);
+  if (!methodAllowed) return json({ error: 'Method not allowed.' }, 405);
   if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
-  if (!sessions || !stores || !credits || typeof credits.reserve !== 'function'
-    || typeof credits.settle !== 'function' || typeof consent?.authorizeAndAudit !== 'function'
-    || typeof entitlements?.getAiCreditSnapshot !== 'function' || typeof provider?.generate !== 'function') {
-    return json({ error: 'Worker AI generation is not configured.', code: 'AI_WORKER_NOT_CONFIGURED' }, 503);
+  if (!sessions || !stores || !credits) {
+    return json({ error: 'Worker AI access is not configured.', code: 'AI_WORKER_NOT_CONFIGURED' }, 503);
   }
+
   let auth;
   try { auth = await authenticate(request, sessions, stores, now); }
   catch { return json({ error: 'AI access could not be verified. Try again.' }, 503); }
   if (auth.response) return auth.response;
 
+  if (isConsent) {
+    if (auth.actor.isOwner !== true) return json({ error: 'Only the active workspace owner can manage external AI consent.' }, 403);
+    if (request.method === 'GET') {
+      if (typeof consent?.readConsent !== 'function') {
+        return json({ error: 'Tenant AI consent management is not configured.', code: 'AI_CONSENT_NOT_CONFIGURED' }, 503);
+      }
+      try {
+        return json({ consent: await consent.readConsent({ actorId: auth.actor.id }) });
+      } catch {
+        return json({ error: 'Tenant AI consent could not be read.', code: 'AI_CONSENT_READ_UNAVAILABLE' }, 503);
+      }
+    }
+
+    if (typeof consent?.setConsent !== 'function') {
+      return json({ error: 'Tenant AI consent management is not configured.', code: 'AI_CONSENT_NOT_CONFIGURED' }, 503);
+    }
+    let parsed;
+    try { parsed = await readJson(request); }
+    catch { return json({ error: 'AI consent request could not be read.' }, 400); }
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const input = parsed.value;
+    const action = typeof input.action === 'string' ? input.action : '';
+    const consentVersion = typeof input.consentVersion === 'string' ? input.consentVersion.trim() : '';
+    const evidenceRef = typeof input.evidenceRef === 'string' ? input.evidenceRef.trim() : '';
+    const idempotencyKey = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
+    if (input.scope !== 'tenant' || input.subjectRef != null
+      || !['grant', 'withdraw'].includes(action)
+      || !/^[A-Za-z0-9._:-]{1,64}$/.test(consentVersion)
+      || !/^[A-Za-z0-9._:-]{3,128}$/.test(evidenceRef)
+      || !UUID_PATTERN.test(idempotencyKey)) {
+      return json({ error: 'Tenant consent action, version, evidence reference or idempotency key is invalid.' }, 400);
+    }
+    try {
+      const result = await consent.setConsent({
+        actorId: auth.actor.id,
+        action,
+        consentVersion,
+        evidenceRef,
+        idempotencyKey,
+      });
+      return json({ consent: result });
+    } catch {
+      return json({ error: 'Tenant consent mutation was not confirmed. Verify owner membership and retry with the same idempotency key.', code: 'AI_CONSENT_MUTATION_UNAVAILABLE' }, 503);
+    }
+  }
+
+  if (typeof credits.reserve !== 'function' || typeof credits.settle !== 'function'
+    || typeof consent?.authorizeAndAudit !== 'function'
+    || typeof entitlements?.getAiCreditSnapshot !== 'function'
+    || typeof provider?.generate !== 'function') {
+    return json({ error: 'Worker Gemini generation is not configured.', code: 'GEMINI_WORKER_NOT_CONFIGURED' }, 503);
+  }
+
   let parsed;
   try { parsed = await readJson(request); }
-  catch { return json({ error: 'AI request could not be read.' }, 400); }
+  catch { return json({ error: 'Gemini request could not be read.' }, 400); }
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
-
   const input = parsed.value;
   const task = typeof input.task === 'string' ? input.task : '';
-  const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : '';
+  if (task !== 'jd') {
+    return json({
+      error: 'Gemini currently supports structured job-description drafts only. Candidate matching, CV parsing and recruitment email prompts remain local-only until record-bound consent and data sourcing are implemented.',
+      code: 'GEMINI_CANDIDATE_TASKS_DISABLED',
+    }, 409);
+  }
+  if (input.prompt !== undefined || input.subjectRefs !== undefined || input.candidateIds !== undefined) {
+    return json({ error: 'Gemini job-description generation accepts structured fields only; free-form prompts and candidate references are not accepted.', code: 'GEMINI_STRUCTURED_INPUT_REQUIRED' }, 400);
+  }
+
+  let jobTitle;
+  let skills;
+  let experience;
+  let location;
+  try {
+    jobTitle = safeJobDescriptionField(input.jobTitle, 'Job title', 200, true);
+    skills = safeJobDescriptionField(input.skills, 'Skills', 3_000);
+    experience = safeJobDescriptionField(input.experience, 'Experience', 200);
+    location = safeJobDescriptionField(input.location, 'Location', 200);
+  } catch {
+    return json({ error: 'Provide a valid job title, skills, experience and location without personal contact data.' }, 400);
+  }
+  const prompt = [
+    'Write an inclusive, clear, non-discriminatory recruitment job description.',
+    'Do not invent company facts, benefits, compensation, or legal requirements.',
+    'Mark missing specifics as [Confirm]. Use sections: About the role, Responsibilities, Required qualifications, Preferred qualifications, Location and compensation details.',
+    'Keep it editable and concise.',
+    '',
+    'JOB TITLE',
+    jobTitle,
+    '',
+    'SKILLS',
+    skills || '[Confirm required skills]',
+    '',
+    'EXPERIENCE',
+    experience || '[Confirm experience range]',
+    '',
+    'LOCATION',
+    location || '[Confirm location]',
+  ].join('\n');
+
   const headerKey = String(request.headers.get('idempotency-key') || '').trim();
   const bodyKey = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
   if (headerKey && bodyKey && headerKey !== bodyKey) {
     return json({ error: 'Idempotency key header and body do not match.' }, 400);
   }
   const generationId = headerKey || bodyKey;
-
-  if (!TASKS.has(task) || !prompt || prompt.length > MAX_PROMPT_CHARS
-    || !UUID_PATTERN.test(generationId)) {
-    return json({ error: 'Choose a supported AI task, provide a prompt within the size limit, and send a UUID idempotency key.' }, 400);
+  if (!UUID_PATTERN.test(generationId)) {
+    return json({ error: 'A UUID idempotency key is required.' }, 400);
   }
-
-  let subjectRefs;
-  try { subjectRefs = subjectReferences(input.subjectRefs, task); }
-  catch { return json({ error: 'Provide valid opaque subject references for candidate-related AI tasks.' }, 400); }
 
   if (provider.ready === false) {
     return json({ error: 'Gemini is not configured as a Cloudflare Worker secret.', code: 'GEMINI_SECRET_MISSING' }, 503);
@@ -228,7 +334,7 @@ export async function handleAiGenerationRoute(request, {
       task,
       provider: 'gemini',
       purpose: 'external_ai_processing',
-      subjectRefs,
+      subjectRefs: [],
     });
   } catch {
     let released = false;
@@ -245,7 +351,7 @@ export async function handleAiGenerationRoute(request, {
     if (!released) {
       return json({ error: 'AI consent was not confirmed and reservation release is pending.', code: 'AI_RESERVATION_RELEASE_PENDING' }, 503);
     }
-    return json({ error: 'Approved external AI processing consent is required.', code: 'AI_PROCESSING_CONSENT_REQUIRED' }, 403);
+    return json({ error: 'Approved workspace external-AI consent is required.', code: 'AI_PROCESSING_CONSENT_REQUIRED' }, 403);
   }
 
   let generated;
@@ -259,14 +365,14 @@ export async function handleAiGenerationRoute(request, {
     try { release = await credits.settle({ generationId, outcome: 'failure' }); }
     catch {
       return json({
-        error: 'AI generation failed and reservation release could not be confirmed.',
+        error: 'Gemini generation failed and reservation release could not be confirmed.',
         code: 'AI_RESERVATION_RELEASE_PENDING',
       }, 503);
     }
     const releaseConfirmed = (release.allowed && release.status === 'released') || release.status === 'expired';
     if (!releaseConfirmed) {
       return json({
-        error: 'AI generation failed and reservation release is not confirmed.',
+        error: 'Gemini generation failed and reservation release is not confirmed.',
         code: 'AI_RESERVATION_RELEASE_PENDING',
       }, 503);
     }
@@ -280,8 +386,6 @@ export async function handleAiGenerationRoute(request, {
   let settlement;
   try { settlement = await credits.settle({ generationId, outcome: 'success' }); }
   catch {
-    // Do not return generated content unless the durable usage entry is confirmed.
-    // The reservation remains leased and can be safely reconciled/expired later.
     return json({
       error: 'AI draft was generated but credit settlement could not be confirmed. Retry with a new request only after reconciliation.',
       code: 'AI_CREDIT_SETTLEMENT_PENDING',
