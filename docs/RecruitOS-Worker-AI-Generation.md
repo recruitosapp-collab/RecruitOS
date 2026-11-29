@@ -15,7 +15,7 @@ Status: current-foundation integration branch / Draft PR. Not enabled in Product
 
 ## Data boundary
 
-Gemini currently accepts only structured job-description fields: title, skills, experience and location. The Worker builds the prompt itself and rejects free-form `prompt`, candidate references and candidate IDs. It also rejects obvious email/phone contact data in those fields.
+Gemini currently accepts only a tenant-owned requirement ID. The Worker re-reads the authenticated tenant workspace and builds the prompt from that requirement's role, skills, experience, location and role description. The browser cannot submit a free-form `prompt`, candidate references, candidate IDs or replacement job-description fields. The Worker rejects obvious email/phone contact data found in the stored requirement fields.
 
 Candidate matching, CV parsing and recruitment email generation remain local-only. They are intentionally rejected by the Gemini route until candidate prompts can be built from tenant-owned server records and tied to a verified candidate-consent workflow. This avoids letting a client label arbitrary candidate data with an unrelated consent reference.
 
