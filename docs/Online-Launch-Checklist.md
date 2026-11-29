@@ -17,8 +17,8 @@ Last source audit: 2026-11-29. Scope: RecruitOS only. This is a release-gate che
 ## Worker and Render
 
 - [x] One `worker.js` dispatcher and one canonical `worker-api/routeConfig.js` registry.
-- [x] Eight native route families; 24 of 43 explicit Node method/path combinations have native Worker registrations.
-- [ ] Implement and test the remaining 19 combinations: Platform Admin (9), backup/restore (2), billing/Cashfree (6), AI models/generation (2).
+- [x] Nine native route families; 25 of 43 explicit Node method/path combinations have native Worker registrations.
+- [ ] Implement and test the remaining 18 combinations: Platform Admin (8), backup/restore (2), billing/Cashfree (6), AI models/generation (2).
 - [x] Worker has no hard-coded Render API origin. Legacy fallback requires explicit HTTPS `RECRUITOS_API_ORIGIN` plus exact `RECRUITOS_API_ORIGIN_ALLOWED_HOST`.
 - [x] Preview rejects Render-hosted API origins and disables legacy fallback in `wrangler.preview.jsonc`.
 - [x] Render service `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) is active, unsuspended, one Node instance, maintenance off and auto-deploy off. It remains standby.
