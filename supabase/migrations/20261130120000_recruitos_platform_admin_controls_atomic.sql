@@ -160,13 +160,13 @@ begin
     from public.workspace_stores
     where tenant_id = p_target_tenant_id and store_key = 'settings'
     for update;
-    if not found or pg_catalog.jsonb_typeof(v_settings) <> 'object' then
+    if not found or v_settings is null or pg_catalog.jsonb_typeof(v_settings) <> 'object' then
       v_settings := '{}'::jsonb;
     end if;
     v_billing := v_settings -> 'billing';
-    if pg_catalog.jsonb_typeof(v_billing) <> 'object' then v_billing := '{}'::jsonb; end if;
+    if v_billing is null or pg_catalog.jsonb_typeof(v_billing) <> 'object' then v_billing := '{}'::jsonb; end if;
     v_platform_overrides := v_billing -> 'platformEntitlementOverrides';
-    if pg_catalog.jsonb_typeof(v_platform_overrides) <> 'object' then v_platform_overrides := '{}'::jsonb; end if;
+    if v_platform_overrides is null or pg_catalog.jsonb_typeof(v_platform_overrides) <> 'object' then v_platform_overrides := '{}'::jsonb; end if;
     v_platform_overrides := pg_catalog.jsonb_set(v_platform_overrides, '{features}', v_feature_overrides, true);
     v_billing := pg_catalog.jsonb_set(v_billing, '{platformEntitlementOverrides}', v_platform_overrides, true);
     v_settings := pg_catalog.jsonb_set(v_settings, '{billing}', v_billing, true);
@@ -182,7 +182,7 @@ begin
     actor_email, action, entity_type, entity_id, target_tenant_id, details
   ) values (
     v_actor_email,
-    'update_workspace_controls',
+    'workspace.controls.updated',
     'WorkspaceControls',
     p_target_tenant_id::text,
     p_target_tenant_id,
