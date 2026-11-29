@@ -9,6 +9,25 @@ const reservation = 'a7f4c8d1-2e3b-4a5c-8d9e-0123456789ab';
 const secret = 'fake-service-role-secret-not-real';
 function create(fetchImpl) { return createAiCreditReservationRepository({ supabaseUrl: 'https://example.supabase.co', serviceRoleKey: secret, tenantId: tenant, fetchImpl }); }
 
+test('owner assertion is tenant-bound and uses the session-derived actor', async () => {
+  let call;
+  const repository = create(async (url, init) => {
+    call = { url: String(url), init };
+    return new Response(null, { status: 204 });
+  });
+  const result = await repository.assertOwner({ actorId: actor });
+  assert.equal(result.allowed, true);
+  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_assert_ai_consent_owner');
+  assert.deepEqual(JSON.parse(call.init.body), { p_tenant_id: tenant, p_actor_id: actor });
+});
+test('owner assertion exposes only HTTP status on failure', async () => {
+  const repository = create(async () => new Response('sensitive-database-body', { status: 403 }));
+  await assert.rejects(repository.assertOwner({ actorId: actor }), (error) => {
+    assert.equal(error.status, 403);
+    assert.doesNotMatch(error.message, /sensitive-database-body|fake-service-role-secret/);
+    return true;
+  });
+});
 test('reads a durable plan-versioned AI snapshot with tenant and actor bound in the repository', async () => {
   let call;
   const repository = create(async (url, init) => { call = { url: String(url), init }; return Response.json({ available: true, snapshotId: snapshot, planId: 'free', planVersion: 'free:1', includedCredits: 50, priorUsageCredits: 2, enforcementEnabled: false }); });
