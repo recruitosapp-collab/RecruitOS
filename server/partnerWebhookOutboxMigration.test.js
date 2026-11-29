@@ -49,10 +49,15 @@ test('workspace outbox trigger replaces generic partner events with precise life
   assert.equal(body.includes("'Vendor', 'vendor.updated'"), false);
 });
 
-test('security-definer helpers pin search_path and are not executable by application roles', () => {
-  for (const name of ['recruitos_partner_public_projection', 'recruitos_emit_partner_workspace_changes', 'recruitos_workspace_webhook_outbox_trigger']) {
+test('partner trigger functions pin search_path and are not executable by application roles', () => {
+  const projection = functionBody('recruitos_partner_public_projection');
+  assert.ok(projection.includes('language sql'));
+  assert.ok(projection.includes('set search_path = pg_catalog, pg_temp'));
+  for (const name of ['recruitos_emit_partner_workspace_changes', 'recruitos_workspace_webhook_outbox_trigger']) {
     const body = functionBody(name);
+    assert.ok(body.includes('security definer'), name);
     assert.ok(body.includes('set search_path = pg_catalog, pg_temp'), name);
   }
   assert.ok(migration.includes('revoke all on function public.recruitos_emit_partner_workspace_changes'));
+  assert.ok(migration.includes('revoke all on function public.recruitos_workspace_webhook_outbox_trigger'));
 });
