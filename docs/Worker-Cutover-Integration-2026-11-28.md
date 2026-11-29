@@ -786,3 +786,10 @@ The Worker checks Origin first, then trimmed `x-tenant-id` against the configure
 Focused current-source Worker-entrypoint harness: 10/10 passed across production health success, Origin rejection, tenant mismatch, unsupported-method 404, Origin/tenant validation before unmatched method/path responses, Preview health with dedicated bindings, Preview-to-production API-origin rejection, Preview tenant collision rejection and missing allowed-origin fail-closed. Route-config harness: 5/5 passed for default-off, production bindings, Preview bindings, missing-origin fail-closed and method behavior. This is focused harness validation, not the full repository test suite.
 
 Current Node inventory: 43 method/path combinations across 32 templates. PR #188 now has 24 native registrations (55.8%); 19 remain missing (Platform Admin 9, backup 2, billing 6, AI 2). The health flag remains absent in production and has not been enabled.
+
+
+## Run 20 follow-up — Preview legacy fallback tenant pinning
+
+Before a non-native Preview API path can use the isolated Preview upstream, `RECRUITOS_PREVIEW_TENANT_ID` must be present. A caller-supplied `x-tenant-id` that differs from that binding is rejected before upstream access. Accepted Preview fallback requests inject the bound Preview tenant into `x-tenant-id`, forcing the Preview Node process to validate that its configured tenant matches. This closes the fallback-only tenant-selection gap; `/api/edge-health` remains local and tenant-independent.
+
+Focused current-source Worker-entrypoint proxy harness: **5/5 passed**. This is not a full repository test run.
