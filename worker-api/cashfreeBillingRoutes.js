@@ -221,7 +221,16 @@ async function handleWebhook(request, { repository, provider }) {
   const body = await readBodyText(request, MAX_WEBHOOK_BODY);
   if (body.error) return json({ error: body.error === 'Request is too large.' ? 'Webhook is too large.' : body.error }, body.status);
   const rawBody = body.text;
-  if (!(await provider.verifyWebhook(request.headers, rawBody))) {
+  let signatureValid;
+  try {
+    signatureValid = await provider.verifyWebhook(request.headers, rawBody);
+  } catch {
+    return json({
+      error: 'Cashfree webhook signature verification is temporarily unavailable.',
+      code: 'CASHFREE_SIGNATURE_VERIFICATION_UNAVAILABLE',
+    }, 503);
+  }
+  if (signatureValid !== true) {
     return json({ error: 'Invalid Cashfree webhook signature.' }, 401);
   }
 
@@ -247,7 +256,21 @@ async function handleWebhook(request, { repository, provider }) {
     return json({ error: 'Cashfree payment amount does not match the stored intent.' }, 409);
   }
 
-  const payloadSha256 = await provider.sha256Hex(rawBody);
+  let payloadSha256;
+  try {
+    payloadSha256 = await provider.sha256Hex(rawBody);
+  } catch {
+    return json({
+      error: 'Cashfree webhook could not be fingerprinted for idempotent processing.',
+      code: 'CASHFREE_WEBHOOK_FINGERPRINT_UNAVAILABLE',
+    }, 503);
+  }
+  if (typeof payloadSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(payloadSha256)) {
+    return json({
+      error: 'Cashfree webhook fingerprint is invalid.',
+      code: 'CASHFREE_WEBHOOK_FINGERPRINT_INVALID',
+    }, 503);
+  }
   const providerEventKey = 'cashfree:' + paymentId + ':' + eventType;
   try {
     const args = {
