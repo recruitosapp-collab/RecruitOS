@@ -92,15 +92,42 @@ test('proxies API requests to configured preview API and preserves method, heade
   globalThis.fetch = async (request) => { captured = request; return Response.json({ setupRequired: false }) }
   try {
     const request = new Request('https://' + previewHost + '/api/auth/setup-status?check=1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': 'proxy' }, body: JSON.stringify({ value: 1 }) })
-    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test', ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test', RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43', ASSETS: { fetch: () => Response.error() } })
     assert.equal(captured.url, 'https://preview-api.example.test/api/auth/setup-status?check=1')
     assert.equal(captured.method, 'POST')
     assert.equal(captured.headers.get('x-test'), 'proxy')
+    assert.equal(captured.headers.get('x-tenant-id'), '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43')
     assert.equal(await captured.text(), JSON.stringify({ value: 1 }))
     assert.deepEqual(await response.json(), { setupRequired: false })
     assert.equal(response.status, 200)
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('Preview legacy API proxy requires and injects its dedicated tenant binding', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
+  try {
+    const missingTenant = await worker.fetch(new Request('https://' + previewHost + '/api/not-yet-native'), {
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+      RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+    });
+    assert.equal(missingTenant.status, 503);
+    assert.equal((await missingTenant.json()).code, 'PREVIEW_TENANT_BINDING_MISSING');
+
+    const wrongTenant = await worker.fetch(new Request('https://' + previewHost + '/api/not-yet-native', {
+      headers: { 'x-tenant-id': '9d2aa51c-c29c-4602-8d2c-60a19c482218' },
+    }), {
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+      RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    });
+    assert.equal(wrongTenant.status, 403);
+    assert.deepEqual(await wrongTenant.json(), { error: 'Tenant context cannot be changed by the client.' });
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 
 test('does not silently serve HTML for a successful upstream API response', async () => {
   const originalFetch = globalThis.fetch
