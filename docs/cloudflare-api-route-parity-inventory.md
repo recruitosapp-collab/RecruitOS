@@ -1,9 +1,9 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `2dade5a1fed72d840feeb36bf40db5d287af80ff`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `92a4e4ffc684a84ac9b253367367bba5e44ea0f3`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
-- Worker registry: `worker-api/routeConfig.js` blob `bf290e51ce6a54064a842574a1dc921db366ec75`
+- Worker registry: `worker-api/routeConfig.js` blob `0eb94483f1e71b85026addc142915efb10129767`
 - Worker dispatcher: `worker.js` blob `120d6df7eab6d17d959bb7833cf533c23b0dbd72`
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
@@ -15,8 +15,8 @@ The dispatcher now imports a shared API-origin policy. Legacy fallback has no de
 | Explicit Node method/path combinations | 43 |
 | Fully functional native Worker parity combinations | 33 |
 | Additional edge-only compatibility handlers | 2 |
-| Source-implemented but gated pending migration/Preview validation | 1 |
-| Remaining functional Node parity gaps | 7 |
+| Source-implemented but gated pending migration/Preview validation | 2 |
+| Remaining functional Node parity gaps | 6 |
 | Canonical Worker route groups | 14 |
 
 The 33 native registrations are the health, platform-admin status/workspace listing/controls/audit/details reads, auth/session, audit/team, roles, users, workspace, documents, settings, billing-read routes and signed workspace backup export. Platform-admin routes remain disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, checks the global `platform_admins` registry with the server-only service role, and requires an active platform-admin record before listing workspace metadata or reading controls/audit/details. Workspace-list, controls and details views record platform-admin audit events; audit reads are filtered by the target tenant and bounded to 500 events. Details return aggregate workspace, membership, usage and AI-credit summaries, not raw candidate records. Billing reads are opt-in: entitlements is available to authenticated members, subscription and AI-ledger reads require the active workspace owner, and trial expiry is computed without writing from GET. `POST /api/billing/ai-ledger` now has a source implementation using a new owner-checked atomic RPC with a tenant advisory lock, immutable idempotency matching and a non-negative admin-balance guard. The POST is reserved with HTTP 501 while the shared billing Worker flag is off; GET continues to use the legacy rollback path while that flag is off. Its migration is source-only and has not been applied, so the POST is not counted as accepted native parity. Other platform-admin workspace mutation routes remain unported and are reserved as unsupported when the native family flag is enabled. A registration is not proof that its feature flag or required bindings are enabled in Preview.
@@ -70,21 +70,21 @@ These legacy Node routes depend on an Ollama process at `127.0.0.1:11434`. A Clo
 
 The separate Gemini job-description flow remains available only through its own consented Worker endpoints. It does not silently substitute for candidate matching, CV parsing or email generation.
 
-## Source-implemented but gated (1)
+## Source-implemented but gated (2)
 
 | Node method/path | Worker group | Status |
 |---|---|---|
-| `POST /api/billing/ai-ledger` | billing-read | Source implementation added; owner-only, same-origin, bounded JSON, session-derived actor, stable idempotency; reserved with HTTP 501 while the billing flag is off |
+| `POST /api/billing/ai-ledger` | billing-read | Owner-only, same-origin, bounded JSON, session-derived actor and stable idempotency; reserved with HTTP 501 while the billing flag is off |
+| `PATCH /api/platform-admin/workspaces/:id/controls` | platform-admin | Same-origin, bounded JSON, session-derived global-admin email; atomic controls/settings/audit RPC; platform-admin flag remains off so Node fallback continues |
 
-The source calls `recruitos_ai_credit_adjust_as_owner`, which verifies active owner membership inside the same transaction, serializes tenant ledger changes, rejects idempotency-key reuse with different content and prevents the admin credit bucket from becoming negative. Migration `20261130110000_recruitos_ai_credit_adjust_owner_atomic.sql` is not applied. Do not enable the Worker flag until disposable PostgreSQL migration replay/rollback and isolated Preview tenant tests pass.
+The AI-ledger source calls `recruitos_ai_credit_adjust_as_owner`, which verifies active owner membership inside the same transaction, serializes tenant ledger changes, rejects idempotency-key reuse with different content and prevents the admin credit bucket from becoming negative. Migration `20261130110000_recruitos_ai_credit_adjust_owner_atomic.sql` is not applied. Its POST is reserved with HTTP 501 while the billing flag is off. The platform-controls source calls `recruitos_platform_admin_update_workspace_controls`, which rechecks the active global platform-admin registry, locks the target tenant and writes controls, settings overrides and the `update_workspace_controls` audit event in one transaction. Migration `20261130120000_recruitos_platform_admin_controls_atomic.sql` is not applied. Its Worker flag is off and the Node fallback remains active. Do not enable either Worker mutation until disposable PostgreSQL migration replay/rollback and isolated Preview tenant tests pass.
 
-## Remaining functional Node parity gaps (7)
+## Remaining functional Node parity gaps (6)
 
-### Platform Admin (4)
+### Platform Admin (3)
 
 | Node method/path | Coverage |
 |---|---|
-| `PATCH /api/platform-admin/workspaces/:id/controls` | Missing |
 | `PATCH /api/platform-admin/workspaces/:id/plan` | Missing |
 | `PATCH /api/platform-admin/workspaces/:id/trial` | Missing |
 | `POST /api/platform-admin/workspaces/:id/credits` | Missing |
