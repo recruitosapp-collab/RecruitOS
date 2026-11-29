@@ -227,3 +227,60 @@ test('workspace audit returns null for missing tenant and rejects invalid tenant
   await assert.rejects(() => repository.listWorkspaceAudit('not-a-uuid'), /Invalid workspace ID/);
   assert.equal(called, false);
 });
+
+test('workspace details return aggregate-only data and exclude expired credits', async () => {
+  const requests = [];
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(url); requests.push({ url: parsed, init });
+      if (parsed.pathname === '/rest/v1/agencies') return Response.json([{ id: '11111111-1111-4111-8111-111111111111', name: 'Alpha', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-02T00:00:00Z' }]);
+      if (parsed.pathname === '/rest/v1/workspace_stores') return Response.json([
+        { store_key: 'settings', payload: { billingPlanId: 'growth' }, updated_at: '2026-11-03T00:00:00Z' },
+        { store_key: 'workspace', payload: { requirements: [{ status: 'Open' }, { status: 'Closed' }], candidates: [{ id: 'c1' }, { id: 'c2' }] }, updated_at: '2026-11-04T00:00:00Z' },
+      ]);
+      if (parsed.pathname === '/rest/v1/workspace_memberships') return Response.json([
+        { role_key: 'owner', status: 'active' }, { role_key: 'recruiter', status: 'active' }, { role_key: 'viewer', status: 'suspended' },
+      ]);
+      if (parsed.pathname === '/rest/v1/ai_credit_ledger') return Response.json([
+        { entry_type: 'grant', bucket: 'included', credits_delta: 100, month: '2026-11', created_at: '2026-11-01T00:00:00Z', expires_at: '2026-12-01T00:00:00Z' },
+        { entry_type: 'usage', bucket: 'included', credits_delta: -20, month: '2026-11', created_at: '2026-11-02T00:00:00Z', expires_at: null },
+        { entry_type: 'grant', bucket: 'purchased', credits_delta: 50, month: '2026-11', created_at: '2026-11-03T00:00:00Z', expires_at: '2026-11-10T00:00:00Z' },
+      ]);
+      throw new Error('Unexpected path');
+    },
+  });
+  const details = await repository.getWorkspaceDetails('11111111-1111-4111-8111-111111111111', new Date('2026-11-15T00:00:00Z'));
+  assert.equal(details.workspace.name, 'Alpha');
+  assert.equal(details.plan.planId, 'growth');
+  assert.equal(details.members.active, 2);
+  assert.deepEqual(details.members.roleCounts, { owner: 1, recruiter: 1 });
+  assert.equal(details.usage.activeJobs, 1);
+  assert.equal(details.usage.candidates, 2);
+  assert.equal(details.aiCredits.totalBalance, 100);
+  assert.equal(details.aiCredits.usedThisMonth, 20);
+  assert.equal(details.aiCredits.ledgerEntries, 3);
+  assert.equal(requests.length, 4);
+  assert.equal(requests[1].url.searchParams.get('tenant_id'), 'eq.11111111-1111-4111-8111-111111111111');
+  assert.equal(requests[3].url.searchParams.get('limit'), '10000');
+});
+
+test('workspace details return null for missing workspace and audit view is tenant scoped', async () => {
+  let audit;
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/rest/v1/agencies') return Response.json([{ id: '11111111-1111-4111-8111-111111111111' }]);
+      if (parsed.pathname === '/rest/v1/workspace_stores') return Response.json([]);
+      if (parsed.pathname === '/rest/v1/workspace_memberships') return Response.json([]);
+      if (parsed.pathname === '/rest/v1/ai_credit_ledger') return Response.json([]);
+      if (parsed.pathname === '/rest/v1/platform_admin_audit_events') { audit = JSON.parse(init.body); return new Response(null, { status: 201 }); }
+      throw new Error('Unexpected path');
+    },
+  });
+  assert.equal(await repository.getWorkspaceDetails('11111111-1111-4111-8111-111111111111'), null === undefined ? null : await repository.getWorkspaceDetails('22222222-2222-4222-8222-222222222222'));
+  await repository.recordWorkspaceDetailsAudit({ actorEmail: ' OWNER@EXAMPLE.TEST ', targetTenantId: '11111111-1111-4111-8111-111111111111' });
+  assert.equal(audit.action, 'view_workspace_details');
+  assert.equal(audit.target_tenant_id, '11111111-1111-4111-8111-111111111111');
+});

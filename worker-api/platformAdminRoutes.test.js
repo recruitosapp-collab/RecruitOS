@@ -53,6 +53,14 @@ function harness({
         calls.workspaceAudit.push({ targetTenantId, limit });
         return [{ id: 'event-1' }];
       },
+      async getWorkspaceDetails(targetTenantId) {
+        calls.details = targetTenantId;
+        return { workspace: { id: targetTenantId, name: 'Alpha' } };
+      },
+      async recordWorkspaceDetailsAudit(input) {
+        calls.detailsAudit = input;
+        return true;
+      },
     },
   };
 }
@@ -191,4 +199,14 @@ test('denies non-platform-admin before reading tenant audit events', async () =>
   const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/audit'), h);
   assert.equal(response.status, 403);
   assert.equal(h.calls.workspaceAudit.length, 0);
+});
+
+test('reads aggregate workspace details and records the platform-admin view', async () => {
+  const h = harness();
+  const id = '11111111-1111-4111-8111-111111111111';
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces/' + id + '/details'), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { details: { workspace: { id, name: 'Alpha' } } });
+  assert.equal(h.calls.details, id);
+  assert.deepEqual(h.calls.detailsAudit, { actorEmail: actor.email, targetTenantId: id });
 });

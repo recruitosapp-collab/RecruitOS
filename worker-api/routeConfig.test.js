@@ -596,6 +596,15 @@ test('platform-admin read routes are opt-in and unported paths are reserved', ()
   assert.equal(controlsWrite.pathSupported, true);
   assert.equal(controlsWrite.methodAllowed, false);
 
+  const details = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/details',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(details.group, 'platform-admin');
+  assert.equal(details.pathSupported, true);
+  assert.equal(details.methodAllowed, true);
+
   const notYetPorted = resolveEnabledRouteConfig({
     pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/plan',
     method: 'PATCH',

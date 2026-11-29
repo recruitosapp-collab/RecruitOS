@@ -29,9 +29,11 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
   const isWorkspaceListRoute = url.pathname === '/api/platform-admin/workspaces' && request.method === 'GET';
   const controlsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/controls$/i.exec(url.pathname);
   const auditMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/audit$/i.exec(url.pathname);
+  const detailsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/details$/i.exec(url.pathname);
   const isWorkspaceControlsRoute = Boolean(controlsMatch) && request.method === 'GET';
   const isWorkspaceAuditRoute = Boolean(auditMatch) && request.method === 'GET';
-  if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute && !isWorkspaceAuditRoute) return json({ error: 'Not found.' }, 404);
+  const isWorkspaceDetailsRoute = Boolean(detailsMatch) && request.method === 'GET';
+  if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute && !isWorkspaceAuditRoute && !isWorkspaceDetailsRoute) return json({ error: 'Not found.' }, 404);
 
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return json({ error: 'Sign in required.' }, 401);
@@ -64,9 +66,15 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
       await repository.recordWorkspaceControlsAudit({ actorEmail: actor.email, targetTenantId });
       return json({ controls });
     }
-    const events = await repository.listWorkspaceAudit(auditMatch[1], url.searchParams.get('limit'));
-    if (!events) return json({ error: 'Workspace not found.' }, 404);
-    return json({ events });
+    if (isWorkspaceAuditRoute) {
+      const events = await repository.listWorkspaceAudit(auditMatch[1], url.searchParams.get('limit'));
+      if (!events) return json({ error: 'Workspace not found.' }, 404);
+      return json({ events });
+    }
+    const details = await repository.getWorkspaceDetails(detailsMatch[1]);
+    if (!details) return json({ error: 'Workspace not found.' }, 404);
+    await repository.recordWorkspaceDetailsAudit({ actorEmail: actor.email, targetTenantId: detailsMatch[1] });
+    return json({ details });
   } catch {
     return json({ error: 'Platform admin status could not be verified.' }, 503);
   }

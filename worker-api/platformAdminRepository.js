@@ -1,3 +1,5 @@
+import { subscriptionSummary } from '../server/subscriptionLifecycle.js';
+
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
 function projectOrigin(value) {
@@ -98,6 +100,116 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
       suspended_at: null,
       suspended_by_email: null,
     };
+  }
+
+  async function readTenantRows(table, columns, targetTenantId, order, limit) {
+    const url = new URL('/rest/v1/' + table, origin);
+    url.searchParams.set('select', columns);
+    url.searchParams.set('tenant_id', 'eq.' + targetTenantId);
+    if (order) url.searchParams.set('order', order);
+    url.searchParams.set('limit', String(limit));
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json' },
+    });
+    if (!response?.ok) throw new Error('RecruitOS workspace detail query failed.');
+    let rows;
+    try { rows = await response.json(); }
+    catch { throw new Error('RecruitOS workspace detail query returned invalid JSON.'); }
+    if (!Array.isArray(rows) || rows.length > limit) throw new Error('RecruitOS workspace detail query returned an unexpected result.');
+    return rows;
+  }
+
+  async function getWorkspaceDetails(targetTenantId, now = new Date()) {
+    const id = String(targetTenantId || '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      throw new TypeError('Invalid workspace ID.');
+    }
+    const agency = await readSingle('agencies', 'id,name,created_at,updated_at', 'id', id);
+    if (!agency) return null;
+    const [stores, memberships, ledger] = await Promise.all([
+      readTenantRows('workspace_stores', 'store_key,payload,updated_at', id, null, 1000),
+      readTenantRows('workspace_memberships', 'role_key,status', id, null, 10_000),
+      readTenantRows('ai_credit_ledger', 'entry_type,bucket,credits_delta,month,created_at,expires_at', id, 'created_at.asc', 10_000),
+    ]);
+    const storeMap = new Map(stores.map((row) => [row.store_key, row.payload]));
+    const settings = storeMap.get('settings') || {};
+    const workspace = storeMap.get('workspace') || {};
+    const rawSubscription = settings.billing?.subscription || null;
+    const summary = rawSubscription ? subscriptionSummary(rawSubscription, new Date(now)) : null;
+    const billingPlanId = summary?.planId || settings.billing?.planId || settings.billingPlanId || 'free';
+    const activeMemberships = memberships.filter((row) => row.status === 'active');
+    const roleCounts = activeMemberships.reduce((result, row) => {
+      const role = row.role_key || 'unknown';
+      result[role] = (result[role] || 0) + 1;
+      return result;
+    }, {});
+    const nowIso = new Date(now).toISOString();
+    const validLedger = ledger.filter((entry) => !entry.expires_at || entry.expires_at > nowIso);
+    const creditBuckets = { included: 0, purchased: 0, admin: 0, unmetered: 0 };
+    for (const entry of validLedger) {
+      if (Object.hasOwn(creditBuckets, entry.bucket)) creditBuckets[entry.bucket] += Number(entry.credits_delta) || 0;
+    }
+    const month = nowIso.slice(0, 7);
+    const currentMonthUsage = ledger.filter((entry) => entry.entry_type === 'usage' && entry.month === month)
+      .reduce((sum, entry) => sum + Math.abs(Number(entry.credits_delta) || 0), 0);
+    const requirements = Array.isArray(workspace.requirements) ? workspace.requirements : [];
+    const candidates = Array.isArray(workspace.candidates) ? workspace.candidates : [];
+    const activeJobs = requirements.filter((item) => !['Closed', 'Filled', 'Cancelled', 'On Hold'].includes(item?.status)).length;
+    return {
+      workspace: { id: agency.id, name: agency.name, createdAt: agency.created_at, updatedAt: agency.updated_at },
+      plan: {
+        planId: billingPlanId,
+        subscriptionStatus: summary?.status || 'free',
+        billingInterval: summary?.billingInterval || null,
+        trialStartedAt: summary?.trialStartedAt || null,
+        trialEndsAt: summary?.trialEndsAt || null,
+        trialUsed: Boolean(summary?.trialUsed || summary?.trialStartedAt),
+        periodEnd: summary?.currentPeriodEnd || null,
+      },
+      members: {
+        active: activeMemberships.length,
+        suspended: memberships.filter((row) => row.status === 'suspended').length,
+        roleCounts,
+      },
+      usage: {
+        activeJobs,
+        candidates: candidates.length,
+        stores: stores.map((row) => row.store_key),
+        lastUpdatedAt: stores.reduce((latest, row) => !latest || row.updated_at > latest ? row.updated_at : latest, null),
+      },
+      aiCredits: {
+        totalBalance: Object.values(creditBuckets).reduce((sum, value) => sum + value, 0),
+        buckets: creditBuckets,
+        usedThisMonth: currentMonthUsage,
+        ledgerEntries: ledger.length,
+      },
+    };
+  }
+
+  async function recordWorkspaceDetailsAudit({ actorEmail, targetTenantId } = {}) {
+    const normalized = String(actorEmail || '').trim().toLowerCase();
+    const id = String(targetTenantId || '').trim();
+    if (!normalized || normalized.length > 254 || !EMAIL_PATTERN.test(normalized)) {
+      throw new TypeError('RecruitOS platform audit actor email is invalid.');
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      throw new TypeError('RecruitOS platform audit workspace ID is invalid.');
+    }
+    const response = await fetchImpl(new URL('/rest/v1/platform_admin_audit_events', origin), {
+      method: 'POST',
+      headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json', 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        actor_email: normalized,
+        action: 'view_workspace_details',
+        entity_type: 'Workspace',
+        entity_id: id,
+        target_tenant_id: id,
+        details: {},
+      }),
+    });
+    if (!response?.ok) throw new Error('RecruitOS workspace details audit could not be recorded.');
+    return true;
   }
 
   async function listWorkspaceAudit(targetTenantId, requestedLimit = 100) {
@@ -250,5 +362,7 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     getWorkspaceControls,
     recordWorkspaceControlsAudit,
     listWorkspaceAudit,
+    getWorkspaceDetails,
+    recordWorkspaceDetailsAudit,
   });
 }
