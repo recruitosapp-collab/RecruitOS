@@ -6,10 +6,10 @@ const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
 const panel = readFileSync(new URL('../src/IntegrationsPanel.jsx', import.meta.url), 'utf8')
 
 test('API and Webhooks page is owner-gated and wired into the Admin navigation', () => {
-  assert.match(app, /\\['API & Webhooks',\\s*'↗'\\]/)
+  assert.match(app, /\['API & Webhooks',\s*'↗'\]/)
   assert.match(app, /page === 'API & Webhooks'/)
   assert.match(app, /activePage === 'API & Webhooks'/)
-  assert.match(app, /<IntegrationsPanel user=\\{user\\} \\/>/)
+  assert.match(app, /<IntegrationsPanel user=\{user\} \/>/)
 })
 
 test('integration UI uses same-origin owner management routes and never persists one-time secrets', () => {
