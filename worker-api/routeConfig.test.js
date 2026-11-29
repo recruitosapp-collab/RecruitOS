@@ -442,3 +442,42 @@ test('Public API webhook creation and rotation require environment-specific encr
   assert.ok(previewMissing.missingBindings.includes('RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY'));
   assert.ok(previewMissing.missingBindings.includes('RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS'));
 });
+
+
+test('owner AI consent is separately gated and does not require Gemini credentials', () => {
+  const disabled = resolveEnabledRouteConfig({
+    pathname: '/api/ai/consent', method: 'GET', env: COMMON,
+  });
+  assert.equal(disabled.group, 'ai-consent');
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.ready, false);
+
+  const enabledConsent = resolveEnabledRouteConfig({
+    pathname: '/api/ai/consent', method: 'POST',
+    env: enabled('RECRUITOS_WORKER_AI_CONSENT_ROUTES_ENABLED'),
+  });
+  assert.equal(enabledConsent.group, 'ai-consent');
+  assert.equal(enabledConsent.ready, true);
+  assert.deepEqual(enabledConsent.missingBindings, []);
+});
+
+test('Gemini model discovery uses the generation secret and GET-only method', () => {
+  const env = enabled('RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', { GEMINI_API_KEY: 'server-only-test-key' });
+  const get = resolveEnabledRouteConfig({ pathname: '/api/ai/models', method: 'GET', env });
+  assert.equal(get.group, 'ai-generation');
+  assert.equal(get.ready, true);
+  assert.equal(get.methodAllowed, true);
+  const post = resolveEnabledRouteConfig({ pathname: '/api/ai/models', method: 'POST', env });
+  assert.equal(post.methodAllowed, false);
+});
+
+test('bounded local TXT resume extraction is separately default-off and needs no Gemini secret', () => {
+  const disabled = resolveEnabledRouteConfig({ pathname: '/api/ai/extract-resume', method: 'POST', env: COMMON });
+  assert.equal(disabled.group, 'ai-resume-extraction');
+  assert.equal(disabled.enabled, false);
+  const enabledExtraction = resolveEnabledRouteConfig({
+    pathname: '/api/ai/extract-resume', method: 'POST',
+    env: enabled('RECRUITOS_WORKER_AI_RESUME_EXTRACTION_ROUTES_ENABLED'),
+  });
+  assert.equal(enabledExtraction.ready, true);
+});
