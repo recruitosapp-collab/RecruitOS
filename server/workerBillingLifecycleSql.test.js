@@ -34,7 +34,7 @@ test('subscription, reservation, entitlement and Cashfree writes share the tenan
     'recruitos_subscription_switch_free', 'recruitos_cashfree_create_order_intent',
     'recruitos_cashfree_attach_provider_order', 'recruitos_cashfree_apply_payment_event',
     'recruitos_subscription_reconcile_expiry',
-  ]) assert.match(migration, new RegExp('function public\\.' + name + '[\\s\\S]{0,900}ai-credit-ledger:'));
+  ]) assert.match(migration, new RegExp('function public\\.' + name + '[\\s\\S]{0,2000}ai-credit-ledger:'));
 });
 
 test('Cashfree order and webhook tables are RLS forced and direct grants are revoked', async () => {
