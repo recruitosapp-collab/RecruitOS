@@ -7,8 +7,8 @@ Last source audit: 2026-11-29. Scope: RecruitOS only.
 - `main` is the sole Production branch; the Production Worker is `recruitos`.
 - All new integration work goes only to `codex/recruitos-clean-consolidation-20261129`. The old PR #188 branch is not receiving new commits.
 - The stable Preview Worker is `recruitos-platform-preview` at https://recruitos-platform-preview.recruitos-app.workers.dev/.
-- Worker architecture has one dispatcher, one canonical route registry and eight native route families.
-- Native Worker coverage is 24/43 explicit Node method/path combinations. The remaining 19 are Platform Admin (9), backup/restore (2), billing/Cashfree (6) and AI models/generation (2).
+- Worker architecture has one dispatcher, one canonical route registry and nine native route families.
+- Native Worker coverage is 25/43 explicit Node method/path combinations. The remaining 18 are Platform Admin (8), backup/restore (2), billing/Cashfree (6) and AI models/generation (2).
 - The Worker has no hard-coded Render origin. A guarded legacy fallback remains for unported routes only when an explicit HTTPS `RECRUITOS_API_ORIGIN` and exact `RECRUITOS_API_ORIGIN_ALLOWED_HOST` are configured.
 - Render `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) remains active as standby. It must remain available until Preview acceptance and rollback are proven.
 - Full repository tests/build/lint and live Preview deployment have not yet been verified in this run. Do not treat source-level tests or configuration as deployment evidence.
@@ -31,7 +31,7 @@ Recruitment CRM, clients/vendors/recruiters, candidate pipeline, interviews/AI, 
 - Selectively port only compatible changes from PR #188 and dependency successors.
 - Preserve the stronger owner-verification wrapper rather than the older direct `recruitos_assert_integration_owner` preflight call.
 - Keep export snapshot consistency, attachment resumability, Cashfree webhook validation and webhook claim finalization when already present; avoid duplicate implementations.
-- Finish the 19 remaining Node route combinations, keeping one handler per route family.
+- Finish the 18 remaining Node route combinations, keeping one handler per route family.
 
 Gate: exact ancestry and source diff reviewed; one route registry/dispatcher; focused tests pass.
 
