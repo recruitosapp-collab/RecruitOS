@@ -836,7 +836,7 @@ begin
       limit p_limit offset p_offset
     ), totals as (select count(*)::bigint as total from filtered)
     select totals.total,coalesce(jsonb_agg(jsonb_build_object(
-      'id',page.invoice_id,'invoice',page.invoice_number,'clientId',page.client_id,'client',page.client_name_snapshot,
+      'id',page.invoice_id,'invoice',page.invoice_number,'clientId',page.client_id,
       'agreementId',page.agreement_id,'issued',page.issue_date::text,'dueDate',page.due_date::text,'currency',page.currency,
       'subtotal',round(page.subtotal_minor::numeric/100,2),'tax',round(page.tax_minor::numeric/100,2),
       'tds',round(page.tds_minor::numeric/100,2),'amount',round(page.total_minor::numeric/100,2),
@@ -894,11 +894,11 @@ begin
       'invoice',case when page.allocation_count=1 then (select i.invoice_number from public.payment_allocations a
         join public.invoices i on i.tenant_id=a.tenant_id and i.invoice_id=a.invoice_id
         where a.tenant_id=page.tenant_id and a.payment_id=page.payment_id limit 1) else null end,
-      'clientId',page.client_id,'client',page.client_name_snapshot,'paymentReference',page.payment_reference,
+      'clientId',page.client_id,'paymentReference',page.payment_reference,
       'received',round(page.amount_minor::numeric/100,2),'currency',page.currency,'paymentMethod',page.payment_method,
       'status',page.public_status,'receivedAt',page.received_on::text,'dueDate',page.invoice_due_date::text,
-      'followUpOwnerId',page.owner_id,'followUpOwner',page.owner_name_snapshot,'followUpDate',page.follow_up_date::text,
-      'followUpNote',page.follow_up_note,'createdAt',page.created_at,'updatedAt',page.updated_at
+      'followUpOwnerId',page.owner_id,'followUpDate',page.follow_up_date::text,
+      'createdAt',page.created_at,'updatedAt',page.updated_at
     ) order by page.follow_up_date asc nulls last,page.invoice_due_date asc nulls last,page.received_on desc,page.updated_at desc,page.payment_id asc)
       filter(where page.payment_id is not null),'[]'::jsonb)
     into v_total,v_rows from totals left join page on true group by totals.total;
