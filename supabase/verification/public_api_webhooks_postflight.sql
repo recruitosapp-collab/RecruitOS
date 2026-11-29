@@ -1,5 +1,5 @@
 -- READ ONLY. Run only against the disposable PostgreSQL branch after migrations
--- 20261128160000, 20261128161000 and 20261128162000 have been reviewed and applied.
+-- 20261128160000, 20261128161000, 20261128162000 and 20261129182000 have been reviewed and applied.
 -- Returns metadata/counts only; never selects API hashes, encrypted secrets or event payloads.
 
 with expected_tables(table_name) as (
@@ -33,6 +33,8 @@ with expected_functions(function_name) as (
     ('recruitos_rotate_public_api_key'),
     ('recruitos_revoke_public_api_key'),
     ('recruitos_authenticate_public_api_credential'),
+    ('recruitos_issue_oauth_access_token'),
+    ('recruitos_revoke_oauth_tokens_for_client'),
     ('recruitos_consume_public_api_rate_limit'),
     ('recruitos_create_webhook_subscription'),
     ('recruitos_list_webhook_subscriptions'),
@@ -70,7 +72,8 @@ select
    where c.relname = 'workspace_memberships' and t.tgname = 'recruitos_revoke_integrations_on_membership_change' and not t.tgisinternal) as membership_revocation_trigger_count;
 
 select
-  (select count(*) from public.recruitos_public_api_keys) as api_key_count,
+  (select count(*) from public.recruitos_public_api_keys where credential_type = 'api_key') as api_client_key_count,
+  (select count(*) from public.recruitos_public_api_keys where credential_type = 'oauth_access_token') as oauth_access_token_count,
   (select count(*) from public.recruitos_webhook_subscriptions) as webhook_subscription_count,
   (select count(*) from public.recruitos_webhook_events) as webhook_event_count,
   (select count(*) from public.recruitos_webhook_deliveries) as webhook_delivery_count,
@@ -79,7 +82,7 @@ select
 
 select version
 from supabase_migrations.schema_migrations
-where version in ('20261128160000', '20261128161000', '20261128162000')
+where version in ('20261128160000', '20261128161000', '20261128162000', '20261129182000')
 order by version;
 
 -- Environment isolation contract: the subscription environment column and claim RPC argument must exist.
@@ -97,3 +100,23 @@ from pg_proc p
 where p.pronamespace = 'public'::regnamespace
   and p.proname in ('recruitos_create_webhook_subscription', 'recruitos_claim_due_webhook_deliveries')
 order by p.proname, arguments;
+
+
+-- OAuth token/client binding: tokens must reference an active API client row.
+select
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'recruitos_public_api_keys'
+      and column_name = 'client_key_id' and data_type = 'uuid'
+  ) as oauth_client_key_column_present,
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.recruitos_public_api_keys'::regclass
+      and conname = 'recruitos_public_api_keys_client_binding_check'
+  ) as oauth_client_key_check_present,
+  exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.recruitos_public_api_keys'::regclass
+      and tgname = 'recruitos_revoke_oauth_tokens_on_client_revoke'
+      and not tgisinternal
+  ) as oauth_parent_revocation_trigger_present;

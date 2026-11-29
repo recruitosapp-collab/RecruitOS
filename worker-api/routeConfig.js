@@ -93,6 +93,7 @@ function dataMigrationMethods(path) {
 }
 
 function publicApiMethods(path) {
+  if (path === '/api/integrations/oauth/token') return ['POST'];
   if (path === '/api/v1') return ['GET'];
   if (/^\/api\/v1\/[a-z-]+(?:\/[^/]+)?$/.test(path)) return ['GET'];
   if (path === '/api/integrations/roles') return ['GET'];

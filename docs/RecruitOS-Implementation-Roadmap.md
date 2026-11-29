@@ -362,6 +362,6 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Complete signed webhook E2E for 2xx/4xx/5xx/timeouts, retry/backoff, secret rotation, replay rejection and duplicate event IDs.
 - [ ] Implement a Cloudflare-controlled egress gateway that pins DNS to approved public IPs and rejects private/reserved ranges; exact hostname allowlists alone do not eliminate DNS rebinding.
 - [ ] Port normalized resource-specific detail reads and specialized ATS/CRM lifecycle outbox hooks; the current public read adapter still uses bounded workspace snapshots and the generic outbox covers only workspace snapshot writes.
-- [ ] Implement an OAuth authorization/token issuer before describing client-credentials or OAuth issuance as available.
+- [x] Implement the OAuth 2.0 client_credentials token issuer using owner-issued API keys as confidential clients; issue short-lived hashed opaque tokens, allow scope narrowing, rate-limit exchanges and revoke derived tokens with the parent client. Authorization-code grants, refresh tokens and separate client registration remain out of scope.
 - [x] Add owner-only Admin > API & Webhooks UI against the existing management routes; keep it behind the default-off Worker route flag and rely on server-side active-owner revalidation.
 - [ ] Keep `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` and `RECRUITOS_WEBHOOK_DELIVERY_ENABLED` off in production until every acceptance gate is evidenced. Keep Render standby unchanged until the complete Cloudflare cutover gate passes.

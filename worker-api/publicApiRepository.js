@@ -1,5 +1,6 @@
 const RPC_ALLOWLIST = new Set([
   'recruitos_authenticate_public_api_credential',
+  'recruitos_issue_oauth_access_token',
   'recruitos_consume_public_api_rate_limit',
   'recruitos_create_public_api_key',
   'recruitos_list_public_api_keys',
@@ -64,6 +65,15 @@ export function createPublicApiRepository({
       p_tenant_id: input.tenantId,
       p_actor_id: input.actorId,
     })) === true,
+    issueOAuthAccessToken: (input) => rpc('recruitos_issue_oauth_access_token', {
+      p_client_id: input.clientId,
+      p_client_secret_hash: input.clientSecretHash,
+      p_token_id: input.tokenId,
+      p_token_secret_hash: input.tokenSecretHash,
+      p_scopes: input.scopes,
+      p_environment: input.environment,
+      p_expires_at: input.expiresAt,
+    }),
     authenticateCredential: (input) => rpc('recruitos_authenticate_public_api_credential', {
       p_key_id: input.keyId,
       p_secret_hash: input.secretHash,

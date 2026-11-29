@@ -414,6 +414,171 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   }, 200, rateHeaders);
 }
 
+
+function oauthError(error, description, status, headers = {}) {
+  return json({ error, error_description: description }, status, { 'Pragma': 'no-cache', ...headers });
+}
+
+function parseOAuthClientBasic(request) {
+  const match = String(request.headers.get('authorization') || '').match(/^Basic ([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) return null;
+  let decoded;
+  try { decoded = atob(match[1]); } catch { return null; }
+  try { if (btoa(decoded) !== match[1]) return null; } catch { return null; }
+  const separator = decoded.indexOf(':');
+  if (separator < 1) return null;
+  const clientId = decoded.slice(0, separator);
+  const clientSecret = decoded.slice(separator + 1);
+  if (!UUID.test(clientId) || !/^[A-Za-z0-9_-]{43}$/.test(clientSecret)) return null;
+  return { clientId: clientId.toLowerCase(), clientSecret };
+}
+
+async function readUrlEncodedForm(request, maxBytes = 4096) {
+  const contentType = String(request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (contentType !== 'application/x-www-form-urlencoded') {
+    try { await request.body?.cancel(); } catch { /* body may already be locked */ }
+    return { error: 'Content-Type must be application/x-www-form-urlencoded.', status: 400 };
+  }
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength !== null) {
+    if (!/^\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength))) {
+      try { await request.body?.cancel(); } catch { /* body may already be locked */ }
+      return { error: 'Invalid Content-Length.', status: 400 };
+    }
+    if (Number(declaredLength) > maxBytes) {
+      try { await request.body?.cancel(); } catch { /* body may already be locked */ }
+      return { error: 'OAuth request is too large.', status: 413 };
+    }
+  }
+  if (!request.body) return { value: new URLSearchParams() };
+  let reader;
+  try { reader = request.body.getReader(); } catch {
+    return { error: 'OAuth request body could not be read.', status: 400 };
+  }
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const chunks = [];
+  let totalBytes = 0;
+  let cancelled = false;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      if (!(part.value instanceof Uint8Array)) {
+        try { await reader.cancel(); } catch { /* stream may already be closed */ }
+        cancelled = true;
+        return { error: 'OAuth request body could not be read.', status: 400 };
+      }
+      totalBytes += part.value.byteLength;
+      if (totalBytes > maxBytes) {
+        try { await reader.cancel(); } catch { /* stream may already be closed */ }
+        cancelled = true;
+        return { error: 'OAuth request is too large.', status: 413 };
+      }
+      chunks.push(decoder.decode(part.value, { stream: true }));
+    }
+    chunks.push(decoder.decode());
+  } catch {
+    if (!cancelled) {
+      try { await reader.cancel(); } catch { /* stream may already be closed */ }
+    }
+    return { error: 'OAuth request body is invalid.', status: 400 };
+  } finally {
+    try { reader.releaseLock(); } catch { /* reader may already be released */ }
+  }
+  const params = new URLSearchParams(chunks.join(''));
+  const seen = new Set();
+  for (const [key] of params.entries()) {
+    if (seen.has(key)) return { error: 'OAuth form parameters must not be repeated.', status: 400 };
+    seen.add(key);
+    if (!['grant_type', 'scope'].includes(key)) return { error: 'OAuth form contains an unsupported parameter.', status: 400 };
+  }
+  return { value: params };
+}
+
+async function handleOAuthTokenRequest(request, context) {
+  if (request.method !== 'POST') return oauthError('invalid_request', 'Use POST for the OAuth token endpoint.', 405, { Allow: 'POST' });
+  const url = new URL(request.url);
+  if (url.search || request.headers.has('origin')) {
+    return oauthError('invalid_request', 'The OAuth token endpoint does not accept query parameters or browser Origin headers.', 400);
+  }
+  const client = parseOAuthClientBasic(request);
+  if (!client) {
+    return oauthError('invalid_client', 'Client authentication failed.', 401, {
+      'WWW-Authenticate': 'Basic realm="RecruitOS OAuth Token"',
+    });
+  }
+  const parsed = await readUrlEncodedForm(request);
+  if (parsed.error) return oauthError('invalid_request', parsed.error, parsed.status);
+  if (parsed.value.get('grant_type') !== 'client_credentials') {
+    return oauthError('unsupported_grant_type', 'Only the client_credentials grant is supported.', 400);
+  }
+  const scopeValue = parsed.value.get('scope');
+  let scopes = null;
+  if (scopeValue !== null) {
+    if (scopeValue.length > 500 || /[\u0000-\u001f\u007f]/.test(scopeValue)) {
+      return oauthError('invalid_scope', 'Requested scope is invalid.', 400);
+    }
+    scopes = scopeValue.trim().split(/\s+/).filter(Boolean);
+    if (!scopes.length || scopes.length > 20 || new Set(scopes).size !== scopes.length
+      || scopes.some((scope) => !PUBLIC_API_SCOPES.includes(scope))
+      || (scopes.includes('candidates:pii:read') && !scopes.includes('candidates:read'))) {
+      return oauthError('invalid_scope', 'Requested scope is unsupported or invalid.', 400);
+    }
+  }
+
+  const { repository, cryptoImpl, now, isPreview } = context;
+  const tokenId = cryptoImpl.randomUUID();
+  const tokenSecret = makeSecret(cryptoImpl);
+  let issued;
+  try {
+    issued = await repository.issueOAuthAccessToken({
+      clientId: client.clientId,
+      clientSecretHash: await sha256Hex(client.clientSecret, cryptoImpl),
+      tokenId,
+      tokenSecretHash: await sha256Hex(tokenSecret, cryptoImpl),
+      scopes,
+      environment: isPreview ? 'preview' : 'production',
+      expiresAt: new Date(now() + 60 * 60 * 1000).toISOString(),
+    });
+  } catch {
+    return oauthError('temporarily_unavailable', 'OAuth token issuance is temporarily unavailable.', 503);
+  }
+  if (issued?.error === 'invalid_scope') {
+    return oauthError('invalid_scope', 'Requested scope exceeds the client credential scope.', 400);
+  }
+  if (issued?.error === 'rate_limited') {
+    const retryAfter = Math.max(1, Math.min(60, Number(issued.retry_after_seconds) || 60));
+    return oauthError('rate_limited', 'Client credential rate limit reached.', 429, {
+      'Retry-After': String(retryAfter),
+      'X-RateLimit-Limit': String(Number(issued.limit) || 60),
+      'X-RateLimit-Remaining': String(Math.max(0, Number(issued.remaining) || 0)),
+    });
+  }
+  if (!issued || typeof issued !== 'object' || !Array.isArray(issued.scopes)) {
+    return oauthError('invalid_client', 'Client authentication failed or the client is inactive.', 401, {
+      'WWW-Authenticate': 'Basic realm="RecruitOS OAuth Token"',
+    });
+  }
+  const expiresAt = Date.parse(issued.expires_at);
+  const expiresIn = Math.floor((expiresAt - now()) / 1000);
+  if (!Number.isFinite(expiresAt) || !Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > 3600) {
+    return oauthError('temporarily_unavailable', 'OAuth token expiry could not be verified.', 503);
+  }
+  const rateHeaders = {
+    'Pragma': 'no-cache',
+    'X-RateLimit-Limit': String(Number(issued.rate_limit_per_minute) || 60),
+    'X-RateLimit-Remaining': String(Math.max(0, Number(issued.remaining) || 0)),
+    ...(issued.reset_at && Number.isFinite(Date.parse(issued.reset_at))
+      ? { 'X-RateLimit-Reset': String(Math.floor(Date.parse(issued.reset_at) / 1000)) } : {}),
+  };
+  return json({
+    access_token: apiToken(tokenId, tokenSecret, 'oauth_access_token', isPreview ? 'preview' : 'production'),
+    token_type: 'Bearer',
+    expires_in: expiresIn,
+    scope: issued.scopes.join(' '),
+  }, 200, rateHeaders);
+}
+
 async function handleApiKeyManagement(request, context) {
   const { tenantId, sessions, stores, repository, cryptoImpl, now } = context;
   const url = new URL(request.url);
@@ -551,6 +716,7 @@ async function handleWebhookManagement(request, context) {
 /** Worker-native public REST API and owner-only integration management routes. */
 export async function handlePublicApiRoute(request, context) {
   const url = new URL(request.url);
+  if (url.pathname === '/api/integrations/oauth/token') return handleOAuthTokenRequest(request, context);
   if (url.pathname.startsWith('/api/v1')) {
     return handleVersionedApi(request, context);
   }

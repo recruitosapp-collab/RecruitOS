@@ -52,7 +52,9 @@ Preview credentials use the ros_test_ prefix and are accepted only by an isolate
 
 The Worker parses the credential ID and computes SHA-256 of the random 256-bit secret. Supabase stores only the hash, prefix, tenant, environment, scopes, role, expiry, revocation and usage metadata. The raw token is returned once by the owner-only management endpoint and is never returned by list/rotate metadata or logged.
 
-The credential table supports api_key and oauth_access_token types and the API accepts opaque Bearer token transport. The OAuth access-token introspection contract is prepared, but this increment does not implement an OAuth authorization server, client-credentials grant, consent screen or token issuance. Until that issuer exists, use API keys only.
+The credential table supports hashed api_key and oauth_access_token records. API keys remain valid opaque Bearer credentials and can also act as confidential OAuth clients. The Worker now implements the OAuth 2.0 client_credentials grant at POST /api/integrations/oauth/token. The API-key UUID is the client_id and the 43-character random secret portion of the one-time ros_live_/ros_test_ token is the client_secret. Send those values using HTTP Basic authentication; never put the client secret in the form body.
+
+The token endpoint accepts application/x-www-form-urlencoded grant_type=client_credentials and an optional space-separated scope subset. It returns an opaque ros_oauth_ Bearer token with a maximum lifetime of 3600 seconds, further capped by the client API key expiry. The token secret is stored only as SHA-256, and the token inherits the client's tenant, environment, role and per-minute limit. Token issuance consumes the client key's atomic rate-limit bucket. Refresh tokens, authorization-code grants and a separate client-registration UI are not implemented; rotate/revoke the parent API key to invalidate every derived access token.
 
 ### Scopes
 
@@ -83,7 +85,7 @@ These routes require the RecruitOS owner session, active tenant membership, exac
 - POST /api/integrations/api-keys/{id}/rotate
 - DELETE /api/integrations/api-keys/{id}
 
-Creation and rotation return the raw token once. Rotation revokes the previous API key in the same database transaction and creates its replacement. The database audit records lifecycle metadata only, never the token or hash.
+Creation and rotation return the raw token once. Rotation revokes the previous API key in the same database transaction and creates its replacement. The database audit records lifecycle metadata only, never the token or hash. Revoking or rotating a client API key also revokes all OAuth access tokens issued from that client in the same transaction; derived tokens are not shown in the API-key directory.
 
 Rate limits are per credential and minute, default 60 requests/minute, configurable from 1 to 600. The database atomically increments the bucket and returns remaining/reset metadata. If rate-limit verification fails, the API fails closed with 503.
 
@@ -157,6 +159,7 @@ Required migration order:
 1. 20261128160000_recruitos_public_api_credentials.sql
 2. 20261128161000_recruitos_webhook_delivery.sql
 3. 20261128162000_recruitos_webhook_workspace_outbox_trigger.sql
+4. 20261129182000_recruitos_oauth_client_credentials.sql
 
 These migrations are source-only in this PR. They have not been applied to the connected Supabase project. After disposable staging replay, use supabase/verification/public_api_webhooks_postflight.sql for metadata-only RLS, grants, trigger, migration-version and row-count checks. No production API key, OAuth token, webhook subscription, Cloudflare deployment or Render change was made.
 
