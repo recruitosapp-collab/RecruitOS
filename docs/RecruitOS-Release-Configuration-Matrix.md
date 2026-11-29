@@ -1,7 +1,7 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Matrix source snapshot: `7bf9d7832f73a7eaf909e52982cee0300ae5eec6` (59 commits ahead of `main`, 0 behind).  
+Matrix source snapshot: `4e03cfb40036d2c4b35dbb662e7fca6bbc2890fe` (62 commits ahead of `main`, 0 behind).  
 Production branch: `main` only.
 
 ## Production vs Preview
