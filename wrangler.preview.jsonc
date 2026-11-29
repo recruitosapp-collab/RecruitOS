@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "recruitos-platform-preview",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-27",
+  "vars": {
+    "RECRUITOS_DISABLE_LEGACY_API_FALLBACK": "true",
+    "RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED": "true",
+    "RECRUITOS_PREVIEW_ALLOWED_ORIGINS": "https://recruitos-platform-preview.recruitos-app.workers.dev",
+    "RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE": "true"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api",
+      "/api/*"
+    ],
+    "not_found_handling": "single-page-application"
+  }
+}
