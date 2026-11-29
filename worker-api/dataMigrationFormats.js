@@ -178,6 +178,15 @@ function collectTabularHeaders(records, format) {
   }
   return { safe, headers: columns };
 }
+function escapeCsvSpreadsheetFormula(value) {
+  const text = String(value ?? '');
+  // Spreadsheet applications may ignore leading whitespace/control characters
+  // before formula markers. Prefix the complete cell with an apostrophe so
+  // CSV exports remain inert when opened directly in Excel/LibreOffice.
+  const startsWithControl = /^[\u0000-\u001f\u007f]/u.test(text);
+  const firstMeaningful = text.replace(/^[\s\u0000-\u001f\u007f\ufeff]+/u, '');
+  return startsWithControl || /^[=+\-@＝＋－＠]/u.test(firstMeaningful) ? "'" + text : text;
+}
 export function serializeCsv(records) {
   const { safe, headers } = collectTabularHeaders(records, 'CSV');
   const rows = [headers];
@@ -188,7 +197,7 @@ export function serializeCsv(records) {
       return value && typeof value === 'object' ? 'json:' + JSON.stringify(value) : value == null ? '' : String(value);
     }));
   }
-  return '\uFEFF' + rows.map((row) => row.map((value) => '"' + String(value ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  return '\uFEFF' + rows.map((row) => row.map((value) => '"' + escapeCsvSpreadsheetFormula(value).replace(/"/g, '""') + '"').join(',')).join('\r\n');
 }
 
 function crc32(bytes) {
