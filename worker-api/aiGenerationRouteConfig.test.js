@@ -73,7 +73,7 @@ test('Preview Gemini generation requires its Preview-specific secret, never the 
 });
 
 test('Unimplemented AI and billing paths are reserved while their route family is disabled', () => {
-  for (const pathname of ['/api/ai/consent', '/api/billing/unknown-provider-action']) {
+  for (const pathname of ['/api/ai/unknown', '/api/billing/unknown-provider-action']) {
     const config = resolveEnabledRouteConfig({ pathname, method: 'POST', env: PRODUCTION });
     assert.equal(config.group, 'ai-billing-reserved');
     assert.equal(config.enabled, false);
