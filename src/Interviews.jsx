@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { scheduledInterviewsInPeriod } from './interviewMetrics'
 import { nextRecordCode } from './recordIds'
 
 const blankInterview = {
@@ -33,7 +34,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
   })
   const counts = useMemo(() => ({
     total: interviews.length,
-    upcoming: interviews.filter((item) => item.date >= today && item.status === 'Scheduled').length,
+    upcoming: scheduledInterviewsInPeriod(interviews, (value) => String(value || '').slice(0, 10) >= today).length,
     feedback: interviews.filter((item) => item.status === 'Awaiting Feedback').length,
     completed: interviews.filter((item) => item.status === 'Completed').length,
   }), [interviews, today])
