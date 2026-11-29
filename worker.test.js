@@ -1031,3 +1031,75 @@ test('rejects noncanonical API prefixes while preserving case-sensitive resource
     globalThis.fetch = originalFetch;
   }
 });
+
+test('Worker reserves Gemini generation and fails closed while its route flag is disabled', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Disabled Gemini route must not reach Render or a provider.'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/gemini/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'jd', prompt: 'Draft a role description.' }),
+    }), {
+      RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'false',
+      RECRUITOS_API_ORIGIN: 'https://api.example.test',
+      RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'api.example.test',
+    });
+    assert.equal(response.status, 501);
+    assert.equal((await response.json()).code, 'GEMINI_ROUTES_DISABLED');
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('enabled Gemini generation fails closed before upstream access when the production secret is absent', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Missing Gemini secret must fail before network access.'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/ai/gemini/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'jd', prompt: 'Draft a role description.' }),
+    }), {
+      RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview rejects production Gemini credentials and requires a distinct Preview key', async () => {
+  const originalFetch = globalThis.fetch;
+  let networkCalls = 0;
+  globalThis.fetch = async () => { networkCalls += 1; throw new Error('Preview Gemini key collision must fail before network access.'); };
+  const common = {
+    RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'true',
+    RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+    RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  };
+  try {
+    const sameKey = await worker.fetch(new Request('https://' + previewHost + '/api/ai/gemini/generate', { method: 'POST' }), {
+      ...common,
+      GEMINI_API_KEY: 'shared-production-preview-key',
+      RECRUITOS_PREVIEW_GEMINI_API_KEY: 'shared-production-preview-key',
+    });
+    assert.equal(sameKey.status, 503);
+    assert.equal((await sameKey.json()).code, 'PREVIEW_GEMINI_KEY_COLLISION');
+
+    const productionOnly = await worker.fetch(new Request('https://' + previewHost + '/api/ai/gemini/generate', { method: 'POST' }), {
+      ...common,
+      GEMINI_API_KEY: 'production-only-key',
+    });
+    assert.equal(productionOnly.status, 503);
+    assert.equal((await productionOnly.json()).code, 'PREVIEW_PRODUCTION_BINDINGS_PRESENT');
+    assert.equal(networkCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
