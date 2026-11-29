@@ -43,6 +43,27 @@ test('writes an encrypted RFS1 object under the configured tenant and returns sa
   assert.equal(plaintext.toString(), 'hello')
 })
 
+test('reuses a caller-supplied private object UUID with upsert for resumable migration imports', async () => {
+  const stableId = '00000000-0000-4000-8000-000000000099';
+  let captured;
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init }; return new Response(null, { status: 200 }); },
+  });
+  const result = await repository.write('data:text/plain;base64,aGVsbG8=', stableId);
+  assert.equal(result.privateFileKey, stableId);
+  assert.equal(captured.init.headers['x-upsert'], 'true');
+  assert.equal(captured.url.pathname.includes(config.tenantId), true);
+});
+
+test('private attachment cleanup treats a missing object as already removed', async () => {
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async () => new Response(null, { status: 404 }),
+  });
+  assert.deepEqual(await repository.remove(config.randomUUID()), { deleted: false, missing: true, status: 404 });
+});
+
 test('reads and decrypts an RFS1 object into a base64 data URL', async () => {
   let stored
   const writer = createPrivateDocumentRepository({
@@ -74,6 +95,7 @@ test('rejects malformed data, invalid identifiers and invalid encryption keys', 
   const repository = createPrivateDocumentRepository({ ...config, fetchImpl: async () => new Response(null, { status: 200 }) })
   await assert.rejects(repository.write('not-a-data-url'), /base64 data URL/)
   await assert.rejects(repository.read('../other-tenant'), /Invalid private document reference/)
+  await assert.rejects(repository.write('data:text/plain;base64,aGVsbG8=', 'not-a-uuid'), /Invalid private document reference/)
   const invalidKeyRepository = createPrivateDocumentRepository({ ...config, encryptionKey: 'not-base64' });
   await assert.rejects(invalidKeyRepository.write('data:text/plain;base64,aGVsbG8='), /base64-encoded 32-byte key/)
 })
