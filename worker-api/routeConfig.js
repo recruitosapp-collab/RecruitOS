@@ -133,7 +133,7 @@ function aiGenerationMethods(path) {
 
 const BILLING_READ_METHODS = Object.freeze({
   '/api/billing/entitlements': ['GET'],
-  '/api/billing/subscription': ['GET'],
+  '/api/billing/subscription': ['GET', 'POST'],
   '/api/billing/ai-ledger': ['GET'],
 });
 

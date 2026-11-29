@@ -400,6 +400,7 @@ export default {
                 stores,
                 aiCredits,
                 provider,
+                cryptoImpl: globalThis.crypto,
                 now: () => Date.now(),
               });
               break;
