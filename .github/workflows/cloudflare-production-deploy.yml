@@ -38,7 +38,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Verify Cloudflare Worker health
         run: |
-          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/health -o /tmp/worker-health.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8'))"
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS -D /tmp/worker-health.headers https://recruitos.recruitos-app.workers.dev/api/health -o /tmp/worker-health.json
+          grep -qi '^x-recruitos-api-runtime: cloudflare-worker' /tmp/worker-health.headers
+          node -e "const body=JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8')); if (body.status !== 'ok') process.exit(1)"
           curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/edge-health -o /tmp/edge-health.json
           node -e "JSON.parse(require('fs').readFileSync('/tmp/edge-health.json','utf8'))"
