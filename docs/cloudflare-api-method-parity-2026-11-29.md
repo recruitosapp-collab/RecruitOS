@@ -66,7 +66,7 @@ This is a method-level inventory, not a statement that all native handlers are e
 - Node combinations without a native PR #188 handler: **19** (Platform Admin 9, backup 2, billing 6, AI 2). `GET /api/health` is registered natively but remains default-off until its tenant/allowed-origin bindings are configured.
 - Native registrations are not equivalent to production acceptance: all six route-family flags are default-off, migrations remain unapplied, and authenticated edge tests are outstanding.
 - The extra Worker-only `GET /api/edge-health`, Public API v1, and Admin Integrations/Data Migration paths are not Node parity rows; they are additive Worker capabilities and must have their own auth, tenant, method, rate-limit and fallback contracts.
-- `GET /api/health` is intentionally sent through the normal API fallback until a native health handler reproduces Node's configured-tenant x-tenant-id check. Node explicitly excludes /api/health from workspace-suspension middleware. Do not use a local edge response as an API-health substitute.
+- `GET /api/health` is registered natively behind `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED`; the flag is default-off and requires explicit environment tenant/allowed-origin bindings. It reproduces Node Origin and `x-tenant-id` checks without adding workspace-suspension enforcement. Until enabled and configured, the normal Node/Render fallback remains authoritative. Do not use `/api/edge-health` as an API-health substitute.
 
 ## Route-normalization correction in PR #188
 
@@ -103,7 +103,7 @@ Render remains active as standby. No production binding, Render service, product
 
 ## Run 18 health contract correction
 
-Exact source inspection shows Node /api/health validates x-tenant-id against the configured process tenant, but server/index.js explicitly excludes this path from the platform_workspace_controls suspension middleware. Worker requestTenant.js currently uses the separate x-recruitos-tenant-id selector contract and does not reproduce Node's health-header behavior. Keep GET /api/health Node-backed until a native handler reproduces that exact configured-tenant contract. The production deploy workflow also probes /api/health; with legacy fallback disabled the current Worker returns 501, so the workflow must be revised or native health parity implemented before final fallback disablement.
+Historical Run 18 pre-implementation note (superseded by the Run 20 native health implementation below): Node validates `x-tenant-id` against the configured process tenant and excludes `/api/health` from workspace-suspension controls. The Worker now reproduces that contract behind a default-off flag with explicit tenant/allowed-origin bindings; keep fallback until those bindings and staging are verified.
 
 
 PR #137 (main-based, 2 ahead / 0 behind; head 984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa) is intentionally excluded. Its patch aliases /api/health to /api/edge-health and its test asserts that Render is never contacted. That would turn an API health probe into edge-only liveness and bypass Node's configured x-tenant-id validation. Keep /api/health Node-backed until a native handler reproduces the configured-tenant contract; /api/edge-health remains the separate edge-liveness route.
