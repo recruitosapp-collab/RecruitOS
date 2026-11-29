@@ -1,10 +1,13 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `72798852589b63e68a8c4f5d6f675ed694fa960e`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, code commit `a9cbe6549d3f8898789868af119160f7632fc044`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
-- Worker registry: `worker-api/routeConfig.js` blob `3066a3f8f7c7233ff85c2a6e01575f3793523410`
-- Worker dispatcher: `worker.js` blob `120d6df7eab6d17d959bb7833cf533c23b0dbd72`
+- Worker registry: `worker-api/routeConfig.js` blob `5cd1c1266960104d56d9b8f4bcc522854dac9158`
+- Worker dispatcher: `worker.js` blob `dd2fae1368d011593dbfa196ca6c00f88b83d657`
+- Billing read routes: `worker-api/billingReadRoutes.js` blob `7b365087cee2e9d2d0883c8e971671796606019a`
+- Tenant store: `worker-api/tenantStore.js` blob `cb412478548ac8f33f116f26309fdcf6dbccf419`
+- Owner subscription atomic migration: `supabase/migrations/20261130140000_recruitos_owner_subscription_atomic.sql` blob `689f5b2aae5ecc3ee4be04ce44138c88f0eb16e9` (source-only; not applied)
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
 
