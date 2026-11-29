@@ -74,14 +74,11 @@ test('Cashfree webhooks are tenantless and resolve tenant only from the verified
   assert.ok(!config.missingBindings.includes('RECRUITOS_TENANT_ID'));
 });
 
-test('Preview billing uses Preview-specific sandbox bindings and never production credentials', () => {
+test('Preview subscription checkout is disabled because Preview webhooks are not accepted', () => {
   const env = {
     RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
     RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
-    RECRUITOS_PREVIEW_CASHFREE_ENV: 'sandbox',
-    RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID: 'preview-sandbox-client',
-    RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET: 'preview-sandbox-secret',
     RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED: 'true',
   };
   const config = resolveEnabledRouteConfig({
@@ -90,7 +87,8 @@ test('Preview billing uses Preview-specific sandbox bindings and never productio
     env,
     isPreview: true,
   });
-  assert.equal(config.ready, true);
+  assert.equal(config.ready, false);
+  assert.ok(config.invalidBindings.includes('CASHFREE_PREVIEW_CHECKOUT_DISABLED'));
 });
 
 test('billing reads and owner credit mutation routes are separate, gated route groups', () => {
