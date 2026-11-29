@@ -1,20 +1,20 @@
 # RecruitOS exact Node / Cloudflare Worker method-parity inventory
 
-**Snapshot:** PR #188 integration branch after the 2026-11-29 health-parity correction. Node source remains `main`; Worker blob is recorded below.  
+**Snapshot:** PR #188 integration branch after the 2026-11-29 opt-in native health-parity implementation. Node source remains `main`; Worker blob is recorded below.  
 **Node source:** `server/index.js`, blob `885d5dd34fe1cff049478f4972e070bdd52223ec`.  
-**Worker source:** `worker.js`, blob `f925448c0403c42cd5ccd236e70f12f7cb5037f2` (health parity corrected).  
-**Route registry:** `worker-api/routeConfig.js`, blob `7445181ab13de2809b0c1dd5ebbce3a1b12d0833`.  
+**Worker source:** `worker.js`, blob `def0f9146565fddbc6c0179edba209476a8d0211` (opt-in Node-compatible health handler and Preview isolation).  
+**Route registry:** `worker-api/routeConfig.js`, blob `77114d5fef58288e01978d330fa2459cf8d5d680`.  
 **Tenant resolution:** `worker-api/requestTenant.js`, Preview-only Supabase credentials and tenant bindings are now enforced before native repository construction.  
 **Path reservation/normalization:** `worker-api/legacyFallback.js`, blob `494fbf9c9c0a6c989fae21fdbf9c560a419ae102`.  
 **Base:** `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
 
-This is a method-level inventory, not a statement that all native handlers are enabled or accepted for production. The Worker pins its legacy upstream to an exact HTTPS hostname allowlist: production defaults to recruitos-api.onrender.com, while Preview requires its own explicit allowed-host binding. The current Node source has **43 method/path combinations across 32 path templates**. PR #188 has **23 native route-registry method/path registrations (53.5%)**. `GET /api/health` deliberately remains on the Node/Render API path because Node validates x-tenant-id against its configured tenant and explicitly skips workspace-suspension checks for /api/health before returning health; the Worker-only `GET /api/edge-health` reports edge execution separately. Thus **20 Node combinations are not native Worker handlers**: the health route remains Node-backed, and 19 additional combinations are missing (Platform Admin 9, backup 2, billing 6, AI 2). All five native route-family flags remain default-off.
+This is a method-level inventory, not a statement that all native handlers are enabled or accepted for production. The Worker pins its legacy upstream to an exact HTTPS hostname allowlist: production defaults to recruitos-api.onrender.com, while Preview requires its own explicit allowed-host binding. The current Node source has **43 method/path combinations across 32 path templates**. PR #188 has **24 native route-registry method/path registrations (55.8%)**. `GET /api/health` now has an opt-in native handler behind `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED`; it reproduces Node's exact Origin allowlist and configured-tenant `x-tenant-id` checks, and intentionally does not add workspace-suspension enforcement because Node excludes this path from `platform_workspace_controls`. Until the health flag and explicit environment-specific tenant/allowed-origin bindings are configured, it remains on the Node/Render fallback. `GET /api/edge-health` remains separate Worker-local liveness. Thus **19 Node combinations remain without native Worker handlers**: Platform Admin 9, backup 2, billing 6, AI 2. All six route-family flags remain default-off.
 
 ## Exact method/path matrix
 
 | # | Node method | Node path template | PR #188 Worker dispatch | Gate / gap |
 |---:|---|---|---|---|
-| 1 | GET | `/api/health` | Node/Render fallback; not a native Worker route | Preserve Node configured-tenant x-tenant-id validation; Node explicitly skips workspace-suspension checks for /api/health. `/api/edge-health` is the separate Worker-only liveness endpoint |
+| 1 | GET | `/api/health` | Native health behind `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED`; otherwise Node/Render fallback | Requires environment-specific tenant and allowed-origin bindings; mirrors Node Origin and configured-tenant `x-tenant-id` checks; no workspace-suspension check. `/api/edge-health` remains separate Worker-only liveness |
 | 2 | GET | `/api/auth/setup-status` | Native auth/session | `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED`; auth E2E pending |
 | 3 | GET | `/api/audit` | Native team | `RECRUITOS_WORKER_TEAM_ROUTES_ENABLED`; audit migration/tenant E2E pending |
 | 4 | POST | `/api/auth/setup` | Native auth/session | Owner + membership + session + audit RPC source integrated; PostgreSQL replay pending |
@@ -62,9 +62,9 @@ This is a method-level inventory, not a statement that all native handlers are e
 
 - Node method/path combinations: **43**.
 - Distinct Node path templates: **32**.
-- PR #188 native route-registry registrations: **23**.
-- Node combinations without a native PR #188 handler: **20** (health 1 intentionally remains Node-backed; Platform Admin 9, backup 2, billing 6, AI 2).
-- Native registrations are not equivalent to production acceptance: all five route-family flags are default-off, migrations remain unapplied, and authenticated edge tests are outstanding.
+- PR #188 native route-registry registrations: **24**.
+- Node combinations without a native PR #188 handler: **19** (Platform Admin 9, backup 2, billing 6, AI 2). `GET /api/health` is registered natively but remains default-off until its tenant/allowed-origin bindings are configured.
+- Native registrations are not equivalent to production acceptance: all six route-family flags are default-off, migrations remain unapplied, and authenticated edge tests are outstanding.
 - The extra Worker-only `GET /api/edge-health`, Public API v1, and Admin Integrations/Data Migration paths are not Node parity rows; they are additive Worker capabilities and must have their own auth, tenant, method, rate-limit and fallback contracts.
 - `GET /api/health` is intentionally sent through the normal API fallback until a native health handler reproduces Node's configured-tenant x-tenant-id check. Node explicitly excludes /api/health from workspace-suspension middleware. Do not use a local edge response as an API-health substitute.
 
@@ -82,7 +82,7 @@ The exact updated `worker-api/routeConfig.test.js` was executed in an isolated V
 ## Live configuration snapshot (read-only)
 
 - Production Worker `recruitos`: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no `RECRUITOS_WORKER_*` flags are present. The last production deployment is version 27 from 2026-11-25 08:04 UTC. Production still permits the legacy path and has not switched to the PR #188 runtime.
-- Isolated PR preview `recruitos-cutover-pr188-20261128-run11`: fallback is `true`; all five native route flags are absent/default-off; Supabase URL is a synthetic `.invalid` host; no production secret values are present; no `ASSETS` binding is configured. This preview can exercise fail-closed API/health behavior only after an edge request reaches it; it cannot prove authenticated CRUD or frontend E2E.
+- Isolated PR preview `recruitos-cutover-pr188-20261128-run11`: fallback is `true`; all six native route flags are absent/default-off; Supabase URL is a synthetic `.invalid` host; no production secret values are present; no `ASSETS` binding is configured. This preview can exercise fail-closed API/health behavior only after an edge request reaches it; it cannot prove authenticated CRUD or frontend E2E.
 - The latest preview deployment annotation is for an older runtime snapshot (`7bb941`), not the current PR #188 code. Cloudflare telemetry query for the preview script returned zero request/event rows in the checked window; external HTTP attempts did not produce a Worker invocation.
 
 ## Release gates
@@ -107,3 +107,18 @@ Exact source inspection shows Node /api/health validates x-tenant-id against the
 
 
 PR #137 (main-based, 2 ahead / 0 behind; head 984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa) is intentionally excluded. Its patch aliases /api/health to /api/edge-health and its test asserts that Render is never contacted. That would turn an API health probe into edge-only liveness and bypass Node's configured x-tenant-id validation. Keep /api/health Node-backed until a native handler reproduces the configured-tenant contract; /api/edge-health remains the separate edge-liveness route.
+
+
+## Run 20 — opt-in Node-compatible native API health
+
+The health route is now part of the single canonical Worker registry:
+- Group: `health`
+- Flag: `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED` (default-off)
+- Production required bindings: `RECRUITOS_TENANT_ID` and `RECRUITOS_ALLOWED_ORIGINS`.
+- Preview required bindings: `RECRUITOS_PREVIEW_TENANT_ID` and `RECRUITOS_PREVIEW_ALLOWED_ORIGINS`.
+- It does not require Supabase because Node's health contract does not access the database.
+- It checks the request Origin first, then applies the exact trimmed `x-tenant-id` versus configured process-tenant comparison used by Node. It does not use the Worker's separate `x-recruitos-tenant-id` selector and does not enforce workspace suspension, matching Node's explicit health exclusion.
+- Only GET returns `{ status: 'ok' }`; unsupported methods return Node-compatible 404.
+- Until the flag and bindings are configured, the route resolver returns null and the existing guarded Node/Render fallback remains authoritative.
+
+Current inventory: **24/43 native registrations (55.8%)**; **19 missing** Platform Admin (9), backup/restore (2), billing/Cashfree (6), AI (2). Production has not enabled the health flag.
