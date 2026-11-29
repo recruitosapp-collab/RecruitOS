@@ -1,0 +1,52 @@
+function cookieValue(request, name) {
+  const cookies = String(request.headers.get('cookie') || '').split(';');
+  const item = cookies.map((part) => part.trim()).find((part) => part.startsWith(name + '='));
+  if (!item) return '';
+  try { return decodeURIComponent(item.slice(name.length + 1)); } catch { return ''; }
+}
+
+function json(body, status = 200, headers = {}) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+}
+
+function expiredCookie() {
+  return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
+}
+
+/** Read-only platform-admin status; membership/session checks run before the global registry lookup. */
+export async function handlePlatformAdminRoute(request, { sessions, stores, repository, now = () => Date.now() } = {}) {
+  const url = new URL(request.url);
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403);
+    } catch {
+      return json({ error: 'Origin is not allowed.' }, 403);
+    }
+  }
+
+  if (url.pathname !== '/api/platform-admin/status' || request.method !== 'GET') {
+    return json({ error: 'Not found.' }, 404);
+  }
+
+  const token = cookieValue(request, 'recruitos_session');
+  if (!token) return json({ error: 'Sign in required.' }, 401);
+
+  try {
+    const users = await stores.readStore('users');
+    if (!Array.isArray(users)) return json({ error: 'Workspace user store is unavailable.' }, 503);
+    const session = await sessions.get(token);
+    if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
+      return json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() });
+    }
+    const actor = users.find((user) => user?.id === session.userId && user.active !== false);
+    if (!actor) {
+      await sessions.revoke(token);
+      return json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() });
+    }
+    const isPlatformAdmin = await repository.isPlatformAdmin(actor.email);
+    return json({ enabled: true, isPlatformAdmin, email: actor.email });
+  } catch {
+    return json({ error: 'Platform admin status could not be verified.' }, 503);
+  }
+}
