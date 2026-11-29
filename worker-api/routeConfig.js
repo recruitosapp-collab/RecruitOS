@@ -162,6 +162,46 @@ const ROUTES = Object.freeze([
     requiredBindings: [],
   },
   {
+    group: 'billing-lifecycle',
+    flag: 'RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => path === '/api/billing/subscription',
+    methodsForPath: (path) => path === '/api/billing/subscription' ? ['GET', 'POST'] : null,
+    requiredBindings: [],
+  },
+  {
+    group: 'cashfree-webhook',
+    flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => path === '/api/billing/cashfree/webhook',
+    methodsForPath: (path) => path === '/api/billing/cashfree/webhook' ? ['POST'] : null,
+    requiredBindings: [],
+  },
+  {
+    group: 'ai-credit-refund',
+    flag: 'RECRUITOS_WORKER_AI_REFUND_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => path === '/api/billing/ai-credits/refund',
+    methodsForPath: (path) => path === '/api/billing/ai-credits/refund' ? ['POST'] : null,
+    requiredBindings: [],
+  },
+  {
+    group: 'ai-credit-adjustment',
+    flag: 'RECRUITOS_WORKER_AI_CREDIT_ADJUSTMENT_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => path === '/api/billing/ai-credits/admin-adjustment',
+    methodsForPath: (path) => path === '/api/billing/ai-credits/admin-adjustment' ? ['POST'] : null,
+    requiredBindings: [],
+  },
+  {
+    group: 'billing-read',
+    flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => path === '/api/billing/entitlements' || path === '/api/billing/ai-ledger',
+    methodsForPath: (path) => ['/api/billing/entitlements', '/api/billing/ai-ledger'].includes(path) ? ['GET'] : null,
+    requiredBindings: [],
+  },
+  {
     group: 'ai-billing-reserved',
     flag: 'RECRUITOS_WORKER_AI_BILLING_ROUTES_ENABLED',
     reserveWhenDisabled: true,
@@ -188,9 +228,9 @@ const ROUTES = Object.freeze([
 
 /**
  * The single route-family registry for the current canonical Worker integration branch.
- * A disabled flag returns null so the explicit legacy rollback path remains
- * available. Once enabled, known paths with unsupported methods or malformed
- * path shapes are captured and cannot fall through to the upstream proxy.
+ * Ordinary disabled route families return null for the explicit legacy rollback
+ * path. Sensitive AI/billing and Data Migration families remain reserved while
+ * disabled so they cannot fall through to the upstream proxy.
  */
 export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, isPreview = false } = {}) {
   const candidates = normalizedPathCandidates(pathname);
@@ -218,7 +258,9 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
       isPreview ? 'RECRUITOS_PREVIEW_TENANT_ID' : 'RECRUITOS_TENANT_ID',
       isPreview ? 'RECRUITOS_PREVIEW_ALLOWED_ORIGINS' : 'RECRUITOS_ALLOWED_ORIGINS',
     ]
-    : (isPreview ? PREVIEW_BINDINGS : PRODUCTION_BINDINGS);
+    : (route.group === 'cashfree-webhook'
+      ? (isPreview ? PREVIEW_BINDINGS.slice(0, 2) : PRODUCTION_BINDINGS.slice(0, 2))
+      : (isPreview ? PREVIEW_BINDINGS : PRODUCTION_BINDINGS));
   const requiredBindings = [
     ...environmentBindings,
     ...route.requiredBindings,
@@ -246,6 +288,16 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_GEMINI_API_KEY' : 'GEMINI_API_KEY');
   }
   const upperMethod = String(method).toUpperCase();
+  if ((route.group === 'billing-lifecycle' && upperMethod === 'POST') || route.group === 'cashfree-webhook') {
+    const prefix = isPreview ? 'RECRUITOS_PREVIEW_' : '';
+    const modeBinding = prefix + 'CASHFREE_ENV';
+    const clientIdBinding = prefix + 'CASHFREE_CLIENT_ID';
+    const clientSecretBinding = prefix + 'CASHFREE_CLIENT_SECRET';
+    if (!hasText(env[modeBinding])) missingBindings.push(modeBinding);
+    else if (env[modeBinding] !== 'sandbox') invalidBindings.push(modeBinding);
+    if (!hasText(env[clientIdBinding])) missingBindings.push(clientIdBinding);
+    if (!hasText(env[clientSecretBinding])) missingBindings.push(clientSecretBinding);
+  }
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
     const webhookRotate = /^\/api\/integrations\/webhooks\/[0-9a-f-]{36}\/rotate-secret$/i.test(canonicalPath) && upperMethod === 'POST';
@@ -258,7 +310,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
       requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS' : 'RECRUITOS_WEBHOOK_ALLOWED_HOSTS');
     }
   }
-  if (route.group !== 'health' && !isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
+  if (route.group !== 'health' && route.group !== 'cashfree-webhook' && !isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
     requiredBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
   }
   const missingBindings = [...new Set(requiredBindings)].filter((name) => !hasText(env[name]));
