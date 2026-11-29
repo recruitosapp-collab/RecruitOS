@@ -34,7 +34,7 @@ Enable only in an isolated, authenticated sandbox staging deployment with:
 
 `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED=true`
 
-The flag is absent/false by default. The route is reserved while disabled so it cannot fall through to the legacy Node/Render proxy. Missing sandbox mode, client ID, client secret, a non-sandbox mode, or invalid API version returns a configuration failure before any provider request. The optional webhook-secret override is not required; the Cashfree App Secret is the fallback signing secret.
+The flag is absent/false by default. While disabled, the Worker-only checkout and AI top-up paths stay reserved and fail closed. The exact webhook path is intentionally not reserved while the Worker flag is off because Node already has a webhook-parity handler; it may use only the guarded legacy fallback. The Node Cashfree gateway requires explicit `CASHFREE_ENV=sandbox` plus both client credentials, pins every request to the fixed sandbox origin, and disables webhook verification when those requirements are absent. If `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, or an isolated Preview API origin/tenant binding is unavailable, the webhook is unavailable rather than sent to another upstream. When the Worker flag is enabled, all three paths are handled natively and require the Worker environment's own sandbox mode, client ID and client secret. Missing sandbox mode, client ID, client secret, a non-sandbox mode, or invalid API version returns a configuration failure before any provider request. The optional webhook-secret override is not required; the Cashfree App Secret is the fallback signing secret.
 
 Preview must not inherit Production Cashfree bindings or reuse any Production Cashfree credential. Preview/Production collisions fail closed.
 
@@ -56,8 +56,9 @@ Before enabling the flag:
 
 1. Apply migrations `20261129190000` through `20261129198000` in chronological order to a disposable PostgreSQL database.
 2. Test owner revocation, checkout retry after provider success/attachment failure, duplicate and conflicting webhook delivery, and tenant mismatch.
-3. Run full Node tests, build and lint.
-4. Use isolated Preview Supabase, tenant and sandbox credentials; never copy Preview data to Production.
-5. Confirm no Production Cashfree credentials are present in Preview.
+3. With the Worker flag off, verify checkout/top-ups stay reserved while the exact webhook uses only the sandbox-only Node parity fallback; verify the global fallback kill switch blocks it.
+4. Run full Node tests, build and lint.
+5. Use isolated Preview Supabase, tenant and sandbox credentials; never copy Preview data to Production.
+6. Confirm no Production Cashfree credentials are present in Preview.
 
 No plan/package prices are seeded by these migrations. No real payment or Production deployment is performed by this change.
