@@ -363,3 +363,6 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Implement an OAuth authorization/token issuer before describing client-credentials or OAuth issuance as available.
 - [ ] Add Admin > Integrations UI only after the API and route branch is merged and the owner/session membership model is accepted; the current increment exposes owner-only management APIs only.
 - [ ] Keep `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` and `RECRUITOS_WEBHOOK_DELIVERY_ENABLED` off in production until every acceptance gate is evidenced. Keep Render standby unchanged until the complete Cloudflare cutover gate passes.
+
+- [x] Add tenant-pinned, idempotent AI credit reservation/settlement for the Node local-Ollama fallback; reserve before provider execution, settle success and release failures. Production requires an explicit tenant UUID and authenticated actor UUID.
+- [ ] Validate reservation and ledger migrations with disposable PostgreSQL replay, rollback and concurrent-generation tests before enabling the Node fallback in production.
