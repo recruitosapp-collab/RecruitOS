@@ -40,6 +40,17 @@ function signedRequest(overrides = {}) {
   };
 }
 
+function resign(input) {
+  const timestamp = input.headers['x-recruitos-delivered-at'];
+  const deliveryId = input.headers['x-recruitos-delivery-id'];
+  const signature = createHmac('sha256', input.secret)
+    .update(Buffer.from(timestamp + '.' + deliveryId + '.', 'utf8'))
+    .update(input.rawBody)
+    .digest('hex');
+  input.headers['x-recruitos-signature'] = 't=' + timestamp + ',v1=' + signature;
+  return input;
+}
+
 function assertVerificationFailure(input) {
   assert.throws(
     () => verifyRecruitOSWebhook(input),
@@ -59,6 +70,13 @@ test('verifies exact raw bytes and returns the authenticated event and delivery 
   assert.equal(verified.event.data.stage, 'Screening');
   assert.equal(Object.isFrozen(verified), true);
   assert.equal(Object.isFrozen(verified.event), true);
+});
+
+test('accepts semantically identical JSON only when its exact raw bytes are signed', () => {
+  const input = signedRequest();
+  input.rawBody = Buffer.from(JSON.stringify(JSON.parse(input.rawBody.toString('utf8')), null, 2), 'utf8');
+  resign(input);
+  assert.equal(verifyRecruitOSWebhook(input).event.id, EVENT_ID);
 });
 
 test('rejects a body changed after the sender calculated its HMAC', () => {
@@ -130,16 +148,17 @@ test('rejects event/header ID mismatch, invalid JSON and invalid event shape', (
   const changed = JSON.parse(mismatch.rawBody.toString('utf8'));
   changed.id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   mismatch.rawBody = Buffer.from(JSON.stringify(changed));
+  resign(mismatch);
   assertVerificationFailure(mismatch);
 
-  const invalidJson = signedRequest({ rawBody: Buffer.from('{not-json') });
+  const invalidJson = resign(signedRequest({ rawBody: Buffer.from('{not-json') }));
   assertVerificationFailure(invalidJson);
 
-  const invalidShape = signedRequest({
+  const invalidShape = resign(signedRequest({
     rawBody: Buffer.from(JSON.stringify({
       id: EVENT_ID, type: 'test.ping', created_at: '2026-11-29T05:29:00.000Z', data: [],
     })),
-  });
+  }));
   assertVerificationFailure(invalidShape);
 });
 
