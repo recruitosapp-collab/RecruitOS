@@ -293,10 +293,8 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     const modeBinding = prefix + 'CASHFREE_ENV';
     const clientIdBinding = prefix + 'CASHFREE_CLIENT_ID';
     const clientSecretBinding = prefix + 'CASHFREE_CLIENT_SECRET';
-    if (!hasText(env[modeBinding])) missingBindings.push(modeBinding);
-    else if (env[modeBinding] !== 'sandbox') invalidBindings.push(modeBinding);
-    if (!hasText(env[clientIdBinding])) missingBindings.push(clientIdBinding);
-    if (!hasText(env[clientSecretBinding])) missingBindings.push(clientSecretBinding);
+    requiredBindings.push(modeBinding, clientIdBinding, clientSecretBinding);
+    if (hasText(env[modeBinding]) && env[modeBinding] !== 'sandbox') invalidBindings.push(modeBinding);
   }
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
