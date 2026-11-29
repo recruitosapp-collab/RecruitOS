@@ -400,7 +400,7 @@ test('Public API webhook creation and rotation require environment-specific encr
     method: 'POST',
     env: enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', {
       RECRUITOS_WEBHOOK_ENCRYPTION_KEY: 'not-a-key',
-      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.test',
+      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.acmeintegration.com',
     }),
   });
   assert.ok(invalidKey.invalidBindings.includes('RECRUITOS_WEBHOOK_ENCRYPTION_KEY'));
@@ -412,7 +412,7 @@ test('Public API webhook creation and rotation require environment-specific encr
     method: 'POST',
     env: enabled('RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED', {
       RECRUITOS_WEBHOOK_ENCRYPTION_KEY: validKey,
-      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.example.test',
+      RECRUITOS_WEBHOOK_ALLOWED_HOSTS: 'hooks.acmeintegration.com',
     }),
   });
   assert.equal(createReady.ready, true);
