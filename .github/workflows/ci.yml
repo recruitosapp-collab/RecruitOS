@@ -5,8 +5,6 @@ on:
   push:
     branches:
       - main
-      - production-readiness
-      - codex/cloudflare-api-proxy-release
 
 permissions:
   contents: read
