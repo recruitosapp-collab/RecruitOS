@@ -21,7 +21,7 @@ create table if not exists public.recruiters (
   recruiter_code text,
   status text not null default '' check (char_length(status) <= 64),
   specialties jsonb not null default '[]'::jsonb check (jsonb_typeof(specialties)='array'),
-  target text check (target is null or char_length(target) <= 80),
+  target jsonb check (target is null or jsonb_typeof(target) in ('number','string','null')),
   created_at timestamptz,
   updated_at timestamptz,
   source_hash text not null check (source_hash ~ '^[0-9a-f]{32}$'),
@@ -39,7 +39,7 @@ create table if not exists public.vendors (
   company_name text,
   status text not null default '' check (char_length(status) <= 64),
   specialty text check (specialty is null or char_length(specialty) <= 120),
-  commission_percent numeric(5,2) check (commission_percent is null or commission_percent between 0 and 100),
+  commission_percent numeric check (commission_percent is null or commission_percent between 0 and 100),
   created_at timestamptz,
   updated_at timestamptz,
   source_hash text not null check (source_hash ~ '^[0-9a-f]{32}$'),
@@ -226,7 +226,7 @@ begin
         when jsonb_typeof(value->'specialties')='string' and btrim(value->>'specialties')<>'' then jsonb_build_array(btrim(value->>'specialties'))
         else '[]'::jsonb
       end,
-      nullif(value->>'target',''),
+      value->'target',
       public.recruitos_partner_try_timestamptz(value->>'createdAt'),
       public.recruitos_partner_try_timestamptz(value->>'updatedAt'),
       md5(value::text),'workspace',false,null
@@ -536,7 +536,7 @@ begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception 'RecruitOS partner registry RPC is service-role only' using errcode='42501';
   end if;
-  if p_tenant_id is null or p_view not in ('recruiters','vendors')
+  if p_tenant_id is null or p_view is null or p_view not in ('recruiters','vendors')
     or char_length(coalesce(p_query,''))>120 or char_length(coalesce(p_status,''))>64
     or p_limit is null or p_limit<1 or p_limit>50
     or p_offset is null or p_offset<0 or p_offset>500000 then
@@ -552,8 +552,8 @@ begin
     where r.tenant_id=p_tenant_id and r.is_archived=false and r.source_kind='workspace'
       and (v_status is null or lower(r.status)=v_status)
       and (v_query='' or not exists (
-        select 1 from regexp_split_to_table(v_query,'\s+') term
-        where term<>'' and position(term in lower(concat_ws(' ',r.recruiter_id,r.recruiter_code,r.status,r.specialties::text,r.target)))=0
+        select 1 from regexp_split_to_table(v_query,'\s+') as terms(term)
+        where terms.term<>'' and position(terms.term in lower(concat_ws(' ',r.recruiter_id,r.recruiter_code,r.status,r.specialties::text,r.target::text)))=0
       ));
     select coalesce(jsonb_agg(row_data order by updated_at desc nulls last,recruiter_id),'[]'::jsonb)
       into v_rows
@@ -566,7 +566,7 @@ begin
         and (v_status is null or lower(r.status)=v_status)
         and (v_query='' or not exists (
           select 1 from regexp_split_to_table(v_query,'\s+') term
-          where term<>'' and position(term in lower(concat_ws(' ',r.recruiter_id,r.recruiter_code,r.status,r.specialties::text,r.target)))=0
+          where term<>'' and position(term in lower(concat_ws(' ',r.recruiter_id,r.recruiter_code,r.status,r.specialties::text,r.target::text)))=0
         ))
       order by r.updated_at desc nulls last,r.recruiter_id
       limit p_limit offset p_offset
@@ -615,7 +615,7 @@ begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception 'RecruitOS partner detail RPC is service-role only' using errcode='42501';
   end if;
-  if p_tenant_id is null or p_view not in ('recruiters','vendors')
+  if p_tenant_id is null or p_view is null or p_view not in ('recruiters','vendors')
     or p_record_id is null or char_length(btrim(p_record_id)) not between 1 and 128
     or p_record_id<>btrim(p_record_id) then
     raise exception 'Invalid partner detail query' using errcode='22023';
