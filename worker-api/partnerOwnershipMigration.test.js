@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const sql = await readFile(new URL('../supabase/migrations/20261129150000_recruitos_normalized_partner_ownership.sql', import.meta.url), 'utf8');
+const rollback = await readFile(new URL('../supabase/verification/partner_ownership_rollback.sql', import.meta.url), 'utf8');
 
 test('creates tenant-scoped non-contact recruiter and vendor master tables', () => {
   assert.match(sql, /create table if not exists public\.recruiters\s*\(/i);
@@ -65,4 +66,12 @@ test('every security-definer function pins search_path and migration does not dr
     assert.match(body, /security definer[\s\S]*?set search_path=pg_catalog,pg_temp/i);
   }
   assert.doesNotMatch(sql, /drop table/i);
+});
+
+
+test('rollback is disposable-only and removes only objects introduced by this migration', () => {
+  assert.match(rollback, /current_setting\('app\.recruitos_disposable_staging',true\) is distinct from 'true'/i);
+  assert.match(rollback, /drop index if exists public\.placements_tenant_recruiter_vendor_idx/i);
+  assert.match(rollback, /drop index if exists public\.recruiter_incentive_events_tenant_recruiter_idx/i);
+  assert.doesNotMatch(rollback, /drop table public\.(?:workspace_stores|candidates|submissions|placements|requirements|recruiter_incentives)/i);
 });
