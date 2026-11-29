@@ -49,8 +49,10 @@ test('Node raw body reader preserves bytes and enforces byte limits', async () =
     yield bytes.subarray(0, 5); yield bytes.subarray(5);
   } };
   assert.deepEqual(await readCashfreeRawBody(request, bytes.byteLength), bytes);
-  const oversized = { headers: {}, async *[Symbol.asyncIterator]() { yield Buffer.from('ééééé'); } };
+  let drained = 0;
+  const oversized = { headers: {}, async *[Symbol.asyncIterator]() { drained += 1; yield Buffer.from('ééé'); drained += 1; yield Buffer.from('discarded'); } };
   await assert.rejects(() => readCashfreeRawBody(oversized, 5), { status: 413 });
+  assert.equal(drained, 2);
 });
 
 test('Node raw body reader rejects malformed Content-Length before reading', async () => {
