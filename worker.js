@@ -2,6 +2,9 @@ import { createTenantStoreRepository } from './worker-api/tenantStore.js'
 import { createSessionRepository } from './worker-api/sessionStore.js'
 import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
+import { createGeminiProvider } from './worker-api/geminiProvider.js'
+import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
+import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
 import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
@@ -73,9 +76,13 @@ function previewBindingCollision(env) {
     && env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY === env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY) {
     return 'PREVIEW_WEBHOOK_KEY_COLLISION';
   }
+  if (env.RECRUITOS_PREVIEW_GEMINI_API_KEY && env.GEMINI_API_KEY
+    && env.RECRUITOS_PREVIEW_GEMINI_API_KEY === env.GEMINI_API_KEY) {
+    return 'PREVIEW_GEMINI_KEY_COLLISION';
+  }
   if (env.SUPABASE_URL || env.SUPABASE_SECRET_KEY
     || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN
-    || env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY) {
+    || env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY || env.GEMINI_API_KEY) {
     return 'PREVIEW_PRODUCTION_BINDINGS_PRESENT';
   }
   return '';
@@ -126,6 +133,13 @@ export default {
         error: 'RecruitOS Data Migration Worker routes are disabled.',
         code: 'DATA_MIGRATION_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if ((routeConfig?.group === 'ai-generation' || routeConfig?.group === 'ai-billing-reserved')
+      && !routeConfig.enabled) {
+      return Response.json({
+        error: 'RecruitOS Worker AI/billing routes are disabled.',
+        code: 'WORKER_AI_BILLING_ROUTE_DISABLED',
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (routeConfig) {
@@ -227,6 +241,8 @@ export default {
         privateDocumentsBucket: env.RECRUITOS_PREVIEW_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
         webhookEncryptionKey: env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY || '',
         webhookAllowedHosts: env.RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS || '',
+        geminiApiKey: env.RECRUITOS_PREVIEW_GEMINI_API_KEY || '',
+        geminiModel: env.RECRUITOS_PREVIEW_GEMINI_MODEL || 'gemini-2.5-flash',
       } : {
         supabaseUrl: env.SUPABASE_URL,
         serviceRoleKey: env.SUPABASE_SECRET_KEY,
@@ -236,6 +252,8 @@ export default {
         privateDocumentsBucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
         webhookEncryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY || '',
         webhookAllowedHosts: env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS || '',
+        geminiApiKey: env.GEMINI_API_KEY || '',
+        geminiModel: env.GEMINI_MODEL || 'gemini-2.5-flash',
       };
 
       try {
@@ -274,6 +292,22 @@ export default {
           case 'settings':
             nativeResponse = await handleSettingsRoute(request, { sessions, stores });
             break;
+          case 'ai-generation': {
+            const credits = createAiCreditReservationRepository(repositoryConfig);
+            const provider = createGeminiProvider({
+              apiKey: runtimeBindings.geminiApiKey,
+              model: runtimeBindings.geminiModel,
+            });
+            nativeResponse = await handleAiGenerationRoute(request, {
+              sessions,
+              stores,
+              credits,
+              consent: credits,
+              entitlements: credits,
+              provider,
+            });
+            break;
+          }
           case 'data-migration': {
             const repository = createDataMigrationRepository({
               ...repositoryConfig,
