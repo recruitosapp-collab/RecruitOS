@@ -354,10 +354,16 @@ function validateArchiveProvenance(source, isPreview) {
     || Object.keys(source || {}).some((key) => !allowedKeys.has(key))) {
     throw new Error('RecruitOS archive provenance is invalid or contains a protected tenant/user/actor identifier.');
   }
-  if (source.environment === 'preview' && !isPreview) {
-    const error = new Error('Preview tenant archives cannot be imported into a production Worker.');
+  const targetEnvironment = isPreview ? 'preview' : 'production';
+  if (source.environment !== targetEnvironment) {
+    const previewToProduction = source.environment === 'preview' && targetEnvironment === 'production';
+    const error = new Error(previewToProduction
+      ? 'Preview tenant archives cannot be imported into a production Worker.'
+      : 'Production tenant archives cannot be imported into a Preview Worker.');
     error.status = 403;
-    error.code = 'PREVIEW_ARCHIVE_TO_PRODUCTION_BLOCKED';
+    error.code = previewToProduction
+      ? 'PREVIEW_ARCHIVE_TO_PRODUCTION_BLOCKED'
+      : 'PRODUCTION_ARCHIVE_TO_PREVIEW_BLOCKED';
     throw error;
   }
 }
