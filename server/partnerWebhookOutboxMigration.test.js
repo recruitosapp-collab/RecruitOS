@@ -29,6 +29,9 @@ test('partner webhook public projection excludes contact, tax and free-text fiel
   for (const allowed of ['recruiterCode', 'specialties', 'target', 'vendorCode', 'companyName', 'commissionPercent']) {
     assert.ok(body.includes(allowed), allowed);
   }
+  assert.ok(body.includes("jsonb_array_elements(p_record->'specialties')"), 'specialty objects are filtered out');
+  assert.ok(body.includes("jsonb_typeof(p_record->'target') in ('number', 'string')"), 'target must be scalar');
+  assert.ok(body.includes("jsonb_typeof(p_record->'commissionPercent') in ('number', 'string')"), 'commission must be scalar');
 });
 
 test('partner events use deterministic tenant/resource idempotency and same-transaction enqueue', () => {
@@ -38,6 +41,30 @@ test('partner events use deterministic tenant/resource idempotency and same-tran
   assert.ok(body.includes('public.recruitos_enqueue_webhook_event'));
   assert.ok(body.includes('recruiter.archived'));
   assert.ok(body.includes('vendor.archived'));
+  assert.ok(body.includes("v_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}
+
+test('workspace outbox trigger replaces generic partner events with precise lifecycle classification', () => {
+  const body = functionBody('recruitos_workspace_webhook_outbox_trigger');
+  assert.ok(body.includes("'recruiters'"));
+  assert.ok(body.includes("'vendors'"));
+  assert.ok(body.includes('recruitos_emit_partner_workspace_changes'));
+  assert.equal(body.includes("'Recruiter', 'recruiter.updated'"), false);
+  assert.equal(body.includes("'Vendor', 'vendor.updated'"), false);
+});
+
+test('partner trigger functions pin search_path and are not executable by application roles', () => {
+  const projection = functionBody('recruitos_partner_public_projection');
+  assert.ok(projection.includes('language sql'));
+  assert.ok(projection.includes('set search_path = pg_catalog, pg_temp'));
+  for (const name of ['recruitos_emit_partner_workspace_changes', 'recruitos_workspace_webhook_outbox_trigger']) {
+    const body = functionBody(name);
+    assert.ok(body.includes('security definer'), name);
+    assert.ok(body.includes('set search_path = pg_catalog, pg_temp'), name);
+  }
+  assert.ok(migration.includes('revoke all on function public.recruitos_emit_partner_workspace_changes'));
+  assert.ok(migration.includes('revoke all on function public.recruitos_workspace_webhook_outbox_trigger'));
+});
+"), 'resource IDs are validated');
 });
 
 test('workspace outbox trigger replaces generic partner events with precise lifecycle classification', () => {
