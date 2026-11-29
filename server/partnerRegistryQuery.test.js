@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { listPartnerRegistryFromWorkspace, normalizePartnerRegistryPage, parsePartnerRegistryQuery } from './partnerRegistryQuery.js';
+import { listPartnerRegistryFromWorkspace, normalizePartnerRegistryPage, normalizePartnerRegistryRecord, parsePartnerRegistryQuery } from './partnerRegistryQuery.js';
 
 const recruiters = [
   { id: 'recruiter-1', recruiterCode: 'REC-001', name: 'Private Recruiter Name', email: 'private@example.test', status: 'Active', specialties: ['SaaS', 'BFSI'], target: 8, updatedAt: '2026-11-27T10:00:00.000Z' },
@@ -98,8 +98,7 @@ test('returns a deterministic newest-first page with an ID tie breaker', () => {
 });
 
 
-test('rejects a normalized partner detail response for a different record ID', async () => {
-  const { normalizePartnerRegistryRecord } = await import('./partnerRegistryQuery.js');
+test('rejects a normalized partner detail response for a different record ID', () => {
   const result = {
     projection_ready: true,
     total: 1,
