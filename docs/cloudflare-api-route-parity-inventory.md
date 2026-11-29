@@ -1,10 +1,12 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `802f0295078804ff5d87e3397f877c829cd4f514`.
+Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, commit `28d6c8ca1e177e898b53fd8dfebcc0997beaa88c`.
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
 - Worker registry: `worker-api/routeConfig.js` blob `db0ce7191be8935bb7c0347361299d3fd2506874`
-- Worker dispatcher: `worker.js` blob `54ef2c9fbee69998c12ada3cda87188e4e14b1fe`
+- Worker dispatcher: `worker.js` blob `a35f99ee3e36a40fc1167c16cf08f7bc790cf743`
+
+The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
 
 ## Summary
 
