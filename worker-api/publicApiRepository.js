@@ -13,6 +13,7 @@ const RPC_ALLOWLIST = new Set([
   'recruitos_claim_due_webhook_deliveries',
   'recruitos_complete_webhook_delivery',
   'recruitos_list_webhook_deliveries',
+  'recruitos_verify_integration_owner',
 ]);
 
 function projectOrigin(value) {
@@ -59,6 +60,10 @@ export function createPublicApiRepository({
   }
 
   return Object.freeze({
+    assertIntegrationOwner: async (input) => (await rpc('recruitos_verify_integration_owner', {
+      p_tenant_id: input.tenantId,
+      p_actor_id: input.actorId,
+    })) === true,
     authenticateCredential: (input) => rpc('recruitos_authenticate_public_api_credential', {
       p_key_id: input.keyId,
       p_secret_hash: input.secretHash,

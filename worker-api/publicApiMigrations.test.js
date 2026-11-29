@@ -5,6 +5,16 @@ import { readFileSync } from 'node:fs';
 const credentialsSql = readFileSync(new URL('../supabase/migrations/20261128160000_recruitos_public_api_credentials.sql', import.meta.url), 'utf8');
 const webhooksSql = readFileSync(new URL('../supabase/migrations/20261128161000_recruitos_webhook_delivery.sql', import.meta.url), 'utf8');
 const outboxSql = readFileSync(new URL('../supabase/migrations/20261128162000_recruitos_webhook_workspace_outbox_trigger.sql', import.meta.url), 'utf8');
+const ownerMembershipSql = readFileSync(new URL('../supabase/migrations/20261129160000_recruitos_integration_owner_membership_check.sql', import.meta.url), 'utf8');
+
+test('owner membership verifier reuses the canonical owner guard and is executable only by the Worker service role', () => {
+  assert.match(ownerMembershipSql, /create or replace function public\.recruitos_verify_integration_owner\(p_tenant_id uuid, p_actor_id uuid\)/i);
+  assert.match(ownerMembershipSql, /security definer[\s\S]*set search_path = pg_catalog, pg_temp/i);
+  assert.match(ownerMembershipSql, /perform public\.recruitos_assert_integration_owner\(p_tenant_id, p_actor_id\)/i);
+  assert.match(ownerMembershipSql, /when insufficient_privilege then return false/i);
+  assert.match(ownerMembershipSql, /revoke all on function public\.recruitos_verify_integration_owner\(uuid, uuid\) from public, anon, authenticated, service_role/i);
+  assert.match(ownerMembershipSql, /grant execute on function public\.recruitos_verify_integration_owner\(uuid, uuid\) to service_role/i);
+});
 
 test('API credentials schema stores only hashes, scopes and bounded rate-limit metadata', () => {
   assert.match(credentialsSql, /secret_hash text not null check \(secret_hash ~ '\^\[0-9a-f\]\{64\}\$'\)/);
@@ -24,8 +34,8 @@ test('API credential and webhook persistence tables enable RLS and revoke direct
     'recruitos_webhook_delivery_attempts',
   ]) {
     const sql = table.startsWith('recruitos_webhook') ? webhooksSql : credentialsSql;
-    assert.match(sql, new RegExp('alter table public\\.' + table + ' enable row level security', 'i'));
-    assert.match(sql, new RegExp('revoke all on table public\\.' + table + ' from public, anon, authenticated, service_role', 'i'));
+    assert.match(sql, new RegExp('alter table public\.' + table + ' enable row level security', 'i'));
+    assert.match(sql, new RegExp('revoke all on table public\.' + table + ' from public, anon, authenticated, service_role', 'i'));
   }
 });
 
