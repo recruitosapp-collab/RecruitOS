@@ -1,49 +1,64 @@
 # Cloudflare API Proxy and Render Migration Status
 
-Last verified: 2026-11-24. Scope: RecruitOS only.
+Last source audit: 2026-11-29. Scope: RecruitOS only.
 
-## What is implemented
+## Current architecture
 
-- The `recruitos` Cloudflare Worker serves the Vite build through its `ASSETS` binding and handles SPA fallback.
-- Worker source routes `/api` and `/api/*` to a configured API origin.
-- The proxy converts unexpected non-JSON upstream responses to no-store JSON gateway errors, preserves rate-limit status/Retry-After, and returns a JSON 502 on network failures.
-- Preview Workers fail closed unless an isolated `RECRUITOS_PREVIEW_API_ORIGIN` is configured.
-- PR #4 added six Worker regression tests and includes them in `npm test`.
-- PR #4 added CI for tests, build and lint, plus a manually gated Cloudflare deployment workflow with API preflight and post-deploy checks.
-- PR #4 is merged.
+- Production branch is `main`; the production Worker remains `recruitos`.
+- The one integration branch is `codex/recruitos-clean-consolidation-20261129`.
+- The Worker runs native handlers through the canonical `worker-api/routeConfig.js` registry and one `worker.js` dispatcher.
+- Eight native route families are registered. Node `server/index.js` currently exposes 43 explicit method/path combinations; 24 have native Worker registrations and 19 remain.
+- The remaining Node routes are Platform Admin (9), backup/restore (2), billing/Cashfree (6) and AI models/generation (2).
+- Public API v1/integration-management paths and Data Migration paths are reserved as Worker-only; disabled Worker-only paths never fall through to Node/Render.
 
-## Verified remaining Render dependency
+## Legacy API fallback and Render
 
-The current `worker.js` on `main` still declares:
+The Worker has **no hard-coded Render API origin**.
 
-```js
-const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
-```
+- Production fallback is available only when both `RECRUITOS_API_ORIGIN` and `RECRUITOS_API_ORIGIN_ALLOWED_HOST` are explicitly configured.
+- The origin must be HTTPS, contain no credentials/port/path/query/fragment, and match the exact allowed hostname.
+- If either binding is missing or invalid, API proxying fails closed with a no-store `LEGACY_API_ORIGIN_MISSING` or origin-misconfiguration response.
+- Preview fallback is disabled in `wrangler.preview.jsonc`. Preview API origins on `*.onrender.com` or the configured Production API origin are rejected.
+- Render service `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) remains active as standby. No service setting, DNS/traffic or deployment has been changed.
 
-The Worker uses `env.RECRUITOS_API_ORIGIN` when configured, otherwise it falls back to that Render origin. Therefore the frontend and API proxy are on Cloudflare, but the backend runtime is not fully migrated.
+The explicit Production origin is a temporary rollback/fallback configuration for the remaining 19 Node-parity routes, not a claim that Render has been removed from the deployment.
 
-The deployment workflow also checks the Render API before deployment. This is an explicit remaining dependency, not a completed Cloudflare-only architecture.
+## Worker and document reliability changes
 
-## Required next steps
+- `worker-api/apiOriginPolicy.js` centralizes HTTPS origin allowlisting and Preview/Render collision checks.
+- `worker-api/documentRoutes.js` now tracks newly uploaded private objects during document metadata writes. If the Supabase metadata write fails, uploaded objects are removed; if the write response is ambiguous, the route reads the tenant document snapshot and confirms the stored references before deciding whether cleanup is safe.
+- A failed snapshot verification retains the uploaded objects rather than risking deletion of a file that may already be referenced by committed metadata.
+- Cashfree webhook event validation is shared through `shared/cashfreeWebhook.js`; the streaming body-size guard remains in the Worker route.
+- Data Migration owner verification uses the explicitly granted `recruitos_verify_integration_owner` RPC for preflight, while every persistence operation uses the same-transaction `*_authorized` RPC wrappers.
 
-1. Inventory every Node API route, middleware, local-file persistence call, session store, upload/download handler, and scheduled/background task.
-2. Port the API to Cloudflare Workers-compatible modules. Replace Node-only APIs and local filesystem persistence with supported durable services.
-3. Keep business data in the RecruitOS Supabase project. Reconcile the live schema before applying the draft tenant migrations; validate RLS, grants, and tenant authorization in staging.
-4. Move encrypted private document storage and key management to a reviewed production design; test tenant-scoped upload, download and deletion.
-5. Add the new Cloudflare backend origin/configuration and remove the hard-coded Render fallback only after all API routes are available on the Worker.
-6. Update the release workflow to validate the Cloudflare backend rather than Render.
-7. Run CI, API contract tests, tenant-isolation tests, login/setup checks, core workflow smoke tests, backup/restore and rollback rehearsal.
-8. Search the repository and deployed configuration for Render URLs, service names, secrets and scheduled jobs. Remove them only after confirming no traffic or dependency remains.
+## Stable Preview
+
+- Existing Worker: `recruitos-platform-preview`
+- URL: https://recruitos-platform-preview.recruitos-app.workers.dev/
+- Config: `wrangler.preview.jsonc`
+- Legacy fallback: disabled
+- Health route: enabled
+- Gemini and Cashfree: disabled until Preview-only credentials and end-to-end validation are available
+- Supabase Preview tenant/project/storage bindings: must be inspected in the RecruitOS Cloudflare account before enabling data-plane routes
+
+The Preview homepage and live API health have not been freshly verified in this run. Do not treat checked-in configuration as proof of a successful deployment.
+
+## Required release gates
+
+1. Complete the remaining 19 Node method/path combinations, with one implementation per route family.
+2. Reconcile all migrations against a disposable Preview PostgreSQL database; test RLS, grants, owner revocation, rollback and concurrent operations.
+3. Verify password/session compatibility and tenant isolation with two synthetic Preview tenants.
+4. Verify workspace CRUD, document save/read/delete, encrypted Storage, attachment imports, exports, billing sandbox and collections.
+5. Run the full repository test suite, lint and Vite build.
+6. Deploy a complete frontend `dist/` plus the exact Worker modules to the existing Preview Worker only.
+7. Verify homepage, `/api/edge-health`, `/api/health`, `/api/edge-config-health`, login and frontend E2E.
+8. Rehearse rollback to the still-active Render standby before any Production traffic change.
+9. Only after all gates pass, disable the explicit legacy fallback in controlled stages and verify rollback.
 
 ## Safety boundary
 
-- Do not simply replace the Render URL with a guessed Worker URL; that would route requests to a backend that may not exist.
-- Do not disable or delete Render until Cloudflare backend parity and rollback are verified.
-- Do not merge PR #3 wholesale. It is a highly diverged draft and explicitly says its tenant migrations and PostgreSQL behaviour still need staging validation.
-- Do not apply draft tenant migrations to production before schema reconciliation.
-- Use synthetic staging data. Never commit secrets, service-role keys, candidate CVs or workspace exports.
-
-## References
-
-- PR #4 (merged proxy fix): https://github.com/recruitosapp-collab/RecruitOS/pull/4
-- PR #3 (open tenant foundation): https://github.com/recruitosapp-collab/RecruitOS/pull/3
+- Do not deploy to Production Worker `recruitos` or run Production DB migrations during Preview work.
+- Do not copy Production/customer data into Preview or send real payments/webhooks.
+- Do not suspend/delete Render or change DNS/traffic before Preview acceptance and rollback evidence.
+- Do not put secret values in Git or chat; inspect bindings first.
+- Do not use a different project's Cloudflare connection for RecruitOS.
