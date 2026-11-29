@@ -48,7 +48,7 @@ Preview must not inherit Production Cashfree bindings or reuse any Production Ca
 - Subscription payments and AI top-ups use separate tenant-scoped apply RPCs.
 - Raw webhook bodies, signatures and provider secrets are not persisted or returned.
 
-The Worker trusts only Cashfree's signed sandbox webhook and the database intent snapshot. The SQL apply RPC performs a second amount/currency/order-state check and records the idempotent event. Refund provider requests, subscription renewal/cancellation at Cashfree, invoices and customer-facing billing UI remain separate work.
+The Worker trusts only Cashfree's signed sandbox webhook and the database intent snapshot. Webhook order resolution is performed by the service-role-only global resolver; the tenant ID used for the apply RPC is taken from that persisted order, never from a webhook header or request body. This allows one Worker to reconcile orders for multiple tenants while the checkout RPCs remain pinned to the authenticated request tenant. The SQL apply RPC performs a second amount/currency/order-state check and records the idempotent event. Refund provider requests, subscription renewal/cancellation at Cashfree, invoices and customer-facing billing UI remain separate work.
 
 ## Release gates
 
