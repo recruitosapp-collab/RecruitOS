@@ -194,3 +194,7 @@ The manifest contains storage object IDs but no attachment bytes; the bytes rema
 ## Consistent export snapshots
 
 Before an export artifact is persisted, the Worker re-reads the tenant's workspace version marker and, when document metadata/attachments are included, the document-store version marker. It compares them with the versions used to build the archive. If an included store changed while the export was being assembled—including while authorized private attachments were being read—the job fails with `DATA_MIGRATION_EXPORT_SNAPSHOT_STALE` and no artifact chunk is written. Start a fresh export job to capture a stable set of records and relationships. This check is tenant-scoped and uses the same active-owner-authorized snapshot RPCs as the initial reads; it does not mutate business data.
+
+## Spreadsheet formula safety
+
+CSV exports are intended to be safe to open in common spreadsheet applications. Every header and cell is checked for formula-leading markers (=, +, -, @ and their full-width variants), including markers preceded by whitespace, a byte-order mark, or control characters. Leading tab/CR/LF and other C0/DEL control prefixes are also neutralized by prefixing the exported cell with an apostrophe. This intentionally changes the visible CSV cell representation for spreadsheet safety; the canonical record_json column retains the original RecruitOS field values for a data-preserving RecruitOS import. XLSX exports use explicit OOXML inline-string cells rather than formula cells.
