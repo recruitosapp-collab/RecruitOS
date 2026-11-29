@@ -54,3 +54,10 @@ Preview isolation runs before both `/api/health` and `/api/edge-health`. In addi
 `GET /api/health` has an opt-in native Worker route behind `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED` (default-off). Production requires `RECRUITOS_TENANT_ID` and `RECRUITOS_ALLOWED_ORIGINS`; Preview requires `RECRUITOS_PREVIEW_TENANT_ID` and `RECRUITOS_PREVIEW_ALLOWED_ORIGINS`. The handler checks Origin first, then compares trimmed `x-tenant-id` with the configured environment tenant exactly as Node does. It does not use `x-recruitos-tenant-id` and does not enforce workspace suspension because `server/index.js` explicitly excludes `/api/health` from `platform_workspace_controls`. Unsupported methods return Node-compatible 404. Until the flag and both bindings are configured, `/api/health` remains on the guarded Node/Render fallback. `GET /api/edge-health` is separate Worker-local liveness and does not prove API/Render health.
 
 Regression tests cover default and overridden production API-origin collisions plus case-insensitive tenant-ID collisions across health, edge-health and a legacy API path. The full repository test suite remains pending.
+
+
+## Preview legacy API fallback tenant pinning — Run 20
+
+When a Preview API path is not yet native in the Worker and is sent to the isolated Preview Node API, the Worker now requires a non-empty `RECRUITOS_PREVIEW_TENANT_ID` before proxying. A caller-supplied `x-tenant-id` that differs from that binding is rejected with HTTP 403. For an accepted Preview proxy request, the Worker injects the bound Preview tenant as `x-tenant-id` on the upstream request. Node's `server/tenantIsolation.js` then validates that header against the Preview Node process's configured tenant; a mismatch fails at the upstream rather than selecting another tenant.
+
+This applies to legacy Preview API routes as well as health fallback. It prevents a Preview caller from choosing the production tenant through `x-tenant-id`, and it makes a Preview backend configured for a different tenant fail closed. `/api/edge-health` remains Worker-local liveness and does not require a tenant binding because it does not access the API or data.
