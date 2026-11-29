@@ -162,3 +162,23 @@ Production requires its own Supabase URL/service key/tenant ID, document-encrypt
 ### Retention and validation
 
 No scheduled handler or Wrangler Cron trigger is included. Physical encrypted-payload cleanup is deferred to a separately reviewed maintenance release with an operational owner. The four SQL migrations are source-only. Full Node tests/build/lint, disposable PostgreSQL replay/rollback/concurrency, and authenticated isolated two-tenant Cloudflare import/export/attachment E2E remain release gates.
+
+
+## Worker-native AI, subscription and Cashfree route families (Draft, default-off)
+
+The AI/Billing child integration registers the following specific groups before the catch-all reserved `/api/ai/*` and `/api/billing/*` family:
+
+| Method | Path | Route group | Gate / security |
+|---|---|---|---|
+| POST | `/api/ai/generate` | `ai-generation` | Owner session, tenant-scoped reservation, consent and entitlement checks, server-only Gemini key |
+| GET, POST | `/api/billing/subscription` | `billing-lifecycle` | Owner session; POST requires explicit Cashfree sandbox credentials and safe return URL |
+| POST | `/api/billing/cashfree/webhook` | `cashfree-webhook` | Signed raw-byte HMAC; no tenant selector; tenant resolved from verified durable order; Preview rejected |
+| GET | `/api/billing/entitlements`, `/api/billing/ai-ledger` | `billing-read` | Tenant-scoped read projection |
+| POST | `/api/billing/ai-credits/admin-adjustment` | `ai-credit-adjustment` | Owner session; explicit expiring grant/revoke RPC |
+| POST | `/api/billing/ai-credits/refund` | `ai-credit-refund` | Owner session; tenant-locked idempotent full refund |
+
+Each route group has its own Wrangler flag and every flag is explicitly `false` by default. Cashfree mode must equal `sandbox`; the provider origin is fixed to `https://sandbox.cashfree.com/pg`. Preview uses separate Preview-prefixed Cashfree and Gemini bindings, and rejects Production binding presence/collisions. No real payment or Gemini request was made.
+
+Unimplemented AI/Billing paths are captured by `ai-billing-reserved` and return 503 while disabled rather than reaching the legacy Render API. The route groups do not overlap Public API or Data Migration; Data Migration remains ahead of the broad `/api/integrations` Public API matcher.
+
+The owner-managed AI consent lifecycle, Node API durable reservation fallback, and commercial plan/package publication remain separate prerequisites. All AI/Billing routes stay disabled until full Node/build/lint, disposable PostgreSQL replay/rollback/concurrency and authenticated Preview E2E pass.
