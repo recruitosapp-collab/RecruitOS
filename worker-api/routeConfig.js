@@ -143,7 +143,7 @@ const ROUTES = Object.freeze([
 ]);
 
 /**
- * The single route-family registry for the Worker handlers that exist on main.
+ * The single route-family registry for the current canonical Worker integration branch.
  * A disabled flag returns null so the explicit legacy rollback path remains
  * available. Once enabled, known paths with unsupported methods or malformed
  * path shapes are captured and cannot fall through to the upstream proxy.
