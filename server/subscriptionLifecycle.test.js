@@ -60,3 +60,25 @@ test('normalization fails safely for unknown subscription values', () => {
   assert.equal(result.status, 'free')
   assert.equal(result.planId, 'free')
 })
+
+
+test('normalization preserves absent and null subscription timestamps as null', () => {
+  const result = normalizeSubscription({
+    status: 'free',
+    planId: 'free',
+    trialStartedAt: null,
+    trialEndsAt: null,
+    startedAt: null,
+    currentPeriodStart: null,
+    currentPeriodEnd: null,
+    cancelledAt: null,
+    updatedAt: null,
+  })
+  assert.equal(result.trialStartedAt, null)
+  assert.equal(result.trialEndsAt, null)
+  assert.equal(result.startedAt, null)
+  assert.equal(result.currentPeriodStart, null)
+  assert.equal(result.currentPeriodEnd, null)
+  assert.equal(result.cancelledAt, null)
+  assert.equal(result.updatedAt, null)
+})

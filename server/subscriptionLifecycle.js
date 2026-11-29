@@ -4,6 +4,7 @@ export const DEFAULT_TRIAL_DAYS = 14
 export const SUBSCRIPTION_STATUSES = Object.freeze(['free', 'trialing', 'active', 'past_due', 'grace_period', 'cancelled', 'expired'])
 
 const iso = (value) => {
+  if (value === null || value === undefined || value === '') return null
   const date = new Date(value)
   return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
