@@ -23,7 +23,7 @@ test('reserve and settle serialize against the same tenant ledger lock', () => {
   const lock = /pg_advisory_xact_lock\(hashtext\('ai-credit-ledger:' \|\| p_tenant_id::text\)\)/;
   assert.match(reserve, lock);
   assert.match(settle, lock);
-  assert.match(reserve, /unique \(tenant_id, generation_id\)/);
+  assert.match(reserve, /where tenant_id = p_tenant_id and generation_id = p_generation_id/);
 });
 
 test('reservation validates bounded TTL, month, task and generation identity', () => {
