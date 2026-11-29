@@ -16,6 +16,15 @@ function hasText(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function validBase64Key(value) {
+  const encoded = String(value || '').trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return false;
+  try {
+    const binary = atob(encoded);
+    return binary.length === 32 && btoa(binary) === encoded;
+  } catch { return false; }
+}
+
 function isFamilyPath(path, root) {
   return path === root || path.startsWith(root + '/');
 }
@@ -63,6 +72,22 @@ function teamMethods(path) {
   return null;
 }
 
+function publicApiMethods(path) {
+  if (path === '/api/v1') return ['GET'];
+  if (/^\/api\/v1\/[a-z-]+(?:\/[^/]+)?$/.test(path)) return ['GET'];
+  if (path === '/api/integrations/roles') return ['GET'];
+  if (path === '/api/integrations/api-keys') return ['GET', 'POST'];
+  const keyRoute = path.match(/^\/api\/integrations\/api-keys\/[0-9a-f-]{36}(?:\/(rotate))?$/i);
+  if (keyRoute) return keyRoute[1] ? ['POST'] : ['DELETE'];
+  if (path === '/api/integrations/webhooks/events') return ['GET'];
+  if (path === '/api/integrations/webhooks') return ['GET', 'POST'];
+  const webhookRoute = path.match(/^\/api\/integrations\/webhooks\/[0-9a-f-]{36}(?:\/(rotate-secret|test|deliveries))?$/i);
+  if (!webhookRoute) return null;
+  if (webhookRoute[1] === 'rotate-secret' || webhookRoute[1] === 'test') return ['POST'];
+  if (webhookRoute[1] === 'deliveries') return ['GET'];
+  return ['DELETE'];
+}
+
 const ROUTES = Object.freeze([
   {
     group: 'health',
@@ -108,6 +133,13 @@ const ROUTES = Object.freeze([
     methodsForPath: (path) => path === '/api/settings' ? ['GET', 'PUT'] : null,
     requiredBindings: [],
   },
+  {
+    group: 'public-api',
+    flag: 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED',
+    matchesPath: (path) => isFamilyPath(path, '/api/v1') || isFamilyPath(path, '/api/integrations'),
+    methodsForPath: publicApiMethods,
+    requiredBindings: [],
+  },
 ]);
 
 /**
@@ -150,6 +182,20 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   }
   if (route.group === 'auth-session' && canonicalPath === '/api/auth/setup' && String(method).toUpperCase() === 'POST') {
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_SETUP_TOKEN' : 'RECRUITOS_SETUP_TOKEN');
+  }
+  const upperMethod = String(method).toUpperCase();
+  if (route.group === 'public-api') {
+    const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
+    const webhookRotate = /^\/api\/integrations\/webhooks\/[0-9a-f-]{36}\/rotate-secret$/i.test(canonicalPath) && upperMethod === 'POST';
+    if (webhookCreate || webhookRotate) {
+      const keyBinding = isPreview ? 'RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY' : 'RECRUITOS_WEBHOOK_ENCRYPTION_KEY';
+      if (!hasText(env[keyBinding])) missingBindings.push(keyBinding);
+      else if (!validBase64Key(env[keyBinding])) invalidBindings.push(keyBinding);
+    }
+    if (webhookCreate) {
+      const hostsBinding = isPreview ? 'RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS' : 'RECRUITOS_WEBHOOK_ALLOWED_HOSTS';
+      if (!hasText(env[hostsBinding])) missingBindings.push(hostsBinding);
+    }
   }
   if (route.group !== 'health' && !isPreview && env.RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED === 'true') {
     requiredBindings.push('RECRUITOS_PREVIEW_TENANT_ID');
