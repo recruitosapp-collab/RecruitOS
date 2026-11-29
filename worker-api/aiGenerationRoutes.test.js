@@ -250,6 +250,20 @@ test('Gemini rejects free-form prompts and candidate references even for JD task
   assert.equal(h.events.includes('reserve'), false);
 });
 
+test('unsupported Gemini tasks and unavailable tenant workspace data fail closed', async () => {
+  const unsupported = harness();
+  const badTask = await handleAiGenerationRoute(request({ task: 'delete', requirementId: 'req-1', idempotencyKey: generationId }), unsupported);
+  assert.equal(badTask.status, 400);
+  assert.equal((await badTask.json()).code, 'GEMINI_TASK_UNSUPPORTED');
+  assert.equal(unsupported.events.includes('reserve'), false);
+
+  const unavailable = harness({ workspace: null });
+  const missingWorkspace = await handleAiGenerationRoute(request(jdInput()), unavailable);
+  assert.equal(missingWorkspace.status, 503);
+  assert.equal((await missingWorkspace.json()).code, 'GEMINI_REQUIREMENTS_UNAVAILABLE');
+  assert.equal(unavailable.events.includes('reserve'), false);
+});
+
 test('Gemini rejects personal contact data in the tenant-owned requirement record', async () => {
   const h = harness({ workspace: { requirements: [{ id: 'req-1', role: 'Senior Recruiter', skills: 'Contact candidate at candidate@example.test' }] } });
   const response = await handleAiGenerationRoute(request(jdInput()), h);
