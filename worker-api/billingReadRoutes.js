@@ -1,0 +1,138 @@
+import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
+import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
+import { getAiUsageMonth } from '../server/aiCreditUsage.js';
+import { subscriptionSummary } from '../server/subscriptionLifecycle.js';
+
+const ENTITLEMENTS_PATH = '/api/billing/entitlements';
+const SUBSCRIPTION_PATH = '/api/billing/subscription';
+const AI_LEDGER_PATH = '/api/billing/ai-ledger';
+
+function json(body, status = 200, headers = {}) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+}
+
+function cookieValue(request, name) {
+  const cookies = String(request.headers.get('cookie') || '').split(';');
+  const item = cookies.map((part) => part.trim()).find((part) => part.startsWith(name + '='));
+  if (!item) return '';
+  try { return decodeURIComponent(item.slice(name.length + 1)); } catch { return ''; }
+}
+
+function expiredCookie() {
+  return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
+}
+
+function monthlyAiUsageFromLedger(ledger, month) {
+  const entries = ledger.filter((entry) => entry.month === month && entry.type === 'usage');
+  const creditsUsed = entries.reduce((sum, entry) => sum + Math.abs(entry.creditsDelta), 0);
+  const byTask = entries.reduce((result, entry) => {
+    const task = entry.task || 'other';
+    result[task] = (result[task] || 0) + Math.abs(entry.creditsDelta);
+    return result;
+  }, {});
+  return { month, creditsUsed, byTask, updatedAt: entries.at(-1)?.createdAt || null };
+}
+
+async function authenticate(request, { sessions, stores, now, ownerOnly = false }) {
+  const token = cookieValue(request, 'recruitos_session');
+  if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
+  const users = await stores.readStore('users');
+  if (!Array.isArray(users)) return { response: json({ error: 'Workspace user store is unavailable.' }, 503) };
+  const session = await sessions.get(token);
+  if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
+    return { response: json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() }) };
+  }
+  const actor = users.find((user) => user?.id === session.userId && user.active === true);
+  if (!actor) {
+    await sessions.revoke(token);
+    return { response: json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() }) };
+  }
+  if (ownerOnly && !(actor.isOwner === true || actor.isOwner === 'true')) {
+    return { response: json({ error: 'Only the workspace owner can manage billing.' }, 403) };
+  }
+  return { actor, users };
+}
+
+/**
+ * Read-only Worker parity for billing summary routes. Trial expiry is reflected
+ * in the computed summary but never persisted from a GET request.
+ */
+export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, provider, now = () => Date.now() } = {}) {
+  const url = new URL(request.url);
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403);
+    } catch {
+      return json({ error: 'Origin is not allowed.' }, 403);
+    }
+  }
+
+  const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH].includes(url.pathname);
+  if (!knownPath) return json({ error: 'Not found.' }, 404);
+  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+
+  const ownerOnly = url.pathname !== ENTITLEMENTS_PATH;
+  try {
+    const auth = await authenticate(request, { sessions, stores, now, ownerOnly });
+    if (auth.response) return auth.response;
+
+    if (url.pathname === AI_LEDGER_PATH) {
+      const ledger = normalizeAiCreditLedger(await aiCredits.readLedger({ limit: 10_000 }));
+      const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
+      const entries = [...ledger].reverse().slice(0, limit);
+      return json({
+        entries,
+        summary: getAiCreditLedgerBalances(ledger, { month: getAiUsageMonth(new Date(now())), at: new Date(now()) }),
+        totalEntries: ledger.length,
+      });
+    }
+
+    const settings = await stores.readStore('settings') ?? {};
+    const billing = settings.billing || {};
+    if (url.pathname === SUBSCRIPTION_PATH) {
+      const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false };
+      const subscription = subscriptionSummary(current, new Date(now()));
+      const { plan, entitlements } = resolveWorkspaceEntitlements(settings, new Date(now()));
+      return json({
+        subscription,
+        plan: { id: plan.id, name: plan.name },
+        entitlements,
+        publicPlans: getPublicDraftPlans(),
+        checkoutAvailable: provider?.ready === true,
+        checkoutMode: provider?.mode || null,
+        billingInvoices: Array.isArray(billing.invoices) ? billing.invoices : [],
+        trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
+      });
+    }
+
+    const workspace = await stores.readStore('workspace') ?? {};
+    const { plan, entitlements, planCatalogueVersion, isDraftCatalogue, subscription } = resolveWorkspaceEntitlements(settings, new Date(now()));
+    const month = getAiUsageMonth(new Date(now()));
+    const ledger = normalizeAiCreditLedger(await aiCredits.readLedger({ limit: 10_000 }));
+    const aiUsage = monthlyAiUsageFromLedger(ledger, month);
+    const usage = {
+      seats: auth.users.filter((user) => user.active === true).length,
+      activeJobs: countActiveJobs(workspace.requirements || []),
+      storageBytes: null,
+      aiCredits: aiUsage.creditsUsed,
+    };
+    const enforcementEnabled = billing.enforcementEnabled === true;
+    const aiCreditLimit = entitlements.includedAiCredits;
+    const aiCreditsRemaining = aiCreditLimit == null ? null : Math.max(0, Number(aiCreditLimit) - aiUsage.creditsUsed);
+    const aiLedgerSummary = getAiCreditLedgerBalances(ledger, { month, at: new Date(now()) });
+    return json({
+      plan: { id: plan.id, name: plan.name, status: plan.status },
+      subscription: subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false, daysRemaining: 0, trialExpired: false },
+      entitlements,
+      access: getFeatureAccess(entitlements),
+      limitStatus: getLimitStatus(entitlements, usage),
+      usage,
+      aiCredits: { month, used: aiUsage.creditsUsed, limit: aiCreditLimit, remaining: aiCreditsRemaining, byTask: aiUsage.byTask, updatedAt: aiUsage.updatedAt, unit: 'successful_generation', ledger: aiLedgerSummary },
+      catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
+      enforcement: { enabled: enforcementEnabled, activeJobs: enforcementEnabled, reason: enforcementEnabled ? 'Workspace SaaS enforcement is enabled.' : 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
+    });
+  } catch {
+    return json({ error: 'Billing data could not be verified. Try again later.' }, 503);
+  }
+}

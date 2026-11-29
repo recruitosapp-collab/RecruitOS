@@ -123,6 +123,16 @@ function aiGenerationMethods(path) {
   return null;
 }
 
+const BILLING_READ_METHODS = Object.freeze({
+  '/api/billing/entitlements': ['GET'],
+  '/api/billing/subscription': ['GET'],
+  '/api/billing/ai-ledger': ['GET'],
+});
+
+function billingReadMethods(path) {
+  return BILLING_READ_METHODS[path] || null;
+}
+
 function cashfreeMethods(path) {
   const methods = {
     '/api/billing/cashfree/checkout': ['POST'],
@@ -207,6 +217,13 @@ const ROUTES = Object.freeze([
     reserveWhenDisabled: true,
     matchesPath: (path) => path === '/api/ai/gemini/generate' || path === '/api/ai/gemini/consent',
     methodsForPath: aiGenerationMethods,
+    requiredBindings: [],
+  },
+  {
+    group: 'billing-read',
+    flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
+    matchesPath: (path) => Object.hasOwn(BILLING_READ_METHODS, path),
+    methodsForPath: billingReadMethods,
     requiredBindings: [],
   },
   {

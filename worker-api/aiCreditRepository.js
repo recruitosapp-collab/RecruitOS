@@ -33,6 +33,39 @@ export function createAiCreditReservationRepository({ supabaseUrl, serviceRoleKe
     try { return await response.json(); } catch { throw new Error('RecruitOS AI-credit RPC returned invalid JSON.'); }
   }
   return Object.freeze({
+    async readLedger({ limit = 10_000 } = {}) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10_000) {
+        throw new TypeError('AI credit ledger read limit must be between 1 and 10,000.');
+      }
+      const url = new URL('/rest/v1/ai_credit_ledger', origin);
+      url.searchParams.set('select', 'id,entry_type,bucket,credits_delta,month,task,idempotency_key,reference_id,reason,actor_id,created_at,expires_at');
+      url.searchParams.set('tenant_id', 'eq.' + tenant);
+      url.searchParams.set('order', 'created_at.asc');
+      url.searchParams.set('limit', String(limit));
+      const response = await fetchImpl(url, {
+        method: 'GET',
+        headers: { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json' },
+      });
+      if (!response?.ok) throw new Error('RecruitOS AI credit ledger could not be read.');
+      let rows;
+      try { rows = await response.json(); }
+      catch { throw new Error('RecruitOS AI credit ledger returned invalid JSON.'); }
+      if (!Array.isArray(rows) || rows.length > limit) throw new Error('RecruitOS AI credit ledger returned an unexpected result.');
+      return rows.map((row) => ({
+        id: row.id,
+        type: row.entry_type,
+        bucket: row.bucket,
+        creditsDelta: Number(row.credits_delta),
+        month: row.month,
+        ...(row.task ? { task: row.task } : {}),
+        idempotencyKey: row.idempotency_key,
+        ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+        ...(row.reason ? { reason: row.reason } : {}),
+        ...(row.actor_id ? { actorId: row.actor_id } : {}),
+        createdAt: row.created_at,
+        ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+      }));
+    },
     async assertOwner({ actorId }) {
       const actor = boundedText(actorId, 'AI owner actor ID', 128);
       if (!UUID.test(actor)) throw new TypeError('AI owner actor ID must be a UUID.');

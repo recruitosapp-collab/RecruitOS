@@ -130,3 +130,34 @@ test('repository rejects invalid origins, tenant IDs and missing secrets', () =>
   assert.throws(() => createAiCreditReservationRepository({ ...base, supabaseUrl: 'https://example.supabase.co', tenantId: 'bad' }));
   assert.throws(() => createAiCreditReservationRepository({ ...base, supabaseUrl: 'https://example.supabase.co', serviceRoleKey: '' }));
 });
+
+test('reads the tenant AI credit ledger with a bounded projection and camel-case mapping', async () => {
+  let call;
+  const repository = create(async (url, init) => {
+    call = { url: String(url), init };
+    return Response.json([{
+      id: reservation, entry_type: 'usage', bucket: 'included', credits_delta: -1, month: '2026-11',
+      task: 'cv', idempotency_key: 'ai-generation:' + generation, reference_id: generation,
+      reason: 'Successful generation', actor_id: actor, created_at: '2026-11-29T00:00:00Z', expires_at: null,
+    }]);
+  });
+  const rows = await repository.readLedger({ limit: 100 });
+  assert.deepEqual(rows, [{
+    id: reservation, type: 'usage', bucket: 'included', creditsDelta: -1, month: '2026-11',
+    task: 'cv', idempotencyKey: 'ai-generation:' + generation, referenceId: generation,
+    reason: 'Successful generation', actorId: actor, createdAt: '2026-11-29T00:00:00Z',
+  }]);
+  assert.equal(new URL(call.url).pathname, '/rest/v1/ai_credit_ledger');
+  assert.equal(new URL(call.url).searchParams.get('tenant_id'), 'eq.' + tenant);
+  assert.equal(new URL(call.url).searchParams.get('limit'), '100');
+  assert.equal(new URL(call.url).searchParams.get('order'), 'created_at.asc');
+  assert.equal(call.init.headers.Authorization, 'Bearer ' + secret);
+});
+
+test('AI credit ledger read rejects invalid limits before network access', async () => {
+  let called = false;
+  const repository = create(async () => { called = true; return Response.json([]); });
+  await assert.rejects(() => repository.readLedger({ limit: 0 }), /between 1 and 10,000/);
+  await assert.rejects(() => repository.readLedger({ limit: 10_001 }), /between 1 and 10,000/);
+  assert.equal(called, false);
+});

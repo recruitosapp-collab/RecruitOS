@@ -613,3 +613,26 @@ test('platform-admin read routes are opt-in and unported paths are reserved', ()
   assert.equal(notYetPorted.group, 'platform-admin');
   assert.equal(notYetPorted.pathSupported, false);
 });
+
+test('billing read routes remain on Node until explicitly enabled, then accept GET only', () => {
+  for (const pathname of ['/api/billing/entitlements', '/api/billing/subscription', '/api/billing/ai-ledger']) {
+    assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON }), null);
+    const ready = resolveEnabledRouteConfig({
+      pathname,
+      method: 'GET',
+      env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+    });
+    assert.equal(ready.group, 'billing-read');
+    assert.equal(ready.pathSupported, true);
+    assert.equal(ready.methodAllowed, true);
+    assert.equal(ready.ready, true);
+    const unsupported = resolveEnabledRouteConfig({
+      pathname,
+      method: 'POST',
+      env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'),
+    });
+    assert.equal(unsupported.group, 'billing-read');
+    assert.equal(unsupported.pathSupported, true);
+    assert.equal(unsupported.methodAllowed, false);
+  }
+});

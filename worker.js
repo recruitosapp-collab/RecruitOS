@@ -22,6 +22,7 @@ import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
 import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.js'
+import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { buildPreviewDiagnostics } from './worker-api/previewDiagnostics.js'
 import { hasPreviewApiOriginCollision, sameUrlOrigin, validApiOrigin } from './worker-api/apiOriginPolicy.js'
 
@@ -351,7 +352,25 @@ export default {
             });
             break;
           }
-          case 'cashfree-billing': {
+          case 'billing-read': {
+              const aiCredits = createAiCreditReservationRepository(repositoryConfig);
+              const provider = createCashfreeSandboxProvider({
+                mode: runtimeBindings.cashfreeMode,
+                clientId: runtimeBindings.cashfreeClientId,
+                clientSecret: runtimeBindings.cashfreeClientSecret,
+                webhookSecret: runtimeBindings.cashfreeWebhookSecret,
+                apiVersion: runtimeBindings.cashfreeApiVersion,
+              });
+              nativeResponse = await handleBillingReadRoute(request, {
+                sessions,
+                stores,
+                aiCredits,
+                provider,
+                now: () => Date.now(),
+              });
+              break;
+            }
+            case 'cashfree-billing': {
             const repository = createCashfreeBillingRepository(repositoryConfig);
             const provider = createCashfreeSandboxProvider({
               mode: runtimeBindings.cashfreeMode,
