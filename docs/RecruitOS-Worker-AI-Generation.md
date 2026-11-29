@@ -26,7 +26,7 @@ AI output is an editable draft. The handler does not change candidates, send ema
 ## Tenant consent lifecycle
 
 1. The owner opens Gemini mode and reviews the external-processing notice.
-2. The owner explicitly confirms grant or withdrawal. The browser sends only the tenant scope, action, consent version, opaque acknowledgement reference and UUID idempotency key.
+2. The owner explicitly confirms grant or withdrawal. The Worker accepts only the current consent version (`recruitos-external-ai-v1`). The browser sends only the tenant scope, action, consent version, opaque acknowledgement reference and UUID idempotency key.
 3. The Worker derives the actor from the authenticated session; client-supplied tenant/actor IDs are ignored.
 4. `recruitos_set_ai_processing_consent` locks the tenant AI-credit/consent transaction, verifies an active `role_key='owner'` membership and the active owner snapshot, then writes the consent row and append-only event.
 5. `recruitos_authorize_ai_processing` verifies the current tenant grant and writes a metadata-only generation audit event before Gemini receives the structured JD prompt.
