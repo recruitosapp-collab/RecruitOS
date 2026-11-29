@@ -141,7 +141,7 @@ test('tampered ciphertext fails authenticated decryption and checksum verificati
   };
   const repo = repository(fetchImpl);
   await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' }, actorId);
-  await assert.rejects(() => repo.readChunks('00000000-0000-4000-8000-000000000001', 'source'), /authenticated decryption/);
+  await assert.rejects(() => repo.readChunks('00000000-0000-4000-8000-000000000001', 'source', -1, 100, actorId), /authenticated decryption/);
 });
 
 test('workspace snapshots are read through a tenant-scoped RPC, not direct table REST', async () => {

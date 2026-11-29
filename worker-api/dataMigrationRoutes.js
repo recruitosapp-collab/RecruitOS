@@ -933,7 +933,10 @@ export async function handleDataMigrationRoute(request, {
         return json({ job, download: result });
       } catch (error) {
         await repository.updateJob(job.id, actor.id, 'failed', job.progress || {}, [{ message: error.message || 'Export failed.' }], {}, 'export_failed').catch(() => {});
-        return json({ error: error.message || 'Export could not be created.' }, error.status || 400);
+        return json({
+          error: error.message || 'Export could not be created.',
+          code: error.code || 'DATA_MIGRATION_EXPORT_FAILED',
+        }, error.status || 400);
       }
     }
     return json({ job, idempotent: job.created === false });
@@ -1317,7 +1320,8 @@ export async function handleDataMigrationRoute(request, {
 
   if (action === 'download' && request.method === 'GET') {
     if (job.operation !== 'export' || job.status !== 'completed') return json({ error: 'Export artifact is not ready.' }, 409);
-    const requestedAfter = Number(url.searchParams.get('after'));
+    const afterParam = url.searchParams.get('after');
+    const requestedAfter = afterParam === null || afterParam === '' ? -1 : Number(afterParam);
     const after = Number.isInteger(requestedAfter) ? Math.max(-1, requestedAfter) : -1;
     try {
       const chunks = await repository.readChunks(job.id, 'artifact', after, 10, actor.id);

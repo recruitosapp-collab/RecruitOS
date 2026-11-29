@@ -12,7 +12,7 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
   const filesWritten = [];
   const filesRemoved = [];
   const storePayloads = {
-    workspace: workspace || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: {} },
+    workspace: workspace || { clients: [], requirements: [], candidates: [], submissions: [], interviews: [], workspaceData: {} },
     documents,
     'audit-events': [],
   };
@@ -583,7 +583,7 @@ test('candidate duplicate detection checks phone even when email is different', 
   } });
   const job = await createImportJob(h);
   await uploadText(h, job.id,
-    'id,name,email,phone\\nnew-candidate,Asha Rao,asha.new@example.test,919876543210\\n');
+    'id,name,email,phone\nnew-candidate,Asha Rao,asha.new@example.test,919876543210\n');
   const preview = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
     h.deps,
@@ -598,7 +598,7 @@ test('candidate duplicate detection catches phone collisions within one import d
   const h = harness();
   const job = await createImportJob(h);
   await uploadText(h, job.id,
-    'id,name,email,phone\\nfirst,Asha Rao,asha.one@example.test,+91 98765-43210\\nsecond,Asha Rao,asha.two@example.test,919876543210\\n');
+    'id,name,email,phone\nfirst,Asha Rao,asha.one@example.test,+91 98765-43210\nsecond,Asha Rao,asha.two@example.test,919876543210\n');
   const preview = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
     h.deps,
@@ -621,14 +621,14 @@ test('import commit rejects stale previews when workspace or documents change', 
     const h = harness();
     const originalRead = h.repository.readStoreSnapshot.bind(h.repository);
     let reads = 0;
-    h.repository.readStoreSnapshot = async (key) => {
-      const snapshot = await originalRead(key);
+    h.repository.readStoreSnapshot = async (key, actorUserId) => {
+      const snapshot = await originalRead(key, actorUserId);
       if (key !== changedStore) return snapshot;
       reads += 1;
       return { ...snapshot, updatedAt: changedStore + '-version-' + reads };
     };
     const job = await createImportJob(h);
-    await uploadText(h, job.id, 'id,name,email\\ncandidate-stale,Asha Rao,asha.stale@example.test\\n');
+    await uploadText(h, job.id, 'id,name,email\ncandidate-stale,Asha Rao,asha.stale@example.test\n');
     const preview = await handleDataMigrationRoute(
       request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
       h.deps,
@@ -877,7 +877,8 @@ test('import commit reconciles a lost RPC response without deleting committed pr
   assert.equal(response.status, 200);
   assert.equal(body.recoveredCommitResponse, true);
   assert.equal(body.job.status, 'completed');
-  assert.equal(h.storePayloads.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000099');
+  const committedManifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
+  assert.equal(h.storePayloads.documents[0].privateFileKey, committedManifest.fileKey);
   assert.equal(removeCalls, 0);
 });
 
@@ -1021,6 +1022,10 @@ test('expired import jobs still allow owner cancellation to clean staged private
 test('cancelled attachment cleanup can be retried after a transient Storage failure', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
+  const fileKey = '00000000-0000-4000-8000-000000000099';
+  await h.repository.appendChunk(job.id, 'attachments', 0, 'a'.repeat(64), {
+    items: [{ documentId: 'document-1', fileKey }],
+  }, '00000000-0000-4000-8000-000000000002');
   let removeCalls = 0;
   h.deps.files.remove = async () => {
     removeCalls += 1;
@@ -1541,7 +1546,7 @@ test('client recruiter-owner exception never permits nested user owner IDs', asy
   );
   const body = await response.json();
   assert.equal(response.status, 400);
-  assert.match(body.error, /record\\.metadata\\.ownerId/);
+  assert.match(body.error, /record\.metadata\.ownerId/);
   assert.equal(h.storePayloads.workspace.clients.length, 0);
 });
 
@@ -1561,7 +1566,7 @@ test('ambiguous CRM Owner ID is not assumed to be a RecruitOS recruiter link', a
   );
   const body = await response.json();
   assert.equal(response.status, 400);
-  assert.match(body.error, /record\\.Owner ID/);
+  assert.match(body.error, /record\.Owner ID/);
   assert.equal(h.storePayloads.workspace.clients.length, 0);
 });
 

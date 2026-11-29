@@ -4,6 +4,7 @@ import worker from './worker.js'
 
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
+const stablePreviewHost = 'recruitos-platform-preview.recruitos-app.workers.dev'
 
 
 test('Preview health endpoints fail closed when production credentials are present', async () => {
@@ -133,7 +134,7 @@ test('does not silently serve HTML for a successful upstream API response', asyn
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => new Response('<!doctype html><html>SPA fallback</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test', RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'legacy-api.example.test', ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 502)
     assert.match(response.headers.get('content-type'), /application\/json/)
     assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -147,7 +148,7 @@ test('preserves upstream rate-limit status and Retry-After', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '45' } })
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), { RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test', RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'legacy-api.example.test', ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 429)
     assert.equal(response.headers.get('retry-after'), '45')
     assert.deepEqual(await response.json(), { error: 'slow down' })
@@ -158,7 +159,7 @@ test('returns a no-store JSON gateway error when the API connection fails', asyn
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => { throw new Error('upstream connection refused') }
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-gateway-error'), { ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/legacy-gateway-error'), { RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test', RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'legacy-api.example.test', ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 502)
     assert.equal(response.headers.get('cache-control'), 'no-store')
     assert.deepEqual(await response.json(), { error: 'RecruitOS API is temporarily unavailable.' })
@@ -282,6 +283,9 @@ test('serves the authenticated session from Worker-native Supabase session and u
     if (target.pathname === '/rest/v1/recruitos_sessions') {
       return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }])
     }
+    if (target.pathname === '/rest/v1/workspace_memberships') {
+      return Response.json([{ tenant_id: tenantId, user_id: userId, status: 'active' }])
+    }
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key')
       if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }])
@@ -304,7 +308,7 @@ test('serves the authenticated session from Worker-native Supabase session and u
     assert.equal(body.user.id, userId)
     assert.equal(body.user.role, 'Agency Owner')
     assert.deepEqual(body.user.permissions, { modules: ['Dashboard'], canEdit: true, canManageTeam: true })
-    assert.equal(calls.length, 3)
+    assert.equal(calls.length, 4)
     assert.ok(calls.every((call) => call.init.headers.Authorization === 'Bearer server-only-test-key'))
     assert.ok(calls.every((call) => call.target.searchParams.get('tenant_id') === 'eq.' + tenantId))
   } finally { globalThis.fetch = originalFetch }
@@ -350,7 +354,7 @@ test('routes first-owner setup and its audit event through one atomic Supabase R
       if (body.p_audit_event.actorId !== createdUserId || body.p_audit_event.entityType !== 'WorkspaceOwner') throw new Error('owner audit event is not bound to the owner');
       return Response.json({ created: true, users: [body.p_user] });
     }
-    if (target.pathname === '/rest/v1/workspace_memberships' && init.method === 'GET') {
+    if (target.pathname === '/rest/v1/workspace_memberships' && (!init.method || init.method === 'GET')) {
       return Response.json([{ tenant_id: tenantId, user_id: createdUserId, status: 'active' }]);
     }
     if (target.pathname === '/rest/v1/recruitos_sessions' && init.method === 'POST') return new Response(null, { status: 201 });
@@ -391,6 +395,7 @@ test('serves Worker-native documents only behind the document feature flag and a
     const target = new URL(url);
     calls.push({ target, init });
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/workspace_memberships') return Response.json([{ tenant_id: tenantId, user_id: userId, status: 'active' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', email: 'owner@example.test', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -424,6 +429,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
   globalThis.fetch = async (url) => {
     const target = new URL(url);
     if (target.pathname === '/rest/v1/recruitos_sessions') return Response.json([{ user_id: userId, expires_at: '2099-01-01T00:00:00.000Z' }]);
+    if (target.pathname === '/rest/v1/workspace_memberships') return Response.json([{ tenant_id: tenantId, user_id: userId, status: 'active' }]);
     if (target.pathname === '/rest/v1/workspace_stores') {
       const key = target.searchParams.get('store_key');
       if (key === 'eq.users') return Response.json([{ payload: [{ id: userId, name: 'Owner', roleId: 'owner', isOwner: true, active: true }] }]);
@@ -455,7 +461,7 @@ test('keeps /api/health on Node fallback while the native health flag is disable
   let captured
   globalThis.fetch = async (request) => { captured = request; return Response.json({ status: 'ok' }) }
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), {})
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health'), { RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test', RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'legacy-api.example.test' })
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), { status: 'ok' })
     assert.equal(captured.method, 'GET')
@@ -571,7 +577,7 @@ test('forwards non-GET /api/health methods to Node instead of inventing a Worker
     return Response.json({ error: 'Not found.' }, { status: 404 })
   }
   try {
-    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), {})
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', { method: 'POST' }), { RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test', RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'legacy-api.example.test' })
     assert.equal(response.status, 404)
     assert.equal(captured.method, 'POST')
     assert.equal(new URL(captured.url).pathname, '/api/health')
@@ -587,7 +593,7 @@ test('does not claim API health when fallback is disabled before a native health
       RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
     })
     assert.equal(response.status, 501)
-    assert.equal((await response.json()).code, 'WORKER_LEGACY_API_FALLBACK_DISABLED')
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED')
     assert.equal(upstreamCalled, false)
   } finally { globalThis.fetch = originalFetch }
 })
@@ -638,9 +644,6 @@ test('reserves public API and integration paths from Render while the global rol
       '/api/v1/candidates',
       '/api/integrations/api-keys',
       '/api/integrations/webhooks/events',
-      '/api/%76%31/candidates',
-      '/api/%2576%2531/candidates',
-      '/API/INTEGRATIONS/api-keys',
     ]) {
       const response = await worker.fetch(new Request('https://' + productionHost + pathname), {
         RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
@@ -770,9 +773,9 @@ test('blocks normalized API prefix variants before asset or upstream fallback wh
         RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
         ASSETS: { fetch: () => { assetCalls += 1; return Response.error(); } },
       });
-      assert.equal(response.status, 501, pathname);
+      assert.equal(response.status, 404, pathname);
       assert.equal(response.headers.get('cache-control'), 'no-store', pathname);
-      assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED', pathname);
+      assert.match((await response.json()).error, /canonical encoding/, pathname);
     }
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
@@ -978,7 +981,7 @@ test('Node/Render fallback health cannot satisfy the native Cloudflare release m
   try {
     const response = await worker.fetch(
       new Request('https://' + productionHost + '/api/health'),
-      { ASSETS: { fetch: () => Response.error() } },
+      { RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test', RECRUITOS_API_ORIGIN_ALLOWED_HOST: 'legacy-api.example.test', ASSETS: { fetch: () => Response.error() } },
     );
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('x-recruitos-api-runtime'), null);

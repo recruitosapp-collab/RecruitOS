@@ -60,7 +60,7 @@ test('atomic team RPC methods reject unexpected database responses', async () =>
   await assert.rejects(repository.replaceRolesWithAudit([], [], [event('Role')]), /unexpected result/);
 });
 
-const migration = await readFile(new URL('../supabase/migrations/20261128120000_recruitos_atomic_team_store_audit.sql', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../supabase/migrations/20261128121000_recruitos_atomic_team_store_audit.sql', import.meta.url), 'utf8');
 const routes = await readFile(new URL('./teamReadRoutes.js', import.meta.url), 'utf8');
 
 test('team migration defines exactly three SECURITY DEFINER functions with pinned search paths and service-role grants', () => {
@@ -68,7 +68,7 @@ test('team migration defines exactly three SECURITY DEFINER functions with pinne
     assert.equal((migration.match(new RegExp('create or replace function public\\.' + name + '\\b', 'g')) || []).length, 1);
     assert.match(migration, new RegExp('revoke all on function public\\.' + name));
   }
-  assert.match(migration, /revoke all on function public\\.recruitos_append_workspace_audit_events\\(uuid, uuid, jsonb\\)[\\s\\S]*?from public, anon, authenticated, service_role/);
+  assert.match(migration, /revoke all on function public\.recruitos_append_workspace_audit_events\(uuid, uuid, jsonb\)[\s\S]*?from public, anon, authenticated, service_role/);
   for (const name of ['recruitos_replace_workspace_users_with_audit', 'recruitos_replace_workspace_roles_with_audit']) {
     assert.match(migration, new RegExp('grant execute on function public\\.' + name + '[\\s\\S]*?to service_role'));
   }

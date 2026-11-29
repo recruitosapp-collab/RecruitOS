@@ -159,7 +159,7 @@ test('CSV serializer includes record_json for stable relationship and field pres
   const parsed = parseCsv(csv);
   assert.equal(parsed.records.length, 1);
   assert.equal(JSON.parse(parsed.records[0].record.record_json).clientId, 'client-1');
-  assert.match(csv, /'=1\\+1/);
+  assert.ok(csv.includes(`"'=1+1"`));
 });
 
 test('XLSX writer and reader round-trip generic records in a valid OOXML ZIP', async () => {

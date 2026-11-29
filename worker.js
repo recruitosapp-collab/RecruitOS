@@ -179,6 +179,12 @@ export default {
         code: 'CASHFREE_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
+    if (routeConfig?.group === 'public-api' && !routeConfig.enabled) {
+      return Response.json({
+        error: 'Public API v1 and integration-management routes are Worker-only and are not enabled on this deployment.',
+        code: 'WORKER_PUBLIC_API_NOT_ENABLED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
     if (routeConfig?.group === 'billing-read' && !routeConfig.enabled && request.method === 'POST') {
       return Response.json({
         error: 'RecruitOS owner-authorized billing mutation routes are disabled.',
@@ -193,6 +199,8 @@ export default {
             error: 'The enabled Worker API route is missing required runtime configuration.',
             code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
             routeGroup: routeConfig.group,
+            missingBindings: routeConfig.missingBindings,
+            invalidBindings: routeConfig.invalidBindings,
           }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
         }
 
@@ -259,6 +267,8 @@ export default {
           error: 'The enabled Worker API route is missing required runtime configuration.',
           code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
           routeGroup: routeConfig.group,
+          missingBindings: routeConfig.missingBindings,
+          invalidBindings: routeConfig.invalidBindings,
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
 

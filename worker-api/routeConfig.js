@@ -275,6 +275,7 @@ const ROUTES = Object.freeze([
   {
     group: 'public-api',
     flag: 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
     matchesPath: (path) => isFamilyPath(path, '/api/v1') || isFamilyPath(path, '/api/integrations'),
     methodsForPath: publicApiMethods,
     requiredBindings: [],
@@ -283,9 +284,10 @@ const ROUTES = Object.freeze([
 
 /**
  * The single route-family registry for the current canonical Worker integration branch.
- * A disabled flag returns null so the explicit legacy rollback path remains
- * available. Once enabled, known paths with unsupported methods or malformed
- * path shapes are captured and cannot fall through to the upstream proxy.
+ * A disabled flag returns null unless reserveWhenDisabled marks a Worker-only
+ * route family. Reserved paths fail closed; other unported API families retain
+ * the explicit legacy rollback path. Enabled routes validate methods and paths
+ * before they can reach a native handler or the guarded upstream proxy.
  */
 export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, isPreview = false } = {}) {
   const candidates = normalizedPathCandidates(pathname);

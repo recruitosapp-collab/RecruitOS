@@ -383,7 +383,7 @@ test('invalid provider output releases the reservation instead of charging it', 
   const h = harness({ generate: async () => ({ text: '   ', provider: 'gemini' }) });
   const response = await handleAiGenerationRoute(request(jdInput()), { ...h, now: () => fixedNow });
   assert.equal(response.status, 502);
-  assert.equal((await response.json()).creditReservation, undefined);
+  assert.equal((await response.json()).creditReservation, 'released');
   assert.ok(h.events.includes('settle:failure'));
 });
 

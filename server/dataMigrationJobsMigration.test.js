@@ -144,9 +144,9 @@ test('data migration is registered in the canonical Worker dispatcher and owner-
   assert.match(worker, /encryptionKey: runtimeBindings\.documentEncryptionKey/);
   assert.match(worker, /createPrivateDocumentRepository/);
   assert.match(worker, /createBackupIntegrityService/);
-  assert.match(worker, /async scheduled\(controller, env, ctx\)/);
-  assert.match(worker, /purgeExpiredDataMigrationPayloads/);
-  assert.match(worker, /RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED/);
+  assert.doesNotMatch(worker, /async scheduled\(controller, env, ctx\)/);
+  assert.doesNotMatch(worker, /purgeExpiredDataMigrationPayloads/);
+  assert.doesNotMatch(worker, /RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED/);
   assert.match(routeConfig, /RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED/);
   assert.ok(legacyFallback.includes("WORKER_ONLY_PUBLIC_API_ROOTS"));
   assert.ok(legacyFallback.includes("'/api/integrations'"));
@@ -156,7 +156,7 @@ test('data migration is registered in the canonical Worker dispatcher and owner-
   assert.match(app, /Integrations & Data Migration/);
   assert.match(app, /DataMigrationPanel/);
   assert.match(app, /user\.isOwner/);
-  assert.ok(wrangler.includes('"crons": ["0 * * * *"]'));
+  assert.doesNotMatch(wrangler, /"crons"\s*:/);
 });
 
 test('database job RPC accepts every first-class portable entity type', () => {

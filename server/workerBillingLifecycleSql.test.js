@@ -124,7 +124,7 @@ test('base reservation derives included usage from ledger when snapshot legacy u
   const snapshotStart = aiEntitlement.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
   const snapshotEnd = aiEntitlement.indexOf('create or replace function public.recruitos_authorize_ai_processing', snapshotStart);
   const snapshot = aiEntitlement.slice(snapshotStart, snapshotEnd);
-  assert.match(snapshot, /v_prior_usage := 0/);
+  assert.match(snapshot, /v_prior_usage\s+integer\s*:=\s*0/);
 });
 
 

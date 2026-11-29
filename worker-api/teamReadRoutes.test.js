@@ -179,7 +179,7 @@ test('prevents removing owners, self, and members with direct reports', async ()
 
 test('rejects stale concurrent user updates without overwriting newer data', async () => {
   const h = harness();
-  h.stores.replaceUsers = async () => ({ saved: false, reason: 'conflict' });
+  h.stores.replaceUsersWithAudit = async () => ({ saved: false, reason: 'conflict' });
   const response = await handleTeamReadRoute(request('/api/users', 'POST', {
     name: 'New Recruiter', email: 'new@example.test', password: 'long-password-123', roleId: 'recruiter',
   }), h);

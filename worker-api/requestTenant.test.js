@@ -180,7 +180,7 @@ test('Preview tenant-backed APIs require a valid production tenant reference whe
     env: { RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE: 'true' },
     isPreview: true,
     previewTenantId: previewTenant,
-    productionTenantId,
+    productionTenantId: productionTenant,
   });
   assert.deepEqual(ready, { ok: true, tenantId: previewTenant, source: 'preview-binding' });
 });

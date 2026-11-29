@@ -9,8 +9,8 @@ const allModules = [
   'Reports', 'AI Assistant', 'Settings',
 ];
 
-function json(body, status = 200) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+function json(body, status = 200, extraHeaders = {}) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...extraHeaders } });
 }
 
 function cookieValue(request, name) {
@@ -274,8 +274,11 @@ export async function handleTeamReadRoute(request, { sessions, stores, now = () 
       || (input.canManageTeam !== undefined && typeof input.canManageTeam !== 'boolean')) {
       return json({ error: 'Role permission flags must be booleans.' }, 400);
     }
+    if (input.modules !== undefined && (!Array.isArray(input.modules) || input.modules.some((item) => !allModules.includes(item)))) {
+      return json({ error: 'Role includes an unknown module.' }, 400);
+    }
     const name = String(input.name || '').trim().slice(0, 80);
-    const modules = Array.isArray(input.modules) ? [...new Set(input.modules.filter((item) => allModules.includes(item)))] : [];
+    const modules = input.modules === undefined ? [] : [...new Set(input.modules)];
     if (!name || roles.some((role) => role.name.toLowerCase() === name.toLowerCase())) return json({ error: 'Enter a unique role name.' }, 400);
     const role = {
       id: globalThis.crypto.randomUUID(), name,

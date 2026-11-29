@@ -118,14 +118,16 @@ test('Worker invokes the fallback guard after native handlers and before origin 
   const source = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   const settingsDispatch = source.lastIndexOf('const nativeResponse = await handleSettingsRoute(request, { sessions, stores })');
   const guard = source.indexOf('legacyApiFallbackDisabledResponse(request, env)');
-  const originValidation = source.indexOf("if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin");
-  const upstreamFetch = source.indexOf('const upstreamResponse = await fetch(upstreamRequest)');
+  const originValidation = source.indexOf('if (isApiPath && configuredApiOrigin && !validApiOrigin');
+  const upstreamFetch = source.indexOf('const upstreamResponse = await fetch(forwardedRequest)');
   assert.ok(settingsDispatch >= 0 && guard > settingsDispatch);
   assert.ok(originValidation > guard);
   assert.ok(upstreamFetch > originValidation);
 });
 
-test('keeps the hard-coded Render origin available as the standby rollback path', () => {
+test('legacy rollback origin is explicit and never defaults to Render', () => {
   const source = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
-  assert.match(source, /const PRODUCTION_API_ORIGIN = 'https:\/\/recruitos-api\.onrender\.com'/);
+  assert.doesNotMatch(source, /https:\/\/recruitos-api\.onrender\.com/);
+  assert.match(source, /env\.RECRUITOS_API_ORIGIN/);
+  assert.match(source, /env\.RECRUITOS_PREVIEW_API_ORIGIN/);
 });

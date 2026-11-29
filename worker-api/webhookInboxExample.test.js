@@ -208,8 +208,8 @@ test('requires a server-configured consumer ID and a connect-capable PostgreSQL 
 
 test('receiver inbox schema enforces event and delivery uniqueness without storing payloads or secrets', () => {
   const sql = readFileSync(new URL('../examples/webhooks/postgres-inbox.sql', import.meta.url), 'utf8');
-  assert.match(sql, /PRIMARY KEY \\(consumer_id, event_id\\)/i);
-  assert.match(sql, /UNIQUE \\(consumer_id, delivery_id\\)/i);
+  assert.match(sql, /PRIMARY KEY\s*\(consumer_id,\s*event_id\)/i);
+  assert.match(sql, /UNIQUE\s*\(consumer_id,\s*delivery_id\)/i);
   const tableDefinition = sql.slice(sql.indexOf('CREATE TABLE'));
   assert.doesNotMatch(tableDefinition, /^\s*(?:payload|raw_body|signature|secret_ciphertext)\s+/im);
 });
