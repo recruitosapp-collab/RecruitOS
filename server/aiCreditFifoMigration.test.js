@@ -7,6 +7,7 @@ const sql = readFileSync(new URL('../supabase/migrations/20261128030000_recruito
 test('allocation history is tenant-scoped, RLS-forced and append-only', () => {
   assert.match(sql, /create table if not exists public\.ai_credit_reservation_allocations/);
   assert.match(sql, /foreign key \(tenant_id, reservation_id\)[\s\S]*references public\.ai_credit_reservations\(tenant_id, id\)/);
+  assert.match(sql, /foreign key \\(tenant_id, grant_ledger_entry_id\\)[\\s\\S]*references public\\.ai_credit_ledger\\(tenant_id, id\\)/);
   assert.match(sql, /alter table public\.ai_credit_reservation_allocations enable row level security/);
   assert.match(sql, /alter table public\.ai_credit_reservation_allocations force row level security/);
   assert.match(sql, /before update or delete on public\.ai_credit_reservation_allocations/);
