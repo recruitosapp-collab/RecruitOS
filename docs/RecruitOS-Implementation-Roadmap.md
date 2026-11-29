@@ -343,3 +343,23 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Redeploy the current Worker code snapshot to isolated RecruitOS Cloudflare staging and obtain an allowed HTTP smoke path; the previously recorded `7bb941c` preview predates the latest dispatcher change and is stale for this code.
 - [ ] Execute full Node tests, Vite build and oxlint in a complete local checkout; execute all four source-only atomic migrations in disposable PostgreSQL with rollback/concurrency tests.
 - [ ] Keep document routes default-off until generic CRUD metadata/audit atomicity and staged-file compensation are proven; PR #64's RPC covers only the consent-withdrawal batch endpoint.
+
+
+## P0 Public API v1 and Webhooks — current Worker integration
+
+- [x] Port the hashed API credential, owner-only key lifecycle, rate-limit RPC adapter, webhook subscription, HMAC delivery, retry/backoff and metadata-only delivery-log foundation onto the current Platform Foundation Worker branch.
+- [x] Register `public-api` in the single canonical route-family registry and dispatch it from the existing Worker switch; keep `/api/v1` and `/api/integrations` reserved as Worker-only paths when the flag is off (501, zero legacy proxy calls).
+- [x] Add exact method/path validation for versioned read routes and owner integration management routes.
+- [x] Keep production and Preview Supabase credentials, webhook encryption keys and allowed-host lists separate; reject Preview binding collisions.
+- [x] Add a one-minute Cron schedule with an explicit default-off delivery flag and exact environment selector.
+- [x] Require an exact environment-specific hostname allowlist at subscription creation and dispatch; remove actor identity from test webhook payloads.
+- [x] Add OpenAPI 3.1, integration/receiver documentation, example receiver with durable event/delivery replay protection, migration verification SQL and focused route/dispatcher tests.
+- [ ] Replay all three Public API/Webhook migrations in disposable PostgreSQL, verify rollback/reapply, RLS/grants, tenant FKs, unique idempotency, membership revocation and concurrent claims.
+- [ ] Run focused Public API, webhook and canonical Worker route tests plus full `npm test`, Vite build and oxlint in a complete checkout; do not consume GitHub Actions quota for duplicate validation.
+- [ ] Verify API-key creation/rotation/revocation, expiry, scopes, role/module/plan enforcement, atomic rate limits and two-tenant isolation with synthetic active-owner memberships only in isolated staging.
+- [ ] Complete signed webhook E2E for 2xx/4xx/5xx/timeouts, retry/backoff, secret rotation, replay rejection and duplicate event IDs.
+- [ ] Implement a Cloudflare-controlled egress gateway that pins DNS to approved public IPs and rejects private/reserved ranges; exact hostname allowlists alone do not eliminate DNS rebinding.
+- [ ] Port normalized resource-specific detail reads and specialized ATS/CRM lifecycle outbox hooks; the current public read adapter still uses bounded workspace snapshots and the generic outbox covers only workspace snapshot writes.
+- [ ] Implement an OAuth authorization/token issuer before describing client-credentials or OAuth issuance as available.
+- [ ] Add Admin > Integrations UI only after the API and route branch is merged and the owner/session membership model is accepted; the current increment exposes owner-only management APIs only.
+- [ ] Keep `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` and `RECRUITOS_WEBHOOK_DELIVERY_ENABLED` off in production until every acceptance gate is evidenced. Keep Render standby unchanged until the complete Cloudflare cutover gate passes.
