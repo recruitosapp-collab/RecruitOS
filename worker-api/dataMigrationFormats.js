@@ -183,9 +183,9 @@ function escapeCsvSpreadsheetFormula(value) {
   // Spreadsheet applications may ignore leading whitespace/control characters
   // before formula markers. Prefix the complete cell with an apostrophe so
   // CSV exports remain inert when opened directly in Excel/LibreOffice.
-  const startsWithControl = /^[\\u0000-\\u001f\\u007f]/u.test(text);
-  const firstMeaningful = text.replace(/^[\\s\\u0000-\\u001f\\u007f\\ufeff]+/u, '');
-  return startsWithControl || /^[=+\\-@＝＋－＠]/u.test(firstMeaningful) ? "'" + text : text;
+  const startsWithControl = /^[\u0000-\u001f\u007f]/u.test(text);
+  const firstMeaningful = text.replace(/^[\s\u0000-\u001f\u007f\ufeff]+/u, '');
+  return startsWithControl || /^[=+\-@＝＋－＠]/u.test(firstMeaningful) ? "'" + text : text;
 }
 
 export function serializeCsv(records) {
