@@ -19,7 +19,7 @@ Gemini currently accepts only a tenant-owned requirement ID. The Worker re-reads
 
 Candidate matching, CV parsing and recruitment email generation remain local-only. They are intentionally rejected by the Gemini route until candidate prompts can be built from tenant-owned server records and tied to a verified candidate-consent workflow. This avoids letting a client label arbitrary candidate data with an unrelated consent reference.
 
-The AIAssistant UI exposes separate Local Ollama and Gemini modes. Local tasks continue to use `/api/ai/generate`; Gemini mode is limited to job descriptions. A workspace owner must explicitly acknowledge tenant-level external processing before a Gemini request is sent. The UI records an opaque acknowledgement reference and its hash; it does not claim that this replaces any separate customer or candidate consent evidence required by the workspace.
+The AIAssistant UI exposes separate Local Ollama and Gemini modes. Local tasks continue to use `/api/ai/generate`; Gemini mode is limited to job descriptions. A workspace owner must explicitly acknowledge tenant-level external processing before a Gemini request is sent. A cached `users.isOwner` value is only a UI/routing hint: when the session snapshot says owner, the Worker also calls `recruitos_assert_ai_consent_owner` before allowing owner-only consent access or the owner permission bypass. A stale owner snapshot therefore fails closed if the active `workspace_memberships.role_key` is no longer `owner`. The UI records an opaque acknowledgement reference and its hash; it does not claim that this replaces any separate customer or candidate consent evidence required by the workspace.
 
 AI output is an editable draft. The handler does not change candidates, send email, rank/reject people, or trigger consequential workflows.
 
@@ -40,7 +40,7 @@ AI output is an editable draft. The handler does not change candidates, send ema
 4. `recruitos_authorize_ai_processing` verifies tenant-level external-AI consent and writes a metadata-only audit event. Candidate references are always empty for this JD-only endpoint.
 5. Gemini generates the draft from server-constructed structured fields.
 6. `recruitos_ai_credit_settle_versioned` commits usage before the draft is returned; provider/consent failures release the reservation.
-7. `recruitos_ai_credit_refund` provides a tenant-locked, full, idempotent refund for an already committed generation. Owner-approved refund route/UI is a subsequent increment.
+7. `recruitos_ai_credit_refund` provides a tenant-locked, full, idempotent refund for an already committed generation. Migration `20261129194000` makes this RPC reuse the same transaction-locked active-owner assertion as consent mutations; an owner-approved refund route/UI remains a subsequent increment.
 
 ## Database dependency
 
@@ -51,8 +51,9 @@ Apply only in disposable PostgreSQL staging, after the current Platform Foundati
 3. `20261129191000_recruitos_ai_credit_ledger_semantics.sql`.
 4. `20261129192000_recruitos_worker_ai_entitlement_consent.sql`.
 5. `20261129193000_recruitos_worker_ai_tenant_consent.sql`.
+6. `20261129194000_recruitos_ai_credit_refund_owner_guard.sql`.
 
-The migrations create proposed plans/plan_versions/subscriptions foundations, immutable AI entitlement snapshots, tenant-bound consent/audit tables, reservation-to-snapshot linkage, versioned RPC wrappers and refund RPC. They do not seed or publish commercial plan values. Without a published plan version/subscription and explicit tenant consent, AI generation fails closed.
+The migrations create proposed plans/plan_versions/subscriptions foundations, immutable AI entitlement snapshots, tenant-bound consent/audit tables, reservation-to-snapshot linkage, versioned RPC wrappers and an owner-guarded refund RPC. They do not seed or publish commercial plan values. Without a published plan version/subscription and explicit tenant consent, AI generation fails closed.
 
 ## Current gates
 
