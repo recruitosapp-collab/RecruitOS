@@ -1,7 +1,7 @@
 # RecruitOS Release / Configuration Matrix
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Current source snapshot: `3646e7486f0aea5381bea4b5c607eb523ddf1c7d` (139 commits ahead of `main`, 0 behind).  
+Current source snapshot: `50939eed93b766d8f3078f9e520bfd6b83f6e7ba` (143 commits ahead of `main`, 0 behind).  
 Production branch: `main` only.
 
 ## Production vs Preview
@@ -43,6 +43,16 @@ Production branch: `main` only.
 - `ASSETS` bound to `./dist`
 
 No secret values belong in this file or in chat. Inspect existing bindings in the RecruitOS Cloudflare account before requesting any Preview-only credential.
+
+## Demo workflow correctness
+
+- Interview metrics count only `Scheduled` records and accept `date`, `scheduledAt` or legacy `interviewDate` fields.
+- Dashboard recent activity removes exact duplicates, filters invalid timestamps and keeps the newest five events.
+- Interview scheduling includes an optional requirement selector and carries the selected requirement ID into the interview record.
+- Collections accept only `Sent`, `Partially Paid` or `Overdue` invoices; a Draft-only workspace gets an explicit approve-and-send empty state.
+- Vendor navigation count and directory use the same workspace vendor collection.
+- Report metric formatting renders empty/non-numeric values as an em dash instead of `NaN`.
+- Document writes use the API; private-file rollback logic is present, but live Preview storage acceptance is still pending.
 
 ## Worker and document safety
 
