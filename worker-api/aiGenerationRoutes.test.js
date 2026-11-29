@@ -32,7 +32,11 @@ function harness(overrides = {}) {
   const roles = overrides.roles || [
     { id: 'owner', name: 'Agency Owner', modules: ['AI Assistant'], canEdit: true },
   ];
-  const data = { users: overrides.users === undefined ? [actor] : overrides.users, roles };
+  const data = {
+    users: overrides.users === undefined ? [actor] : overrides.users,
+    roles,
+    workspace: overrides.workspace === undefined ? { requirements: [{ id: 'req-1', role: 'Senior Recruiter', skills: 'ATS, sourcing', experience: '5-8 years', location: 'Delhi', description: 'Build recruitment workflows.' }] } : overrides.workspace,
+  };
   const stores = {
     async readStore(key) {
       events.push('read:' + key);
@@ -113,10 +117,7 @@ function harness(overrides = {}) {
   return { events, data, stores, sessions, credits, consent, entitlements, provider, now: () => fixedNow };
 }
 
-const jdInput = (overrides = {}) => ({
-  task: 'jd', jobTitle: 'Senior Recruiter', skills: 'ATS, sourcing', experience: '5-8 years',
-  location: 'Delhi', idempotencyKey: generationId, ...overrides,
-});
+const jdInput = (overrides = {}) => ({ task: 'jd', requirementId: 'req-1', idempotencyKey: generationId, ...overrides });
 
 test('unmatched paths and the legacy local Ollama endpoint are not handled by Gemini', async () => {
   const h = harness();
@@ -226,6 +227,7 @@ test('successful structured JD generation reserves, audits, calls Gemini and set
   const providerInput = h.events.find((item) => item?.providerInput)?.providerInput;
   assert.match(providerInput.prompt, /JOB TITLE\nSenior Recruiter/);
   assert.match(providerInput.prompt, /SKILLS\nATS, sourcing/);
+  assert.match(providerInput.prompt, /EXISTING REQUIREMENT DESCRIPTION\nBuild recruitment workflows/);
   assert.equal(h.events.filter((item) => typeof item === 'string' && ['reserve', 'consent:authorize', 'provider:generate', 'settle:success'].includes(item)).join(','), 'reserve,consent:authorize,provider:generate,settle:success');
 });
 
@@ -244,14 +246,21 @@ test('Gemini rejects free-form prompts and candidate references even for JD task
   const h = harness();
   const response = await handleAiGenerationRoute(request(jdInput({ prompt: 'Paste any candidate CV here.', subjectRefs: [snapshotId] })), h);
   assert.equal(response.status, 400);
-  assert.equal((await response.json()).code, 'GEMINI_STRUCTURED_INPUT_REQUIRED');
+  assert.equal((await response.json()).code, 'GEMINI_RECORD_BOUND_INPUT_REQUIRED');
   assert.equal(h.events.includes('reserve'), false);
 });
 
-test('Gemini rejects personal contact data in structured job-description fields', async () => {
-  const h = harness();
-  const response = await handleAiGenerationRoute(request(jdInput({ skills: 'Contact candidate at candidate@example.test' })), h);
+test('Gemini rejects personal contact data in the tenant-owned requirement record', async () => {
+  const h = harness({ workspace: { requirements: [{ id: 'req-1', role: 'Senior Recruiter', skills: 'Contact candidate at candidate@example.test' }] } });
+  const response = await handleAiGenerationRoute(request(jdInput()), h);
   assert.equal(response.status, 400);
+  assert.equal(h.events.includes('reserve'), false);
+});
+
+test('Gemini resolves requirement IDs only inside the authenticated tenant workspace', async () => {
+  const h = harness();
+  const response = await handleAiGenerationRoute(request(jdInput({ requirementId: 'other-tenant-requirement' })), h);
+  assert.equal(response.status, 404);
   assert.equal(h.events.includes('reserve'), false);
 });
 
