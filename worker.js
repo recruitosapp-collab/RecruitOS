@@ -165,6 +165,14 @@ export default {
         code: 'GEMINI_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
+    if (routeConfig?.group === 'local-ai-compat' && !routeConfig.enabled) {
+      return Response.json({
+        error: 'Local Ollama cannot run inside a Cloudflare Worker or reach your device. Use the separately consented Gemini job-description flow, or run RecruitOS with a local backend and Ollama.',
+        code: 'LOCAL_AI_PROVIDER_UNAVAILABLE',
+        provider: 'local-ollama',
+        edgeRuntime: true,
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     if (routeConfig?.group === 'cashfree-billing' && !routeConfig.enabled) {
       return Response.json({
         error: 'RecruitOS Cashfree sandbox Worker routes are disabled.',
@@ -350,6 +358,15 @@ export default {
               consent: credits,
               entitlements: credits,
               provider,
+            });
+            break;
+          }
+          case 'local-ai-compat': {
+            const credits = createAiCreditReservationRepository(repositoryConfig);
+            nativeResponse = await handleAiGenerationRoute(request, {
+              sessions,
+              stores,
+              credits,
             });
             break;
           }
