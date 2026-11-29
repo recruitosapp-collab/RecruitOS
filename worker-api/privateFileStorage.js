@@ -136,10 +136,10 @@ export function createPrivateDocumentRepository({
   return Object.freeze({
     async write(dataUrl, stableId = null) {
       const { mimeType, data } = parseDataUrl(dataUrl);
-      const key = await keyPromise;
-      const payload = await encryptFile(data, key, cryptoImpl);
       const id = stableId == null ? randomUUID() : String(stableId).trim().toLowerCase();
       if (!UUID_PATTERN.test(id)) throw new Error('Invalid private document reference.');
+      const key = await keyPromise;
+      const payload = await encryptFile(data, key, cryptoImpl);
       const path = await objectPath(id);
       await request(objectUrl(path), {
         method: 'POST',
