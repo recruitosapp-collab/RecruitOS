@@ -24,6 +24,7 @@ as $$
 declare
   v_entry public.ai_credit_ledger%rowtype;
   v_duplicate boolean := false;
+  v_admin_balance bigint := 0;
   v_reason text := pg_catalog.btrim(p_reason);
 begin
   if p_tenant_id is null
@@ -67,6 +68,15 @@ begin
       or v_entry.reason is distinct from v_reason
       or v_entry.actor_id is distinct from p_actor_id then
       raise exception 'AI credit adjustment idempotency key conflict' using errcode = '23505';
+    end if;
+  end if;
+
+  if not v_duplicate then
+    select coalesce(sum(credits_delta), 0)::bigint into v_admin_balance
+    from public.ai_credit_ledger
+    where tenant_id = p_tenant_id and bucket = 'admin';
+    if v_admin_balance < 0 then
+      raise exception 'Admin AI credit balance cannot become negative' using errcode = '23514';
     end if;
   end if;
 
