@@ -93,7 +93,9 @@ function dataMigrationMethods(path) {
 }
 
 function aiGenerationMethods(path) {
-  return path === '/api/ai/generate' ? ['POST'] : null;
+  if (path === '/api/ai/gemini/generate') return ['POST'];
+  if (path === '/api/ai/gemini/consent') return ['GET', 'POST'];
+  return null;
 }
 
 function publicApiMethods(path) {
@@ -159,9 +161,9 @@ const ROUTES = Object.freeze([
   },
   {
     group: 'ai-generation',
-    flag: 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED',
+    flag: 'RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED',
     reserveWhenDisabled: true,
-    matchesPath: (path) => path === '/api/ai/generate',
+    matchesPath: (path) => path === '/api/ai/gemini/generate' || path === '/api/ai/gemini/consent',
     methodsForPath: aiGenerationMethods,
     requiredBindings: [],
   },
@@ -226,7 +228,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_SETUP_TOKEN' : 'RECRUITOS_SETUP_TOKEN');
   }
   const invalidBindings = [];
-  if (route.group === 'ai-generation') {
+  if (route.group === 'ai-generation' && canonicalPath === '/api/ai/gemini/generate') {
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_GEMINI_API_KEY' : 'GEMINI_API_KEY');
   }
   if (route.group === 'data-migration') {
