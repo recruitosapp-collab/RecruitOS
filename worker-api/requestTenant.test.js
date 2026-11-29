@@ -161,6 +161,30 @@ test('Platform Admin, readiness and Cashfree webhooks cannot select tenant conte
   }
 });
 
+test('Preview tenant-backed APIs require a valid production tenant reference when the release guard is enabled', () => {
+  for (const productionTenantId of ['', 'not-a-uuid']) {
+    const result = resolveRequestTenant({
+      request: makeRequest(),
+      env: { RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE: 'true' },
+      isPreview: true,
+      previewTenantId: previewTenant,
+      productionTenantId,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 503);
+    assert.equal(result.code, 'PRODUCTION_TENANT_BINDING_MISSING');
+  }
+
+  const ready = resolveRequestTenant({
+    request: makeRequest(),
+    env: { RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE: 'true' },
+    isPreview: true,
+    previewTenantId: previewTenant,
+    productionTenantId,
+  });
+  assert.deepEqual(ready, { ok: true, tenantId: previewTenant, source: 'preview-binding' });
+});
+
 test('tenant selection requires a valid Preview binding before it can be enabled', () => {
   const result = resolveRequestTenant({
     request: makeRequest('/api/workspace', selectedTenant),

@@ -516,6 +516,63 @@ test('stable Preview API health is served natively with its isolated tenant and 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('Preview edge-config health reports non-secret binding readiness without exposing values', async () => {
+  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const productionTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const previewOrigin = 'https://' + stablePreviewHost;
+  const secret = 'preview-service-role-do-not-return';
+  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
+    RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+    RECRUITOS_TENANT_ID: productionTenantId,
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview-project.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: secret,
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.runtime, 'cloudflare-workers');
+  assert.equal(body.tenantSource, 'preview');
+  assert.equal(body.tenantIsolationReady, true);
+  assert.equal(body.healthReady, true);
+  assert.equal(body.authReady, true);
+  assert.equal(body.supabaseUrlValid, true);
+  assert.equal(body.allowedOriginConfigured, true);
+  assert.equal(body.legacyFallbackDisabled, true);
+  assert.equal(JSON.stringify(body).includes(secret), false);
+  assert.equal(JSON.stringify(body).includes('preview-project.supabase.co'), false);
+});
+
+test('Preview diagnostics keep liveness ready but tenant-backed routes blocked without a production tenant reference', async () => {
+  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const previewOrigin = 'https://' + stablePreviewHost;
+  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health'), {
+    RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.tenantSource, 'missing-production-tenant');
+  assert.equal(body.tenantIsolationReady, false);
+  assert.equal(body.healthReady, true);
+  assert.equal(body.authReady, false);
+  assert.ok(body.missingBindings.includes('RECRUITOS_TENANT_ID'));
+  assert.ok(body.missingBindings.includes('RECRUITOS_PREVIEW_SUPABASE_URL'));
+});
+
+test('Preview edge-config diagnostics are GET-only', async () => {
+  const previewOrigin = 'https://' + stablePreviewHost;
+  const response = await worker.fetch(new Request(previewOrigin + '/api/edge-config-health', { method: 'POST' }), {});
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get('allow'), 'GET');
+  assert.deepEqual(await response.json(), { error: 'Method not allowed.' });
+});
+
 test('native health rejects a disallowed Origin before tenant validation', async () => {
   const response = await worker.fetch(new Request('https://' + productionHost + '/api/health', {
     headers: { Origin: 'https://evil.example.test', 'x-tenant-id': 'wrong-tenant' },

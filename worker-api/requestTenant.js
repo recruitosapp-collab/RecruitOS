@@ -35,6 +35,10 @@ export function resolveRequestTenant({
   if (isPreview && !configuredPreviewTenantId) {
     return failure(503, 'PREVIEW_TENANT_BINDING_MISSING', 'The isolated Preview tenant is not configured.');
   }
+  if (isPreview && env.RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE === 'true'
+    && !configuredProductionTenantId) {
+    return failure(503, 'PRODUCTION_TENANT_BINDING_MISSING', 'Preview tenant isolation requires a valid production tenant reference.');
+  }
   if (!isPreview && !configuredProductionTenantId) {
     return failure(503, 'PRODUCTION_TENANT_BINDING_MISSING', 'The production tenant is not configured.');
   }

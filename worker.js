@@ -14,6 +14,7 @@ import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
 import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
+import { buildPreviewDiagnostics } from './worker-api/previewDiagnostics.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -102,6 +103,21 @@ export default {
     }
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
       && incomingUrl.hostname !== PRODUCTION_HOST;
+
+    if (isPreviewHost && incomingUrl.pathname === '/api/edge-config-health') {
+      if (request.method !== 'GET') {
+        return Response.json({ error: 'Method not allowed.' }, {
+          status: 405,
+          headers: { 'Allow': 'GET', 'Cache-Control': 'no-store' },
+        });
+      }
+      return Response.json(buildPreviewDiagnostics(
+        env,
+        incomingUrl.origin,
+        previewBindingCollision(env),
+        PRODUCTION_API_ORIGIN,
+      ), { headers: { 'Cache-Control': 'no-store' } });
+    }
 
     if (isPreviewHost) {
       const isolationError = previewBindingCollision(env);
