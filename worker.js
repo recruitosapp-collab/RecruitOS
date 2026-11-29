@@ -3,7 +3,8 @@ import { createSessionRepository } from './worker-api/sessionStore.js'
 import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
-import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
+import { handleAiGenerationRoute, handleAiModelsRoute, handleAiResumeExtractionRoute } from './worker-api/aiGenerationRoutes.js'
+import { handleAiConsentRoute } from './worker-api/aiConsentRoutes.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
 import { handleAiCreditAdjustmentRoute } from './worker-api/aiCreditAdjustmentRoutes.js'
 import { handleAiCreditRefundRoute } from './worker-api/aiCreditRefundRoutes.js'
@@ -163,7 +164,13 @@ export default {
         code: 'DATA_MIGRATION_ROUTES_DISABLED',
       }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (['ai-generation', 'ai-billing-reserved', 'billing-lifecycle', 'cashfree-webhook',
+    if (routeConfig?.group === 'ai-consent' && !routeConfig.enabled) {
+      return Response.json({
+        error: 'Worker AI consent management is disabled in this environment.',
+        code: 'AI_CONSENT_ROUTES_DISABLED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (['ai-generation', 'ai-resume-extraction', 'ai-billing-reserved', 'billing-lifecycle', 'cashfree-webhook',
       'ai-credit-refund', 'ai-credit-adjustment', 'billing-read'].includes(routeConfig?.group)
       && !routeConfig.enabled) {
       return Response.json({
@@ -332,20 +339,43 @@ export default {
           case 'settings':
             nativeResponse = await handleSettingsRoute(request, { sessions, stores });
             break;
+          case 'ai-consent': {
+            const consent = createAiCreditReservationRepository(repositoryConfig);
+            nativeResponse = await handleAiConsentRoute(request, {
+              sessions,
+              stores,
+              consent,
+              cryptoImpl: globalThis.crypto,
+            });
+            break;
+          }
           case 'ai-generation': {
             const credits = createAiCreditReservationRepository(repositoryConfig);
             const provider = createGeminiProvider({
               apiKey: runtimeBindings.geminiApiKey,
               model: runtimeBindings.geminiModel,
             });
-            nativeResponse = await handleAiGenerationRoute(request, {
-              sessions,
-              stores,
-              credits,
-              consent: credits,
-              entitlements: credits,
-              provider,
-            });
+            if (incomingUrl.pathname === '/api/ai/models') {
+              nativeResponse = await handleAiModelsRoute(request, {
+                sessions,
+                stores,
+                provider,
+                capabilities: { resumeTextExtraction: true },
+              });
+            } else {
+              nativeResponse = await handleAiGenerationRoute(request, {
+                sessions,
+                stores,
+                credits,
+                consent: credits,
+                entitlements: credits,
+                provider,
+              });
+            }
+            break;
+          }
+          case 'ai-resume-extraction': {
+            nativeResponse = await handleAiResumeExtractionRoute(request, { sessions, stores });
             break;
           }
           case 'billing-lifecycle':
