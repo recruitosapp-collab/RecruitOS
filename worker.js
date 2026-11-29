@@ -114,7 +114,7 @@ export default {
       return Response.json({
         error: 'RecruitOS Data Migration Worker routes are disabled.',
         code: 'DATA_MIGRATION_ROUTES_DISABLED',
-      }, { status: 501, headers: { 'Cache-Control': 'no-store' });
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
     }
 
     const routeConfig = resolveEnabledRouteConfig({
