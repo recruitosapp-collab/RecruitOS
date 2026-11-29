@@ -283,3 +283,48 @@ test('workspace details return null for missing workspace and audit view is tena
   assert.equal(audit.action, 'view_workspace_details');
   assert.equal(audit.target_tenant_id, '11111111-1111-4111-8111-111111111111');
 });
+
+
+test('updates workspace controls through one owner-checked atomic RPC and verifies the audit result', async () => {
+  const targetTenantId = '22222222-2222-4222-8222-222222222222';
+  const auditEventId = '33333333-3333-4333-8333-333333333333';
+  const controls = { tenant_id: targetTenantId, status: 'suspended', feature_overrides: { crm: false }, reason: 'policy review' };
+  let captured;
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ controls, auditEventId });
+    },
+  });
+  const result = await repository.updateWorkspaceControls({
+    targetTenantId, actorEmail: ' OWNER@EXAMPLE.TEST ', status: 'suspended',
+    featureOverrides: { crm: false }, reason: 'policy review',
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_platform_admin_update_workspace_controls');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_actor_email: 'owner@example.test',
+    p_target_tenant_id: targetTenantId,
+    p_status: 'suspended',
+    p_feature_overrides: { crm: false },
+    p_reason: 'policy review',
+  });
+  assert.equal(captured.init.headers.Authorization, 'Bearer server-only-test-key');
+  assert.deepEqual(result, { controls, auditEventId });
+});
+
+test('invalid workspace feature overrides and missing reasons do not call the database', async () => {
+  let called = false;
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return Response.json({}); },
+  });
+  const common = { targetTenantId: '22222222-2222-4222-8222-222222222222', actorEmail: 'owner@example.test' };
+  await assert.rejects(repository.updateWorkspaceControls({
+    ...common, featureOverrides: { unknownFeature: true }, reason: 'policy review',
+  }), TypeError);
+  await assert.rejects(repository.updateWorkspaceControls({
+    ...common, status: 'suspended',
+  }), TypeError);
+  assert.equal(called, false);
+});

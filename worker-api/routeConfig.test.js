@@ -629,7 +629,7 @@ test('platform-admin read routes are opt-in and unported paths are reserved', ()
   });
   assert.equal(controlsWrite.group, 'platform-admin');
   assert.equal(controlsWrite.pathSupported, true);
-  assert.equal(controlsWrite.methodAllowed, false);
+  assert.equal(controlsWrite.methodAllowed, true);
 
   const details = resolveEnabledRouteConfig({
     pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/details',

@@ -13,8 +13,9 @@ function harness({
   workspaces = [],
   failList = false,
   failAudit = false,
+  failControlsUpdate = false,
 } = {}) {
-  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [], workspaceLists: 0, audits: [], controls: [], controlsAudits: [], workspaceAudit: [] };
+  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [], workspaceLists: 0, audits: [], controls: [], controlsAudits: [], controlUpdates: [], workspaceAudit: [] };
   return {
     calls,
     sessions: {
@@ -39,6 +40,14 @@ function harness({
         calls.audits.push(input);
         if (failAudit) throw new Error('audit unavailable');
         return true;
+      },
+      async updateWorkspaceControls(input) {
+        calls.controlUpdates.push(input);
+        if (failControlsUpdate) throw new Error('atomic controls update unavailable');
+        return {
+          controls: { tenant_id: input.targetTenantId, status: input.status || 'active', feature_overrides: input.featureOverrides || {}, reason: input.reason || null },
+          auditEventId: '33333333-3333-4333-8333-333333333333',
+        };
       },
       async getWorkspaceControls(targetTenantId) {
         calls.controls.push(targetTenantId);
@@ -69,6 +78,13 @@ function request(path = '/api/platform-admin/status', cookie = 'recruitos_sessio
   return new Request('https://recruitos.example' + path, {
     method: 'GET',
     headers: { ...(cookie ? { Cookie: cookie } : {}), ...(origin ? { Origin: origin } : {}) },
+  });
+}
+function patchRequest(path, body, origin = 'https://recruitos.example') {
+  return new Request('https://recruitos.example' + path, {
+    method: 'PATCH',
+    headers: { Cookie: 'recruitos_session=valid-token', ...(origin ? { Origin: origin } : {}), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
 }
 
@@ -220,4 +236,45 @@ test('reads aggregate workspace details and records the platform-admin view', as
   assert.deepEqual(await response.json(), { details: { workspace: { id, name: 'Alpha' } } });
   assert.equal(h.calls.details, id);
   assert.deepEqual(h.calls.detailsAudit, { actorEmail: actor.email, targetTenantId: id });
+});
+
+
+test('PATCH workspace controls uses the authenticated platform-admin email and one atomic audited repository call', async () => {
+  const h = harness();
+  const targetTenantId = '22222222-2222-4222-8222-222222222222';
+  const response = await handlePlatformAdminRoute(patchRequest('/api/platform-admin/workspaces/' + targetTenantId + '/controls', {
+    status: 'suspended', featureOverrides: { crm: false }, reason: 'policy review',
+  }), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(h.calls.controlUpdates, [{
+    targetTenantId, actorEmail: actor.email, status: 'suspended',
+    featureOverrides: { crm: false }, reason: 'policy review',
+  }]);
+  assert.equal(h.calls.controlsAudits.length, 0);
+});
+
+test('PATCH workspace controls rejects non-admins, cross-origin requests and client-supplied actor fields', async () => {
+  const target = '/api/platform-admin/workspaces/22222222-2222-4222-8222-222222222222/controls';
+  const nonAdmin = harness({ isPlatformAdmin: false });
+  assert.equal((await handlePlatformAdminRoute(patchRequest(target, { status: 'suspended', reason: 'policy review' }), nonAdmin)).status, 403);
+  assert.equal(nonAdmin.calls.controlUpdates.length, 0);
+
+  const crossOrigin = harness();
+  assert.equal((await handlePlatformAdminRoute(patchRequest(target, { status: 'suspended', reason: 'policy review' }, 'https://evil.example'), crossOrigin)).status, 403);
+  assert.equal(crossOrigin.calls.controlUpdates.length, 0);
+
+  const spoofedActor = harness();
+  assert.equal((await handlePlatformAdminRoute(patchRequest(target, {
+    status: 'suspended', reason: 'policy review', actorEmail: 'attacker@example.test',
+  }), spoofedActor)).status, 400);
+  assert.equal(spoofedActor.calls.controlUpdates.length, 0);
+});
+
+test('PATCH workspace controls fails closed when the atomic database RPC is unavailable', async () => {
+  const h = harness({ failControlsUpdate: true });
+  const response = await handlePlatformAdminRoute(patchRequest('/api/platform-admin/workspaces/22222222-2222-4222-8222-222222222222/controls', {
+    status: 'suspended', reason: 'policy review',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.calls.controlUpdates.length, 1);
 });
