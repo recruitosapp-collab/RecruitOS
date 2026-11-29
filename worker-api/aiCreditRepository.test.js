@@ -27,6 +27,61 @@ test('consent authorization sends only opaque references and metadata to its RPC
   const result = await repository.authorizeAndAudit({ actorId: actor, generationId: generation, task: 'cv', provider: 'gemini', purpose: 'external_ai_processing', subjectRefs: [snapshot] });
   assert.equal(result.allowed, true); const body = JSON.parse(call.init.body); assert.deepEqual(body.p_subject_refs, [snapshot]); assert.equal('prompt' in body, false); assert.equal('content' in body, false);
 });
+test('reads only the authenticated tenant external-AI consent snapshot', async () => {
+  let call;
+  const repository = create(async (url, init) => {
+    call = { url: String(url), init };
+    return Response.json({ tenant: { status: 'granted', consentVersion: 'recruitos-external-ai-v1', grantedAt: '2026-11-29T00:00:00Z', withdrawnAt: null, updatedAt: '2026-11-29T00:00:00Z' }, candidate: null });
+  });
+  const result = await repository.readConsent({ actorId: actor });
+  assert.equal(result.status, 'granted');
+  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_read_ai_processing_consent');
+  const body = JSON.parse(call.init.body);
+  assert.equal(body.p_tenant_id, tenant);
+  assert.equal(body.p_actor_id, actor);
+  assert.equal(body.p_subject_ref, null);
+});
+
+test('tenant consent mutation hashes evidence and request metadata and pins the actor', async () => {
+  let call;
+  const repository = create(async (url, init) => {
+    call = { url: String(url), init };
+    return Response.json({ allowed: true, duplicate: false, status: 'granted', consentVersion: 'recruitos-external-ai-v1', auditReference: reservation });
+  });
+  const result = await repository.setConsent({
+    actorId: actor, action: 'grant', consentVersion: 'recruitos-external-ai-v1',
+    evidenceRef: 'workspace-owner-ack:123e4567-e89b-42d3-a456-426614174000',
+    idempotencyKey: 'consent:123e4567-e89b-42d3-a456-426614174000',
+  });
+  assert.equal(result.status, 'granted');
+  assert.equal(call.url, 'https://example.supabase.co/rest/v1/rpc/recruitos_set_ai_processing_consent');
+  const body = JSON.parse(call.init.body);
+  assert.equal(body.p_tenant_id, tenant);
+  assert.equal(body.p_actor_id, actor);
+  assert.equal(body.p_scope, 'tenant');
+  assert.equal(body.p_subject_ref, null);
+  assert.equal(body.p_action, 'grant');
+  assert.equal(body.p_evidence_ref, 'workspace-owner-ack:123e4567-e89b-42d3-a456-426614174000');
+  assert.match(body.p_evidence_ref_hash, /^[0-9a-f]{64}$/);
+  assert.match(body.p_request_hash, /^[0-9a-f]{64}$/);
+  assert.equal('prompt' in body, false);
+  assert.equal('content' in body, false);
+});
+
+test('tenant consent mutation rejects invalid actions and idempotency keys before RPC', async () => {
+  let calls = 0;
+  const repository = create(async () => { calls += 1; return Response.json({}); });
+  await assert.rejects(repository.setConsent({
+    actorId: actor, action: 'delete', consentVersion: 'v1',
+    evidenceRef: 'owner-ack:123', idempotencyKey: 'consent:12345678',
+  }));
+  await assert.rejects(repository.setConsent({
+    actorId: actor, action: 'grant', consentVersion: 'v1',
+    evidenceRef: 'owner-ack:123', idempotencyKey: 'bad key',
+  }));
+  assert.equal(calls, 0);
+});
+
 test('reservation uses only the immutable snapshot identifier, not caller-supplied credit amounts', async () => {
   let call;
   const repository = create(async (url, init) => { call = { url: String(url), init }; return Response.json({ allowed: true, duplicate: false, status: 'reserved', reservationId: reservation, bucket: 'included', check: { limit: 50, used: 2, remaining: 47 } }); });
