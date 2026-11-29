@@ -565,6 +565,23 @@ test('public v1 invoice and collection lists use bounded finance registry views'
   assert.equal(collectionContext.workspaceReads, 0);
 });
 
+test('finance list reads fail closed on a stale projection without workspace fallback', async () => {
+  for (const [resource, scope, module] of [
+    ['invoices', 'invoices:read', 'Invoices'],
+    ['collections', 'collections:read', 'Collections'],
+  ]) {
+    const context = makeRegistryContext({
+      scope, module, method: 'listFinanceRegistry',
+      page: { rows: [], total: 0, page: 1, pageSize: 25, projectionReady: false, source: 'workspace_compatibility' },
+    });
+    const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/' + resource, {
+      headers: { Authorization: bearer },
+    }), context);
+    assert.equal(response.status, 503);
+    assert.equal(context.workspaceReads, 0);
+  }
+});
+
 test('placement and invoice free-text search requires candidate PII scope before any registry read', async () => {
   for (const [resource, scope, module, method] of [
     ['placements', 'placements:read', 'Placements', 'listPlacementRegistry'],
