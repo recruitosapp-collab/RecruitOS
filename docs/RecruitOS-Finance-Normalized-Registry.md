@@ -1,6 +1,6 @@
 # RecruitOS normalized invoice and collection-follow-up registry
 
-Status: source migration and bounded API read replacement committed for review; not applied to any database.
+Status: source persistence and normalized API read migrations committed for review; neither migration has been applied to any database.
 
 ## Persistence model
 
@@ -23,20 +23,21 @@ The existing endpoints are unchanged:
 - `GET /api/v1/invoices`
 - `GET /api/v1/collections`
 
-The existing service-role RPC signatures remain stable, but their implementations now read normalized tables. Invoice balance is calculated from the base total, issued debit/credit notes and active (Recorded) payment allocations. Voided payments do not reduce the invoice balance. Collection records are read from the immutable payment ledger and joined to normalized follow-up metadata.
+The existing service-role RPC signatures remain stable, but their implementations now read normalized tables. Invoice `balance` is calculated from the base total, issued debit/credit notes and active (Recorded) payment allocations. `creditBalance` separately reflects an issued credit-note amount beyond invoice gross, matching the Finance UI. Voided payments do not reduce outstanding balance. Collection records are read from the immutable payment ledger and joined to normalized follow-up metadata.
 
-If the workspace row timestamp does not match `recruitos_finance_registry_state`, list reads return an explicit empty incomplete marker and detail reads return HTTP 503 through the existing Worker adapter. There is no finance full-workspace fallback.
+If the workspace row timestamp does not match `recruitos_finance_registry_state`, list/detail RPCs return an explicit incomplete marker and the Worker returns HTTP 503. Finance list and detail routes never load the full workspace as a fallback.
 
 ## Security and release gates
 
 - All tables have RLS enabled and direct privileges revoked from `public`, `anon`, `authenticated` and `service_role`; Worker reads/writes use fixed-tenant, service-role-only RPCs.
 - All read RPCs verify the tenant and service role.
 - Issued invoice base facts and line items are immutable. Credit/debit adjustments use monotonic approval and append-only history.
-- Payment allocation totals are rechecked against adjusted invoice gross before the workspace transaction commits.
+- Payment allocations remain tied to immutable payment receipts and a validated tenant/invoice foreign key; credit notes may create a separate credit balance without rewriting the receipt ledger.
 - Preflight returns counts and issue codes only; it does not return invoice/client names.
 - Postflight is read-only.
 - Rollback is disposable-staging-only and requires `recruitos.allow_disposable_finance_rollback=true`; after rollback, reapply the prior finance read migrations.
 
-Migration: `supabase/migrations/20261129110000_recruitos_normalized_invoice_collection_registry.sql`.
+Persistence migration: `supabase/migrations/20261129110000_recruitos_normalized_invoice_collection_registry.sql`.
+Read RPC migration: `supabase/migrations/20261129120000_recruitos_normalized_finance_api_reads.sql`.
 
 Do not apply to shared or production Supabase. First replay the full ordered migration chain in disposable PostgreSQL, inspect preflight blockers, verify backfill counts, exercise invoice/adjustment/payment/follow-up transactions, run rollback and reapply, then run signed-in two-tenant Worker API tests.
