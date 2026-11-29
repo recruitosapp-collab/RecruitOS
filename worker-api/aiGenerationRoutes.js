@@ -94,6 +94,12 @@ function safeJobDescriptionField(value, name, max, required = false) {
   return normalized;
 }
 
+function safeRequirementDescription(value) {
+  if (value == null) return '';
+  if (typeof value !== 'string') throw new TypeError('Requirement description must be text.');
+  return safeJobDescriptionField(value.replace(/\s+/g, ' '), 'Requirement description', 4_000);
+}
+
 /**
  * Worker-native Gemini route. Candidate-bearing prompts are deliberately not
  * accepted here: Gemini currently receives only structured, non-candidate JD
@@ -197,25 +203,40 @@ export async function handleAiGenerationRoute(request, {
       code: 'GEMINI_CANDIDATE_TASKS_DISABLED',
     }, 409);
   }
-  if (input.prompt !== undefined || input.subjectRefs !== undefined || input.candidateIds !== undefined) {
-    return json({ error: 'Gemini job-description generation accepts structured fields only; free-form prompts and candidate references are not accepted.', code: 'GEMINI_STRUCTURED_INPUT_REQUIRED' }, 400);
+  if (['prompt', 'subjectRefs', 'candidateIds', 'jobTitle', 'skills', 'experience', 'location'].some((key) => input[key] !== undefined)) {
+    return json({ error: 'Gemini job-description generation accepts a tenant-owned requirement ID only; free-form prompts and client-supplied content are not accepted.', code: 'GEMINI_RECORD_BOUND_INPUT_REQUIRED' }, 400);
   }
+  const requirementId = typeof input.requirementId === 'string' ? input.requirementId.trim() : '';
+  if (!requirementId || requirementId.length > 128 || /[\r\n]/.test(requirementId)) {
+    return json({ error: 'Select a valid tenant-owned requirement.', code: 'GEMINI_REQUIREMENT_REQUIRED' }, 400);
+  }
+  let workspace;
+  try { workspace = await stores.readStore('workspace'); }
+  catch { return json({ error: 'Tenant workspace data is unavailable.', code: 'GEMINI_WORKSPACE_UNAVAILABLE' }, 503); }
+  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) || !Array.isArray(workspace.requirements)) {
+    return json({ error: 'Tenant requirements are unavailable.', code: 'GEMINI_REQUIREMENTS_UNAVAILABLE' }, 503);
+  }
+  const requirement = workspace.requirements.find((item) => String(item?.id ?? '') === requirementId);
+  if (!requirement) return json({ error: 'Requirement was not found in this workspace.' }, 404);
 
   let jobTitle;
   let skills;
   let experience;
   let location;
+  let description;
   try {
-    jobTitle = safeJobDescriptionField(input.jobTitle, 'Job title', 200, true);
-    skills = safeJobDescriptionField(input.skills, 'Skills', 3_000);
-    experience = safeJobDescriptionField(input.experience, 'Experience', 200);
-    location = safeJobDescriptionField(input.location, 'Location', 200);
+    jobTitle = safeJobDescriptionField(String(requirement.role || requirement.title || ''), 'Job title', 200, true);
+    const skillValue = Array.isArray(requirement.skills) ? requirement.skills.join(', ') : String(requirement.skills || '');
+    skills = safeJobDescriptionField(skillValue, 'Skills', 3_000);
+    experience = safeJobDescriptionField(String(requirement.experience || ''), 'Experience', 200);
+    location = safeJobDescriptionField(String(requirement.location || ''), 'Location', 200);
+    description = safeRequirementDescription(requirement.description || '');
   } catch {
-    return json({ error: 'Provide a valid job title, skills, experience and location without personal contact data.' }, 400);
+    return json({ error: 'The selected requirement contains invalid or personal contact data and cannot be sent to Gemini.' }, 400);
   }
   const prompt = [
     'Write an inclusive, clear, non-discriminatory recruitment job description.',
-    'Do not invent company facts, benefits, compensation, or legal requirements.',
+    'Use only the tenant-owned requirement fields supplied below. Do not invent company facts, benefits, compensation, or legal requirements.',
     'Mark missing specifics as [Confirm]. Use sections: About the role, Responsibilities, Required qualifications, Preferred qualifications, Location and compensation details.',
     'Keep it editable and concise.',
     '',
@@ -230,6 +251,9 @@ export async function handleAiGenerationRoute(request, {
     '',
     'LOCATION',
     location || '[Confirm location]',
+    '',
+    'EXISTING REQUIREMENT DESCRIPTION',
+    description || '[Confirm responsibilities and role context]',
   ].join('\n');
 
   const headerKey = String(request.headers.get('idempotency-key') || '').trim();
