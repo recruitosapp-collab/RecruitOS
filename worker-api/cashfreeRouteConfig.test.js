@@ -16,15 +16,30 @@ const sandbox = {
 };
 const flag = 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED';
 
-test('Cashfree routes are reserved but disabled by default', () => {
-  const result = resolveEnabledRouteConfig({
-    pathname: '/api/billing/cashfree/checkout',
+test('checkout and top-up stay reserved while the disabled Worker webhook retains Node parity', () => {
+  for (const pathname of ['/api/billing/cashfree/checkout', '/api/billing/cashfree/ai-topups']) {
+    const result = resolveEnabledRouteConfig({ pathname, method: 'POST', env: prod });
+    assert.equal(result.group, 'cashfree-billing');
+    assert.equal(result.enabled, false);
+    assert.equal(result.ready, false);
+  }
+
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/webhook',
+    method: 'POST',
+    env: prod,
+  }), null);
+});
+
+test('encoded webhook paths remain captured as malformed while checkout stays reserved', () => {
+  const malformed = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/%77ebhook',
     method: 'POST',
     env: prod,
   });
-  assert.equal(result.group, 'cashfree-billing');
-  assert.equal(result.enabled, false);
-  assert.equal(result.ready, false);
+  assert.equal(malformed.group, 'cashfree-billing');
+  assert.equal(malformed.enabled, false);
+  assert.equal(malformed.pathSupported, false);
 });
 
 test('Cashfree sandbox routes require explicit flag, sandbox mode and required credentials', () => {
