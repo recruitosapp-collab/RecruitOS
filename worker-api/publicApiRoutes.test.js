@@ -139,8 +139,8 @@ test('candidate PII is excluded unless the separate PII scope is granted', async
   assert.equal(candidate.phone, '+911234567890');
 });
 
-test('API key management requires an owner session and returns the raw token once', async () => {
-  const context = makeContext();
+test('API key management requires an owner session and does not depend on webhook egress policy', async () => {
+  const context = makeContext({ env: {} });
   const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/api-keys', {
     method: 'POST',
     headers: { Cookie: 'recruitos_session=' + 's'.repeat(43), Origin: 'https://app.recruitos.test', 'Content-Type': 'application/json' },
