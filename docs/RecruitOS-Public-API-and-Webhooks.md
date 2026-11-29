@@ -84,7 +84,7 @@ Available read scopes:
 - recruiters:read
 - vendors:read
 
-The selected workspace role must also include the corresponding module. Tenant plan entitlements are checked server-side. Browser tenant selectors are rejected on `/api/v1`: both `x-recruitos-tenant-id` and the legacy `x-tenant-id` headers, as well as tenant-selector query parameters, are rejected. Tenant identity is derived only from the authenticated credential row. The credential is also bound to its creator's active workspace membership; suspending/deleting that membership or changing its role revokes the creator's API keys and webhook subscriptions.
+The selected workspace role must also include the corresponding module. Tenant plan entitlements are checked server-side. Browser tenant selectors are rejected on `/api/v1`: both `x-recruitos-tenant-id` and the legacy `x-tenant-id` headers, as well as tenant-selector query parameters, are rejected. Tenant identity is derived only from the authenticated credential row. The credential is also bound to its creator's active workspace membership; suspending/deleting that membership or changing its role revokes the creator's API keys, derived OAuth access tokens and webhook subscriptions.
 
 ### Owner-only credential management
 

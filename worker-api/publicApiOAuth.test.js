@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { handlePublicApiRoute } from './publicApiRoutes.js';
 import { resolveEnabledRouteConfig } from './routeConfig.js';
+import { isWorkerOnlyPublicApiPath, legacyApiFallbackDisabledResponse } from './legacyFallback.js';
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
 const clientId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -231,6 +232,14 @@ test('OAuth token endpoint is registered as POST only in the existing default-of
     env: { ...env, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'false' },
   });
   assert.equal(disabled, null);
+});
+
+test('OAuth token endpoint remains Worker-only and never falls through to the legacy proxy', async () => {
+  const path = '/api/integrations/oauth/token';
+  assert.equal(isWorkerOnlyPublicApiPath(path), true);
+  const response = legacyApiFallbackDisabledResponse(new Request('https://api.recruitos.test' + path), {});
+  assert.equal(response.status, 501);
+  assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED');
 });
 
 test('OAuth migration binds access tokens to their client and cascades client revocation', async () => {

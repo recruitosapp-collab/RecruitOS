@@ -183,42 +183,42 @@ Both migrations use SECURITY DEFINER with pinned `search_path = pg_catalog, pg_t
 
 ### API credential tables
 
-- \`public.recruitos_public_api_keys\`: tenant-scoped credential metadata, SHA-256 secret hash, non-secret prefix, credential type, environment, role, scopes, creator, rate limit, expiry, last-use and revocation timestamps. Raw bearer tokens are never stored. OAuth access-token rows include \`client_key_id\`, a self-reference to the owner-issued API client key.
-- \`public.recruitos_public_api_rate_limits\`: atomic per-tenant/per-key minute buckets and request counters; token issuance consumes the parent client key's bucket.
-- \`public.recruitos_integration_audit_events\`: owner actions for API key, OAuth token and webhook lifecycle; metadata only, never raw secrets or secret hashes.
+- `public.recruitos_public_api_keys`: tenant-scoped credential metadata, SHA-256 secret hash, non-secret prefix, credential type, environment, role, scopes, creator, rate limit, expiry, last-use and revocation timestamps. Raw bearer tokens are never stored. OAuth access-token rows include `client_key_id`, a self-reference to the owner-issued API client key.
+- `public.recruitos_public_api_rate_limits`: atomic per-tenant/per-key minute buckets and request counters; token issuance consumes the parent client key's bucket.
+- `public.recruitos_integration_audit_events`: owner actions for API key, OAuth token and webhook lifecycle; metadata only, never raw secrets or secret hashes.
 
 ### OAuth 2.0 client credentials
 
-- Endpoint: \`POST /api/integrations/oauth/token\`, using HTTP Basic client authentication and \`application/x-www-form-urlencoded\` \`grant_type=client_credentials\`.
-- The UUID portion of an owner-issued \`ros_live_\` or \`ros_test_\` API key is \`client_id\`; its one-time 43-character random secret portion is \`client_secret\`. The secret is SHA-256 hashed before the service-role RPC and is never placed in the form body.
-- Requested scopes can only narrow the client key scopes. Candidate PII still requires both \`candidates:read\` and \`candidates:pii:read\`.
-- Access tokens are opaque \`ros_oauth_\` Bearer credentials with a maximum one-hour lifetime, capped by the parent client key expiry. No refresh token or authorization-code grant is issued.
-- The token row inherits tenant, environment, role, scopes and rate limit. Its \`client_key_id\` binds it to the parent client; parent key rotation/revocation cascades token revocation in the same database transaction and writes metadata-only audit events.
+- Endpoint: `POST /api/integrations/oauth/token`, using HTTP Basic client authentication and `application/x-www-form-urlencoded` `grant_type=client_credentials`.
+- The UUID portion of an owner-issued `ros_live_` or `ros_test_` API key is `client_id`; its one-time 43-character random secret portion is `client_secret`. The secret is SHA-256 hashed before the service-role RPC and is never placed in the form body.
+- Requested scopes can only narrow the client key scopes. Candidate PII still requires both `candidates:read` and `candidates:pii:read`.
+- Access tokens are opaque `ros_oauth_` Bearer credentials with a maximum one-hour lifetime, capped by the parent client key expiry. No refresh token or authorization-code grant is issued.
+- The token row inherits tenant, environment, role, scopes and rate limit. Its `client_key_id` binds it to the parent client; parent key rotation/revocation cascades token revocation in the same database transaction and writes metadata-only audit events.
 - The owner API-key directory lists client keys only, not transient access tokens. Authentication rechecks the parent client, active owner membership and active owner snapshot on each request.
 
 ### Webhook tables
 
-- \`public.recruitos_webhook_subscriptions\`: tenant/environment-scoped endpoint, event allowlist, active/revoked state, encrypted signing-secret ciphertext, IV, key version and SHA-256 fingerprint.
-- \`public.recruitos_webhook_events\`: idempotent tenant-scoped outbox with minimized event payload and resource identity.
-- \`public.recruitos_webhook_deliveries\`: per-subscription delivery queue, stable event/delivery IDs, attempt count, next-attempt time, claim token/lease and terminal status.
-- \`public.recruitos_webhook_delivery_attempts\`: append-only delivery metadata (HTTP status, duration, safe error code); no response bodies or signing secrets.
+- `public.recruitos_webhook_subscriptions`: tenant/environment-scoped endpoint, event allowlist, active/revoked state, encrypted signing-secret ciphertext, IV, key version and SHA-256 fingerprint.
+- `public.recruitos_webhook_events`: idempotent tenant-scoped outbox with minimized event payload and resource identity.
+- `public.recruitos_webhook_deliveries`: per-subscription delivery queue, stable event/delivery IDs, attempt count, next-attempt time, claim token/lease and terminal status.
+- `public.recruitos_webhook_delivery_attempts`: append-only delivery metadata (HTTP status, duration, safe error code); no response bodies or signing secrets.
 
 ### Service-role RPC surface
 
 Credential lifecycle/authentication:
-\`recruitos_assert_integration_owner\`, \`recruitos_verify_integration_owner\`, \`recruitos_create_public_api_key\`, \`recruitos_list_public_api_keys\`, \`recruitos_rotate_public_api_key\`, \`recruitos_revoke_public_api_key\`, \`recruitos_authenticate_public_api_credential\`, \`recruitos_issue_oauth_access_token\`, \`recruitos_revoke_oauth_tokens_for_client\`, \`recruitos_consume_public_api_rate_limit\`.
+`recruitos_assert_integration_owner`, `recruitos_verify_integration_owner`, `recruitos_create_public_api_key`, `recruitos_list_public_api_keys`, `recruitos_rotate_public_api_key`, `recruitos_revoke_public_api_key`, `recruitos_authenticate_public_api_credential`, `recruitos_issue_oauth_access_token`, `recruitos_revoke_oauth_tokens_for_client`, `recruitos_consume_public_api_rate_limit`.
 
 Webhook lifecycle/delivery:
-\`recruitos_create_webhook_subscription\`, \`recruitos_list_webhook_subscriptions\`, \`recruitos_rotate_webhook_secret\`, \`recruitos_revoke_webhook_subscription\`, \`recruitos_enqueue_webhook_event\`, \`recruitos_claim_due_webhook_deliveries\`, \`recruitos_complete_webhook_delivery\`, \`recruitos_list_webhook_deliveries\`.
+`recruitos_create_webhook_subscription`, `recruitos_list_webhook_subscriptions`, `recruitos_rotate_webhook_secret`, `recruitos_revoke_webhook_subscription`, `recruitos_enqueue_webhook_event`, `recruitos_claim_due_webhook_deliveries`, `recruitos_complete_webhook_delivery`, `recruitos_list_webhook_deliveries`.
 
-Functions use SECURITY DEFINER with pinned \`search_path = pg_catalog, pg_temp\`, explicit schema qualification, and execution revoked from public/anon/authenticated then granted only to \`service_role\`. Owner RPCs require an active \`workspace_memberships\` owner row and active owner user snapshot. API credential authentication rejects revoked/expired credentials, inactive or demoted creator membership, environment mismatch, and an OAuth token whose parent client is inactive, expired, differently owned or has narrower scopes. The Worker enforces role/module and plan entitlements after credential authentication.
+Functions use SECURITY DEFINER with pinned `search_path = pg_catalog, pg_temp`, explicit schema qualification, and execution revoked from public/anon/authenticated then granted only to `service_role`. Owner RPCs require an active `workspace_memberships` owner row and active owner user snapshot. API credential authentication rejects revoked/expired credentials, inactive or demoted creator membership, environment mismatch, and an OAuth token whose parent client is inactive, expired, differently owned or has narrower scopes. The Worker enforces role/module and plan entitlements after credential authentication.
 
 ### Migration order and release status
 
-1. \`20261128160000_recruitos_public_api_credentials.sql\`
-2. \`20261128161000_recruitos_webhook_delivery.sql\`
-3. \`20261128162000_recruitos_webhook_workspace_outbox_trigger.sql\`
-4. \`20261129160000_recruitos_integration_owner_membership_check.sql\`
-5. \`20261129182000_recruitos_oauth_client_credentials.sql\`
+1. `20261128160000_recruitos_public_api_credentials.sql`
+2. `20261128161000_recruitos_webhook_delivery.sql`
+3. `20261128162000_recruitos_webhook_workspace_outbox_trigger.sql`
+4. `20261129160000_recruitos_integration_owner_membership_check.sql`
+5. `20261129182000_recruitos_oauth_client_credentials.sql`
 
 These migrations are source-only and unapplied. Replay and rollback in disposable PostgreSQL, then verify RLS/grants, membership locking, key rotation atomicity, parent-token revocation, rate-limit concurrency, outbox rollback, delivery leases and two-tenant isolation before any environment flag is enabled. The current generic outbox trigger observes workspace snapshot writes only; specialized normalized lifecycle transactions require their own direct outbox hooks.
