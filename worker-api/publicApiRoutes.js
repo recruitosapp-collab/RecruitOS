@@ -1231,8 +1231,7 @@ async function handleWebhookManagement(request, context) {
       tenantId, subscriptionId: testDelivery[1].toLowerCase(), eventId,
       eventType: 'test.ping', resourceType: 'webhook_subscription', resourceId: testDelivery[1].toLowerCase(),
       idempotencyKey: 'test:' + eventId,
-      // A ping is a transport check, not an audit event. Keep actor identity in
-      // the owner-only integration audit table, never in the receiver payload.
+      // A ping is a transport check. Never attach owner/session identity to the receiver payload.
       payload: { message: 'RecruitOS webhook test delivery.' },
     });
     return json({ ok: true, queued: Number(queued?.queued) || 0, event_id: eventId }, 202);
