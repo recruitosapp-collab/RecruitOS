@@ -126,23 +126,12 @@ test('workspace listing accepts exactly 10,000 rows and rejects any additional r
   const rows = Array.from({ length: 10_000 }, (_, index) => ({
     id: 'tenant-' + index, name: 'Workspace ' + index, created_at: '2026-11-01T00:00:00Z', updated_at: null,
   }));
-  const makeRepository = (extra) => createPlatformAdminRepository({
-    ...config,
-    fetchImpl: async (url) => {
-      const parsed = new URL(url);
-      if (parsed.pathname === '/rest/v1/agencies') {
-        const range = parsed.searchParams.get('range');
-        return Response.json([]);
-      }
-      return Response.json([]);
-    },
-  });
   let offsetCalls = 0;
   const exact = createPlatformAdminRepository({
     ...config,
     fetchImpl: async (url, init) => {
-      const range = init.headers.Range;
-      const start = Number(range.split('-')[0]);
+      if (new URL(url).pathname !== '/rest/v1/agencies') return Response.json([]);
+      const start = Number(init.headers.Range.split('-')[0]);
       offsetCalls += 1;
       if (start >= 10_000) return Response.json([]);
       return Response.json(rows.slice(start, start + 500));
@@ -154,6 +143,7 @@ test('workspace listing accepts exactly 10,000 rows and rejects any additional r
   const overflow = createPlatformAdminRepository({
     ...config,
     fetchImpl: async (url, init) => {
+      if (new URL(url).pathname !== '/rest/v1/agencies') return Response.json([]);
       const start = Number(init.headers.Range.split('-')[0]);
       if (start >= 10_000) return Response.json([{ id: 'overflow', name: 'Overflow' }]);
       return Response.json(rows.slice(start, start + 500));
