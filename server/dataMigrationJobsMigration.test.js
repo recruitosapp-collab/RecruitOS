@@ -149,3 +149,11 @@ test('data migration is registered inside the public integrations route family w
   assert.match(integrationsUi, /tab === 'data-migration'/);
   assert.ok(wrangler.includes('"crons": ["* * * * *", "0 * * * *"]'));
 });
+
+test('database job RPC accepts submissions as a first-class portable entity', () => {
+  const start = sql.indexOf('if p_entity_type is not null and p_entity_type not in (');
+  assert.ok(start >= 0, 'entity allowlist must exist in the job creation RPC');
+  const end = sql.indexOf(') then', start);
+  assert.ok(end > start, 'entity allowlist must be complete');
+  assert.match(sql.slice(start, end), /'submissions'/);
+});
