@@ -236,15 +236,3 @@ grant execute on function public.recruitos_get_finance_workspace_record(uuid,tex
 
 comment on function public.recruitos_list_finance_workspace_registry(uuid,text,text,text,text,text,text,text,text,text,date,date,date,date,integer,integer) is 'Tenant-scoped paginated finance read from normalized invoices, invoice items, adjustments, payments and collection follow-ups.';
 comment on function public.recruitos_get_finance_workspace_record(uuid,text,text) is 'Returns one exact tenant-scoped normalized invoice or payment/collection detail projection.';
- then
-    raise exception using errcode = '22023', message = 'A finance amount is invalid.';
-  end if;
-  v_amount := p_value::numeric;
-  if v_amount < 0 or (not p_allow_zero and v_amount = 0)
-    or v_amount > 99999999999999.99 then
-    raise exception using errcode = '22023', message = 'A finance amount is outside the supported range.';
-  end if;
-  return round(v_amount * 100)::bigint;
-end;
-$function$;
-
