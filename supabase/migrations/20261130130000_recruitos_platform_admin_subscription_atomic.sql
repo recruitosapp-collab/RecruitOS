@@ -92,11 +92,15 @@ begin
   end if;
 
   v_billing := coalesce(v_settings -> 'billing', '{}'::jsonb);
-  if pg_catalog.jsonb_typeof(v_billing) is distinct from 'object' then
+  if v_billing = 'null'::jsonb then
+    v_billing := '{}'::jsonb;
+  elsif pg_catalog.jsonb_typeof(v_billing) is distinct from 'object' then
     raise exception 'Workspace billing settings are invalid' using errcode = '22023';
   end if;
   v_subscription := coalesce(v_billing -> 'subscription', '{}'::jsonb);
-  if pg_catalog.jsonb_typeof(v_subscription) is distinct from 'object' then
+  if v_subscription = 'null'::jsonb then
+    v_subscription := '{}'::jsonb;
+  elsif pg_catalog.jsonb_typeof(v_subscription) is distinct from 'object' then
     raise exception 'Workspace subscription is invalid' using errcode = '22023';
   end if;
   v_now_iso := pg_catalog.to_char(v_now at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
@@ -131,15 +135,19 @@ begin
       'updatedAt', v_now_iso
     );
   elsif p_action = 'extend_trial' then
-    if v_subscription ->> 'status' <> 'trialing'
+    if v_subscription ->> 'status' is distinct from 'trialing'
       or coalesce(v_subscription ->> 'trialEndsAt', '') = '' then
       raise exception 'Only an active trial can be extended' using errcode = '22023';
     end if;
     begin
-      v_trial_end := (v_subscription ->> 'trialEndsAt')::timestamptz + pg_catalog.make_interval(days => p_trial_days);
+      v_trial_end := (v_subscription ->> 'trialEndsAt')::timestamptz;
     exception when others then
       raise exception 'Workspace trial end date is invalid' using errcode = '22023';
     end;
+    if v_trial_end <= v_now then
+      raise exception 'Only an unexpired trial can be extended' using errcode = '22023';
+    end if;
+    v_trial_end := v_trial_end + pg_catalog.make_interval(days => p_trial_days);
     v_trial_end_iso := pg_catalog.to_char(v_trial_end at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
     v_subscription := v_subscription || pg_catalog.jsonb_build_object(
       'trialEndsAt', v_trial_end_iso,
@@ -157,8 +165,17 @@ begin
       'updatedAt', v_now_iso
     );
   else
-    if v_subscription ->> 'status' <> 'trialing' then
+    if v_subscription ->> 'status' is distinct from 'trialing'
+      or coalesce(v_subscription ->> 'trialEndsAt', '') = '' then
       raise exception 'Only an active trial can be ended' using errcode = '22023';
+    end if;
+    begin
+      v_trial_end := (v_subscription ->> 'trialEndsAt')::timestamptz;
+    exception when others then
+      raise exception 'Workspace trial end date is invalid' using errcode = '22023';
+    end;
+    if v_trial_end <= v_now then
+      raise exception 'Only an unexpired trial can be ended' using errcode = '22023';
     end if;
     v_subscription := v_subscription || pg_catalog.jsonb_build_object(
       'status', 'free', 'planId', 'free', 'billingInterval', null,

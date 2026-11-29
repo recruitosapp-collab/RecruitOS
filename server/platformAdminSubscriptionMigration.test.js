@@ -20,6 +20,9 @@ test('platform-admin subscription migration validates transitions and records an
   assert.match(migration, /p_trial_days < 1 or p_trial_days > 30/);
   assert.match(migration, /Only an active trial can be extended/);
   assert.match(migration, /Only an active trial can be ended/);
+  assert.match(migration, /Only an unexpired trial can be extended/);
+  assert.match(migration, /Only an unexpired trial can be ended/);
+  assert.match(migration, /is distinct from 'trialing'/);
   assert.match(migration, /insert into public\.workspace_stores/);
   assert.match(migration, /insert into public\.platform_admin_audit_events/);
   assert.match(migration, /revoke all on function public\.recruitos_platform_admin_update_workspace_subscription/);
