@@ -20,7 +20,7 @@ Ahead / behind: **189 / 0**. `main` remains the sole Production branch.
 | Tenant references | Production tenant remains on Production | Preview tenant UUID is valid and distinct from the non-secret Production tenant reference |
 | Allowed origin | Existing Production configuration; unchanged | Stable Preview URL configured |
 | Health route | Existing Production configuration; unchanged | Enabled in Preview configuration |
-| Supabase / authentication | Production environment; untouched | No Preview Supabase URL or service-role secret configured; login and tenant-backed CRUD are not ready |
+| Supabase / authentication | Production environment; untouched | Connected Supabase account exposes one RecruitOS project and zero development branches; no isolated Preview project/branch was found, so it was not used. No Preview URL or service-role secret configured; login and tenant-backed CRUD are not ready |
 | Documents / encryption | Production environment; untouched | Preview document encryption key and private-storage credentials absent |
 | Backup / restore | Existing Node path retained | Backup export flag disabled; restore not implemented natively |
 | Billing / Cashfree | Existing Production path untouched | Billing and Cashfree flags disabled; no sandbox credentials configured |
