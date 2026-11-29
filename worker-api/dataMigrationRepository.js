@@ -75,8 +75,11 @@ function chunkPlaintext(kind, payload) {
     if (!payload || typeof payload.base64 !== 'string') throw new Error('File migration chunk payload is invalid.');
     return { encoding: 'base64', bytes: decodeBase64(payload.base64) };
   }
-  if (kind === 'preview' || kind === 'errors') {
-    if (!payload || !Array.isArray(payload.items)) throw new Error(kind === 'errors' ? 'Validation error chunk payload is invalid.' : 'Preview migration chunk payload is invalid.');
+  if (kind === 'preview' || kind === 'errors' || kind === 'attachments') {
+    if (!payload || !Array.isArray(payload.items)) {
+      const label = kind === 'errors' ? 'Validation error' : kind === 'attachments' ? 'Attachment manifest' : 'Preview';
+      throw new Error(label + ' migration chunk payload is invalid.');
+    }
     return { encoding: 'json', bytes: new TextEncoder().encode(canonicalJson(payload.items)) };
   }
   throw new Error('Unsupported data migration chunk kind.');
@@ -90,7 +93,7 @@ function chunkAdditionalData(context) {
   const checksum = String(context?.checksum || '').trim().toLowerCase();
   const encoding = String(context?.encoding || '');
   if (!UUID_PATTERN.test(tenantId) || !UUID_PATTERN.test(jobId)
-    || !['source','preview','artifact','errors'].includes(kind)
+    || !['source','preview','artifact','errors','attachments'].includes(kind)
     || !Number.isInteger(index) || index < 0 || index >= 1000
     || !/^[0-9a-f]{64}$/.test(checksum) || !['base64','json'].includes(encoding)) {
     throw new Error('Migration chunk authentication context is invalid.');
@@ -147,7 +150,7 @@ async function decryptChunk(kind, encrypted, checksum, key, cryptoImpl, context)
     if (encrypted.encoding !== 'base64') throw new Error('Stored file chunk encoding is invalid.');
     payload = { base64: encodeBase64(plaintext) };
     checksumBytes = plaintext;
-  } else if (kind === 'preview' || kind === 'errors') {
+  } else if (kind === 'preview' || kind === 'errors' || kind === 'attachments') {
     if (encrypted.encoding !== 'json') throw new Error('Stored JSON chunk encoding is invalid.');
     let items;
     try { items = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)); }
@@ -280,7 +283,7 @@ export function createDataMigrationRepository({
     async appendChunk(jobId, kind, index, checksum, payload, actorUserId) {
       const normalizedJobId = String(jobId || '').trim().toLowerCase();
       const normalizedChecksum = String(checksum || '').trim().toLowerCase();
-      if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors'].includes(kind)
+      if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors','attachments'].includes(kind)
         || !Number.isInteger(index) || index < 0 || index >= 1000
         || !/^[0-9a-f]{64}$/.test(normalizedChecksum)) {
         throw new Error('Migration chunk authentication context is invalid.');
@@ -306,7 +309,7 @@ export function createDataMigrationRepository({
 
     async readChunks(jobId, kind, afterIndex = -1, limit = 100, actorUserId) {
       const normalizedJobId = String(jobId || '').trim().toLowerCase();
-      if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors'].includes(kind)) {
+      if (!UUID_PATTERN.test(normalizedJobId) || !['source','preview','artifact','errors','attachments'].includes(kind)) {
         throw new Error('Unsupported data migration chunk context.');
       }
       const actor = normalizeActorUserId(actorUserId);
