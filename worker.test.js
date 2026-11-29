@@ -4,6 +4,7 @@ import worker from './worker.js'
 
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
+const stablePreviewHost = 'recruitos-platform-preview.recruitos-app.workers.dev'
 
 
 test('Preview health endpoints fail closed when production credentials are present', async () => {
@@ -486,6 +487,32 @@ test('native health mirrors Node Origin and configured x-tenant-id checks withou
     assert.deepEqual(await response.json(), { status: 'ok' });
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('stable Preview API health is served natively with its isolated tenant and allowed origin', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Preview API health must not contact an upstream'); };
+  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const previewOrigin = 'https://' + stablePreviewHost;
+  try {
+    const response = await worker.fetch(new Request(previewOrigin + '/api/health', {
+      headers: { Origin: previewOrigin, 'x-tenant-id': tenantId },
+    }), {
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+      RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+      RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+      ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-recruitos-api-runtime'), 'cloudflare-worker');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { status: 'ok' });
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
 

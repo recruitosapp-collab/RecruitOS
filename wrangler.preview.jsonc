@@ -6,12 +6,16 @@
   "vars": {
     "RECRUITOS_DISABLE_LEGACY_API_FALLBACK": "true",
     "RECRUITOS_PREVIEW_TENANT_ID": "6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43",
-    "RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED": "true"
+    "RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED": "true",
+    "RECRUITOS_PREVIEW_ALLOWED_ORIGINS": "https://recruitos-platform-preview.recruitos-app.workers.dev"
   },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api", "/api/*"],
+    "run_worker_first": [
+      "/api",
+      "/api/*"
+    ],
     "not_found_handling": "single-page-application"
   }
 }
