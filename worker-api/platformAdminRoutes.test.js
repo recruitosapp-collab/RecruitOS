@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handlePlatformAdminRoute } from './platformAdminRoutes.js';
+
+const actor = { id: '11111111-1111-4111-8111-111111111111', email: 'owner@example.test', active: true };
+const expiresAt = Date.now() + 60_000;
+
+function harness({ session = { userId: actor.id, expiresAt }, users = [actor], isPlatformAdmin = true, failRegistry = false } = {}) {
+  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [] };
+  return {
+    calls,
+    sessions: {
+      async get(token) { calls.sessionReads += 1; calls.token = token; return session; },
+      async revoke(token) { calls.revoked.push(token); },
+    },
+    stores: {
+      async readStore(key) { calls.storeReads += 1; calls.storeKey = key; return users; },
+    },
+    repository: {
+      async isPlatformAdmin(email) {
+        calls.registry.push(email);
+        if (failRegistry) throw new Error('registry unavailable');
+        return isPlatformAdmin;
+      },
+    },
+  };
+}
+
+function request(path = '/api/platform-admin/status', cookie = 'recruitos_session=valid-token', origin = 'https://recruitos.example') {
+  return new Request('https://recruitos.example' + path, {
+    method: 'GET',
+    headers: { ...(cookie ? { Cookie: cookie } : {}), ...(origin ? { Origin: origin } : {}) },
+  });
+}
+
+test('requires a session before reading the platform-admin registry', async () => {
+  const h = harness();
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/status', ''), h);
+  assert.equal(response.status, 401);
+  assert.equal(h.calls.registry.length, 0);
+  assert.equal(h.calls.storeReads, 0);
+});
+
+test('returns the authenticated user platform-admin status without exposing registry data', async () => {
+  const h = harness();
+  const response = await handlePlatformAdminRoute(request(), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { enabled: true, isPlatformAdmin: true, email: actor.email });
+  assert.equal(h.calls.storeKey, 'users');
+  assert.deepEqual(h.calls.registry, [actor.email]);
+});
+
+test('returns false for an authenticated non-platform-admin user', async () => {
+  const h = harness({ isPlatformAdmin: false });
+  const response = await handlePlatformAdminRoute(request(), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { enabled: true, isPlatformAdmin: false, email: actor.email });
+});
+
+test('rejects a mismatched Origin before session or registry access', async () => {
+  const h = harness();
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/status', 'recruitos_session=valid-token', 'https://attacker.example'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.calls.sessionReads, 0);
+  assert.equal(h.calls.registry.length, 0);
+});
+
+test('expires missing or expired durable sessions without querying platform admins', async () => {
+  const h = harness({ session: { userId: actor.id, expiresAt: Date.now() - 1 } });
+  const response = await handlePlatformAdminRoute(request(), h);
+  assert.equal(response.status, 401);
+  assert.match(response.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal(h.calls.registry.length, 0);
+});
+
+test('revokes a session when the tenant user is inactive', async () => {
+  const h = harness({ users: [{ ...actor, active: false }] });
+  const response = await handlePlatformAdminRoute(request(), h);
+  assert.equal(response.status, 401);
+  assert.deepEqual(h.calls.revoked, ['valid-token']);
+  assert.equal(h.calls.registry.length, 0);
+});
+
+test('fails closed when the platform-admin registry is unavailable', async () => {
+  const h = harness({ failRegistry: true });
+  const response = await handlePlatformAdminRoute(request(), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.calls.registry.length, 1);
+});
