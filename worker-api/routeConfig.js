@@ -70,6 +70,28 @@ function teamMethods(path) {
   return null;
 }
 
+function dataMigrationMethods(path) {
+  const jobs = '/api/integrations/data-migration/jobs';
+  if (path === jobs) return ['GET', 'POST'];
+  const prefix = jobs + '/';
+  if (!path.startsWith(prefix)) return null;
+  const match = /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/(events|errors|chunks|preview|commit|download|cancel))?$/i.exec(path.slice(prefix.length));
+  if (!match || (match[2] && match[2] !== match[2].toLowerCase())) return null;
+  switch (match[2] || '') {
+    case 'events':
+    case 'errors':
+    case 'download':
+      return ['GET'];
+    case 'chunks':
+    case 'preview':
+    case 'commit':
+    case 'cancel':
+      return ['POST'];
+    default:
+      return ['GET'];
+  }
+}
+
 function publicApiMethods(path) {
   if (path === '/api/v1') return ['GET'];
   if (/^\/api\/v1\/[a-z-]+(?:\/[^/]+)?$/.test(path)) return ['GET'];
@@ -132,6 +154,14 @@ const ROUTES = Object.freeze([
     requiredBindings: [],
   },
   {
+    group: 'data-migration',
+    flag: 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED',
+    reserveWhenDisabled: true,
+    matchesPath: (path) => isFamilyPath(path, '/api/integrations/data-migration'),
+    methodsForPath: dataMigrationMethods,
+    requiredBindings: [],
+  },
+  {
     group: 'public-api',
     flag: 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED',
     matchesPath: (path) => isFamilyPath(path, '/api/v1') || isFamilyPath(path, '/api/integrations'),
@@ -149,7 +179,9 @@ const ROUTES = Object.freeze([
 export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, isPreview = false } = {}) {
   const candidates = normalizedPathCandidates(pathname);
   const route = ROUTES.find((candidate) => candidates.some(candidate.matchesPath));
-  if (!route || env[route.flag] !== 'true') return null;
+  if (!route) return null;
+  const routeEnabled = env[route.flag] === 'true';
+  if (!routeEnabled && !route.reserveWhenDisabled) return null;
 
   // Match families against normalized candidates, but validate methods against
   // the original-case path. Node accepts case-sensitive user/role IDs, so
@@ -182,6 +214,18 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_SETUP_TOKEN' : 'RECRUITOS_SETUP_TOKEN');
   }
   const invalidBindings = [];
+  if (route.group === 'data-migration') {
+    const encryptionBinding = isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY';
+    const signingBinding = isPreview ? 'RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY' : 'RECRUITOS_BACKUP_SIGNING_KEY';
+    requiredBindings.push(encryptionBinding, signingBinding);
+    for (const name of [encryptionBinding, signingBinding]) {
+      if (hasText(env[name]) && !validBase64Key(env[name])) invalidBindings.push(name);
+    }
+    if (hasText(env[encryptionBinding]) && hasText(env[signingBinding])
+      && env[encryptionBinding].trim() === env[signingBinding].trim()) {
+      invalidBindings.push('DATA_MIGRATION_KEYS_MUST_BE_DISTINCT');
+    }
+  }
   const upperMethod = String(method).toUpperCase();
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
@@ -208,6 +252,6 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     allowedMethods: safeAllowedMethods,
     missingBindings,
     invalidBindings,
-    ready: missingBindings.length === 0 && invalidBindings.length === 0,
+    ready: routeEnabled && missingBindings.length === 0 && invalidBindings.length === 0,
   });
 }
