@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const migration = readFileSync(new URL('../supabase/migrations/20261128120000_recruitos_data_migration_commit_reconciliation.sql', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../supabase/migrations/20261128122000_recruitos_data_migration_commit_reconciliation.sql', import.meta.url), 'utf8');
 const baseMigration = readFileSync(new URL('../supabase/migrations/20261128100000_recruitos_data_migration_jobs.sql', import.meta.url), 'utf8');
 
 test('reconciliation RPC serializes on the exact tenant lock used by import commit', () => {

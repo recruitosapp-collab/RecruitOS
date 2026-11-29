@@ -136,7 +136,9 @@ test('migration dollar-quote tags remain balanced', () => {
 });
 
 test('data migration is registered in the canonical Worker dispatcher and owner-only Admin panel', () => {
-  assert.match(worker, /isDataMigrationPath/);
+  assert.match(worker, /resolveEnabledRouteConfig/);
+  assert.match(worker, /route\\.group === 'data-migration'/);
+  assert.match(routeConfig, /group: 'data-migration'/);
   assert.match(worker, /handleDataMigrationRoute/);
   assert.match(worker, /createDataMigrationRepository/);
   assert.match(worker, /encryptionKey: runtimeBindings\.documentEncryptionKey/);
