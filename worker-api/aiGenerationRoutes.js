@@ -117,7 +117,9 @@ export async function handleAiGenerationRoute(request, {
     ? request.method === 'POST'
     : ['GET', 'POST'].includes(request.method);
   if (!methodAllowed) return json({ error: 'Method not allowed.' }, 405);
-  if (!originAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+  if (!originAllowed(request, url) || (request.method === 'POST' && !request.headers.get('origin'))) {
+    return json({ error: 'A same-origin request is required.' }, 403);
+  }
   if (!sessions || !stores || !credits) {
     return json({ error: 'Worker AI access is not configured.', code: 'AI_WORKER_NOT_CONFIGURED' }, 503);
   }
