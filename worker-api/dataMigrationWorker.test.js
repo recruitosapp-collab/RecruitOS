@@ -68,6 +68,26 @@ test('Preview Data Migration rejects a production backup-signing key collision',
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('Data Migration retention cron requires an explicit production marker and configured tenant', async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ deletedChunks: 0, expiredJobs: 0 }); };
+  try {
+    const base = {
+      RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+    };
+    await worker.scheduled({ cron: '0 * * * *' }, base, { waitUntil: (promise) => promise });
+    assert.equal(called, false);
+    await worker.scheduled({ cron: '0 * * * *' }, {
+      ...base,
+      RECRUITOS_DATA_MIGRATION_RETENTION_ENVIRONMENT: 'production',
+    }, { waitUntil: (promise) => promise });
+    assert.equal(called, false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('Data Migration retention cron is disabled unless its separate flag is explicitly enabled', async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
@@ -94,6 +114,8 @@ test('enabled Data Migration retention cron calls only the platform expiry RPC',
     const tasks = [];
     await worker.scheduled({ cron: '0 * * * *' }, {
       RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED: 'true',
+      RECRUITOS_DATA_MIGRATION_RETENTION_ENVIRONMENT: 'production',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'test-service-role-key',
     }, { waitUntil: (promise) => tasks.push(promise) });
@@ -110,8 +132,11 @@ test('Data Migration retention cron never runs with Preview Supabase bindings pr
   try {
     await worker.scheduled({ cron: '0 * * * *' }, {
       RECRUITOS_DATA_MIGRATION_RETENTION_ENABLED: 'true',
+      RECRUITOS_DATA_MIGRATION_RETENTION_ENVIRONMENT: 'production',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'test-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
       RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
     }, { waitUntil: (promise) => promise });
     assert.equal(called, false);
