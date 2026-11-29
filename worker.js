@@ -293,12 +293,37 @@ export default {
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
+    let previewTenantId = '';
+    if (isPreviewHost && (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/'))) {
+      previewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim();
+      if (!previewTenantId) {
+        return Response.json({
+          error: 'This RecruitOS preview has no isolated tenant binding; API proxying is blocked.',
+          code: 'PREVIEW_TENANT_BINDING_MISSING',
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+
+      const requestedTenantId = String(request.headers.get('x-tenant-id') || '').trim();
+      if (requestedTenantId && requestedTenantId !== previewTenantId) {
+        return Response.json({ error: 'Tenant context cannot be changed by the client.' }, {
+          status: 403,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
     if (incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) {
       const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, configuredApiOrigin);
 
       try {
         const upstreamRequest = new Request(upstreamUrl, request);
-        const upstreamResponse = await fetch(upstreamRequest);
+        let forwardedRequest = upstreamRequest;
+        if (isPreviewHost) {
+          const headers = new Headers(upstreamRequest.headers);
+          headers.set('x-tenant-id', previewTenantId);
+          forwardedRequest = new Request(upstreamRequest, { headers });
+        }
+        const upstreamResponse = await fetch(forwardedRequest);
         if ([204, 205, 304].includes(upstreamResponse.status)) return upstreamResponse;
         const upstreamBody = await upstreamResponse.clone().text().catch(() => '');
         try { JSON.parse(upstreamBody); return upstreamResponse; } catch {}
