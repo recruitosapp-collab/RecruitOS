@@ -23,7 +23,7 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fet
     const rows = [];
     const pageSize = 500;
     const maximumRows = 10_000;
-    for (let offset = 0; offset < maximumRows; offset += pageSize) {
+    for (let offset = 0; offset <= maximumRows; offset += pageSize) {
       const url = new URL('/rest/v1/' + table, origin);
       url.searchParams.set('select', columns);
       if (order) url.searchParams.set('order', order);
@@ -43,6 +43,10 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fet
       catch { throw new Error('RecruitOS platform workspace query returned invalid JSON.'); }
       if (!Array.isArray(page) || page.length > pageSize) {
         throw new Error('RecruitOS platform workspace query returned an unexpected result.');
+      }
+      if (offset === maximumRows) {
+        if (page.length) throw new Error('RecruitOS platform workspace listing exceeded the supported row limit.');
+        return rows;
       }
       rows.push(...page);
       if (page.length < pageSize) return rows;
