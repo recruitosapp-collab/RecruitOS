@@ -116,7 +116,11 @@ export function createPrivateDocumentRepository({
         ...init.headers,
       },
     });
-    if (!response.ok) throw new Error(`RecruitOS private document storage request failed (HTTP ${Number(response.status) || 502}).`);
+    if (!response.ok) {
+      const error = new Error(`RecruitOS private document storage request failed (HTTP ${Number(response.status) || 502}).`);
+      error.status = Number(response.status) || 502;
+      throw error;
+    }
     return response;
   }
 
@@ -130,15 +134,16 @@ export function createPrivateDocumentRepository({
   }
 
   return Object.freeze({
-    async write(dataUrl) {
+    async write(dataUrl, stableId = null) {
       const { mimeType, data } = parseDataUrl(dataUrl);
       const key = await keyPromise;
       const payload = await encryptFile(data, key, cryptoImpl);
-      const id = randomUUID();
+      const id = stableId == null ? randomUUID() : String(stableId).trim().toLowerCase();
+      if (!UUID_PATTERN.test(id)) throw new Error('Invalid private document reference.');
       const path = await objectPath(id);
       await request(objectUrl(path), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': 'false' },
+        headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': stableId == null ? 'false' : 'true' },
         body: payload,
       });
       return { privateFile: true, privateFileKey: id, fileSize: data.byteLength, mimeType };
@@ -155,12 +160,17 @@ export function createPrivateDocumentRepository({
 
     async remove(id) {
       const path = await objectPath(id);
-      const response = await request(`/storage/v1/object/${encodeURIComponent(bucket)}`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prefixes: [path] }),
-      });
-      return { deleted: true, status: response.status };
+      try {
+        const response = await request(`/storage/v1/object/${encodeURIComponent(bucket)}`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefixes: [path] }),
+        });
+        return { deleted: true, status: response.status };
+      } catch (error) {
+        if (error?.status === 404) return { deleted: false, missing: true, status: 404 };
+        throw error;
+      }
     },
   });
 }
