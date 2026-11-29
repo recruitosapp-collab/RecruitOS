@@ -40,7 +40,7 @@ No secret values belong in this file or in chat. Inspect existing bindings in th
 ## Worker and document safety
 
 - One `worker.js` dispatcher and one canonical `worker-api/routeConfig.js`.
-- Eight native route families; 24/43 Node method/path combinations have native Worker registrations; 19 remain.
+- Nine native route families; 25/43 Node method/path combinations have native Worker registrations; 18 remain.
 - `worker-api/apiOriginPolicy.js` requires explicit HTTPS origin/host allowlisting and blocks Render-hosted Preview origins.
 - The legacy fallback remains generic and guarded for unported Node routes; it does not infer or default to Render.
 - `worker-api/documentRoutes.js` tracks new private uploads, compensates when metadata persistence fails, verifies ambiguous writes against the tenant document snapshot, and retains objects if the write outcome cannot be verified.
