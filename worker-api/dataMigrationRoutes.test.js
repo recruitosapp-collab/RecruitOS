@@ -975,6 +975,49 @@ test('confirmed transaction conflict retains staged attachments until the owner 
   assert.equal(removeCalls, 1);
 });
 
+test('expired import jobs still allow owner cancellation to clean staged private attachments', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  h.repository.applyImport = async () => {
+    throw Object.assign(new Error('workspace changed during transaction'), { status: 409 });
+  };
+
+  const conflict = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(conflict.status, 409);
+  const manifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
+  assert.ok(manifest.fileKey);
+
+  h.jobs.get(job.id).expires_at = new Date(Date.now() - 1_000).toISOString();
+  const expiredRead = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id, 'GET'), h.deps,
+  );
+  assert.equal(expiredRead.status, 410);
+  let removeCalls = 0;
+  h.deps.files.remove = async (fileKey) => {
+    assert.equal(fileKey, manifest.fileKey);
+    removeCalls += 1;
+    return removeCalls === 1 ? { deleted: true } : { deleted: false, missing: true, status: 404 };
+  };
+
+  const first = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(firstBody.jobExpired, true);
+  assert.equal(firstBody.attachmentCleanup.removed, 1);
+  assert.equal(removeCalls, 1);
+
+  const retry = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).jobExpired, true);
+  assert.equal(removeCalls, 2);
+});
+
 test('cancelled attachment cleanup can be retried after a transient Storage failure', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
