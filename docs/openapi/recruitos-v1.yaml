@@ -144,7 +144,7 @@ paths:
     get:
       tags: [ATS]
       operationId: listCandidates
-      description: Candidate name, email and phone are omitted unless candidates:pii:read is granted.
+      description: Candidate name, email and phone are omitted unless candidates:pii:read is granted. Candidate text search also requires candidates:pii:read.
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
@@ -169,6 +169,7 @@ paths:
     get:
       tags: [ATS]
       operationId: listSubmissions
+      description: Candidate-name text search requires candidates:pii:read.
       parameters: [{$ref: '#/components/parameters/q'}, {$ref: '#/components/parameters/page'}, {$ref: '#/components/parameters/perPage'}, {$ref: '#/components/parameters/status'}, {$ref: '#/components/parameters/clientId'}, {$ref: '#/components/parameters/requirementId'}]
       responses:
         '200': {$ref: '#/components/responses/Paginated'}
@@ -367,7 +368,7 @@ components:
     page:
       name: page
       in: query
-      schema: { type: integer, minimum: 1, maximum: 100000 }
+      schema: { type: integer, minimum: 1, maximum: 500001 }
     perPage:
       name: per_page
       in: query
