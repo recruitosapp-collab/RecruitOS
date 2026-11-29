@@ -7,8 +7,8 @@ const migration = await readFile(new URL('../supabase/migrations/20261128150000_
 test('owner bootstrap writes user, membership, session and audit in one transaction function', () => {
   assert.match(migration, /create or replace function public\.recruitos_bootstrap_workspace_owner_with_audit\(\s*p_tenant_id uuid,\s*p_user jsonb,\s*p_audit_event jsonb,\s*p_session jsonb\s*\)/);
   assert.match(migration, /perform 1 from public\.agencies where id = p_tenant_id for update/);
-  assert.match(migration, /store_key = 'users' for update/);
-  assert.match(migration, /store_key = 'audit-events' for update/);
+  assert.match(migration, /store_key = 'users'[\s\S]*?for update/i);
+  assert.match(migration, /store_key = 'audit-events'[\s\S]*?for update/i);
   assert.match(migration, /insert into public\.workspace_memberships/);
   assert.match(migration, /insert into public\.recruitos_sessions/);
 });

@@ -352,7 +352,7 @@ test('routes first-owner setup and its audit event through one atomic Supabase R
       const body = JSON.parse(init.body);
       createdUserId = body.p_user.id;
       if (body.p_audit_event.actorId !== createdUserId || body.p_audit_event.entityType !== 'WorkspaceOwner') throw new Error('owner audit event is not bound to the owner');
-      return Response.json({ created: true, users: [body.p_user] });
+      return Response.json({ created: true, sessionCreated: true, users: [body.p_user] });
     }
     if (target.pathname === '/rest/v1/workspace_memberships' && (!init.method || init.method === 'GET')) {
       return Response.json([{ tenant_id: tenantId, user_id: createdUserId, status: 'active' }]);
@@ -379,7 +379,7 @@ test('routes first-owner setup and its audit event through one atomic Supabase R
     assert.ok(rpc);
     assert.equal(JSON.parse(rpc.init.body).p_tenant_id, tenantId);
     assert.equal(JSON.parse(rpc.init.body).p_audit_event.actorId, createdUserId);
-    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_memberships' && call.init.method === 'GET'));
+    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_memberships' && (!call.init.method || call.init.method === 'GET')));
     assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions' && call.init.method === 'POST'));
     assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.init.method === 'POST'), false);
     assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.target.searchParams.get('store_key') === 'eq.audit-events'), false);

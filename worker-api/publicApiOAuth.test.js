@@ -237,7 +237,10 @@ test('OAuth token endpoint is registered as POST only in the existing default-of
     method: 'POST',
     env: { ...env, RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'false' },
   });
-  assert.equal(disabled, null);
+  assert.equal(disabled.group, 'public-api');
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.methodAllowed, true);
+  assert.equal(disabled.ready, false);
 });
 
 test('OAuth token endpoint remains Worker-only and never falls through to the legacy proxy', async () => {

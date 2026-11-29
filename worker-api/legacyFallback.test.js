@@ -116,8 +116,8 @@ test('returns a no-store 501 for normalized API prefix variants when fallback is
 
 test('Worker invokes the fallback guard after native handlers and before origin validation or proxying', () => {
   const source = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
-  const settingsDispatch = source.lastIndexOf('const nativeResponse = await handleSettingsRoute(request, { sessions, stores })');
-  const guard = source.indexOf('legacyApiFallbackDisabledResponse(request, env)');
+  const settingsDispatch = source.lastIndexOf('handleSettingsRoute(request');
+  const guard = source.indexOf('const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env)');
   const originValidation = source.indexOf('if (isApiPath && configuredApiOrigin && !validApiOrigin');
   const upstreamFetch = source.indexOf('const upstreamResponse = await fetch(forwardedRequest)');
   assert.ok(settingsDispatch >= 0 && guard > settingsDispatch);

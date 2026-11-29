@@ -11,7 +11,7 @@ test('owner membership verifier reuses the canonical owner guard and is executab
   assert.match(ownerMembershipSql, /create or replace function public\.recruitos_verify_integration_owner\(\s*p_tenant_id uuid,\s*p_actor_id uuid\s*\)/i);
   assert.match(ownerMembershipSql, /security definer[\s\S]*set search_path = pg_catalog, pg_temp/i);
   assert.match(ownerMembershipSql, /perform public\.recruitos_assert_integration_owner\(p_tenant_id, p_actor_id\)/i);
-  assert.match(ownerMembershipSql, /when insufficient_privilege then return false/i);
+  assert.match(ownerMembershipSql, /when insufficient_privilege then\s+return false/i);
   assert.match(ownerMembershipSql, /revoke all on function public\.recruitos_verify_integration_owner\(uuid, uuid\) from public, anon, authenticated, service_role/i);
   assert.match(ownerMembershipSql, /grant execute on function public\.recruitos_verify_integration_owner\(uuid, uuid\) to service_role/i);
 });

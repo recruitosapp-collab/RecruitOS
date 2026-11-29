@@ -52,7 +52,7 @@ function harness({ actor = owner, users = [owner], initialRoles = roles, setting
 test('owner reads and creates role definitions with audit history', async () => {
   const h = harness();
   const response = await handleTeamReadRoute(request('/api/roles', 'POST', {
-    name: 'Account Executive', description: 'Client-facing role', modules: ['Dashboard', 'Leads & CRM', 'Invalid'], canEdit: true, canManageTeam: false,
+    name: 'Account Executive', description: 'Client-facing role', modules: ['Dashboard', 'Leads & CRM'], canEdit: true, canManageTeam: false,
   }), h);
   assert.equal(response.status, 201);
   const body = await response.json();
@@ -66,6 +66,8 @@ test('rejects duplicate role names and invalid module updates', async () => {
   const h = harness();
   const duplicate = await handleTeamReadRoute(request('/api/roles', 'POST', { name: 'recruiter', modules: [] }), h);
   assert.equal(duplicate.status, 400);
+  const invalidCreate = await handleTeamReadRoute(request('/api/roles', 'POST', { name: 'Invalid modules', modules: ['Unknown'] }), h);
+  assert.equal(invalidCreate.status, 400);
   const invalid = await handleTeamReadRoute(request('/api/roles/recruiter', 'PATCH', { modules: ['Unknown'] }), h);
   assert.equal(invalid.status, 400);
 });

@@ -135,6 +135,7 @@ test('Preview Data Migration jobs use only the isolated Preview Supabase project
       RECRUITOS_PREVIEW_SUPABASE_URL: previewOrigin,
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: previewServiceKey,
       RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
       RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY: encryptionKey,
       RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY: signingKey,
       ASSETS: { fetch: () => Response.error() },

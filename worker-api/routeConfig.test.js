@@ -23,10 +23,18 @@ test('all current main route families are disabled by default', () => {
     '/api/audit',
     '/api/settings',
     '/api/platform-admin/workspaces',
-    '/api/v1',
-    '/api/integrations/api-keys',
   ]) {
     assert.equal(resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON }), null, pathname);
+  }
+});
+
+test('disabled Public API paths remain reserved and fail closed', () => {
+  for (const pathname of ['/api/v1', '/api/integrations/api-keys']) {
+    const config = resolveEnabledRouteConfig({ pathname, method: 'GET', env: COMMON });
+    assert.equal(config.group, 'public-api', pathname);
+    assert.equal(config.enabled, false, pathname);
+    assert.equal(config.methodAllowed, true, pathname);
+    assert.equal(config.ready, false, pathname);
   }
 });
 

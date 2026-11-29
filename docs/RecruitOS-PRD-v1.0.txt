@@ -544,4 +544,4 @@ One Update: there should be hyrarky system for internal all team with all requir
 
 # Public API and OAuth 2.0
 
-The Public API v1 integration layer implements OAuth 2.0 client_credentials token exchange with tenant-scoped client credentials, bounded scopes, hashed token persistence, expiry and rate limiting. OAuth issuance remains default-off pending isolated Preview validation of tenant isolation, RLS, credential rotation, rate limits and rollback. Do not enable Production token issuance before those release gates pass.
+OAuth 2.0 client_credentials token exchange is implemented in the Public API v1 integration layer with tenant-scoped client credentials, bounded scopes, hashed token persistence, expiry and rate limiting. OAuth issuance remains default-off pending isolated Preview validation of tenant isolation, RLS, credential rotation, rate limits and rollback. Do not enable Production token issuance before those release gates pass.
