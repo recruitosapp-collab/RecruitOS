@@ -6,7 +6,7 @@ import { serializeXlsx } from './dataMigrationFormats.js';
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
 const jobId = '00000000-0000-4000-8000-000000000001';
 
-function harness({ owner = true, isPreview = false, workspace = null, documents = [] } = {}) {
+function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable = true, isPreview = false, workspace = null, documents = [] } = {}) {
   const jobs = new Map();
   const chunks = new Map();
   const storePayloads = {
@@ -14,9 +14,16 @@ function harness({ owner = true, isPreview = false, workspace = null, documents 
     documents,
     'audit-events': [],
   };
-  const user = { id: 'owner-1', name: 'Workspace Owner', active: true, isOwner: owner };
+  const user = { id: '00000000-0000-4000-8000-000000000002', name: 'Workspace Owner', active: true, isOwner: owner };
+  let ownerAssertionCalls = 0;
   const repository = {
     tenantId,
+    async assertOwner(actorId) {
+      ownerAssertionCalls += 1;
+      if (!ownerAssertionAvailable) throw Object.assign(new Error('Owner membership RPC unavailable.'), { status: 503 });
+      if (!membershipOwner || actorId !== user.id) throw Object.assign(new Error('Active workspace owner membership is required.'), { status: 400 });
+      return true;
+    },
     async createJob(input) {
       const existing = [...jobs.values()].find((item) => item.idempotency_key === input.idempotencyKey);
       if (existing) {
@@ -85,7 +92,7 @@ function harness({ owner = true, isPreview = false, workspace = null, documents 
   };
   const deps = {
     tenantId, isPreview, repository,
-    sessions: { async get() { return { userId: 'owner-1', expiresAt: Date.now() + 60_000 }; }, async revoke() {} },
+    sessions: { async get() { return { userId: '00000000-0000-4000-8000-000000000002', expiresAt: Date.now() + 60_000 }; }, async revoke() {} },
     stores: { async readStore(key) { return key === 'users' ? [user] : storePayloads[key] ?? null; } },
     files: {
       async read() { return 'data:text/plain;base64,QQ=='; },
@@ -94,7 +101,7 @@ function harness({ owner = true, isPreview = false, workspace = null, documents 
     },
     backupIntegrity: { async sign() { return { signature: 'test-signature' }; }, async verify() { return true; } },
   };
-  return { deps, repository, jobs, chunks, storePayloads };
+  return { deps, repository, jobs, chunks, storePayloads, get ownerAssertionCalls() { return ownerAssertionCalls; } };
 }
 
 function request(path, method = 'GET', body = undefined, extraHeaders = {}) {
@@ -109,6 +116,29 @@ function request(path, method = 'GET', body = undefined, extraHeaders = {}) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
+
+
+test('data migration requires an active owner membership even when the legacy owner snapshot remains true', async () => {
+  const h = harness({ owner: true, membershipOwner: false });
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs'),
+    h.deps,
+  );
+  assert.equal(response.status, 403);
+  assert.equal(h.ownerAssertionCalls, 1);
+  assert.equal(h.jobs.size, 0);
+});
+
+test('data migration fails closed when active owner membership verification is unavailable', async () => {
+  const h = harness({ owner: true, ownerAssertionAvailable: false });
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs'),
+    h.deps,
+  );
+  assert.equal(response.status, 503);
+  assert.equal(h.ownerAssertionCalls, 1);
+  assert.equal(h.jobs.size, 0);
+});
 
 async function createImportJob(h, format = 'csv', entityType = 'candidates', options = {}, sourceSystem = 'generic', mapping = {}) {
   const placeholderManifest = {
@@ -581,7 +611,7 @@ test('signed Preview JSON archive cannot be imported into a production Worker', 
 test('JSON export removes protected identifiers and signs provenance without tenant IDs', async () => {
   const h = harness({ workspace: {
     clients: [{ id: 'client-1', company: 'Acme', ownerId: 'recruiter-1', ownerName: 'Asha', metadata: { ownerId: 'private-user-1' } }], requirements: [], interviews: [],
-    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', supabaseServiceKey: 'never-export', serviceKey: 'never-export', supabaseKey: 'never-export', accessKey: 'never-export', privateKey: 'never-export', privateFileUrl: 'https://private.example/file?token=never-export', signedUrl: 'https://private.example/signed', objectKey: 'tenant/private/file', tenantId, userId: 'owner-1', actorId: 'owner-1', ownerId: 'owner-1', agencyId: 'agency-1', externalAgencyId: 'external-agency-1', organizationId: 'org-1', workspaceId: 'workspace-1', roleId: 'admin', jobRoleId: 'job-role-1', jobRoleKey: 'job-role-sdr', membershipId: 'membership-1', createdBy: 'owner-1', updatedBy: 'owner-1', assignedToUserId: 'owner-1', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
+    candidates: [{ id: 'candidate-1', name: 'Asha', passwordHash: 'never-export', sessionToken: 'never-export', serviceRoleKey: 'never-export', supabaseServiceKey: 'never-export', serviceKey: 'never-export', supabaseKey: 'never-export', accessKey: 'never-export', privateKey: 'never-export', privateFileUrl: 'https://private.example/file?token=never-export', signedUrl: 'https://private.example/signed', objectKey: 'tenant/private/file', tenantId, userId: '00000000-0000-4000-8000-000000000002', actorId: '00000000-0000-4000-8000-000000000002', ownerId: '00000000-0000-4000-8000-000000000002', agencyId: 'agency-1', externalAgencyId: 'external-agency-1', organizationId: 'org-1', workspaceId: 'workspace-1', roleId: 'admin', jobRoleId: 'job-role-1', jobRoleKey: 'job-role-sdr', membershipId: 'membership-1', createdBy: '00000000-0000-4000-8000-000000000002', updatedBy: '00000000-0000-4000-8000-000000000002', assignedToUserId: '00000000-0000-4000-8000-000000000002', isOwner: true, permissions: ['admin'], secretaryName: 'Operations', email: 'asha@example.test' }],
     workspaceData: { Recruiters: [{ id: 'recruiter-1', name: 'Asha' }] },
   } });
   const response = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs', 'POST', {
