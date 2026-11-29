@@ -65,6 +65,6 @@ test('platform payload purge remains separate from customer owner operations', (
   const purgeBody = jobsSql.slice(start, end);
   assert.match(purgeBody, /p_limit integer/);
   assert.doesNotMatch(purgeBody, /p_actor_user_id/);
-  assert.match(jobsSql, /grant execute on function public\\.recruitos_purge_expired_data_migration_payloads\\(integer\\) to service_role/i);
-  assert.doesNotMatch(sql, /create or replace function public\\.recruitos_purge_expired_data_migration_payloads/);
+  assert.ok(jobsSql.includes('grant execute on function public.recruitos_purge_expired_data_migration_payloads(integer) to service_role'));
+  assert.equal(sql.includes('create or replace function public.recruitos_purge_expired_data_migration_payloads'), false);
 });

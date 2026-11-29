@@ -4,10 +4,12 @@ import { readFile } from 'node:fs/promises';
 
 const migrationUrl = new URL('../supabase/migrations/20261129195000_recruitos_worker_subscription_cashfree_lifecycle.sql', import.meta.url);
 const aiEntitlementUrl = new URL('../supabase/migrations/20261129192000_recruitos_worker_ai_entitlement_consent.sql', import.meta.url);
+const aiEntitlementPeriodUrl = new URL('../supabase/migrations/20261130100000_recruitos_ai_entitlement_period_fail_closed.sql', import.meta.url);
 const reservationUrl = new URL('../supabase/migrations/20261129190000_recruitos_ai_credit_reservations.sql', import.meta.url);
 const billingReadUrl = new URL('../supabase/migrations/20261129196000_recruitos_worker_billing_read_projection.sql', import.meta.url);
 let migration;
 let aiEntitlement;
+let aiEntitlementPeriod;
 let reservationMigration;
 let billingReadMigration;
 test('load Worker billing lifecycle SQL source', async () => {
@@ -69,22 +71,24 @@ test('active and grace subscription periods fail closed when incomplete', async 
   assert.match(migration, /v_subscription\.trial_started_at is null or v_subscription\.trial_started_at > statement_timestamp\(\)/);
 });
 
-test('AI entitlement snapshots preserve legacy usage until ledger reconciliation', async () => {
-  aiEntitlement ||= await readFile(aiEntitlementUrl, 'utf8');
-  const snapshotStart = aiEntitlement.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
-  const snapshotEnd = aiEntitlement.indexOf('create or replace function public.recruitos_authorize_ai_processing', snapshotStart);
+test('AI entitlement snapshots preserve legacy usage and fail closed on invalid periods', async () => {
+  aiEntitlementPeriod ||= await readFile(aiEntitlementPeriodUrl, 'utf8');
+  const snapshotStart = aiEntitlementPeriod.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
+  const snapshotEnd = aiEntitlementPeriod.indexOf('revoke all on function public.recruitos_get_ai_credit_snapshot', snapshotStart);
   assert.ok(snapshotStart >= 0 && snapshotEnd > snapshotStart);
-  const snapshot = aiEntitlement.slice(snapshotStart, snapshotEnd);
-  assert.match(snapshot, /v_prior_usage integer := 0/);
-  assert.match(snapshot, /v_legacy_usage integer := 0/);
-  assert.match(snapshot, /aiUsageMonthly/);
-  assert.match(snapshot, /workspace_stores/);
-  assert.match(snapshot, /ai_credit_ledger/);
-  assert.match(snapshot, /greatest\\(v_prior_usage, v_legacy_usage\\)/);
-  assert.match(snapshot, /where ws\\.tenant_id = p_tenant_id and ws\\.store_key = 'settings'/);
-  assert.match(snapshot, /where l\\.tenant_id = p_tenant_id and l\\.month = p_month/);
-  assert.match(snapshot, /v_subscription\\.current_period_end is null/);
-  assert.match(aiEntitlement, /ai_credit_entitlement_snapshots/);
+  const snapshot = aiEntitlementPeriod.slice(snapshotStart, snapshotEnd);
+  assert.ok(snapshot.includes('v_prior_usage integer := 0'));
+  assert.ok(snapshot.includes('v_legacy_usage integer := 0'));
+  assert.ok(snapshot.includes('aiUsageMonthly'));
+  assert.ok(snapshot.includes('workspace_stores'));
+  assert.ok(snapshot.includes('ai_credit_ledger'));
+  assert.ok(snapshot.includes('greatest(v_prior_usage, v_legacy_usage)'));
+  assert.ok(snapshot.includes("where ws.tenant_id = p_tenant_id and ws.store_key = 'settings'"));
+  assert.ok(snapshot.includes("where l.tenant_id = p_tenant_id and l.month = p_month"));
+  assert.ok(snapshot.includes("v_subscription.status = 'trialing' and (v_subscription.trial_started_at is null or v_subscription.trial_started_at > statement_timestamp() or v_subscription.trial_ends_at is null or v_subscription.trial_ends_at <= statement_timestamp())"));
+  assert.ok(snapshot.includes("v_subscription.status = 'active' and (v_subscription.current_period_start is null or v_subscription.current_period_start > statement_timestamp() or v_subscription.current_period_end is null or v_subscription.current_period_end <= statement_timestamp())"));
+  assert.ok(snapshot.includes('ai_credit_entitlement_snapshots'));
+  assert.ok(aiEntitlementPeriod.includes('grant execute on function public.recruitos_get_ai_credit_snapshot(uuid,text,uuid,text) to service_role'));
 });
 test('subscription and Cashfree owner operations reuse the active Owner membership assertion', async () => {
   migration ||= await readFile(migrationUrl, 'utf8');
