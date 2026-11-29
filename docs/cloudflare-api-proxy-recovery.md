@@ -7,8 +7,8 @@ Last source audit: 2026-11-29. Scope: RecruitOS only.
 - Production branch is `main`; the production Worker remains `recruitos`.
 - The one integration branch is `codex/recruitos-clean-consolidation-20261129`.
 - The Worker runs native handlers through the canonical `worker-api/routeConfig.js` registry and one `worker.js` dispatcher.
-- Eight native route families are registered. Node `server/index.js` currently exposes 43 explicit method/path combinations; 24 have native Worker registrations and 19 remain.
-- The remaining Node routes are Platform Admin (9), backup/restore (2), billing/Cashfree (6) and AI models/generation (2).
+- Nine native route families are registered. Node `server/index.js` currently exposes 43 explicit method/path combinations; 25 have native Worker registrations and 18 remain.
+- The remaining Node routes are Platform Admin (8), backup/restore (2), billing/Cashfree (6) and AI models/generation (2).
 - Public API v1/integration-management paths and Data Migration paths are reserved as Worker-only; disabled Worker-only paths never fall through to Node/Render.
 
 ## Legacy API fallback and Render
@@ -21,7 +21,7 @@ The Worker has **no hard-coded Render API origin**.
 - Preview fallback is disabled in `wrangler.preview.jsonc`. Preview API origins on `*.onrender.com` or the configured Production API origin are rejected.
 - Render service `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) remains active as standby. No service setting, DNS/traffic or deployment has been changed.
 
-The explicit Production origin is a temporary rollback/fallback configuration for the remaining 19 Node-parity routes, not a claim that Render has been removed from the deployment.
+The explicit Production origin is a temporary rollback/fallback configuration for the remaining 18 Node-parity routes, not a claim that Render has been removed from the deployment.
 
 ## Worker and document reliability changes
 
@@ -45,7 +45,7 @@ The Preview homepage and live API health have not been freshly verified in this 
 
 ## Required release gates
 
-1. Complete the remaining 19 Node method/path combinations, with one implementation per route family.
+1. Complete the remaining 18 Node method/path combinations, with one implementation per route family.
 2. Reconcile all migrations against a disposable Preview PostgreSQL database; test RLS, grants, owner revocation, rollback and concurrent operations.
 3. Verify password/session compatibility and tenant isolation with two synthetic Preview tenants.
 4. Verify workspace CRUD, document save/read/delete, encrypted Storage, attachment imports, exports, billing sandbox and collections.
