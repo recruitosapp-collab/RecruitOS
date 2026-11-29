@@ -442,3 +442,60 @@ test('Public API webhook creation and rotation require environment-specific encr
   assert.ok(previewMissing.missingBindings.includes('RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY'));
   assert.ok(previewMissing.missingBindings.includes('RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS'));
 });
+
+test('AI generation is reserved when disabled and exposes only POST', () => {
+  const disabled = resolveEnabledRouteConfig({ pathname: '/api/ai/generate', method: 'POST', env: COMMON });
+  assert.equal(disabled.group, 'ai-generation');
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.pathSupported, true);
+  assert.equal(disabled.methodAllowed, true);
+
+  const unsupported = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
+  });
+  assert.equal(unsupported.group, 'ai-generation');
+  assert.equal(unsupported.pathSupported, true);
+  assert.equal(unsupported.methodAllowed, false);
+  assert.deepEqual(unsupported.allowedMethods, ['POST']);
+});
+
+test('production AI generation requires a Gemini secret and tenant-bound Supabase configuration', () => {
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED'),
+  });
+  assert.equal(missing.ready, false);
+  assert.ok(missing.missingBindings.includes('GEMINI_API_KEY'));
+
+  const ready = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED', { GEMINI_API_KEY: 'test-gemini-key' }),
+  });
+  assert.equal(ready.ready, true);
+  assert.deepEqual(ready.missingBindings, []);
+});
+
+test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
+  const preview = {
+    RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED: 'true',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  };
+  const missing = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate', method: 'POST', env: { ...preview, GEMINI_API_KEY: 'production-key' }, isPreview: true,
+  });
+  assert.equal(missing.ready, false);
+  assert.ok(missing.missingBindings.includes('RECRUITOS_PREVIEW_GEMINI_API_KEY'));
+
+  const ready = resolveEnabledRouteConfig({
+    pathname: '/api/ai/generate', method: 'POST',
+    env: { ...preview, RECRUITOS_PREVIEW_GEMINI_API_KEY: 'preview-gemini-key' }, isPreview: true,
+  });
+  assert.equal(ready.ready, true);
+  assert.deepEqual(ready.missingBindings, []);
+});
