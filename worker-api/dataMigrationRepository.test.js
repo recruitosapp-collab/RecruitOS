@@ -313,15 +313,15 @@ test('repository rejects invalid chunk authentication context before persistence
   assert.equal(calls, 0);
 });
 
-test('assertOwner uses the repository-pinned tenant and active integration-owner RPC', async () => {
+test('assertOwner uses the granted tenant-pinned boolean verification RPC', async () => {
   const actorId = '00000000-0000-4000-8000-000000000002';
   let call;
   const repo = repository(async (url, init) => {
     call = { url: new URL(url), method: init.method, body: JSON.parse(init.body) };
-    return new Response(null, { status: 204 });
+    return new Response('true', { status: 200, headers: { 'Content-Type': 'application/json' } });
   });
   assert.equal(await repo.assertOwner(actorId), true);
-  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_assert_integration_owner');
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_verify_integration_owner');
   assert.equal(call.method, 'POST');
   assert.deepEqual(call.body, { p_tenant_id: tenantId, p_actor_id: actorId });
 });
@@ -336,14 +336,25 @@ test('assertOwner rejects malformed actor IDs before making a database request',
   assert.equal(calls, 0);
 });
 
-test('assertOwner propagates database membership rejection for route-level 403 handling', async () => {
-  const repo = repository(async () => new Response(JSON.stringify({ code: '42501' }), {
-    status: 400,
+test('assertOwner maps a false active-membership result to route-level 403 handling', async () => {
+  const repo = repository(async () => new Response('false', {
+    status: 200,
     headers: { 'Content-Type': 'application/json' },
   }));
   await assert.rejects(
     () => repo.assertOwner('00000000-0000-4000-8000-000000000002'),
-    (error) => error.status === 400,
+    (error) => error.status === 403,
+  );
+});
+
+test('assertOwner preserves database verification outages instead of treating them as authorization success', async () => {
+  const repo = repository(async () => new Response(JSON.stringify({ code: 'XX000' }), {
+    status: 500,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  await assert.rejects(
+    () => repo.assertOwner('00000000-0000-4000-8000-000000000002'),
+    (error) => error.status === 500,
   );
 });
 

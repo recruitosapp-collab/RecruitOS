@@ -222,11 +222,15 @@ export function createDataMigrationRepository({
         error.status = 403;
         throw error;
       }
-      await client.request('/rest/v1/rpc/recruitos_assert_integration_owner', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenant, p_actor_id: actor }),
+      const verified = await client.rpc('recruitos_verify_integration_owner', {
+        p_tenant_id: tenant,
+        p_actor_id: actor,
       });
+      if (verified !== true) {
+        const error = new Error('Active workspace owner membership is required.');
+        error.status = 403;
+        throw error;
+      }
       return true;
     },
 
