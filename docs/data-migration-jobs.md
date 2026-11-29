@@ -173,3 +173,23 @@ Every Data Migration request requires both the existing authenticated owner sess
 ## Spreadsheet formula safety
 
 CSV exports are intended to be safe to open in common spreadsheet applications. Every header and cell is checked for formula-leading markers (=, +, -, @ and their full-width variants), including markers preceded by whitespace, a byte-order mark, or control characters. Leading tab/CR/LF and other C0/DEL control prefixes are also neutralized by prefixing the exported cell with an apostrophe. This intentionally changes the visible CSV cell representation for spreadsheet safety; the canonical record_json column retains the original RecruitOS field values for a data-preserving RecruitOS import. XLSX exports use explicit OOXML inline-string cells rather than formula cells.
+
+## Atomic owner authorization for every persistence operation
+
+The Worker performs an early `recruitos_assert_integration_owner` check to return a clear authorization response, but that check alone is not the authorization boundary: its row lock ends when that RPC transaction finishes. A membership could otherwise be revoked between the preflight and the subsequent job/chunk/store RPC.
+
+Migration `20261129170000_recruitos_data_migration_atomic_owner_guard.sql` closes that gap. Every customer-facing Data Migration persistence operation now calls an `*_authorized` RPC with the authenticated actor UUID. Each wrapper invokes `recruitos_assert_integration_owner` and delegates to the existing operation in the same database transaction, keeping the active owner-membership row lock until the read or write completes. Direct service-role execution of the unguarded customer-facing RPCs is revoked; only the wrappers remain executable by `service_role`. The platform-only expired-payload purge remains a separate maintenance RPC and is not exposed to workspace sessions.
+
+The Worker repository pins the tenant and validates the actor UUID before calling the wrappers. Job creation, job reads, lists, audit reads, source/preview/error/artifact/attachment chunk writes and reads, store snapshots, import commit, and commit reconciliation all carry the authenticated actor. Chunk append audit events record the currently authenticated owner who performed the append, not the original job creator; the authorized wrapper passes that actor UUID into the append operation in the same transaction. The route-level owner assertion remains as an early fail-closed check, while the database wrapper is the transaction-level authorization boundary.
+
+This migration is source-only and unapplied. Verify it after the existing Public API owner assertion migration in a disposable PostgreSQL database, including a concurrent owner-revocation test that attempts revocation while an import commit is holding the owner-membership lock. Do not enable Data Migration routes or apply this migration to Production until replay, rollback and authenticated two-tenant staging pass.
+
+## Resumable private attachment staging
+
+Private attachment imports persist an encrypted, tenant/job-bound `attachments` manifest chunk before writing any object to Supabase Storage. Each entry binds the stable document ID, a SHA-256 digest of the immutable preview data URL, and a caller-generated private object UUID. The manifest is encrypted with the same tenant/job/kind/index/checksum AES-GCM context as other migration chunks.
+
+Storage writes use the manifest UUID with upsert enabled, so a Worker restart or a lost Storage response can retry the same object without creating an untracked random object. A changed attachment payload for an existing document ID is rejected rather than overwriting the staged object.
+
+Retryable commit failures retain the encrypted manifest and staged private objects for same-job retry. They are not eagerly deleted after a failed commit because another concurrent commit may still be able to complete. Cancelling the import first makes the job terminal, then removes every manifest object; missing objects count as already cleaned, and a failed cleanup can be resumed by repeating cancellation. An otherwise expired job may still use the owner-only cancel action solely to finish this idempotent private-file cleanup; all other expired-job actions remain HTTP 410. Completed jobs never delete manifest objects because they may be referenced by committed document metadata.
+
+The manifest contains storage object IDs but no attachment bytes; the bytes remain in the separately encrypted preview chunks until an explicitly configured payload-retention cleanup. No automatic purge is enabled by default. Manifest chunks are private to the owner-authorized migration repository and are never returned in Admin job responses.
