@@ -555,7 +555,7 @@ Implementation source is staged in the Open API & Webhooks branch. Delivered in 
 - Worker-native /api/v1 read-only resource discovery, list and detail routes for the ATS/CRM/finance resource set.
 - Hashed API credentials, role/scope checks, environment binding, expiry/revocation/rotation metadata, owner-only management endpoints and atomic per-key minute rate limits.
 - OAuth-compatible opaque Bearer credential introspection contract; OAuth authorization server/token issuance remains unimplemented.
-- Tenant- and environment-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff. Membership suspension/deletion/role change revokes that member's integration credentials and subscriptions. Production/Preview claim and expired-lease cleanup are environment-filtered; the Cron dispatcher is inert without an explicit environment binding and honors 429 Retry-After. The workspace trigger emits `collection.received` only for actual received-state/amount transitions. The trigger currently covers generic snapshot writes only; direct event hooks for specialized normalized lifecycle RPCs remain a P0 completion item.
+- Tenant- and environment-scoped webhook subscriptions, AES-GCM encrypted signing secrets, HMAC-SHA256 delivery signatures, event outbox, idempotency, delivery attempts, claim leases and bounded retry/backoff. Membership suspension/deletion/role change revokes that member's integration credentials and subscriptions. Production/Preview claim and expired-lease cleanup are environment-filtered; the Cron dispatcher is inert without an explicit environment binding and honors 429 Retry-After. Generic workspace compatibility events are supplemented by direct transactional outbox hooks for candidate pipeline, interviews, placements, agreements, normalized payment receipts/voids, invoices and credit/debit adjustment status history. Remaining normalized lifecycle writers still require direct hooks before complete domain-event coverage can be claimed.
 - Workspace-store trigger emits minimized events in the same database transaction as the workspace write.
 - Recruiter/vendor detail GET routes now use a bounded tenant-scoped recruitos_get_partner_workspace_record RPC with complete source-register identity/code validation and the same non-contact projection as list routes. Only the explicit empty incomplete-projection marker permits the complete compatibility fallback; this is still JSONB compatibility persistence, not normalized partner profile/ownership storage.
 - OpenAPI 3.1 spec and integration guide.
@@ -621,7 +621,8 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [ ] Public API v1 and owner-only API key/webhook management remain default-off until disposable PostgreSQL replay, two-tenant signed-in Worker E2E, full Node tests/build/lint and route parity acceptance pass.
 - [x] Webhook subscription creation and test enqueue require a platform-controlled exact-host `RECRUITOS_WEBHOOK_ALLOWED_HOSTS` allowlist; the scheduled dispatcher rechecks the destination before each delivery and fails closed when the binding is missing or invalid.
 - [ ] Exact-host allowlisting is not DNS pinning. Before enabling production webhook delivery, deploy and test a Cloudflare egress firewall/controlled proxy or dedicated gateway that blocks private, loopback, link-local and reserved IPv4/IPv6 destinations at connection time, including DNS-rebinding scenarios.
-- [ ] Add direct transactional outbox hooks to every normalized ATS/CRM lifecycle RPC before claiming complete webhook event coverage; the current workspace-store trigger does not cover every specialized normalized write.
+- [x] Add direct transactional outbox hooks for normalized interview, submission/pipeline, placement, agreement, payment receipt/void, invoice and credit/debit adjustment lifecycle history; suppress/replace generic workspace duplicates in both write orderings.
+- [ ] Add direct hooks to the remaining normalized recruiter/vendor and other ATS/CRM lifecycle writers; do not claim complete domain-event coverage until their transaction and duplicate-delivery tests pass.
 
 
 ## 2026-11-28 Public API v1 — normalized ATS read parity
@@ -745,3 +746,12 @@ Next gates: isolated owner + active membership fixtures, two-tenant and producti
 - [x] Emit agreement.created, agreement.updated and agreement.status_changed from the normalized agreement transaction; suppress/replace generic workspace duplicates in both write orderings.
 - [ ] Run the new migrations through disposable PostgreSQL replay/rollback and verify both webhook orderings under concurrent dispatch.
 - [ ] Run full Node tests/build/lint and signed-in two-tenant Cloudflare Worker E2E before enabling any integration flag.
+
+## 2026-11-29 — Normalized invoice and adjustment transactional webhooks
+
+- [x] Emit `invoice.created`, `invoice.updated` and `invoice.status_changed` from append-only `invoice_events` in the normalized Finance write transaction.
+- [x] Emit `invoice.adjustment.status_changed` from append-only `invoice_adjustment_events`, with immutable event UUID idempotency and a minimized amount/kind/currency/status payload.
+- [x] Update the Worker event registry, OpenAPI enum, webhook table constraint, enqueue allowlist and subscription-creation allowlist together.
+- [x] Suppress the generic workspace invoice event when the precise event is already queued; replace only same-transaction generic deliveries that have no attempts or claims.
+- [ ] Replay the ordered finance/webhook migrations, exercise both write orderings and concurrent dispatch, then run rollback only in disposable PostgreSQL.
+- [ ] Verify signed webhook receiver delivery, retries and two-tenant Cloudflare Worker isolation before enabling any production flag.
