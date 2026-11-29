@@ -189,3 +189,8 @@ Storage writes use the manifest UUID with upsert enabled, so a Worker restart or
 Retryable commit failures retain the encrypted manifest and staged private objects for same-job retry. They are not eagerly deleted after a failed commit because another concurrent commit may still be able to complete. Cancelling the import first makes the job terminal, then removes every manifest object; missing objects count as already cleaned, and a failed cleanup can be resumed by repeating cancellation. An otherwise expired job may still use the owner-only cancel action solely to finish this idempotent private-file cleanup; all other expired-job actions remain HTTP 410. Completed jobs never delete manifest objects because they may be referenced by committed document metadata.
 
 The manifest contains storage object IDs but no attachment bytes; the bytes remain in the separately encrypted preview chunks until an explicitly configured payload-retention cleanup. No automatic purge is enabled by default. Manifest chunks are private to the owner-authorized migration repository and are never returned in Admin job responses.
+
+
+## Consistent export snapshots
+
+Before an export artifact is persisted, the Worker re-reads the tenant's workspace and document-store version markers and compares them with the versions used to build the archive. If either store changed while the export was being assembled—including while authorized private attachments were being read—the job fails with `DATA_MIGRATION_EXPORT_SNAPSHOT_STALE` and no artifact chunk is written. Start a fresh export job to capture a stable set of records and relationships. This check is tenant-scoped and uses the same active-owner-authorized snapshot RPCs as the initial reads; it does not mutate business data.
