@@ -29,11 +29,12 @@ export function createCashfreeSandboxProvider({
 } = {}) {
   const id = String(clientId || '').trim();
   const secret = String(clientSecret || '').trim();
-  const hookSecret = String(webhookSecret || '').trim();
+  // Cashfree's PG webhook verifier uses the App Secret Key. Allow a separately
+  // configured webhook override, but fall back to the required sandbox API secret.
+  const hookSecret = String(webhookSecret || clientSecret || '').trim();
   const version = String(apiVersion || '').trim();
   const ready = mode === 'sandbox'
     && Boolean(id && secret && hookSecret)
-    && hookSecret !== secret
     && id.length <= 512 && secret.length <= 4096 && hookSecret.length <= 4096
     && !/[\r\n]/.test(id + secret + hookSecret)
     && /^\d{4}-\d{2}-\d{2}$/.test(version)
