@@ -28,7 +28,7 @@ async function readBodyText(request, maxBytes) {
   const declaredLength = request.headers.get('content-length');
   if (declaredLength !== null) {
     const normalizedLength = declaredLength.trim();
-    if (!/^\\d+$/.test(normalizedLength)) return { error: 'Invalid Content-Length.', status: 400 };
+    if (!/^\d+$/.test(normalizedLength)) return { error: 'Invalid Content-Length.', status: 400 };
     if (Number(normalizedLength) > maxBytes) return { error: 'Request is too large.', status: 413 };
   }
 
