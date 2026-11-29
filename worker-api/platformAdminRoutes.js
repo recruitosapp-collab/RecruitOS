@@ -25,9 +25,9 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
     }
   }
 
-  if (url.pathname !== '/api/platform-admin/status' || request.method !== 'GET') {
-    return json({ error: 'Not found.' }, 404);
-  }
+  const isStatusRoute = url.pathname === '/api/platform-admin/status' && request.method === 'GET';
+  const isWorkspaceListRoute = url.pathname === '/api/platform-admin/workspaces' && request.method === 'GET';
+  if (!isStatusRoute && !isWorkspaceListRoute) return json({ error: 'Not found.' }, 404);
 
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return json({ error: 'Sign in required.' }, 401);
@@ -45,7 +45,12 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
       return json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() });
     }
     const isPlatformAdmin = await repository.isPlatformAdmin(actor.email);
-    return json({ enabled: true, isPlatformAdmin, email: actor.email });
+    if (isStatusRoute) return json({ enabled: true, isPlatformAdmin, email: actor.email });
+    if (!isPlatformAdmin) return json({ error: 'Platform administrator access is required.' }, 403);
+
+    const workspaces = await repository.listWorkspaces();
+    await repository.recordWorkspaceListAudit({ actorEmail: actor.email, count: workspaces.length });
+    return json({ workspaces });
   } catch {
     return json({ error: 'Platform admin status could not be verified.' }, 503);
   }

@@ -22,6 +22,7 @@ test('all current main route families are disabled by default', () => {
     '/api/users/123',
     '/api/audit',
     '/api/settings',
+    '/api/platform-admin/workspaces',
     '/api/v1',
     '/api/integrations/api-keys',
   ]) {
@@ -550,5 +551,29 @@ test('platform-admin status is a single opt-in native GET route', () => {
   assert.equal(unsupported.group, 'platform-admin');
   assert.equal(unsupported.pathSupported, true);
   assert.equal(unsupported.methodAllowed, false);
-  assert.equal(resolveEnabledRouteConfig({ pathname: '/api/platform-admin/workspaces', method: 'GET', env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED') }), null);
+  const workspaces = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/workspaces',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(workspaces.group, 'platform-admin');
+  assert.equal(workspaces.pathSupported, true);
+  assert.equal(workspaces.methodAllowed, true);
+
+  const unsupportedMethod = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/workspaces',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(unsupportedMethod.group, 'platform-admin');
+  assert.equal(unsupportedMethod.pathSupported, true);
+  assert.equal(unsupportedMethod.methodAllowed, false);
+
+  const notYetPorted = resolveEnabledRouteConfig({
+    pathname: '/api/platform-admin/workspaces/11111111-1111-4111-8111-111111111111/controls',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'),
+  });
+  assert.equal(notYetPorted.group, 'platform-admin');
+  assert.equal(notYetPorted.pathSupported, false);
 });

@@ -19,6 +19,99 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fet
   }
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS platform-admin transport is unavailable.');
 
+  async function readRows(table, columns, order) {
+    const rows = [];
+    const pageSize = 500;
+    const maximumRows = 10_000;
+    for (let offset = 0; offset < maximumRows; offset += pageSize) {
+      const url = new URL('/rest/v1/' + table, origin);
+      url.searchParams.set('select', columns);
+      if (order) url.searchParams.set('order', order);
+      const response = await fetchImpl(url, {
+        method: 'GET',
+        headers: {
+          apikey: secret,
+          Authorization: 'Bearer ' + secret,
+          Accept: 'application/json',
+          Range: offset + '-' + (offset + pageSize - 1),
+          'Range-Unit': 'items',
+        },
+      });
+      if (!response?.ok) throw new Error('RecruitOS platform workspace query failed.');
+      let page;
+      try { page = await response.json(); }
+      catch { throw new Error('RecruitOS platform workspace query returned invalid JSON.'); }
+      if (!Array.isArray(page) || page.length > pageSize) {
+        throw new Error('RecruitOS platform workspace query returned an unexpected result.');
+      }
+      rows.push(...page);
+      if (page.length < pageSize) return rows;
+    }
+    throw new Error('RecruitOS platform workspace listing exceeded the supported row limit.');
+  }
+
+  async function listWorkspaces() {
+    const [agencies, stores, memberships] = await Promise.all([
+      readRows('agencies', 'id,name,created_at,updated_at', 'created_at.desc'),
+      readRows('workspace_stores', 'tenant_id,store_key,updated_at'),
+      readRows('workspace_memberships', 'tenant_id,status'),
+    ]);
+    const storesByTenant = new Map();
+    for (const row of stores) {
+      const current = storesByTenant.get(row.tenant_id) || { storeKeys: [], lastUpdatedAt: null };
+      if (typeof row.store_key === 'string' && row.store_key) current.storeKeys.push(row.store_key);
+      if (typeof row.updated_at === 'string' && (!current.lastUpdatedAt || row.updated_at > current.lastUpdatedAt)) {
+        current.lastUpdatedAt = row.updated_at;
+      }
+      storesByTenant.set(row.tenant_id, current);
+    }
+    const memberCounts = new Map();
+    for (const row of memberships) {
+      if (row.status === 'active') memberCounts.set(row.tenant_id, (memberCounts.get(row.tenant_id) || 0) + 1);
+    }
+    const currentTenantId = String(tenantId || '').trim().toLowerCase();
+    return agencies.map((agency) => ({
+      id: agency.id,
+      name: agency.name,
+      createdAt: agency.created_at,
+      updatedAt: agency.updated_at,
+      activeMembers: memberCounts.get(agency.id) || 0,
+      stores: storesByTenant.get(agency.id)?.storeKeys || [],
+      lastUpdatedAt: storesByTenant.get(agency.id)?.lastUpdatedAt || agency.updated_at || null,
+      isCurrentTenant: Boolean(currentTenantId && String(agency.id).toLowerCase() === currentTenantId),
+    }));
+  }
+
+  async function recordWorkspaceListAudit({ actorEmail, count } = {}) {
+    const normalized = String(actorEmail || '').trim().toLowerCase();
+    if (!normalized || normalized.length > 254 || !EMAIL_PATTERN.test(normalized)) {
+      throw new TypeError('RecruitOS platform audit actor email is invalid.');
+    }
+    if (!Number.isInteger(count) || count < 0 || count > 10_000) {
+      throw new TypeError('RecruitOS platform workspace audit count is invalid.');
+    }
+    const response = await fetchImpl(new URL('/rest/v1/platform_admin_audit_events', origin), {
+      method: 'POST',
+      headers: {
+        apikey: secret,
+        Authorization: 'Bearer ' + secret,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        actor_email: normalized,
+        action: 'list_workspaces',
+        entity_type: 'Workspace',
+        entity_id: 'platform',
+        target_tenant_id: null,
+        details: { count },
+      }),
+    });
+    if (!response?.ok) throw new Error('RecruitOS platform workspace audit could not be recorded.');
+    return true;
+  }
+
   return Object.freeze({
     async isPlatformAdmin(email) {
       const normalized = String(email || '').trim().toLowerCase();
@@ -43,5 +136,7 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, fet
       const row = rows[0];
       return Boolean(row && row.status === 'active' && String(row.email || '').trim().toLowerCase() === normalized);
     },
+    listWorkspaces,
+    recordWorkspaceListAudit,
   });
 }

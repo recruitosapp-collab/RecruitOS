@@ -58,7 +58,11 @@ function authMethods(path) {
 }
 
 function platformAdminMethods(path) {
-  return path === '/api/platform-admin/status' ? ['GET'] : null;
+  const methods = {
+    '/api/platform-admin/status': ['GET'],
+    '/api/platform-admin/workspaces': ['GET'],
+  };
+  return methods[path] || null;
 }
 
 function documentMethods(path) {
@@ -161,7 +165,7 @@ const ROUTES = Object.freeze([
   {
     group: 'platform-admin',
     flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED',
-    matchesPath: (path) => path === '/api/platform-admin/status',
+    matchesPath: (path) => isFamilyPath(path, '/api/platform-admin'),
     methodsForPath: platformAdminMethods,
     requiredBindings: [],
   },

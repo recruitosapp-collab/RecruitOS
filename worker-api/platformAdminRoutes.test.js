@@ -5,8 +5,16 @@ import { handlePlatformAdminRoute } from './platformAdminRoutes.js';
 const actor = { id: '11111111-1111-4111-8111-111111111111', email: 'owner@example.test', active: true };
 const expiresAt = Date.now() + 60_000;
 
-function harness({ session = { userId: actor.id, expiresAt }, users = [actor], isPlatformAdmin = true, failRegistry = false } = {}) {
-  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [] };
+function harness({
+  session = { userId: actor.id, expiresAt },
+  users = [actor],
+  isPlatformAdmin = true,
+  failRegistry = false,
+  workspaces = [],
+  failList = false,
+  failAudit = false,
+} = {}) {
+  const calls = { storeReads: 0, sessionReads: 0, revoked: [], registry: [], workspaceLists: 0, audits: [] };
   return {
     calls,
     sessions: {
@@ -21,6 +29,16 @@ function harness({ session = { userId: actor.id, expiresAt }, users = [actor], i
         calls.registry.push(email);
         if (failRegistry) throw new Error('registry unavailable');
         return isPlatformAdmin;
+      },
+      async listWorkspaces() {
+        calls.workspaceLists += 1;
+        if (failList) throw new Error('workspace listing unavailable');
+        return workspaces;
+      },
+      async recordWorkspaceListAudit(input) {
+        calls.audits.push(input);
+        if (failAudit) throw new Error('audit unavailable');
+        return true;
       },
     },
   };
@@ -86,4 +104,34 @@ test('fails closed when the platform-admin registry is unavailable', async () =>
   const response = await handlePlatformAdminRoute(request(), h);
   assert.equal(response.status, 503);
   assert.equal(h.calls.registry.length, 1);
+});
+
+test('lists workspaces and records an audit event for an authenticated platform admin', async () => {
+  const workspaces = [{ id: 'tenant-a', name: 'Alpha', activeMembers: 2, stores: ['workspace'] }];
+  const h = harness({ workspaces });
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces'), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { workspaces });
+  assert.equal(h.calls.workspaceLists, 1);
+  assert.deepEqual(h.calls.audits, [{ actorEmail: actor.email, count: 1 }]);
+});
+
+test('denies workspace listing to an authenticated non-platform-admin', async () => {
+  const h = harness({ isPlatformAdmin: false });
+  const response = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.calls.workspaceLists, 0);
+  assert.equal(h.calls.audits.length, 0);
+});
+
+test('fails closed when workspace listing or audit persistence is unavailable', async () => {
+  const listFailure = harness({ failList: true });
+  const listResponse = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces'), listFailure);
+  assert.equal(listResponse.status, 503);
+  assert.equal(listFailure.calls.audits.length, 0);
+
+  const auditFailure = harness({ workspaces: [{ id: 'tenant-a' }], failAudit: true });
+  const auditResponse = await handlePlatformAdminRoute(request('/api/platform-admin/workspaces'), auditFailure);
+  assert.equal(auditResponse.status, 503);
+  assert.equal(auditFailure.calls.workspaceLists, 1);
 });

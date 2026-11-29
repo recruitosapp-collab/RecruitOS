@@ -46,3 +46,77 @@ test('requires a valid Supabase origin and server-only key', () => {
   assert.throws(() => createPlatformAdminRepository({ supabaseUrl: 'http://localhost:54321', serviceRoleKey: 'key' }), /HTTPS project origin/);
   assert.throws(() => createPlatformAdminRepository({ ...config, serviceRoleKey: '' }), /service key is invalid/);
 });
+
+test('lists platform workspaces with metadata-only projections and active member counts', async () => {
+  const requests = [];
+  const repository = createPlatformAdminRepository({
+    ...config,
+    tenantId: 'tenant-a',
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(url);
+      requests.push({ url: parsed, init });
+      if (parsed.pathname === '/rest/v1/agencies') return Response.json([
+        { id: 'tenant-a', name: 'Alpha', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-03T00:00:00Z' },
+        { id: 'tenant-b', name: 'Beta', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-11-02T00:00:00Z' },
+      ]);
+      if (parsed.pathname === '/rest/v1/workspace_stores') return Response.json([
+        { tenant_id: 'tenant-a', store_key: 'workspace', updated_at: '2026-11-03T00:00:00Z' },
+        { tenant_id: 'tenant-a', store_key: 'settings', updated_at: '2026-11-04T00:00:00Z' },
+        { tenant_id: 'tenant-b', store_key: 'workspace', updated_at: '2026-11-02T00:00:00Z' },
+      ]);
+      if (parsed.pathname === '/rest/v1/workspace_memberships') return Response.json([
+        { tenant_id: 'tenant-a', status: 'active' },
+        { tenant_id: 'tenant-a', status: 'active' },
+        { tenant_id: 'tenant-a', status: 'suspended' },
+        { tenant_id: 'tenant-b', status: 'active' },
+      ]);
+      throw new Error('Unexpected repository path: ' + parsed.pathname);
+    },
+  });
+  const rows = await repository.listWorkspaces();
+  assert.deepEqual(rows, [
+    {
+      id: 'tenant-a', name: 'Alpha', createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-03T00:00:00Z',
+      activeMembers: 2, stores: ['workspace', 'settings'], lastUpdatedAt: '2026-11-04T00:00:00Z', isCurrentTenant: true,
+    },
+    {
+      id: 'tenant-b', name: 'Beta', createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-11-02T00:00:00Z',
+      activeMembers: 1, stores: ['workspace'], lastUpdatedAt: '2026-11-02T00:00:00Z', isCurrentTenant: false,
+    },
+  ]);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[1].url.searchParams.get('select'), 'tenant_id,store_key,updated_at');
+  assert.equal(requests[1].url.searchParams.has('payload'), false);
+  assert.equal(requests[0].init.headers.Authorization, 'Bearer server-only-test-key');
+  assert.equal(requests[0].init.headers.Range, '0-499');
+});
+
+test('records workspace-list audit with a normalized actor and bounded count', async () => {
+  let captured;
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return new Response(null, { status: 201 });
+    },
+  });
+  assert.equal(await repository.recordWorkspaceListAudit({ actorEmail: ' OWNER@EXAMPLE.TEST ', count: 3 }), true);
+  assert.equal(captured.url.pathname, '/rest/v1/platform_admin_audit_events');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Prefer, 'return=minimal');
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    actor_email: 'owner@example.test', action: 'list_workspaces', entity_type: 'Workspace',
+    entity_id: 'platform', target_tenant_id: null, details: { count: 3 },
+  });
+});
+
+test('rejects invalid workspace-list audit input before network access', async () => {
+  let called = false;
+  const repository = createPlatformAdminRepository({
+    ...config,
+    fetchImpl: async () => { called = true; return new Response(null, { status: 201 }); },
+  });
+  await assert.rejects(() => repository.recordWorkspaceListAudit({ actorEmail: 'invalid', count: 1 }), /actor email is invalid/);
+  await assert.rejects(() => repository.recordWorkspaceListAudit({ actorEmail: 'owner@example.test', count: -1 }), /count is invalid/);
+  assert.equal(called, false);
+});
