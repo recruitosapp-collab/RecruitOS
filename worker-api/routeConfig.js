@@ -247,6 +247,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   return Object.freeze({
     group: route.group,
     flag: route.flag,
+    enabled: routeEnabled,
     pathSupported,
     methodAllowed: pathSupported && safeAllowedMethods.includes(String(method).toUpperCase()),
     allowedMethods: safeAllowedMethods,
