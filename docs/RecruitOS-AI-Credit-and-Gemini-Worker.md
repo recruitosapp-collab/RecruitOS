@@ -48,7 +48,7 @@ The current Worker registry now includes these separate route groups:
 - `POST /api/billing/ai-credits/admin-adjustment` for owner-approved, expiring grant/revoke operations.
 - `POST /api/billing/ai-credits/refund` for idempotent owner-approved full refunds.
 
-Every route has its own default-off flag. Checkout and webhook verification require explicit `CASHFREE_ENV=sandbox`, a client ID and client secret; the provider is pinned to `https://sandbox.cashfree.com/pg`. Production mode is rejected. Preview uses separate `RECRUITOS_PREVIEW_CASHFREE_*` bindings and separate billing return/webhook URLs. Cashfree webhooks are rejected on Preview and never accept a client-selected tenant; the tenant is resolved only from the verified durable order. Missing sandbox credentials or safe URLs fail closed before a provider request.
+Every route has its own default-off flag. Checkout and webhook verification require explicit `CASHFREE_ENV=sandbox`, a client ID and client secret; the provider is pinned to `https://sandbox.cashfree.com/pg`. Production mode is rejected. Cashfree checkout and webhooks are disabled on Preview; any Preview Cashfree credential bindings cause a fail-closed collision response. Preview may read its own billing projection but cannot create payment orders. Production webhooks never accept a client-selected tenant; the tenant is resolved only from the verified durable order. Missing sandbox credentials or safe URLs fail closed before a provider request.
 
 Top-up package versions and commercial prices/credit quantities are not seeded. Purchased credits are granted only after verified sandbox payment and are allocated through the FIFO ledger. No Cashfree request or payment was made.
 
