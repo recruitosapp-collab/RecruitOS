@@ -613,6 +613,6 @@ These branch refs have no matching open relevant PR head. Each was compared dire
 
 - PR #188: `codex/worker-cutover-integration-main-20261128-r11`.
 - Base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
-- Run 14 head: `e9c0c07eae29758d6e49b65158354e59da1c5607`.
+- Run 14 code head: `e9c0c07eae29758d6e49b65158354e59da1c5607`; the documentation-only ledger commit `5439d3fe18f3277262ad6400d2aa3b8cd8c2dad5` is the current branch head (390 ahead / 0 behind).
 - Run 14 adds two one-parent commits after the prior verified head: selective PR #275 query-preflight port, then the granted owner-verification RPC correction.
 - PR #188 remains the only integration/release PR. No source PR was merged or closed in this run.

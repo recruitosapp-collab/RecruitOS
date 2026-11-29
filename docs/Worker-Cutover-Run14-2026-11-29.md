@@ -6,7 +6,7 @@
 
 - Single integration PR: [#188](https://github.com/recruitosapp-collab/RecruitOS/pull/188).
 - Branch: `codex/worker-cutover-integration-main-20261128-r11`; base `main` SHA `b714c7a6840ca05a1760b106e3437d2c2667beba`.
-- Run 14 head: `e9c0c07eae29758d6e49b65158354e59da1c5607`; expected to remain 389 commits ahead / 0 behind after verification.
+- Run 14 code head: `e9c0c07eae29758d6e49b65158354e59da1c5607`; current PR branch head after the documentation-only ledger commit: `5439d3fe18f3277262ad6400d2aa3b8cd8c2dad5` (390 commits ahead / 0 behind).
 - No duplicate release PR, rebase, force-push, source PR merge or source PR closure.
 
 ## Changes made

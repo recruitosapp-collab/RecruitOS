@@ -158,3 +158,6 @@ The base migration `20261128160000_recruitos_public_api_credentials.sql` revokes
 The prior Data Migration repository preflight incorrectly called the revoked assertion function directly. Integration commit `e9c0c07eae29758d6e49b65158354e59da1c5607` changes `assertOwner` to call the granted boolean verifier, maps `false` to HTTP 403 and preserves database outages as failures. Tests were added for true, false and 500 responses. PR #276 still carries the older call and must not overwrite this correction when its owner-guard/attachment work is selectively integrated.
 
 The route count remains 43 Node combinations / 24 native Worker registrations; the new preflight changes behavior, not route registration.
+
+
+**Current branch head clarification:** code head `e9c0c07eae29758d6e49b65158354e59da1c5607`; latest documentation-only commit `5439d3fe18f3277262ad6400d2aa3b8cd8c2dad5` is the branch head at 390 ahead / 0 behind.
