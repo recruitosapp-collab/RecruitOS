@@ -2,20 +2,21 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const API_VERSION = process.env.CASHFREE_API_VERSION || '2025-01-01'
 const SANDBOX_BASE = 'https://sandbox.cashfree.com/pg'
-const PRODUCTION_BASE = 'https://api.cashfree.com/pg'
 
 export function cashfreeConfig(env = process.env) {
-  const mode = env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox'
-  const clientId = env.CASHFREE_CLIENT_ID?.trim() || ''
-  const clientSecret = env.CASHFREE_CLIENT_SECRET?.trim() || ''
+  const sandboxMode = String(env.CASHFREE_ENV ?? '').trim().toLowerCase() === 'sandbox'
+  const clientId = sandboxMode ? env.CASHFREE_CLIENT_ID?.trim() || '' : ''
+  const clientSecret = sandboxMode ? env.CASHFREE_CLIENT_SECRET?.trim() || '' : ''
+  const enabled = Boolean(sandboxMode && clientId && clientSecret)
   return {
-    enabled: Boolean(clientId && clientSecret),
-    mode,
+    enabled,
+    mode: sandboxMode ? 'sandbox' : 'disabled',
     clientId,
     clientSecret,
     apiVersion: env.CASHFREE_API_VERSION || API_VERSION,
-    baseUrl: mode === 'production' ? PRODUCTION_BASE : SANDBOX_BASE,
-    webhookSecret: env.CASHFREE_WEBHOOK_SECRET?.trim() || clientSecret,
+    // The Node fallback is permanently pinned to Cashfree sandbox.
+    baseUrl: SANDBOX_BASE,
+    webhookSecret: enabled ? env.CASHFREE_WEBHOOK_SECRET?.trim() || clientSecret : '',
   }
 }
 
@@ -30,8 +31,10 @@ function headers(config, idempotencyKey) {
 }
 
 async function cashfreeRequest(config, path, { method = 'GET', body, idempotencyKey, fetchImpl = fetch } = {}) {
-  if (!config.enabled) throw Object.assign(new Error('Cashfree is not configured.'), { code: 'CASHFREE_NOT_CONFIGURED', status: 503 })
-  const response = await fetchImpl(`${config.baseUrl}${path}`, {
+  if (!config?.enabled || config.mode !== 'sandbox' || !config.clientId?.trim() || !config.clientSecret?.trim()) {
+    throw Object.assign(new Error('Cashfree sandbox is not explicitly configured.'), { code: 'CASHFREE_NOT_CONFIGURED', status: 503 })
+  }
+  const response = await fetchImpl(`${SANDBOX_BASE}${path}`, {
     method,
     headers: headers(config, idempotencyKey),
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -93,6 +96,7 @@ export function verifyCashfreeWebhook({ signature, timestamp, rawBody, secret })
 }
 
 export function verifyCashfreeWebhookFromConfig(config, headers, rawBody) {
+  if (!config?.enabled || config.mode !== 'sandbox' || !config.webhookSecret) return false
   return verifyCashfreeWebhook({
     signature: headers['x-webhook-signature'],
     timestamp: headers['x-webhook-timestamp'],
