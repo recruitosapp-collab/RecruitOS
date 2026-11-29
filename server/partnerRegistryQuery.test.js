@@ -96,3 +96,14 @@ test('returns a deterministic newest-first page with an ID tie breaker', () => {
   ];
   assert.equal(listPartnerRegistryFromWorkspace({ workspaceData: { Vendors: rows } }, query).rows[0].id, 'a-vendor');
 });
+
+
+test('rejects a normalized partner detail response for a different record ID', async () => {
+  const { normalizePartnerRegistryRecord } = await import('./partnerRegistryQuery.js');
+  const result = {
+    projection_ready: true,
+    total: 1,
+    rows: [{ id: 'vendor-foreign', vendorCode: 'VEN-X', companyName: 'Foreign', status: 'Active', specialty: 'IT', commissionPercent: 50, createdAt: null, updatedAt: null }],
+  };
+  assert.throws(() => normalizePartnerRegistryRecord(result, 'vendors', 'vendor-expected'), /mismatched record ID/i);
+});
