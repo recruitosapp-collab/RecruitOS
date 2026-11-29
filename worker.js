@@ -83,10 +83,9 @@ export default {
       }
     }
 
-    // This Worker-only endpoint reports edge execution. Keep /api/health on the
-    // normal API path until a native handler reproduces Node's configured x-tenant-id
-    // validation. Node explicitly excludes /api/health from workspace-suspension
-    // controls, so edge health must remain a separate liveness signal.
+    // This Worker-only endpoint reports edge execution. /api/health has a
+    // separate opt-in native handler that mirrors Node's Origin and configured
+    // x-tenant-id checks; until its flag/bindings are ready, it stays Node-backed.
     if (incomingUrl.pathname === '/api/edge-health') {
       if (request.method !== 'GET') {
         return Response.json({ error: 'Method not allowed.' }, {
@@ -119,6 +118,12 @@ export default {
         });
       }
       if (!routeConfig.methodAllowed) {
+        if (routeConfig.group === 'health') {
+          return Response.json({ error: 'Not found.' }, {
+            status: 404,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+        }
         return Response.json({ error: 'Method not allowed.' }, {
           status: 405,
           headers: {
@@ -133,6 +138,35 @@ export default {
           code: 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE',
           routeGroup: routeConfig.group,
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+
+      if (routeConfig.group === 'health') {
+        const allowedOriginsValue = isPreviewHost
+          ? env.RECRUITOS_PREVIEW_ALLOWED_ORIGINS
+          : env.RECRUITOS_ALLOWED_ORIGINS;
+        const allowedOrigins = new Set(String(allowedOriginsValue).split(','));
+        const origin = request.headers.get('origin');
+        if (origin && !allowedOrigins.has(origin)) {
+          return Response.json({ error: 'Origin is not allowed.' }, {
+            status: 403,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+        }
+
+        const configuredTenantId = String((isPreviewHost
+          ? env.RECRUITOS_PREVIEW_TENANT_ID
+          : env.RECRUITOS_TENANT_ID) || '').trim();
+        const requestedTenantId = String(request.headers.get('x-tenant-id') || '').trim();
+        if (requestedTenantId && requestedTenantId !== configuredTenantId) {
+          return Response.json({ error: 'Tenant context cannot be changed by the client.' }, {
+            status: 403,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+        }
+
+        return Response.json({ status: 'ok' }, {
+          headers: { 'Cache-Control': 'no-store' },
+        });
       }
 
       const tenantResolution = resolveRequestTenant({
