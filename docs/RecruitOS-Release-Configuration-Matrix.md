@@ -16,6 +16,7 @@ Production branch: `main` only.
 | Legacy API fallback | Guarded for remaining Node routes; requires explicit HTTPS `RECRUITOS_API_ORIGIN` and exact `RECRUITOS_API_ORIGIN_ALLOWED_HOST` | Explicitly disabled; no Preview API fallback |
 | Hard-coded Render origin | None in Worker source; Render hostnames are not a default | Preview policy rejects `*.onrender.com` origins |
 | Health route | Live Production bindings not freshly inspected | `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED=true` in source config |
+| Platform-admin status | `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false` | `RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED=false` |
 | Allowed origin | Live Production value not freshly inspected | Stable Preview URL in source config |
 | Supabase / tenant | Production environment; no values recorded here | Dedicated Preview project/tenant/storage bindings not present in checked-in JSON; live bindings not inspected |
 | Auth / documents / workspace / team / settings | Production live flags not freshly inspected | Not enabled by checked-in Preview vars; do not assume usable |
