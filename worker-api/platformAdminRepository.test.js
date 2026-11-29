@@ -271,15 +271,12 @@ test('workspace details return null for missing workspace and audit view is tena
     ...config,
     fetchImpl: async (url, init) => {
       const parsed = new URL(url);
-      if (parsed.pathname === '/rest/v1/agencies') return Response.json([{ id: '11111111-1111-4111-8111-111111111111' }]);
-      if (parsed.pathname === '/rest/v1/workspace_stores') return Response.json([]);
-      if (parsed.pathname === '/rest/v1/workspace_memberships') return Response.json([]);
-      if (parsed.pathname === '/rest/v1/ai_credit_ledger') return Response.json([]);
+      if (parsed.pathname === '/rest/v1/agencies') return Response.json([]);
       if (parsed.pathname === '/rest/v1/platform_admin_audit_events') { audit = JSON.parse(init.body); return new Response(null, { status: 201 }); }
       throw new Error('Unexpected path');
     },
   });
-  assert.equal(await repository.getWorkspaceDetails('11111111-1111-4111-8111-111111111111'), null === undefined ? null : await repository.getWorkspaceDetails('22222222-2222-4222-8222-222222222222'));
+  assert.equal(await repository.getWorkspaceDetails('11111111-1111-4111-8111-111111111111'), null);
   await repository.recordWorkspaceDetailsAudit({ actorEmail: ' OWNER@EXAMPLE.TEST ', targetTenantId: '11111111-1111-4111-8111-111111111111' });
   assert.equal(audit.action, 'view_workspace_details');
   assert.equal(audit.target_tenant_id, '11111111-1111-4111-8111-111111111111');
