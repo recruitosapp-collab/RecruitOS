@@ -142,9 +142,10 @@ export function createCashfreeBillingRepository({
     },
 
     async applyPaymentEvent({ tenantId, orderId: order, providerEventKey, eventType, paymentId, amountPaise, currency, payloadSha256 }) {
-      if (String(tenantId || '').toLowerCase() !== tenant) throw new Error('Cashfree webhook tenant binding mismatch.');
+      const resolvedTenant = String(tenantId || '').trim().toLowerCase();
+      if (!UUID.test(resolvedTenant)) throw new Error('Cashfree webhook tenant binding is invalid.');
       return rpc('recruitos_cashfree_apply_payment_event', {
-        p_tenant_id: tenant,
+        p_tenant_id: resolvedTenant,
         p_order_id: orderId(order),
         p_provider_event_key: providerEventKey,
         p_event_type: eventType,
@@ -156,9 +157,10 @@ export function createCashfreeBillingRepository({
     },
 
     async applyAiTopupPaymentEvent({ tenantId, orderId: order, providerEventKey, eventType, paymentId, amountPaise, currency, payloadSha256 }) {
-      if (String(tenantId || '').toLowerCase() !== tenant) throw new Error('Cashfree webhook tenant binding mismatch.');
+      const resolvedTenant = String(tenantId || '').trim().toLowerCase();
+      if (!UUID.test(resolvedTenant)) throw new Error('Cashfree webhook tenant binding is invalid.');
       return rpc('recruitos_cashfree_apply_ai_credit_topup_payment_event', {
-        p_tenant_id: tenant,
+        p_tenant_id: resolvedTenant,
         p_order_id: orderId(order),
         p_provider_event_key: providerEventKey,
         p_event_type: eventType,
