@@ -1058,7 +1058,7 @@ test('JSON import rejects Supabase service keys and access keys in business reco
     h.deps,
   );
   assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /Sensitive credential\\/session or attachment field/);
+  assert.ok((await response.json()).error.includes('Sensitive credential/session or attachment field'));
   assert.deepEqual(h.storePayloads.workspace.candidates, []);
 });
 
