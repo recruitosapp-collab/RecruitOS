@@ -5,8 +5,8 @@
 - Single release/integration PR: [#188](https://github.com/recruitosapp-collab/RecruitOS/pull/188).
 - Branch: `codex/worker-cutover-integration-main-20261128-r11`.
 - Base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
-- Current head: `25b9aa78f1d0b869d22bf8663658c0b2b55e3ae5`.
-- Exact compare: 361 ahead / 0 behind; merge base equals main.
+- Current head: `4b2854eae152da686ae1b58abca71b7823a04d15`.
+- Exact compare: 364 ahead / 0 behind; merge base equals main.
 - PR #188 remains Open/Draft. No duplicate release PR, force-push or rebase.
 
 ## Selective PR #268 integration
@@ -44,8 +44,8 @@ Four contents-API commits were created sequentially on the integration branch:
 
 ## Next dependency stack
 
-- PR #269: atomic Data Migration owner authorization and resumable private attachment recovery. Original base #188 head `dff287bc0527034171720f20397907ffa10b2061`, head `0094bb907267c2cee92581fab922dfeff2b967de`, 11 ahead / 0 behind original base. It is now 11 ahead / 4 behind current #188. Worker entrypoint and route registry are unchanged, but PostgreSQL replay/rollback, RLS, concurrent owner revocation, attachment recovery and two-tenant Preview E2E are not executed. Keep separate.
-- PR #270: Gemini, durable AI credits, subscriptions/FIFO and Cashfree sandbox routes. Base #269 head `0094bb907267c2cee92581fab922dfeff2b967de`, head `218b33782eeb457b24fc6c09e953d2fc813ec9b4`, 3 ahead / 0 behind #269. It is 14 ahead / 4 behind current #188. Keep separate until #269 and its own chronological PostgreSQL, concurrency and authenticated Preview gates pass.
+- PR #269: atomic Data Migration owner authorization and resumable private attachment recovery. Original base #188 head `dff287bc0527034171720f20397907ffa10b2061`, head `0094bb907267c2cee92581fab922dfeff2b967de`, 11 ahead / 0 behind original base. It is now 11 ahead / 7 behind current #188. Worker entrypoint and route registry are unchanged, but PostgreSQL replay/rollback, RLS, concurrent owner revocation, attachment recovery and two-tenant Preview E2E are not executed. Keep separate.
+- PR #270: Gemini, durable AI credits, subscriptions/FIFO and Cashfree sandbox routes. Base #269 head `0094bb907267c2cee92581fab922dfeff2b967de`, head `218b33782eeb457b24fc6c09e953d2fc813ec9b4`, 3 ahead / 0 behind #269. It is 14 ahead / 7 behind current #188. Keep separate until #269 and its own chronological PostgreSQL, concurrency and authenticated Preview gates pass.
 - PR #270's Cashfree route policy splits Worker-reserved checkout/top-ups from the Node-parity webhook. The webhook remains on the guarded sandbox-only Node fallback while the Worker flag is off; the global fallback kill switch still blocks it. This corrects the broad-family reservation risk identified in older #267, but is not yet integrated.
 
 ## Cloudflare configuration and staging
