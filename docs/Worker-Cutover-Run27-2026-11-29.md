@@ -63,16 +63,20 @@ The Worker source still declares `PRODUCTION_API_ORIGIN = 'https://recruitos-api
 
 ### Existing Preview scripts are not accepted as isolated staging
 
-Read-only script-settings inspection:
+Read-only settings inspection of seven scripts found:
 
-| Script | Relevant finding |
-|---|---|
-| `recruitos-app-migration-preview-20261128-r11b` | No bindings; no ASSETS |
-| `recruitos-app-migration-preview-20261128-r11c` | No bindings; no ASSETS |
-| `recruitos-cutover-pr188-20261128-run11` | Production-named bindings; no ASSETS; no Preview-prefixed bindings |
-| `recruitos-cutover-staging-20261128-r11` | Production-named bindings (including secret-like values represented as plain_text); some native flags present; no ASSETS; no Preview-prefixed bindings |
-| `recruitos-platform-preview` | Preview tenant binding exists, but Supabase bindings remain production-named; no ASSETS |
-| Smoke scripts | No usable isolated credentials/assets |
+| Script | Fallback flag | Native route flags | Preview identity / data bindings | ASSETS |
+|---|---|---|---|---|
+| `recruitos-app-migration-preview-20261128-r11b` | Absent | None | None | No |
+| `recruitos-app-migration-preview-20261128-r11c` | Absent | None | None | No |
+| `recruitos-cutover-pr188-20261128-run11` | `true` (fallback disabled) | None | Production-named tenant/Supabase bindings; no Preview-prefixed bindings | No |
+| `recruitos-cutover-staging-20261128-r11` | `true` (fallback disabled) | Auth, Documents, Settings, Team and Workspace all `true` | No Preview tenant, Preview API origin or Preview Supabase bindings | No |
+| `recruitos-platform-preview` | `true` (fallback disabled) | AI Generation `true` | Preview tenant exists, but Preview Supabase URL/key and Preview API origin are absent | No |
+| Smoke scripts | Absent or unusable | Partial | No complete isolated identity/data bindings | No |
+
+**Credential handling warning:** the cutover PR188 and cutover-staging scripts expose bindings named `RECRUITOS_DOCUMENT_ENCRYPTION_KEY`, `RECRUITOS_SETUP_TOKEN` and `SUPABASE_SECRET_KEY` as `plain_text`, not `secret_text`. The platform-preview script also has `SUPABASE_SECRET_KEY` as `plain_text`. Values were not read. They may be placeholders, but must be treated as unsafe until verified; if any are real credentials, replace them with secret bindings and rotate them before use.
+
+The staging script's five native flags are enabled while ASSETS, allowed origins and isolated Preview data bindings are absent. It is therefore not a valid authenticated or isolated staging environment. Fallback being disabled there does not prove native route parity; unported routes can return 501.
 
 These scripts cannot prove current-head authenticated staging, tenant isolation or frontend E2E. No Cloudflare settings, secrets, versions or deployments were modified.
 
