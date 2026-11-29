@@ -164,7 +164,7 @@ test('CSV serializer includes record_json for stable relationship and field pres
 test('CSV serializer neutralizes formula markers after whitespace and control prefixes', () => {
   const values = [
     '=1+1', '+SUM(A1:A2)', '-1+2', '@SUM(A1:A2)',
-    '\\t=1+1', '\\r=1+1', '\\n=1+1', ' \\t=1+1', '\\uFEFF=1+1',
+    '\t=1+1', '\r=1+1', '\n=1+1', ' \t=1+1', '\uFEFF=1+1',
     '＝1+1', '＋1+1', '－1+1', '＠SUM(A1:A2)',
   ];
   const records = values.map((value, index) => ({ id: 'formula-' + index, value }));
@@ -179,11 +179,10 @@ test('CSV serializer neutralizes formula markers after whitespace and control pr
 });
 
 test('CSV serializer also neutralizes formula-like column headers', () => {
-  const header = '\\t=HYPERLINK("https://example.invalid","open")';
+  const header = '\t=HYPERLINK("https://example.invalid","open")';
   const parsed = parseCsv(serializeCsv([{ [header]: 'safe' }]));
   assert.equal(parsed.headers[0], "'" + header);
 });
-
 test('XLSX writer and reader round-trip generic records in a valid OOXML ZIP', async () => {
   const records = [
     { id: 'candidate-1', name: 'Asha Rao', email: 'asha@example.test', clientId: 'client-1', skills: ['SQL', 'React'] },
