@@ -405,6 +405,68 @@ test('JSON archive preserves stable nested submission IDs and validates cross-en
   assert.equal(h.storePayloads.workspace.interviews[0].submissionId, 'submission-1');
 });
 
+test('JSON import merges matching top-level and nested submission IDs when populated fields agree', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  const archive = {
+    records: {
+      requirements: [{ id: 'requirement-1', title: 'Engineer' }],
+      candidates: [{
+        id: 'candidate-1', name: 'Asha',
+        submissions: [{ id: 'submission-1', requirementId: 'requirement-1', stage: 'screening' }],
+      }],
+      submissions: [{
+        id: 'submission-1', candidateId: 'candidate-1', requirementId: 'requirement-1',
+      }],
+    },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const previewBody = await preview.json();
+  assert.equal(preview.status, 200);
+  assert.equal(previewBody.summary.errorRows, 0);
+  assert.equal(previewBody.summary.validRows, 3);
+  const commit = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }),
+    h.deps,
+  );
+  assert.equal(commit.status, 200);
+  assert.equal(h.storePayloads.workspace.submissions.length, 1);
+  assert.equal(h.storePayloads.workspace.submissions[0].id, 'submission-1');
+  assert.equal(h.storePayloads.workspace.submissions[0].stage, 'screening');
+  assert.equal(h.storePayloads.workspace.submissions[0].candidateId, 'candidate-1');
+});
+
+test('JSON import rejects conflicting top-level and nested submission IDs', async () => {
+  const h = harness();
+  const job = await createImportJob(h, 'json', null);
+  const archive = {
+    records: {
+      requirements: [{ id: 'requirement-1', title: 'Engineer' }],
+      candidates: [{
+        id: 'candidate-1', name: 'Asha',
+        submissions: [{ id: 'submission-1', requirementId: 'requirement-1', stage: 'screening' }],
+      }],
+      submissions: [{
+        id: 'submission-1', candidateId: 'candidate-1', requirementId: 'requirement-1', stage: 'interview',
+      }],
+    },
+  };
+  await uploadText(h, job.id, JSON.stringify(archive));
+  const preview = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/preview', 'POST', {}),
+    h.deps,
+  );
+  const body = await preview.json();
+  assert.equal(preview.status, 400);
+  assert.match(body.error, /Conflicting duplicate submission ID: submission-1/);
+  assert.equal(h.storePayloads.workspace.submissions.length, 0);
+  assert.equal([...h.jobs.values()][0].status, 'failed');
+});
+
 test('generic ATS external IDs accept hyphens and preserve stable external references', async () => {
   const h = harness();
   const job = await createImportJob(h, 'csv', 'candidates', {}, 'generic-ats');
