@@ -37,7 +37,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
 
   const selectedRequirement = useMemo(() => requirements.find((item) => String(item.id) === requirementId), [requirements, requirementId])
   const canSaveJobDescription = user?.permissions?.modules?.includes('Requirements')
-  const canManageGeminiConsent = user?.isOwner === true || user?.roleId === 'owner' || user?.role === 'Owner'
+  const canManageGeminiConsent = user?.isOwner === true
 
   const loadModels = useCallback(async () => {
     try {
