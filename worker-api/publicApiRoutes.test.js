@@ -248,6 +248,8 @@ test('webhook test event is queued with a unique idempotency key', async () => {
   assert.equal(response.status, 202);
   assert.equal(context.calls.enqueue.eventType, 'test.ping');
   assert.equal(context.calls.enqueue.idempotencyKey.startsWith('test:'), true);
+  assert.deepEqual(context.calls.enqueue.payload, { message: 'RecruitOS webhook test delivery.' });
+  assert.equal(JSON.stringify(context.calls.enqueue.payload).includes(ownerId), false);
   assert.equal(WEBHOOK_EVENT_REGISTRY.some((item) => item.type === 'candidate.consent_withdrawn'), true);
 });
 
@@ -1587,4 +1589,18 @@ test('agreement detail permits only an explicit empty incomplete-projection comp
   }), context);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).data.agreementCode, 'AGR-001');
+});
+
+
+test('public API handler does not claim neighboring version or integration paths', async () => {
+  for (const path of [
+    '/api/v10',
+    '/api/v1evil',
+    '/api/integrationsx',
+    '/api/integrations/api-keys-extra',
+    '/api/integrations/webhooks-extra',
+  ]) {
+    const response = await handlePublicApiRoute(new Request('https://app.recruitos.test' + path), makeContext());
+    assert.equal(response, null, path);
+  }
 });

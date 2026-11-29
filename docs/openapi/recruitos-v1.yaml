@@ -793,6 +793,7 @@ components:
         collection.voided is emitted from an immutable normalized payment event.
         invoice.adjustment.status_changed represents an adjustment status changed event emitted from append-only normalized adjustment history;
         it includes invoice/adjustment IDs, kind, amount, currency and status, but excludes free-text reason and actor identity.
+        Recruiter and vendor lifecycle events are emitted from the tenant workspace transaction using a non-contact field projection; they exclude names, contact details, tax IDs, addresses and notes.
       enum:
         - client.created
         - client.updated
@@ -818,6 +819,12 @@ components:
         - invoice.adjustment.status_changed
         - collection.received
         - collection.voided
+        - recruiter.created
         - recruiter.updated
+        - recruiter.status_changed
+        - recruiter.archived
+        - vendor.created
         - vendor.updated
+        - vendor.status_changed
+        - vendor.archived
         - test.ping
