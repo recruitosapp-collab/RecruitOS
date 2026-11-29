@@ -60,6 +60,10 @@ function harness(overrides = {}) {
     bucket: 'included',
   };
   const credits = {
+    async assertOwner(input) {
+      if (overrides.assertOwner) return overrides.assertOwner(input);
+      return { allowed: true };
+    },
     async reserve(input) {
       events.push('reserve');
       events.push({ reservationInput: input });
@@ -190,6 +194,24 @@ test('non-owner AI users cannot read or mutate tenant external-AI consent', asyn
   assert.equal(h.events.includes('consent:set'), false);
 });
 
+test('a stale string owner snapshot cannot bypass the active database owner check', async () => {
+  const staleOwner = { id: ownerId, name: 'Owner', roleId: 'owner', isOwner: 'true', active: true };
+  const h = harness({
+    actor: staleOwner,
+    assertOwner: async () => { throw Object.assign(new Error('owner role changed'), { status: 403 }); },
+  });
+  const response = await handleAiGenerationRoute(request(jdInput()), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.events.includes('reserve'), false);
+  assert.equal(h.events.includes('consent:authorize'), false);
+});
+test('owner AI generation fails closed when the current owner assertion is unavailable', async () => {
+  const h = harness();
+  delete h.credits.assertOwner;
+  const response = await handleAiGenerationRoute(request(jdInput()), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.events.includes('reserve'), false);
+});
 test('owner consent mutation is tenant-scoped and derives the actor from the session', async () => {
   const h = harness();
   const response = await handleAiGenerationRoute(request({
