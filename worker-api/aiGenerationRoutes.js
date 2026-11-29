@@ -1,4 +1,4 @@
-import { createDefaultRoles } from './defaultRoles.js';
+import { createDefaultRoles } from '../shared/defaultRoles.js';
 import { getAiUsageMonth, normalizeAiCreditReservationInput } from './aiCreditReservation.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
