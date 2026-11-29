@@ -261,3 +261,16 @@ test('webhook creation fails closed when the platform egress allowlist is malfor
   } }));
   assert.equal(response.status, 503);
 });
+
+
+test('owner-only integration role list returns a minimal role projection', async () => {
+  const context = makeContext();
+  const response = await handlePublicApiRoute(new Request('https://app.recruitos.test/api/integrations/roles', {
+    headers: { Cookie: 'recruitos_session=' + 's'.repeat(43) },
+  }), context);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.roles[0].id, 'owner');
+  assert.ok(Array.isArray(body.roles[0].modules));
+  assert.equal(body.roles[0].secretInternal, undefined);
+});
