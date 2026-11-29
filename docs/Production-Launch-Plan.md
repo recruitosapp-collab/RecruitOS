@@ -1,90 +1,84 @@
 # RecruitOS Production Launch and Render-to-Cloudflare Migration Plan
 
-Last verified: 2026-11-24. Scope: RecruitOS only.
+Last source audit: 2026-11-29. Scope: RecruitOS only.
 
 ## Current state
 
-- The repository is `recruitosapp-collab/RecruitOS`.
-- The front end is built with Vite/React and served by the Cloudflare Worker `recruitos` through its `ASSETS` binding.
-- The Worker proxies `/api` and `/api/*` to an upstream API. The current source still falls back to `https://recruitos-api.onrender.com`; backend hosting has not migrated off Render.
-- Cloudflare Worker API proxy fix PR #4 is merged. It added regression tests, CI coverage and a manually gated deployment workflow.
-- Supabase RecruitOS is ACTIVE_HEALTHY in Mumbai. Four migrations are recorded as applied and seven public tables are present.
-- The live database has a tenant-schema mismatch: PR #3 reports that the expected `platform_tenants`, `platform_tenant_memberships` and `platform_plans` registry tables are absent despite a tenant-admin foundation migration being recorded.
-- PR #3 contains substantial tenant, durable-session and vendor portal code, but is open/draft. Its own description states that migrations remain unapplied and real PostgreSQL/staging validation is incomplete.
-- Supabase Security Advisor reports RLS enabled without policies on the seven public tables. Confirm intended service-role-only grants and application authorization before exposure.
-- No production data migration or Render service deletion is authorized by this plan.
+- `main` is the sole Production branch; the Production Worker is `recruitos`.
+- All new integration work goes only to `codex/recruitos-clean-consolidation-20261129`. The old PR #188 branch is not receiving new commits.
+- The stable Preview Worker is `recruitos-platform-preview` at https://recruitos-platform-preview.recruitos-app.workers.dev/.
+- Worker architecture has one dispatcher, one canonical route registry and eight native route families.
+- Native Worker coverage is 24/43 explicit Node method/path combinations. The remaining 19 are Platform Admin (9), backup/restore (2), billing/Cashfree (6) and AI models/generation (2).
+- The Worker has no hard-coded Render origin. A guarded legacy fallback remains for unported routes only when an explicit HTTPS `RECRUITOS_API_ORIGIN` and exact `RECRUITOS_API_ORIGIN_ALLOWED_HOST` are configured.
+- Render `recruitos-api` (`srv-dbuut5jl550s73bocf9g`) remains active as standby. It must remain available until Preview acceptance and rollback are proven.
+- Full repository tests/build/lint and live Preview deployment have not yet been verified in this run. Do not treat source-level tests or configuration as deployment evidence.
 
 ## Target architecture
 
+One RecruitOS SaaS, one login/workspace and one backend architecture:
+
 - Cloudflare Workers: frontend delivery, API handlers, authentication/session middleware and server-side business logic.
-- Supabase: PostgreSQL business data, validated Auth integration and private object storage, with tenant-aware access controls.
-- GitHub: source of truth, pull-request CI, reviewed release branches and controlled deployments.
-- Render: no production dependency after parity, migration, smoke tests and rollback verification are complete.
+- Supabase: PostgreSQL business data, tenant-scoped sessions, RLS/grants and encrypted private object storage.
+- GitHub: `main` as Production; the one clean consolidation branch as the only integration target; reviewed release to Production after acceptance.
+- Render: temporary standby/rollback only; remove after parity, live Worker tests and rollback verification.
+
+Recruitment CRM, clients/vendors/recruiters, candidate pipeline, interviews/AI, documents, billing/collections, reports and admin remain modules in one integrated workspace.
 
 ## Work sequence and release gates
 
-### 1. Stabilize source and branches
+### 1. Finish the clean consolidation
 
-- Keep work on focused branches and run tests, build and lint on every PR.
-- Review PR #3 against current `main`; do not merge its highly diverged branch wholesale.
-- Reconcile schema and API assumptions before accepting tenant implementation.
-- Keep credentials, service-role keys, real CVs and workspace exports out of Git.
+- Selectively port only compatible changes from PR #188 and dependency successors.
+- Preserve the stronger owner-verification wrapper rather than the older direct `recruitos_assert_integration_owner` preflight call.
+- Keep export snapshot consistency, attachment resumability, Cashfree webhook validation and webhook claim finalization when already present; avoid duplicate implementations.
+- Finish the 19 remaining Node route combinations, keeping one handler per route family.
 
-Gate: clean diff, passing CI, documented migration plan and reviewable PR boundaries.
+Gate: exact ancestry and source diff reviewed; one route registry/dispatcher; focused tests pass.
 
-### 2. Complete backend migration to Cloudflare
+### 2. Reconcile database and identity
 
-- Inventory every Node API route, middleware, local-file persistence operation, session store, upload/download handler and scheduled/background task.
-- Port routes to Cloudflare Workers-compatible modules and replace Node-only runtime dependencies.
-- Replace local JSON/process memory persistence with durable, tenant-scoped Supabase operations.
-- Move private documents to a reviewed storage and encryption/key-management design.
-- Add Worker bindings/secrets and explicit production API routing.
-- Remove the hard-coded Render origin fallback only after all required API routes exist on Cloudflare.
-- Update release preflight and post-deploy checks to validate the Cloudflare backend, not Render.
+- Compare every checked-in migration with a disposable Preview PostgreSQL database.
+- Validate migration ordering, RLS, grants, same-transaction owner checks, concurrent owner revocation and rollback.
+- Validate existing password compatibility, session migration/revocation and tenant membership isolation.
+- Never apply draft migrations to Production during Preview work.
 
-Gate: API contract tests pass; no production API request depends on Render; login, setup status, health and core workflows return expected JSON.
+Gate: two synthetic tenants cannot read or mutate each other's data; auth and owner revocation tests pass against PostgreSQL.
 
-### 3. Reconcile Supabase and tenant security
+### 3. Complete storage, imports/exports and billing
 
-- Compare all applied migration versions with the actual live schema.
-- Review PR #3 draft migrations against the live schema and apply first to a non-production database.
-- Validate tenant registry, membership, owner provisioning, durable sessions and vendor lifecycle against real PostgreSQL.
-- Test concurrent operations, session revocation, invitation expiry/reuse, duplicate candidate prevention and cross-tenant/vendor access.
-- Review RLS, grants, service-role boundaries and Supabase advisors. Do not rely on RLS being enabled alone.
-- Re-run security/performance advisors after changes.
+- Verify encrypted Supabase Storage upload, read, replacement, delete and recovery.
+- Verify document metadata/storage compensation and ambiguous-write reconciliation.
+- Verify resumable private attachments and data-migration rollback.
+- Verify export snapshot consistency, CSV/XLSX formula safety and round-trip import.
+- Verify Cashfree sandbox checkout/webhook idempotency and billing/AI credit ledger reconciliation; no real payment/webhook.
 
-Gate: migration history matches schema; all required policies/grants are reviewed; multi-tenant isolation tests pass against PostgreSQL, not only mocks.
+Gate: all workflows pass against isolated Preview data and sandbox providers.
 
-### 4. Production reliability
+### 4. Deploy and test the stable Preview
 
-- Add health/readiness checks, structured logs and actionable error handling.
-- Demonstrate backup and restore, including private documents and encryption key recovery.
-- Verify upload/download/delete authorization and retention handling.
-- Run end-to-end tests for login, roles, clients, requirements, candidates, interviews, offers, placements, vendor portal, finance, exports and AI safeguards.
-- Document rollback and release approval.
+- Inspect existing Preview bindings before requesting any missing Preview-only credential.
+- Build the complete frontend `dist/` and exact Worker modules from the canonical branch.
+- Deploy only to the existing `recruitos-platform-preview` Worker.
+- Verify homepage, edge health, API health, configuration diagnostics, login, two-tenant isolation, CRUD, documents, imports/exports, billing test mode and frontend E2E.
 
-Gate: staging checklist passes with synthetic data and restore is demonstrated.
+Gate: live Preview behavior verified, not merely source configuration.
 
-### 5. Remove Render
+### 5. Production release and Render removal
 
-Only after all gates pass:
-- Confirm Worker traffic and background tasks no longer call Render.
-- Search source, workflow files, secrets and deployed configuration for Render origins/service identifiers.
-- Remove Render preflight steps and stale environment variables.
-- Keep the Render service available during a defined rollback window; disable/delete it only after the owner-approved cutover and no-traffic verification.
+- Keep Production branch `main`; require explicit release approval.
+- Verify Production data/auth parity and a rollback path before changing Production traffic.
+- Disable the legacy fallback in controlled stages only after every required API route is native and staging acceptance passes.
+- Rehearse rollback to Render while the service remains active.
+- Confirm no Worker traffic, scheduled jobs or background tasks depend on Render.
+- Only then propose the exact Render shutdown sequence and execute it through the approved release process.
 
-## Safety boundaries
+Gate: no customer data loss, auth/session parity, all core E2E pass, rollback verified, and zero Render dependency observed.
 
-- Do not replace the Render URL with a guessed Worker URL.
-- Do not delete or disable the current Render service before Cloudflare backend parity and rollback are proven.
-- Do not apply PR #3 draft migrations directly to production before reconciliation and staging validation.
-- Do not merge PR #3 wholesale.
-- Use synthetic data in staging. Do not copy local candidate/client data without explicit migration approval.
-- No paid resources, DNS changes, or destructive production actions are implied by this plan.
+## Release safety boundaries
 
-## Source references
-
-- PR #3 tenant isolation: https://github.com/recruitosapp-collab/RecruitOS/pull/3
-- PR #4 Cloudflare proxy: https://github.com/recruitosapp-collab/RecruitOS/pull/4
-- Online launch checklist: `docs/Online-Launch-Checklist.md`
-- Proxy/migration notes: `docs/cloudflare-api-proxy-recovery.md`
+- Do not modify Production Worker `recruitos`, Production DB, DNS or traffic before Preview gates pass.
+- Do not copy Production/customer data to Preview.
+- Do not send real Cashfree payments or webhooks.
+- Do not suspend, delete or reconfigure Render before rollback evidence.
+- Do not use another project's Cloudflare connection or secrets.
+- Never put secret values in source or chat.
