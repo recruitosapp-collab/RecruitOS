@@ -267,7 +267,7 @@ async function handleVersionedApi(request, { repository, createStoresForTenant, 
   const requestId = cryptoImpl.randomUUID();
   const url = new URL(request.url);
   const tenantSelectorParams = ['tenant_id', 'tenantId', 'agency_id', 'agencyId', 'workspace_id', 'workspaceId'];
-  if (request.headers.has('x-recruitos-tenant-id') || tenantSelectorParams.some((key) => url.searchParams.has(key))) {
+  if (request.headers.has('x-recruitos-tenant-id') || request.headers.has('x-tenant-id') || tenantSelectorParams.some((key) => url.searchParams.has(key))) {
     return errorResponse('PUBLIC_API_TENANT_SELECTOR_NOT_ALLOWED', 'Public API tenant identity is resolved only from the verified bearer credential.', 400, requestId);
   }
   if (request.method !== 'GET') return errorResponse('METHOD_NOT_ALLOWED', 'Only GET is currently supported by the public v1 data API.', 405, requestId, { Allow: 'GET' });
