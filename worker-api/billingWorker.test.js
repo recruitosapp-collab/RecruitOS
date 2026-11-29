@@ -135,3 +135,57 @@ test('disabled Cashfree webhook route is reserved and does not proxy', async () 
     assert.equal(called, false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('Preview subscription checkout stays disabled even if Preview sandbox credentials are present', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('Preview checkout is disabled'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/billing/subscription', {
+      method: 'POST',
+      headers: { Origin: 'https://' + previewHost, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'checkout', planVersionId: '11111111-1111-4111-8111-111111111111', idempotencyKey: 'preview-checkout-0001' }),
+    }), {
+      RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_CASHFREE_ENV: 'sandbox',
+      RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID: 'preview-sandbox-client',
+      RECRUITOS_PREVIEW_CASHFREE_CLIENT_SECRET: 'preview-sandbox-secret',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'PREVIEW_CASHFREE_BINDINGS_DISABLED');
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('sandbox checkout requires safe return and webhook URLs before any Cashfree request', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('missing billing URLs must fail before Cashfree'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + productionHost + '/api/billing/subscription', {
+      method: 'POST',
+      headers: { Origin: 'https://' + productionHost, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'checkout', planVersionId: '11111111-1111-4111-8111-111111111111', idempotencyKey: 'checkout-missing-urls' }),
+    }), {
+      RECRUITOS_WORKER_BILLING_LIFECYCLE_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-service-role-key',
+      RECRUITOS_TENANT_ID: TENANT,
+      CASHFREE_ENV: 'sandbox',
+      CASHFREE_CLIENT_ID: 'sandbox-client-id',
+      CASHFREE_CLIENT_SECRET: 'sandbox-client-secret',
+      ASSETS: { fetch: () => Response.error() },
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.routeGroup, 'billing-lifecycle');
+    assert.ok(body.missingBindings.includes('RECRUITOS_BILLING_RETURN_URL'));
+    assert.ok(body.missingBindings.includes('RECRUITOS_BILLING_WEBHOOK_URL'));
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
