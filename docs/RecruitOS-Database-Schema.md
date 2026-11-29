@@ -96,6 +96,7 @@ These structures are a design target only; the current local JSON prototype does
 | `tenant_entitlement_overrides` | tenant, override key/value, reason, effective dates, actor, audit reference; supports seats/jobs/storage/credits/features/custom price/trial extension |
 | `usage_meters` | tenant, meter key, period start/end, used amount, limit snapshot, last updated; supports seats, active jobs, storage and AI usage |
 | `ai_credit_ledger` | tenant, user, job/idempotency key, event type (grant/purchase/deduction/refund/adjustment/expiry), credits (+/-), balance snapshot, source plan/top-up, reason, timestamp; append-only |
+| `ai_credit_reservations` | tenant, generation ID, UTC month, task, actor, included/unmetered bucket, one credit, reserved/committed/released/expired status, processing and credit expiry, linked ledger entry, timestamps; unique `(tenant_id, generation_id)`, RLS + FORCE RLS, service-role RPC only |
 | `ai_credit_purchases` | tenant, package, credits, amount, currency, gateway payment reference, status, purchased/remaining credits, expiry policy, invoice reference |
 | `billing_invoices` / `billing_payments` | subscription invoice/receipt, gateway refs, amount/tax/status/due/paid dates, payment attempts and refund linkage |
 | `plan_change_events` | tenant, from/to plan, requested/effective date, proration snapshot, confirmation, actor and audit trail |
@@ -211,3 +212,10 @@ Functions use SECURITY DEFINER with pinned `search_path = pg_catalog, pg_temp`, 
 3. `20261128162000_recruitos_webhook_workspace_outbox_trigger.sql`
 
 These migrations are source-only and unapplied. Replay and rollback in disposable PostgreSQL, then verify RLS/grants, membership locking, key rotation atomicity, rate-limit concurrency, outbox rollback, delivery leases and two-tenant isolation before any environment flag is enabled. The current generic outbox trigger observes workspace snapshot writes only; specialized normalized lifecycle transactions require their own direct outbox hooks.
+
+
+### Draft reservation migration note (2026-11-29)
+- Draft migrations `20261127110000` and `20261127133000` add the durable `ai_credit_reservations` lifecycle and bounded ledger event semantics. They are not applied to Production.
+- `recruitos_ai_credit_reserve` and `recruitos_ai_credit_settle_reservation` share the tenant advisory-lock namespace, pin tenant identity in the server adapter, reserve before local Ollama generation, and commit/release idempotently by generation ID.
+- The ledger semantics check is installed `NOT VALID`: new writes are constrained while existing history is left untouched pending separate read-only reconciliation. Do not validate or rewrite legacy rows as part of this migration rollout.
+- Purchased/admin FIFO allocations, immutable plan-version snapshots, Gemini consent and Cashfree top-ups remain separate dependent increments; this Node reservation change does not claim those lifecycles are complete.
