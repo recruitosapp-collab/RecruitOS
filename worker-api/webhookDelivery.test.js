@@ -85,6 +85,7 @@ test('delivers signed webhook and records a successful attempt without following
     repository,
     encryptionKey,
     environment: 'production',
+    allowedHosts: new Set(['hooks.acmeintegration.com']),
     now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async (url, init) => {
       request = { url, init };
