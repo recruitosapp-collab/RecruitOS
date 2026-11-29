@@ -990,6 +990,10 @@ test('expired import jobs still allow owner cancellation to clean staged private
   assert.ok(manifest.fileKey);
 
   h.jobs.get(job.id).expires_at = new Date(Date.now() - 1_000).toISOString();
+  const expiredRead = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id, 'GET'), h.deps,
+  );
+  assert.equal(expiredRead.status, 410);
   let removeCalls = 0;
   h.deps.files.remove = async (fileKey) => {
     assert.equal(fileKey, manifest.fileKey);
