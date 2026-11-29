@@ -40,7 +40,7 @@ test('every customer-facing migration RPC has a same-transaction owner-authorize
 
 test('append-chunk owner wrapper forwards the verified actor UUID to the underlying persistence operation', () => {
   const body = functionBody('recruitos_append_data_migration_chunk_authorized');
-  assert.match(body, /public\\.recruitos_append_data_migration_chunk\\(\\s*p_tenant_id,\\s*p_actor_user_id,\\s*p_job_id/);
+  assert.match(body, /public\.recruitos_append_data_migration_chunk\(\s*p_tenant_id,\s*p_actor_user_id,\s*p_job_id/);
 });
 
 test('direct service-role execution of unguarded customer-facing RPCs is revoked', () => {
