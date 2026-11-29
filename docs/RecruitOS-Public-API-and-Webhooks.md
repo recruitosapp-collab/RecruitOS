@@ -77,6 +77,7 @@ The selected workspace role must also include the corresponding module. Tenant p
 
 These routes require the RecruitOS owner session, active tenant membership, exact same-origin Origin header on mutations and a default-off Worker route flag:
 
+- GET /api/integrations/roles (owner-only, minimal role/module projection for credential setup)
 - GET /api/integrations/api-keys
 - POST /api/integrations/api-keys
 - POST /api/integrations/api-keys/{id}/rotate
