@@ -292,3 +292,54 @@ test('owner-only integration role list rejects an owner session without active w
   assert.equal(response.status, 403);
   assert.equal((await response.json()).error, 'An active workspace owner membership is required.');
 });
+
+
+test('rejects invalid list query parameters before any tenant store read', async () => {
+  for (const query of ['?unknown=1', '?page=1&page=2', '?per_page=0']) {
+    let storeReads = 0;
+    const context = makeContext({
+      createStoresForTenant: () => ({
+        readStore: async () => {
+          storeReads += 1;
+          return [];
+        },
+      }),
+    });
+    const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/requirements' + query, {
+      headers: { Authorization: bearer },
+    }), context);
+    assert.equal(response.status, 400, query);
+    assert.equal((await response.json()).error.code, 'INVALID_QUERY', query);
+    assert.equal(storeReads, 0, 'invalid list queries must be rejected before tenant reads');
+  }
+});
+
+test('requires the explicit candidate PII scope for candidate and submission text search before tenant reads', async () => {
+  for (const resource of ['candidates', 'submissions']) {
+    let storeReads = 0;
+    const context = makeContext({
+      createStoresForTenant: () => ({
+        readStore: async () => {
+          storeReads += 1;
+          return resource === 'roles'
+            ? [{ id: 'owner', active: true, modules: ['Candidates'] }]
+            : {};
+        },
+      }),
+    });
+    context.repository.authenticateCredential = async () => ({
+      tenant_id: tenantId,
+      key_id: keyId,
+      scopes: ['candidates:read'],
+      role_id: 'owner',
+      rate_limit_per_minute: 60,
+      environment: 'production',
+    });
+    const response = await handlePublicApiRoute(new Request('https://api.recruitos.test/api/v1/' + resource + '?q=person%40example.test', {
+      headers: { Authorization: bearer },
+    }), context);
+    assert.equal(response.status, 403, resource);
+    assert.equal((await response.json()).error.code, 'INSUFFICIENT_SCOPE', resource);
+    assert.equal(storeReads, 0, 'PII-backed search must be rejected before tenant reads');
+  }
+});
