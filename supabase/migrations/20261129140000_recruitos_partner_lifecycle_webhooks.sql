@@ -210,6 +210,278 @@ set search_path = pg_catalog, pg_temp
 as $function$
   select case
     when p_view = 'recruiters' then jsonb_build_object(
+      'id', case when coalesce(p_record->>'id', '') ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' then p_record->>'id' else null end,
+      'recruiterCode', case
+        when coalesce(p_record->>'recruiterCode', p_record->>'recordCode', p_record->>'code', '') ~ '^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$'
+        then coalesce(p_record->>'recruiterCode', p_record->>'recordCode', p_record->>'code') else null end,
+      'status', case when jsonb_typeof(p_record->'status') = 'string' and char_length(p_record->>'status') <= 64 then p_record->>'status' else null end,
+      'specialties', case
+        when jsonb_typeof(p_record->'specialties') = 'array' then (
+          select coalesce(jsonb_agg(filtered.value order by filtered.value #>> '{}'), '[]'::jsonb)
+          from (
+            select item.value
+            from jsonb_array_elements(p_record->'specialties') as item(value)
+            where jsonb_typeof(item.value) = 'string'
+              and char_length(item.value #>> '{}') between 1 and 64
+            order by item.value #>> '{}'
+            limit 40
+          ) filtered
+        )
+        when jsonb_typeof(p_record->'specialties') = 'string'
+          and char_length(p_record->>'specialties') between 1 and 64
+          then jsonb_build_array(p_record->'specialties')
+        else '[]'::jsonb end,
+      'target', case
+        when jsonb_typeof(p_record->'target') in ('number', 'string')
+          and coalesce(p_record->>'target', '') ~ '^[0-9]{1,6}([.][0-9]{1,4})?$'
+          then to_jsonb((p_record->>'target')::numeric)
+        else 'null'::jsonb end,
+      'createdAt', case
+        when jsonb_typeof(p_record->'createdAt') = 'string'
+          and p_record->>'createdAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?)?$'
+          then p_record->>'createdAt' else null end,
+      'updatedAt', case
+        when jsonb_typeof(p_record->'updatedAt') = 'string'
+          and p_record->>'updatedAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?)?$'
+          then p_record->>'updatedAt' else null end
+    )
+    when p_view = 'vendors' then jsonb_build_object(
+      'id', case when coalesce(p_record->>'id', '') ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' then p_record->>'id' else null end,
+      'vendorCode', case
+        when coalesce(p_record->>'vendorCode', p_record->>'recordCode', p_record->>'code', '') ~ '^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$'
+        then coalesce(p_record->>'vendorCode', p_record->>'recordCode', p_record->>'code') else null end,
+      'companyName', case
+        when jsonb_typeof(p_record->'companyName') = 'string' then left(p_record->>'companyName', 160)
+        when jsonb_typeof(p_record->'company') = 'string' then left(p_record->>'company', 160)
+        else null end,
+      'status', case when jsonb_typeof(p_record->'status') = 'string' and char_length(p_record->>'status') <= 64 then p_record->>'status' else null end,
+      'specialty', case when jsonb_typeof(p_record->'specialty') = 'string' and char_length(p_record->>'specialty') <= 80 then p_record->>'specialty' else null end,
+      'commissionPercent', case
+        when jsonb_typeof(p_record->'commissionPercent') in ('number', 'string')
+          and coalesce(p_record->>'commissionPercent', '') ~ '^[0-9]{1,3}([.][0-9]{1,4})?$'
+          and (p_record->>'commissionPercent')::numeric between 0 and 100
+          then to_jsonb((p_record->>'commissionPercent')::numeric)
+        else 'null'::jsonb end,
+      'createdAt', case
+        when jsonb_typeof(p_record->'createdAt') = 'string'
+          and p_record->>'createdAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?)?$'
+          then p_record->>'createdAt' else null end,
+      'updatedAt', case
+        when jsonb_typeof(p_record->'updatedAt') = 'string'
+          and p_record->>'updatedAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?)?$'
+          then p_record->>'updatedAt' else null end
+    )
+    else '{}'::jsonb
+  end;
+$function$;
+
+create or replace function public.recruitos_emit_partner_workspace_changes(
+  p_tenant_id uuid,
+  p_updated_at timestamptz,
+  p_view text,
+  p_old_rows jsonb,
+  p_new_rows jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $function$
+declare
+  v_new jsonb;
+  v_old jsonb;
+  v_old_public jsonb;
+  v_new_public jsonb;
+  v_id text;
+  v_event_type text;
+  v_resource_type text;
+  v_changed_fields jsonb;
+  v_event_id uuid;
+  v_idempotency_key text;
+  v_payload jsonb;
+  v_old_rows jsonb;
+  v_new_rows jsonb;
+begin
+  if p_tenant_id is null or p_view is null or p_view not in ('recruiters', 'vendors') or p_updated_at is null then
+    return;
+  end if;
+  v_new_rows := case when p_new_rows is null or p_new_rows = 'null'::jsonb then '[]'::jsonb else p_new_rows end;
+  v_old_rows := case when p_old_rows is null or p_old_rows = 'null'::jsonb then '[]'::jsonb else p_old_rows end;
+  if jsonb_typeof(v_new_rows) is distinct from 'array'
+    or jsonb_typeof(v_old_rows) is distinct from 'array' then
+    raise exception 'RecruitOS partner webhook source must be an array' using errcode = '22023';
+  end if;
+  v_resource_type := case when p_view = 'recruiters' then 'Recruiter' else 'Vendor' end;
+
+  for v_new in select value from jsonb_array_elements(v_new_rows) as rows(value)
+  loop
+    if jsonb_typeof(v_new) is distinct from 'object' then continue; end if;
+    v_id := nullif(btrim(v_new->>'id'), '');
+    if v_id is null or v_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}
+    v_old := null;
+    select item.value into v_old
+    from jsonb_array_elements(v_old_rows) as item(value)
+    where item.value->>'id' = v_id
+    limit 1;
+    if v_old is not null and jsonb_typeof(v_old) is distinct from 'object' then v_old := null; end if;
+    v_new_public := public.recruitos_partner_public_projection(v_new, p_view);
+    v_old_public := case when v_old is null then '{}'::jsonb
+      else public.recruitos_partner_public_projection(v_old, p_view) end;
+    if v_old is not null and v_old_public is not distinct from v_new_public then continue; end if;
+
+    if v_old is null then
+      v_event_type := case when p_view = 'recruiters' then 'recruiter.created' else 'vendor.created' end;
+    elsif v_old_public->'status' is distinct from v_new_public->'status' then
+      v_event_type := case when p_view = 'recruiters' then 'recruiter.status_changed' else 'vendor.status_changed' end;
+    else
+      v_event_type := case when p_view = 'recruiters' then 'recruiter.updated' else 'vendor.updated' end;
+    end if;
+
+    select coalesce(jsonb_agg(keys.key order by keys.key), '[]'::jsonb)
+      into v_changed_fields
+    from jsonb_object_keys(v_new_public) as keys(key)
+    where v_old_public->keys.key is distinct from v_new_public->keys.key;
+
+    v_event_id := gen_random_uuid();
+    v_idempotency_key := 'partner-ws:' || md5(concat_ws(':',
+      p_tenant_id::text, p_updated_at::text, p_view, v_id, v_event_type, v_new_public::text
+    ));
+    v_payload := v_new_public || jsonb_build_object(
+      'archived', false,
+      'from_status', case when v_old is null then null else v_old_public->>'status' end,
+      'to_status', v_new_public->>'status',
+      'changed_fields', v_changed_fields,
+      'occurred_at', p_updated_at
+    );
+    perform public.recruitos_enqueue_webhook_event(
+      p_tenant_id, null::uuid, v_event_id, v_event_type, v_resource_type, v_id, v_idempotency_key, v_payload
+    );
+  end loop;
+
+  -- Removed partner rows are soft-archive events, never hard deletes.
+  for v_old in select value from jsonb_array_elements(v_old_rows) as rows(value)
+  loop
+    if jsonb_typeof(v_old) is distinct from 'object' then continue; end if;
+    v_id := nullif(btrim(v_old->>'id'), '');
+    if v_id is null or char_length(v_id) > 128 then continue; end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_new_rows) as current_row(value)
+      where current_row.value->>'id' = v_id
+    ) then
+      continue;
+    end if;
+    v_old_public := public.recruitos_partner_public_projection(v_old, p_view);
+    v_event_type := case when p_view = 'recruiters' then 'recruiter.archived' else 'vendor.archived' end;
+    v_event_id := gen_random_uuid();
+    v_idempotency_key := 'partner-ws:' || md5(concat_ws(':',
+      p_tenant_id::text, p_updated_at::text, p_view, v_id, v_event_type, v_old_public::text
+    ));
+    v_payload := v_old_public || jsonb_build_object(
+      'archived', true,
+      'from_status', v_old_public->>'status',
+      'to_status', v_old_public->>'status',
+      'changed_fields', jsonb_build_array('archived'),
+      'occurred_at', p_updated_at
+    );
+    perform public.recruitos_enqueue_webhook_event(
+      p_tenant_id, null::uuid, v_event_id, v_event_type, v_resource_type, v_id, v_idempotency_key, v_payload
+    );
+  end loop;
+end;
+$function$;
+
+-- Partner lifecycle events are emitted before the generic workspace trigger.
+-- The generic trigger therefore omits its older recruiter.updated/vendor.updated
+-- compatibility events and cannot double-deliver a profile change.
+create or replace function public.recruitos_workspace_webhook_outbox_trigger()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $function$
+declare
+  v_old jsonb := '{}'::jsonb;
+  v_new jsonb;
+  v_old_data jsonb;
+  v_new_data jsonb;
+begin
+  if new.store_key <> 'workspace' or jsonb_typeof(new.payload) is distinct from 'object' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then v_old := old.payload; end if;
+  v_new := new.payload;
+  v_old_data := case when jsonb_typeof(v_old->'workspaceData') = 'object' then v_old->'workspaceData' else '{}'::jsonb end;
+  v_new_data := case when jsonb_typeof(v_new->'workspaceData') = 'object' then v_new->'workspaceData' else '{}'::jsonb end;
+
+  perform public.recruitos_emit_webhook_array_changes(new.tenant_id, new.updated_at, 'Client', 'client.created', 'client.updated', v_old->'clients', v_new->'clients');
+  perform public.recruitos_emit_webhook_array_changes(new.tenant_id, new.updated_at, 'Requirement', 'requirement.created', 'requirement.updated', v_old->'requirements', v_new->'requirements');
+  perform public.recruitos_emit_webhook_array_changes(new.tenant_id, new.updated_at, 'Candidate', 'candidate.created', 'candidate.updated', v_old->'candidates', v_new->'candidates');
+  perform public.recruitos_emit_interview_workspace_changes(new.tenant_id, new.updated_at, v_old->'interviews', v_new->'interviews');
+  perform public.recruitos_emit_submission_workspace_changes(
+    new.tenant_id, new.updated_at,
+    public.recruitos_flatten_workspace_submissions(v_old),
+    public.recruitos_flatten_workspace_submissions(v_new)
+  );
+  perform public.recruitos_emit_agreement_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Agreements', v_new_data->'Agreements');
+  perform public.recruitos_emit_placement_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Placements', v_new_data->'Placements');
+  perform public.recruitos_emit_invoice_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Invoices', v_new_data->'Invoices');
+  perform public.recruitos_emit_collection_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Collections', v_new_data->'Collections');
+  if v_new_data ? 'Recruiters' then
+    perform public.recruitos_emit_partner_workspace_changes(new.tenant_id, new.updated_at, 'recruiters', v_old_data->'Recruiters', v_new_data->'Recruiters');
+  end if;
+  if v_new_data ? 'Vendors' then
+    perform public.recruitos_emit_partner_workspace_changes(new.tenant_id, new.updated_at, 'vendors', v_old_data->'Vendors', v_new_data->'Vendors');
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function public.recruitos_partner_public_projection(jsonb,text)
+  from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_emit_partner_workspace_changes(uuid,timestamptz,text,jsonb,jsonb)
+  from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_workspace_webhook_outbox_trigger()
+  from public, anon, authenticated, service_role;
+
+comment on function public.recruitos_emit_partner_workspace_changes(uuid,timestamptz,text,jsonb,jsonb) is
+  'Emits tenant-scoped recruiter/vendor create, update, status-change and archive webhooks from the workspace transaction using an explicit non-contact projection and idempotency key.';
+comment on trigger recruitos_workspace_webhook_outbox on public.workspace_stores is
+  'Emits transactional domain webhooks; recruiter/vendor events use the privacy-minimized partner lifecycle classifier instead of generic update events.';
+
+    or p_secret_key_version is distinct from 1 then
+    raise exception using errcode = '22023', message = 'webhook subscription payload is invalid';
+  end if;
+  insert into public.recruitos_webhook_subscriptions (
+    id, tenant_id, environment, name, endpoint_url, event_types, secret_ciphertext, secret_iv,
+    secret_fingerprint, secret_key_version, created_by
+  ) values (
+    p_subscription_id, p_tenant_id, p_environment, trim(p_name), p_endpoint_url, p_event_types,
+    p_secret_ciphertext, p_secret_iv, p_secret_fingerprint, p_secret_key_version, p_actor_id
+  ) returning * into v_row;
+  insert into public.recruitos_integration_audit_events (tenant_id, actor_id, action, resource_id, metadata)
+  values (p_tenant_id, p_actor_id, 'webhook.created', p_subscription_id,
+    jsonb_build_object('name', v_row.name, 'event_types', v_row.event_types, 'host', split_part(split_part(v_row.endpoint_url, '://', 2), '/', 1)));
+  return jsonb_build_object(
+    'id', v_row.id, 'environment', v_row.environment, 'name', v_row.name, 'endpoint_url', v_row.endpoint_url,
+    'event_types', v_row.event_types, 'secret_fingerprint', v_row.secret_fingerprint,
+    'active', v_row.active, 'created_at', v_row.created_at
+  );
+end;
+$function$;
+revoke all on function public.recruitos_create_webhook_subscription(uuid,uuid,uuid,text,text,text,text[],text,text,text,integer)
+  from public, anon, authenticated;
+grant execute on function public.recruitos_create_webhook_subscription(uuid,uuid,uuid,text,text,text,text[],text,text,text,integer)
+  to service_role;
+
+-- Canonical, privacy-minimized projection used for partner webhook classification.
+create or replace function public.recruitos_partner_public_projection(p_record jsonb, p_view text)
+returns jsonb
+language sql
+immutable
+set search_path = pg_catalog, pg_temp
+as $function$
+  select case
+    when p_view = 'recruiters' then jsonb_build_object(
       'id', p_record->>'id',
       'recruiterCode', coalesce(p_record->>'recruiterCode', p_record->>'recordCode', p_record->>'code'),
       'status', p_record->>'status',
@@ -259,16 +531,12 @@ declare
   v_event_id uuid;
   v_idempotency_key text;
   v_payload jsonb;
-  v_old_rows jsonb;
-  v_new_rows jsonb;
 begin
-  if p_tenant_id is null or p_view is null or p_view not in ('recruiters', 'vendors') or p_updated_at is null then
+  if p_tenant_id is null or p_view not in ('recruiters', 'vendors') or p_updated_at is null then
     return;
   end if;
-  v_new_rows := case when p_new_rows is null or p_new_rows = 'null'::jsonb then '[]'::jsonb else p_new_rows end;
-  v_old_rows := case when p_old_rows is null or p_old_rows = 'null'::jsonb then '[]'::jsonb else p_old_rows end;
-  if jsonb_typeof(v_new_rows) is distinct from 'array'
-    or jsonb_typeof(v_old_rows) is distinct from 'array' then
+  if jsonb_typeof(coalesce(p_new_rows, '[]'::jsonb)) is distinct from 'array'
+    or jsonb_typeof(coalesce(p_old_rows, '[]'::jsonb)) is distinct from 'array' then
     raise exception 'RecruitOS partner webhook source must be an array' using errcode = '22023';
   end if;
   v_resource_type := case when p_view = 'recruiters' then 'Recruiter' else 'Vendor' end;
@@ -278,6 +546,136 @@ begin
     if jsonb_typeof(v_new) is distinct from 'object' then continue; end if;
     v_id := nullif(btrim(v_new->>'id'), '');
     if v_id is null or char_length(v_id) > 128 then continue; end if;
+    v_old := null;
+    select item.value into v_old
+    from jsonb_array_elements(v_old_rows) as item(value)
+    where item.value->>'id' = v_id
+    limit 1;
+    if v_old is not null and jsonb_typeof(v_old) is distinct from 'object' then v_old := null; end if;
+    v_new_public := public.recruitos_partner_public_projection(v_new, p_view);
+    v_old_public := case when v_old is null then '{}'::jsonb
+      else public.recruitos_partner_public_projection(v_old, p_view) end;
+    if v_old is not null and v_old_public is not distinct from v_new_public then continue; end if;
+
+    if v_old is null then
+      v_event_type := case when p_view = 'recruiters' then 'recruiter.created' else 'vendor.created' end;
+    elsif v_old_public->'status' is distinct from v_new_public->'status' then
+      v_event_type := case when p_view = 'recruiters' then 'recruiter.status_changed' else 'vendor.status_changed' end;
+    else
+      v_event_type := case when p_view = 'recruiters' then 'recruiter.updated' else 'vendor.updated' end;
+    end if;
+
+    select coalesce(jsonb_agg(keys.key order by keys.key), '[]'::jsonb)
+      into v_changed_fields
+    from jsonb_object_keys(v_new_public) as keys(key)
+    where v_old_public->keys.key is distinct from v_new_public->keys.key;
+
+    v_event_id := gen_random_uuid();
+    v_idempotency_key := 'partner-ws:' || md5(concat_ws(':',
+      p_tenant_id::text, p_updated_at::text, p_view, v_id, v_event_type, v_new_public::text
+    ));
+    v_payload := v_new_public || jsonb_build_object(
+      'archived', false,
+      'from_status', case when v_old is null then null else v_old_public->>'status' end,
+      'to_status', v_new_public->>'status',
+      'changed_fields', v_changed_fields,
+      'occurred_at', p_updated_at
+    );
+    perform public.recruitos_enqueue_webhook_event(
+      p_tenant_id, null::uuid, v_event_id, v_event_type, v_resource_type, v_id, v_idempotency_key, v_payload
+    );
+  end loop;
+
+  -- Removed partner rows are soft-archive events, never hard deletes.
+  for v_old in select value from jsonb_array_elements(v_old_rows) as rows(value)
+  loop
+    if jsonb_typeof(v_old) is distinct from 'object' then continue; end if;
+    v_id := nullif(btrim(v_old->>'id'), '');
+    if v_id is null or char_length(v_id) > 128 then continue; end if;
+    if exists (
+      select 1 from jsonb_array_elements(v_new_rows) as current_row(value)
+      where current_row.value->>'id' = v_id
+    ) then
+      continue;
+    end if;
+    v_old_public := public.recruitos_partner_public_projection(v_old, p_view);
+    v_event_type := case when p_view = 'recruiters' then 'recruiter.archived' else 'vendor.archived' end;
+    v_event_id := gen_random_uuid();
+    v_idempotency_key := 'partner-ws:' || md5(concat_ws(':',
+      p_tenant_id::text, p_updated_at::text, p_view, v_id, v_event_type, v_old_public::text
+    ));
+    v_payload := v_old_public || jsonb_build_object(
+      'archived', true,
+      'from_status', v_old_public->>'status',
+      'to_status', v_old_public->>'status',
+      'changed_fields', jsonb_build_array('archived'),
+      'occurred_at', p_updated_at
+    );
+    perform public.recruitos_enqueue_webhook_event(
+      p_tenant_id, null::uuid, v_event_id, v_event_type, v_resource_type, v_id, v_idempotency_key, v_payload
+    );
+  end loop;
+end;
+$function$;
+
+-- Partner lifecycle events are emitted before the generic workspace trigger.
+-- The generic trigger therefore omits its older recruiter.updated/vendor.updated
+-- compatibility events and cannot double-deliver a profile change.
+create or replace function public.recruitos_workspace_webhook_outbox_trigger()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $function$
+declare
+  v_old jsonb := '{}'::jsonb;
+  v_new jsonb;
+  v_old_data jsonb;
+  v_new_data jsonb;
+begin
+  if new.store_key <> 'workspace' or jsonb_typeof(new.payload) is distinct from 'object' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then v_old := old.payload; end if;
+  v_new := new.payload;
+  v_old_data := case when jsonb_typeof(v_old->'workspaceData') = 'object' then v_old->'workspaceData' else '{}'::jsonb end;
+  v_new_data := case when jsonb_typeof(v_new->'workspaceData') = 'object' then v_new->'workspaceData' else '{}'::jsonb end;
+
+  perform public.recruitos_emit_webhook_array_changes(new.tenant_id, new.updated_at, 'Client', 'client.created', 'client.updated', v_old->'clients', v_new->'clients');
+  perform public.recruitos_emit_webhook_array_changes(new.tenant_id, new.updated_at, 'Requirement', 'requirement.created', 'requirement.updated', v_old->'requirements', v_new->'requirements');
+  perform public.recruitos_emit_webhook_array_changes(new.tenant_id, new.updated_at, 'Candidate', 'candidate.created', 'candidate.updated', v_old->'candidates', v_new->'candidates');
+  perform public.recruitos_emit_interview_workspace_changes(new.tenant_id, new.updated_at, v_old->'interviews', v_new->'interviews');
+  perform public.recruitos_emit_submission_workspace_changes(
+    new.tenant_id, new.updated_at,
+    public.recruitos_flatten_workspace_submissions(v_old),
+    public.recruitos_flatten_workspace_submissions(v_new)
+  );
+  perform public.recruitos_emit_agreement_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Agreements', v_new_data->'Agreements');
+  perform public.recruitos_emit_placement_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Placements', v_new_data->'Placements');
+  perform public.recruitos_emit_invoice_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Invoices', v_new_data->'Invoices');
+  perform public.recruitos_emit_collection_workspace_changes(new.tenant_id, new.updated_at, v_old_data->'Collections', v_new_data->'Collections');
+  if v_new_data ? 'Recruiters' then
+    perform public.recruitos_emit_partner_workspace_changes(new.tenant_id, new.updated_at, 'recruiters', v_old_data->'Recruiters', v_new_data->'Recruiters');
+  end if;
+  if v_new_data ? 'Vendors' then
+    perform public.recruitos_emit_partner_workspace_changes(new.tenant_id, new.updated_at, 'vendors', v_old_data->'Vendors', v_new_data->'Vendors');
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function public.recruitos_partner_public_projection(jsonb,text)
+  from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_emit_partner_workspace_changes(uuid,timestamptz,text,jsonb,jsonb)
+  from public, anon, authenticated, service_role;
+revoke all on function public.recruitos_workspace_webhook_outbox_trigger()
+  from public, anon, authenticated, service_role;
+
+comment on function public.recruitos_emit_partner_workspace_changes(uuid,timestamptz,text,jsonb,jsonb) is
+  'Emits tenant-scoped recruiter/vendor create, update, status-change and archive webhooks from the workspace transaction using an explicit non-contact projection and idempotency key.';
+comment on trigger recruitos_workspace_webhook_outbox on public.workspace_stores is
+  'Emits transactional domain webhooks; recruiter/vendor events use the privacy-minimized partner lifecycle classifier instead of generic update events.';
+ then continue; end if;
     v_old := null;
     select item.value into v_old
     from jsonb_array_elements(v_old_rows) as item(value)
