@@ -289,3 +289,78 @@ test('webhook rejects a malformed non-string event type even when payment status
   assert.equal(response.status, 400);
   assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
 });
+
+function webhookRequestFor(payload) {
+  return new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+function validSubscriptionWebhook(paymentId = 'payment-failure-path') {
+  return {
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: orderId, cf_order_id: 987654 },
+      payment: { cf_payment_id: paymentId, payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+}
+
+test('webhook returns 503 and never resolves an order when signature verification throws', async () => {
+  const h = harness();
+  h.provider.verifyWebhook = async () => { throw new Error('WebCrypto unavailable'); };
+  const response = await handleCashfreeBillingRoute(webhookRequestFor({}), h);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.code, 'CASHFREE_SIGNATURE_VERIFICATION_UNAVAILABLE');
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
+
+test('webhook rejects a truthy non-boolean signature verifier result', async () => {
+  const h = harness();
+  h.provider.verifyWebhook = async () => 'verified';
+  const response = await handleCashfreeBillingRoute(webhookRequestFor({}), h);
+  assert.equal(response.status, 401);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
+
+test('webhook returns 503 without applying an event when payload fingerprinting throws', async () => {
+  const h = harness();
+  h.provider.sha256Hex = async () => { throw new Error('digest unavailable'); };
+  const response = await handleCashfreeBillingRoute(webhookRequestFor(validSubscriptionWebhook()), h);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.code, 'CASHFREE_WEBHOOK_FINGERPRINT_UNAVAILABLE');
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), true);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+test('webhook rejects an invalid fingerprint before calling the idempotent apply RPC', async () => {
+  const h = harness();
+  h.provider.sha256Hex = async () => 'not-a-sha256';
+  const response = await handleCashfreeBillingRoute(webhookRequestFor(validSubscriptionWebhook()), h);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.code, 'CASHFREE_WEBHOOK_FINGERPRINT_INVALID');
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+test('webhook returns 503 rather than acknowledging a failed idempotent database apply', async () => {
+  const h = harness();
+  h.repository.applyPaymentEvent = async () => { throw new Error('idempotency conflict'); };
+  const response = await handleCashfreeBillingRoute(webhookRequestFor(validSubscriptionWebhook()), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), true);
+});
+
+test('unknown signed webhook orders are acknowledged as ignored without applying a payment', async () => {
+  const h = harness();
+  h.repository.resolveWebhookOrder = async () => ({ found: false });
+  const response = await handleCashfreeBillingRoute(webhookRequestFor(validSubscriptionWebhook()), h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ignored, true);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
