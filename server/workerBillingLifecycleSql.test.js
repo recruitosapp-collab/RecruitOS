@@ -57,11 +57,8 @@ test('active and grace subscription periods fail closed when incomplete', async 
   assert.match(migration, /subscriptions_grace_period_check[\s\S]{0,200}grace_ends_at is not null/);
   assert.match(migration, /v_subscription\.current_period_start is null or v_subscription\.current_period_start > statement_timestamp\(\)/);
   assert.match(migration, /v_subscription\.current_period_end is null or v_subscription\.current_period_end <= statement_timestamp\(\)/);
-  assert.match(migration, /v_subscription\\.current_period_end is null or v_subscription\\.current_period_end <= statement_timestamp\\(\\)/);
   assert.match(migration, /v_subscription\.trial_started_at is null or v_subscription\.trial_ends_at is null/);
   assert.match(migration, /v_subscription\.trial_started_at is null or v_subscription\.trial_started_at > statement_timestamp\(\)/);
-  assert.match(migration, /v_subscription\.current_period_start is null or v_subscription\.current_period_start > statement_timestamp\(\)/);
-  assert.match(migration, /v_subscription\.current_period_end is null or v_subscription\.current_period_end <= statement_timestamp\(\)/);
 });
 
 test('AI entitlement snapshots no longer read legacy JSON usage', async () => {
