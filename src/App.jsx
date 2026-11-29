@@ -10,6 +10,7 @@ import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
 import DataMigrationPanel from './DataMigrationPanel.jsx'
+import IntegrationsPanel from './IntegrationsPanel.jsx'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -49,7 +50,7 @@ const menuGroups = [
   },
   {
     title: 'ADMIN',
-    items: [['Integrations & Data Migration', '⇄']],
+    items: [['Integrations & Data Migration', '⇄'], ['API & Webhooks', '↗']],
   },
   {
     title: 'PLATFORM',
@@ -100,7 +101,7 @@ function WorkspaceApp({ user, onLogout }) {
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const canAccessPage = (page) => page === 'Platform Admin'
     ? isPlatformAdmin
-    : (page === 'Billing' || page === 'Integrations & Data Migration')
+    : (page === 'Billing' || page === 'Integrations & Data Migration' || page === 'API & Webhooks')
       ? Boolean(user.isOwner)
       : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
@@ -335,6 +336,7 @@ const convertToClient = (id) => {
     Settings: 'Manage workspace settings, users and permissions.',
     Billing: 'Manage your subscription, plan and secure payments.',
     'Integrations & Data Migration': 'Import, export and securely move RecruitOS workspace data.',
+    'API & Webhooks': 'Manage tenant-scoped API keys, webhook subscriptions and delivery history.',
     'Platform Admin': 'Platform-wide workspace registry and administration.',
   }
 
@@ -424,15 +426,17 @@ const convertToClient = (id) => {
               <h1>{activePage === 'Dashboard' ? 'Good evening!' : activePage}</h1>
               <p>{pageDescriptions[activePage]}</p>
             </div>
-            {activePage !== 'Platform Admin' && activePage !== 'Integrations & Data Migration' && <div className="welcome-actions">
+            {activePage !== 'Platform Admin' && activePage !== 'Integrations & Data Migration' && activePage !== 'API & Webhooks' && <div className="welcome-actions">
               <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
               <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
             </div>}
           </div>
 
-          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin'}>
+          <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin' && activePage !== 'API & Webhooks'}>
           {activePage === 'Platform Admin' ? (
             <PlatformAdmin />
+          ) : activePage === 'API & Webhooks' ? (
+            <IntegrationsPanel user={user} />
           ) : activePage === 'Integrations & Data Migration' ? (
             <DataMigrationPanel user={user} />
           ) : activePage === 'Billing' ? (

@@ -209,6 +209,7 @@ test('public v1 rejects tenant selectors in headers and query parameters, includ
     new Request('https://api.recruitos.test/api/v1?tenant_id=' + tenantId, { headers: { Authorization: bearer } }),
     new Request('https://api.recruitos.test/api/v1/requirements/req-1?agencyId=' + tenantId, { headers: { Authorization: bearer } }),
     new Request('https://api.recruitos.test/api/v1/requirements', { headers: { Authorization: bearer, 'X-RecruitOS-Tenant-ID': tenantId } }),
+    new Request('https://api.recruitos.test/api/v1/requirements', { headers: { Authorization: bearer, 'X-Tenant-ID': tenantId } }),
   ]) {
     const response = await handlePublicApiRoute(request, makeContext());
     assert.equal(response.status, 400);

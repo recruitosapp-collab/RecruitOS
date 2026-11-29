@@ -361,5 +361,5 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 - [ ] Implement a Cloudflare-controlled egress gateway that pins DNS to approved public IPs and rejects private/reserved ranges; exact hostname allowlists alone do not eliminate DNS rebinding.
 - [ ] Port normalized resource-specific detail reads and specialized ATS/CRM lifecycle outbox hooks; the current public read adapter still uses bounded workspace snapshots and the generic outbox covers only workspace snapshot writes.
 - [ ] Implement an OAuth authorization/token issuer before describing client-credentials or OAuth issuance as available.
-- [ ] Add Admin > Integrations UI only after the API and route branch is merged and the owner/session membership model is accepted; the current increment exposes owner-only management APIs only.
+- [x] Add owner-only Admin > API & Webhooks UI against the existing management routes; keep it behind the default-off Worker route flag and rely on server-side active-owner revalidation.
 - [ ] Keep `RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED` and `RECRUITOS_WEBHOOK_DELIVERY_ENABLED` off in production until every acceptance gate is evidenced. Keep Render standby unchanged until the complete Cloudflare cutover gate passes.
