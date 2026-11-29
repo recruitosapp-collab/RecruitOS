@@ -15,6 +15,9 @@ test('top-up packages are immutable versioned snapshots with no unapproved seed 
 });
 
 test('top-up order and purchase records are tenant-scoped and RLS-forced', () => {
+  assert.match(sql, /unique \\(tenant_id, order_id\\)/);
+  assert.match(sql, /foreign key \\(tenant_id, order_id\\)[\\s\\S]*references public\\.cashfree_ai_credit_topup_order_intents\\(tenant_id, order_id\\)/);
+  assert.match(sql, /foreign key \\(tenant_id, ledger_entry_id\\)[\\s\\S]*references public\\.ai_credit_ledger\\(tenant_id, id\\)/);
   for (const table of ['cashfree_ai_credit_topup_order_intents','ai_credit_purchases','ai_credit_purchase_events']) {
     assert.match(sql, new RegExp('alter table public\\.' + table + ' enable row level security'));
     assert.match(sql, new RegExp('alter table public\\.' + table + ' force row level security'));
