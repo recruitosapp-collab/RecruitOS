@@ -132,7 +132,7 @@ async function createCheckout(request, {
       customerName: typeof auth.actor.name === 'string' ? auth.actor.name : '',
       customerEmail: typeof auth.actor.email === 'string' ? auth.actor.email : '',
       customerPhone,
-      returnUrl: url.origin + '/billing/return?order_id={order_id}',
+      returnUrl: url.origin + '/?order_id={order_id}',
       notifyUrl: url.origin + WEBHOOK_PATH,
     });
   } catch (error) {
