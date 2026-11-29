@@ -41,9 +41,9 @@ The branch comparison uses GitHub's compare endpoint against `main`; branch name
 
 ## Current integration dependency chain
 
-- PR #188 current integration head: `25b9aa78f1d0b869d22bf8663658c0b2b55e3ae5`; base `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`; 361 ahead / 0 behind.
-- PR #269: base #188's earlier head `dff287bc0527034171720f20397907ffa10b2061`; head `0094bb907267c2cee92581fab922dfeff2b967de`; 11 ahead / 0 behind that original base. Against current #188 it is 11 ahead / 4 behind, merge base `dff287bc0527034171720f20397907ffa10b2061`.
-- PR #270: base #269 head `0094bb907267c2cee92581fab922dfeff2b967de`; head `218b33782eeb457b24fc6c09e953d2fc813ec9b4`; 3 ahead / 0 behind #269. Against current #188 it is 14 ahead / 4 behind, same merge base `dff287bc0527034171720f20397907ffa10b2061`.
-- PR #268 duplicate-query guard: original base #188 head `dff287bc0527034171720f20397907ffa10b2061`; source head `259a5be999cb6883d19f430808d38001e7880509`; 4 ahead / 0 behind its original base. The reviewed four-file patch has been selectively ported to #188; source PR #268 remains open. Against the updated integration branch the source branch is 4 ahead / 4 behind from the same merge base.
+- PR #188 current integration head: `4b2854eae152da686ae1b58abca71b7823a04d15`; base `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`; 364 ahead / 0 behind.
+- PR #269: base #188's earlier head `dff287bc0527034171720f20397907ffa10b2061`; head `0094bb907267c2cee92581fab922dfeff2b967de`; 11 ahead / 0 behind that original base. Against current #188 it is 11 ahead / 7 behind, merge base `dff287bc0527034171720f20397907ffa10b2061`.
+- PR #270: base #269 head `0094bb907267c2cee92581fab922dfeff2b967de`; head `218b33782eeb457b24fc6c09e953d2fc813ec9b4`; 3 ahead / 0 behind #269. Against current #188 it is 14 ahead / 7 behind, same merge base `dff287bc0527034171720f20397907ffa10b2061`.
+- PR #268 duplicate-query guard: original base #188 head `dff287bc0527034171720f20397907ffa10b2061`; source head `259a5be999cb6883d19f430808d38001e7880509`; 4 ahead / 0 behind its original base. The reviewed four-file patch has been selectively ported to #188; source PR #268 remains open. Against the updated integration branch the source branch is 4 ahead / 7 behind from the same merge base.
 
 No diverged branch was merged wholesale. The only stale branch search result was not treated as a zero-behind branch.
