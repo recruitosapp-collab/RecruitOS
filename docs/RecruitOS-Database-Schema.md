@@ -71,12 +71,14 @@ Candidate/client/requirement/recruiter/vendor references in these early relation
 
 | Table | Core fields and relationships |
 | --- | --- |
-| `invoices` | generated editable number, client, agreement, issue/due dates, currency, subtotal/tax/TDS/total/balance, status, approval/sent metadata |
-| `invoice_items` | invoice, candidate/placement/requirement, description, quantity, unit amount, tax rate, agreed-term snapshot, manual adjustment reason |
-| `invoice_adjustments` | invoice, credit/debit type and number, reason, gross amount/tax treatment, date, status/approval events, linked document, issued timestamp and actor; issued amounts recalculate invoice due/credit balances |
-| `payments` | client, reference, date, amount, currency, method, receipt document |
-| `payment_allocations` | payment, invoice, amount; supports partial and split allocation |
-| `collection_followups` | invoice/client, owner, due date, note, outcome, next follow-up |
+| `invoices` | tenant/invoice ID, unique invoice number, client/agreement IDs and client-name snapshot, issue/due dates, ISO currency, subtotal/tax/TDS/total in integer minor units, status, actor/timestamps, source digest and draft archive marker; outstanding balance and credit balance are derived, not stored |
+| `invoice_items` | tenant/invoice/item ID, candidate ID, optional placement/requirement IDs, description, line amount in minor units, source digest and archive marker; quantity/tax-rate/agreed-term snapshots remain a follow-on schema increment |
+| `invoice_adjustments` | tenant/invoice/adjustment ID, unique optional number, Credit/Debit kind, reason, amount in minor units, date, monotonic Draft → Pending Approval → Approved → Issued status, issued timestamp, actor/timestamps and source digest |
+| `invoice_events` / `invoice_adjustment_events` | append-only invoice change and credit/debit approval history; stores changed-field/status metadata and actor/time, not private source snapshots |
+| `payments` | immutable tenant receipt ledger: client, reference, date, amount in minor units, currency, method, status and private receipt metadata |
+| `payment_allocations` | payment, invoice, amount in minor units and invoice-number snapshot; supports partial/split allocation and now has a validated composite tenant/invoice foreign key |
+| `collection_followups` / `collection_followup_events` | payment-linked owner ID/name snapshot, follow-up date/note/outcome, status and next-follow-up time, with append-only change history |
+| `recruitos_finance_registry_state` | tenant workspace timestamp and invoice/collection projection counts used to fail closed on stale normalized finance reads |
 | `recruiters` | linked user, specialties, targets, incentive rules and status |
 | `recruiter_incentives` | recruiter, joined placement, amount, due date, draft/approval/payment status, actor/time history |
 | `vendors` | generated code, company/contact, specialty, status, commercial terms |
@@ -101,7 +103,7 @@ Payment lifecycle webhook source migration `20261129100000_recruitos_payment_web
 
 ## Current implementation gap
 
-The current RecruitOS prototype stores records in local JSON files behind a local Node API. It is a development persistence layer, not a production relational database. This blueprint is the migration target; do not claim tenant isolation, encrypted-at-rest storage or automated backup until implemented and verified.
+The workspace JSONB store remains the compatibility write boundary for existing UI flows. The normalized finance overlay is now defined in source and synchronized transactionally, but its migration/backfill has not been applied or replayed in PostgreSQL staging. Do not claim production relational persistence, verified tenant isolation, encrypted-at-rest storage or automated backup until the ordered migrations, backfill, rollback and two-tenant Worker checks pass.
 
 
 ## SaaS billing, entitlements and AI credits (proposed target)
