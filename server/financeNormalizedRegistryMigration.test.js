@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
-const migration = await readFile(new URL('supabase/migrations/20261129110000_recruitos_normalized_invoice_collection_registry.sql', root), 'utf8');
+const migrationBase = await readFile(new URL('supabase/migrations/20261129110000_recruitos_normalized_invoice_collection_registry.sql', root), 'utf8');
+const migrationReads = await readFile(new URL('supabase/migrations/20261129120000_recruitos_normalized_finance_api_reads.sql', root), 'utf8');
+const migration = migrationBase + '\n' + migrationReads;
 const preflight = await readFile(new URL('supabase/verification/finance_normalized_registry_preflight.sql', root), 'utf8');
 const postflight = await readFile(new URL('supabase/verification/finance_normalized_registry_postflight.sql', root), 'utf8');
 const rollback = await readFile(new URL('supabase/verification/finance_normalized_registry_rollback.sql', root), 'utf8');
