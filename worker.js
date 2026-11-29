@@ -33,6 +33,17 @@ function sameUrlOrigin(left, right) {
 }
 
 function previewBindingCollision(env) {
+  const productionApiOrigin = env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN;
+  if (env.RECRUITOS_PREVIEW_API_ORIGIN
+    && sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, productionApiOrigin)) {
+    return 'PREVIEW_API_ORIGIN_COLLISION';
+  }
+
+  const previewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim().toLowerCase();
+  const productionTenantId = String(env.RECRUITOS_TENANT_ID || '').trim().toLowerCase();
+  if (previewTenantId && productionTenantId && previewTenantId === productionTenantId) {
+    return 'TENANT_BINDING_COLLISION';
+  }
   if (env.RECRUITOS_PREVIEW_SUPABASE_URL && env.SUPABASE_URL
     && sameUrlOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL, env.SUPABASE_URL)) {
     return 'PREVIEW_SUPABASE_PROJECT_COLLISION';
@@ -66,15 +77,16 @@ export default {
       const isolationError = previewBindingCollision(env);
       if (isolationError) {
         return Response.json({
-          error: 'Preview must not receive production Supabase, document-encryption or setup credentials.',
+          error: 'Preview must not use the production API origin, tenant, Supabase, document-encryption or setup credentials.',
           code: isolationError,
         }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
     }
 
     // This Worker-only endpoint reports edge execution. Keep /api/health on the
-    // normal API path until a native handler reproduces Node's tenant-resolution
-    // and workspace-suspension checks; otherwise edge health can mask API outages.
+    // normal API path until a native handler reproduces Node's configured x-tenant-id
+    // validation. Node explicitly excludes /api/health from workspace-suspension
+    // controls, so edge health must remain a separate liveness signal.
     if (incomingUrl.pathname === '/api/edge-health') {
       if (request.method !== 'GET') {
         return Response.json({ error: 'Method not allowed.' }, {
