@@ -106,7 +106,7 @@ Render remains active as standby. No production binding, Render service, product
 Historical Run 18 pre-implementation note (superseded by the Run 20 native health implementation below): Node validates `x-tenant-id` against the configured process tenant and excludes `/api/health` from workspace-suspension controls. The Worker now reproduces that contract behind a default-off flag with explicit tenant/allowed-origin bindings; keep fallback until those bindings and staging are verified.
 
 
-PR #137 (main-based, 2 ahead / 0 behind; head 984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa) is intentionally excluded. Its patch aliases /api/health to /api/edge-health and its test asserts that Render is never contacted. That would turn an API health probe into edge-only liveness and bypass Node's configured x-tenant-id validation. Keep /api/health Node-backed until a native handler reproduces the configured-tenant contract; /api/edge-health remains the separate edge-liveness route.
+PR #137 (main-based, 2 ahead / 0 behind; head 984b516f1e0fef8dc13ca75ec1147c6dccb1b2fa) remains intentionally excluded. Its patch aliases /api/health to /api/edge-health and asserts that Render is never contacted, which bypasses Node's Origin and configured-tenant x-tenant-id checks. The current native /api/health handler now reproduces those checks behind a default-off flag; /api/edge-health remains separate edge liveness.
 
 
 ## Run 20 — opt-in Node-compatible native API health
