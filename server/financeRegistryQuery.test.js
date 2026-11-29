@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   listFinanceRegistryFromWorkspace,
   normalizeFinanceRegistryPage,
+  normalizeFinanceRegistryRecord,
   parseFinanceRegistryQuery,
 } from './financeRegistryQuery.js';
 
@@ -128,6 +129,20 @@ test('accepts only an empty explicit compatibility marker', () => {
   const query = parseFinanceRegistryQuery(new URLSearchParams(), 'collections').value;
   assert.equal(normalizeFinanceRegistryPage({ projection_ready: false, total: 0, rows: [] }, query).projectionReady, false);
   assert.throws(() => normalizeFinanceRegistryPage({ projection_ready: false, total: 1, rows: [collection()] }, query), /inconsistent compatibility marker/i);
+});
+
+test('normalizes adjustment-derived invoice credit balances', () => {
+  const normalized = normalizeFinanceRegistryRecord({
+    projection_ready: true,
+    record: {
+      id: 'invoice-1', invoice: 'INV-001', clientId: 'client-1', agreementId: 'agreement-1',
+      issued: '2026-11-01', dueDate: '2026-12-01', currency: 'INR',
+      subtotal: 1000, tax: 180, tds: 0, total: 1180, balance: 0, creditBalance: 200,
+      status: 'Credited', lineItemCount: 2, adjustmentCount: 1,
+      createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-29T10:00:00.000Z',
+    },
+  }, 'invoices', 'invoice-1');
+  assert.equal(normalized.record.creditBalance, 200);
 });
 
 test('rejects malformed pages and invalid invoice financial facts', () => {
