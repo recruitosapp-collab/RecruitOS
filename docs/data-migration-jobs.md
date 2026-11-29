@@ -164,3 +164,7 @@ Migration `20261128210000_recruitos_data_migration_source_manifest_guard.sql` ad
 - The Worker still verifies actual plaintext byte lengths, per-chunk bytes and the complete-file SHA-256 before parsing; the database trigger binds persisted chunk metadata to the immutable job manifest but does not replace Worker-side byte verification.
 
 The trigger is source-only and must be replayed after the base data-migration jobs migration in a disposable PostgreSQL database. It has not been applied to the shared or production database.
+
+## Authorization invariant
+
+Every Data Migration request requires both the existing authenticated owner session and a fresh database assertion through `recruitos_assert_integration_owner`. The assertion is tenant-pinned by the Worker repository and requires an active `workspace_memberships` row with `role_key = 'owner'` plus the matching active owner snapshot in that same tenant. A stale `users.isOwner` value cannot preserve migration access after owner membership revocation. Missing RPC/configuration fails closed with 503; an inactive or non-owner membership is denied with 403. Public API bearer credentials do not satisfy this owner-session requirement.

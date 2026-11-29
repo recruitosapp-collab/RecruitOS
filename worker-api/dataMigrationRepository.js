@@ -212,6 +212,24 @@ export function createDataMigrationRepository({
   return Object.freeze({
     tenantId: tenant,
 
+    // Reuse the same database owner invariant as Public API key management:
+    // active owner membership AND an active owner snapshot in this tenant.
+    // The tenant is always pinned by this repository instance, never supplied by the browser.
+    async assertOwner(actorUserId) {
+      const actor = String(actorUserId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actor)) {
+        const error = new Error('Active workspace owner membership is required.');
+        error.status = 403;
+        throw error;
+      }
+      await client.request('/rest/v1/rpc/recruitos_assert_integration_owner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenant, p_actor_id: actor }),
+      });
+      return true;
+    },
+
     async createJob(input) {
       return await client.rpc('recruitos_create_data_migration_job', {
         p_tenant_id: tenant,
