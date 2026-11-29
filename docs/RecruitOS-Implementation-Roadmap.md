@@ -393,7 +393,7 @@ The earlier 3/3 static migration-contract result applies to the prior three-argu
 
 ## Run 11 owner authorization follow-up — 2026-11-29
 
-- [x] Add a source-only follow-up migration requiring `workspace_memberships.role_key = 'owner'` in the shared subscription/billing owner assertion; lock the membership row during owner-only operations.
-- [x] Add four SQL contract tests for active owner role, same-tenant active owner snapshot, service-role-only execution and membership locking.
+- [x] Add a source-only follow-up migration requiring `workspace_memberships.role_key = 'owner'` in the shared subscription/billing owner assertion; lock the membership row during owner-only operations, and route tenant/candidate consent mutations through the same owner assertion.
+- [x] Add five SQL contract tests for active owner role, same-tenant active owner snapshot, service-role-only execution and membership locking.
 - [ ] Execute the complete Node test suite and replay `20261128060000` after the AI/Billing migration chain in disposable PostgreSQL; test owner, active non-owner, revoked membership, stale owner snapshot, concurrent role change and two-tenant isolation.
 - [ ] Keep subscription, billing, credit adjustment, top-up and AI consent routes default-off until the owner-role migration and full staging gates pass.
