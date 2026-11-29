@@ -6,9 +6,9 @@ Snapshot: 2026-11-29. Repository: `recruitosapp-collab/RecruitOS`.
 
 - PR #188: Open, Draft, GitHub mergeable.
 - Base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.
-- Current head: `56e13b725fa7a9750f728089cc16f045d2e168aa`.
-- Exact compare: 380 commits ahead / 0 behind; merge base equals main.
-- 133 changed files; 27,266 additions; 348 deletions.
+- Current head: `eeaaafd8e7ba54b80c48ce89f82497107bfca696`.
+- Exact compare: 383 commits ahead / 0 behind; merge base equals main.
+- 136 changed files; 27,555 additions; 348 deletions.
 - Existing #188 remains the single main-based integration/release PR. No duplicate PR was created.
 
 ## Open-PR search census
@@ -52,7 +52,7 @@ The large 190-behind group shares the older merge base `49da3a27bcbf6578707fc375
 
 | PR | Base SHA | Head SHA | Relationship |
 |---|---|---|---|
-| #269 | `dff287bc0527034171720f20397907ffa10b2061` | `0094bb907267c2cee92581fab922dfeff2b967de` | Based on an older #188 head; current #188 is 20 commits beyond that base |
+| #269 | `dff287bc0527034171720f20397907ffa10b2061` | `0094bb907267c2cee92581fab922dfeff2b967de` | Based on an older #188 head; current #188 is 26 commits beyond that base |
 | #270 | `0094bb907267c2cee92581fab922dfeff2b967de` | `218b33782eeb457b24fc6c09e953d2fc813ec9b4` | Exact child of #269 |
 | #272 | `218b33782eeb457b24fc6c09e953d2fc813ec9b4` | `c130d8a711b1e1eb04cdbdfc012d86b8f005871f` | Exact child of #270 |
 | #273 | `218b33782eeb457b24fc6c09e953d2fc813ec9b4` | `366beaaec78b8647adcd24c3f2ad73763801bc12` | Exact child of #270 |
