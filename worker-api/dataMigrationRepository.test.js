@@ -4,6 +4,7 @@ import { webcrypto } from 'node:crypto';
 import { createDataMigrationRepository, purgeExpiredDataMigrationPayloads } from './dataMigrationRepository.js';
 
 const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+const actorId = '00000000-0000-4000-8000-000000000002';
 const encryptionKey = Buffer.alloc(32, 7).toString('base64');
 const sourceChecksum = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
 
@@ -51,30 +52,32 @@ test('job and chunk persistence use tenant RPCs and AES-GCM encrypt source bytes
     const parsed = new URL(url);
     const body = init?.body ? JSON.parse(init.body) : null;
     calls.push({ url: parsed, init, body });
-    if (parsed.pathname.endsWith('recruitos_append_data_migration_chunk')) {
+    if (parsed.pathname.endsWith('recruitos_append_data_migration_chunk_authorized')) {
       encryptedPayload = body.p_payload;
       return Response.json({ stored: true, duplicate: false, chunkIndex: 0 });
     }
-    if (parsed.pathname.endsWith('recruitos_read_data_migration_chunks')) {
+    if (parsed.pathname.endsWith('recruitos_read_data_migration_chunks_authorized')) {
       return Response.json([{ chunkIndex: 0, checksum: sourceChecksum, payload: encryptedPayload }]);
     }
     return Response.json({ id: '00000000-0000-4000-8000-000000000001', tenant_id: tenantId, status: 'created' });
   };
   const repo = repository(fetchImpl);
   await repo.createJob({
-    actorUserId: 'owner-1', operation: 'import', format: 'csv', entityType: 'candidates',
+    actorUserId: actorId, operation: 'import', format: 'csv', entityType: 'candidates',
     sourceSystem: 'generic', idempotencyKey: 'migration-12345678', requestHash: 'a'.repeat(64), mapping: {}, options: {},
   });
-  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
-  assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_create_data_migration_job');
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' }, actorId);
+  assert.equal(calls[0].url.pathname, '/rest/v1/rpc/recruitos_create_data_migration_job_authorized');
   assert.equal(calls[0].body.p_tenant_id, tenantId);
-  assert.equal(calls[1].url.pathname, '/rest/v1/rpc/recruitos_append_data_migration_chunk');
+  assert.equal(calls[0].body.p_actor_user_id, actorId);
+  assert.equal(calls[1].url.pathname, '/rest/v1/rpc/recruitos_append_data_migration_chunk_authorized');
   assert.equal(calls[1].body.p_tenant_id, tenantId);
+  assert.equal(calls[1].body.p_actor_user_id, actorId);
   assert.equal(calls[1].init.headers.Authorization, 'Bearer server-only');
   assert.equal(encryptedPayload.encryptionVersion, 2);
   assert.equal(encryptedPayload.algorithm, 'AES-256-GCM');
   assert.notEqual(encryptedPayload.ciphertext, 'YWJj');
-  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'source');
+  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'source', -1, 100, actorId);
   assert.deepEqual(chunks[0].payload, { base64: 'YWJj' });
 });
 
@@ -84,19 +87,19 @@ test('preview JSON chunks are encrypted and checksum-verified after decryption',
   let encryptedPayload;
   const fetchImpl = async (url, init) => {
     const path = new URL(url).pathname;
-    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+    if (path.endsWith('recruitos_append_data_migration_chunk_authorized')) {
       encryptedPayload = JSON.parse(init.body).p_payload;
       return Response.json({ stored: true });
     }
-    if (path.endsWith('recruitos_read_data_migration_chunks')) {
+    if (path.endsWith('recruitos_read_data_migration_chunks_authorized')) {
       return Response.json([{ chunkIndex: 0, checksum: digest, payload: encryptedPayload }]);
     }
     return Response.json({});
   };
   const repo = repository(fetchImpl);
-  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'preview', 0, digest, { items });
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'preview', 0, digest, { items }, actorId);
   assert.equal(encryptedPayload.encoding, 'json');
-  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'preview');
+  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'preview', -1, 100, actorId);
   assert.deepEqual(chunks[0].payload, { items });
 });
 
@@ -108,8 +111,8 @@ test('chunk retry uses the plaintext checksum for idempotency despite a fresh AE
     return Response.json({ stored: payloads.length === 1, duplicate: payloads.length > 1, chunkIndex: 0 });
   };
   const repo = repository(fetchImpl);
-  const first = await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
-  const second = await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
+  const first = await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' }, actorId);
+  const second = await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' }, actorId);
   assert.equal(first.stored, true);
   assert.equal(second.duplicate, true);
   assert.notEqual(payloads[0].iv, payloads[1].iv);
@@ -126,18 +129,18 @@ test('tampered ciphertext fails authenticated decryption and checksum verificati
   let encryptedPayload;
   const fetchImpl = async (url, init) => {
     const path = new URL(url).pathname;
-    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+    if (path.endsWith('recruitos_append_data_migration_chunk_authorized')) {
       encryptedPayload = JSON.parse(init.body).p_payload;
       return Response.json({ stored: true });
     }
-    if (path.endsWith('recruitos_read_data_migration_chunks')) {
+    if (path.endsWith('recruitos_read_data_migration_chunks_authorized')) {
       const tampered = { ...encryptedPayload, ciphertext: encryptedPayload.ciphertext.slice(0, -4) + 'AAAA' };
       return Response.json([{ chunkIndex: 0, checksum: sourceChecksum, payload: tampered }]);
     }
     return Response.json({});
   };
   const repo = repository(fetchImpl);
-  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' }, actorId);
   await assert.rejects(() => repo.readChunks('00000000-0000-4000-8000-000000000001', 'source'), /authenticated decryption/);
 });
 
@@ -148,9 +151,10 @@ test('workspace snapshots are read through a tenant-scoped RPC, not direct table
     return Response.json({ payload: { candidates: [] }, updatedAt: '2026-11-28T00:00:00Z' });
   };
   const repo = repository(fetchImpl);
-  const snapshot = await repo.readStoreSnapshot('workspace');
-  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_read_data_migration_store_snapshot');
+  const snapshot = await repo.readStoreSnapshot('workspace', actorId);
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_read_data_migration_store_snapshot_authorized');
   assert.equal(call.body.p_tenant_id, tenantId);
+  assert.equal(call.body.p_actor_user_id, actorId);
   assert.equal(call.body.p_store_key, 'workspace');
   assert.deepEqual(snapshot, { payload: { candidates: [] }, updatedAt: '2026-11-28T00:00:00Z' });
   await assert.rejects(() => repo.readStoreSnapshot('users'), /Unsupported/);
@@ -163,10 +167,11 @@ test('job event reads remain tenant-scoped RPC calls', async () => {
     return Response.json([]);
   };
   const repo = repository(fetchImpl);
-  const events = await repo.listEvents('00000000-0000-4000-8000-000000000001', 50);
+  const events = await repo.listEvents('00000000-0000-4000-8000-000000000001', 50, actorId);
   assert.deepEqual(events, []);
-  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_read_data_migration_job_events');
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_read_data_migration_job_events_authorized');
   assert.equal(call.body.p_tenant_id, tenantId);
+  assert.equal(call.body.p_actor_user_id, actorId);
 });
 
 test('commit reconciliation uses a tenant-scoped serialized RPC and returns the authoritative job state', async () => {
@@ -177,9 +182,9 @@ test('commit reconciliation uses a tenant-scoped serialized RPC and returns the 
     call = { url: new URL(url), body: JSON.parse(init.body) };
     return Response.json({ settled: true, job });
   });
-  const result = await repo.reconcileImportCommit(jobId);
-  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_reconcile_data_migration_import');
-  assert.deepEqual(call.body, { p_tenant_id: tenantId, p_job_id: jobId });
+  const result = await repo.reconcileImportCommit(jobId, actorId);
+  assert.equal(call.url.pathname, '/rest/v1/rpc/recruitos_reconcile_data_migration_import_authorized');
+  assert.deepEqual(call.body, { p_tenant_id: tenantId, p_actor_user_id: actorId, p_job_id: jobId });
   assert.deepEqual(result, { settled: true, job });
 });
 
@@ -193,7 +198,7 @@ test('commit reconciliation rejects invalid job IDs before persistence', async (
 test('commit reconciliation fails closed on malformed RPC responses', async () => {
   const repo = repository(async () => Response.json({ settled: 'yes', job: null }));
   await assert.rejects(
-    () => repo.reconcileImportCommit('00000000-0000-4000-8000-000000000001'),
+    () => repo.reconcileImportCommit('00000000-0000-4000-8000-000000000001', actorId),
     /reconciliation response is invalid/,
   );
 });
@@ -219,22 +224,22 @@ test('tenant-derived encryption keys prevent another tenant from decrypting copi
   let encryptedPayload;
   const repoA = repository(async (url, init) => {
     const path = new URL(url).pathname;
-    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+    if (path.endsWith('recruitos_append_data_migration_chunk_authorized')) {
       encryptedPayload = JSON.parse(init.body).p_payload;
       return Response.json({ stored: true });
     }
     return Response.json({});
   });
-  await repoA.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' });
+  await repoA.appendChunk('00000000-0000-4000-8000-000000000001', 'source', 0, sourceChecksum, { base64: 'YWJj' }, actorId);
 
   const otherTenant = 'e0f9f9aa-c0c4-4e50-9c1f-c9f20f1a30c2';
   const repoB = repository(async (url) => {
-    if (new URL(url).pathname.endsWith('recruitos_read_data_migration_chunks')) {
+    if (new URL(url).pathname.endsWith('recruitos_read_data_migration_chunks_authorized')) {
       return Response.json([{ chunkIndex: 0, checksum: sourceChecksum, payload: encryptedPayload }]);
     }
     return Response.json({});
   }, { tenantId: otherTenant });
-  await assert.rejects(() => repoB.readChunks('00000000-0000-4000-8000-000000000001', 'source'), /authenticated decryption/);
+  await assert.rejects(() => repoB.readChunks('00000000-0000-4000-8000-000000000001', 'source', -1, 100, actorId), /authenticated decryption/);
 });
 
 
@@ -247,20 +252,20 @@ test('validation error report chunks are encrypted and checksum-verified on pagi
   let encryptedPayload;
   const fetchImpl = async (url, init) => {
     const path = new URL(url).pathname;
-    if (path.endsWith('recruitos_append_data_migration_chunk')) {
+    if (path.endsWith('recruitos_append_data_migration_chunk_authorized')) {
       encryptedPayload = JSON.parse(init.body).p_payload;
       return Response.json({ stored: true, duplicate: false, chunkIndex: 0 });
     }
-    if (path.endsWith('recruitos_read_data_migration_chunks')) {
+    if (path.endsWith('recruitos_read_data_migration_chunks_authorized')) {
       return Response.json([{ chunkIndex: 0, checksum: digest, payload: encryptedPayload }]);
     }
     return Response.json({});
   };
   const repo = repository(fetchImpl);
-  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'errors', 0, digest, { items });
+  await repo.appendChunk('00000000-0000-4000-8000-000000000001', 'errors', 0, digest, { items }, actorId);
   assert.equal(encryptedPayload.encoding, 'json');
   assert.notEqual(encryptedPayload.ciphertext, JSON.stringify(items));
-  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'errors', -1, 1);
+  const chunks = await repo.readChunks('00000000-0000-4000-8000-000000000001', 'errors', -1, 1, actorId);
   assert.deepEqual(chunks[0].payload, { items });
 });
 
@@ -268,13 +273,13 @@ test('AES-GCM chunk authentication binds tenant, job, kind, index, checksum and 
   const jobId = '00000000-0000-4000-8000-000000000001';
   let encryptedPayload;
   const writer = repository(async (url, init) => {
-    if (new URL(url).pathname.endsWith('recruitos_append_data_migration_chunk')) {
+    if (new URL(url).pathname.endsWith('recruitos_append_data_migration_chunk_authorized')) {
       encryptedPayload = JSON.parse(init.body).p_payload;
       return Response.json({ stored: true });
     }
     return Response.json({});
   });
-  await writer.appendChunk(jobId, 'source', 0, sourceChecksum, { base64: 'YWJj' });
+  await writer.appendChunk(jobId, 'source', 0, sourceChecksum, { base64: 'YWJj' }, actorId);
 
   const otherTenant = 'e0f9f9aa-c0c4-4e50-9c1f-c9f20f1a30c2';
   const mismatches = [
@@ -286,13 +291,13 @@ test('AES-GCM chunk authentication binds tenant, job, kind, index, checksum and 
   ];
   for (const mismatch of mismatches) {
     const reader = repository(async (url) => {
-      if (new URL(url).pathname.endsWith('recruitos_read_data_migration_chunks')) {
+      if (new URL(url).pathname.endsWith('recruitos_read_data_migration_chunks_authorized')) {
         return Response.json([{ chunkIndex: mismatch.index, checksum: mismatch.checksum, payload: encryptedPayload }]);
       }
       return Response.json({});
     }, { tenantId: mismatch.tenantId });
     await assert.rejects(
-      () => reader.readChunks(mismatch.jobId, mismatch.kind),
+      () => reader.readChunks(mismatch.jobId, mismatch.kind, -1, 100, actorId),
       /authenticated decryption/,
       'must reject changed ' + JSON.stringify(mismatch),
     );
