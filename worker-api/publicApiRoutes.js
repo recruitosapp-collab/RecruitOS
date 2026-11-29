@@ -579,6 +579,9 @@ async function readNormalizedRegistryPage(resource, stores, filters) {
   }
   if (page.projectionReady) return page;
   if (page.rows.length !== 0 || page.total !== 0) throw new Error('The tenant registry returned an inconsistent compatibility marker.');
+  if (resource === 'invoices' || resource === 'collections') {
+    throw new Error('The normalized finance projection is not ready; workspace fallback is disabled.');
+  }
   const workspace = await stores.readStore('workspace');
   if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
     throw new Error('The tenant compatibility workspace is unavailable.');
