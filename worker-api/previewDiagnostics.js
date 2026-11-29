@@ -148,6 +148,7 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
   const dataMigrationRoutesEnabled = env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED === 'true';
   const publicApiRoutesEnabled = env.RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED === 'true';
   const geminiRoutesEnabled = env.RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED === 'true';
+  const localAiCompatibilityRoutesEnabled = env.RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED === 'true';
   const cashfreeRoutesEnabled = env.RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED === 'true';
   const legacyFallbackDisabled = env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true';
 
@@ -232,6 +233,7 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     publicApiReady,
     geminiRoutesEnabled,
     geminiReady,
+    localAiCompatibilityRoutesEnabled,
     cashfreeRoutesEnabled,
     cashfreeReady,
     missingBindings: [...new Set(missingBindings)],
