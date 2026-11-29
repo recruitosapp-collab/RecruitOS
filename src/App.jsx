@@ -9,6 +9,7 @@ import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
+import DataMigrationPanel from './DataMigrationPanel.jsx'
 
 import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
@@ -45,6 +46,10 @@ const menuGroups = [
   {
     title: 'PREFERENCES',
     items: [['Settings', '⚙'], ['Billing', '₹']],
+  },
+  {
+    title: 'ADMIN',
+    items: [['Integrations & Data Migration', '⇄']],
   },
   {
     title: 'PLATFORM',
@@ -93,7 +98,11 @@ function App() {
 function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
-  const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const canAccessPage = (page) => page === 'Platform Admin'
+    ? isPlatformAdmin
+    : (page === 'Billing' || page === 'Integrations & Data Migration')
+      ? Boolean(user.isOwner)
+      : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
   const [activePage, setActivePage] = useState(() => {
     try {
       const orderId = new URLSearchParams(window.location.search).get('order_id')
@@ -325,6 +334,7 @@ const convertToClient = (id) => {
     Reports: 'View business performance and operational reports.',
     Settings: 'Manage workspace settings, users and permissions.',
     Billing: 'Manage your subscription, plan and secure payments.',
+    'Integrations & Data Migration': 'Import, export and securely move RecruitOS workspace data.',
     'Platform Admin': 'Platform-wide workspace registry and administration.',
   }
 
@@ -414,7 +424,7 @@ const convertToClient = (id) => {
               <h1>{activePage === 'Dashboard' ? 'Good evening!' : activePage}</h1>
               <p>{pageDescriptions[activePage]}</p>
             </div>
-            {activePage !== 'Platform Admin' && <div className="welcome-actions">
+            {activePage !== 'Platform Admin' && activePage !== 'Integrations & Data Migration' && <div className="welcome-actions">
               <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
               <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
             </div>}
@@ -423,6 +433,8 @@ const convertToClient = (id) => {
           <fieldset className="workspace-page-fieldset" disabled={user.permissions?.canEdit === false && activePage !== 'Platform Admin'}>
           {activePage === 'Platform Admin' ? (
             <PlatformAdmin />
+          ) : activePage === 'Integrations & Data Migration' ? (
+            <DataMigrationPanel user={user} />
           ) : activePage === 'Billing' ? (
             <Billing user={user} />
           ) : activePage === 'Dashboard' ? (

@@ -2,6 +2,9 @@ import { createTenantStoreRepository } from './worker-api/tenantStore.js'
 import { createSessionRepository } from './worker-api/sessionStore.js'
 import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
+import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
+import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
+import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
@@ -56,12 +59,16 @@ function previewBindingCollision(env) {
     && env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY === env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
     return 'PREVIEW_DOCUMENT_KEY_COLLISION';
   }
+  if (env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY && env.RECRUITOS_BACKUP_SIGNING_KEY
+    && env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY === env.RECRUITOS_BACKUP_SIGNING_KEY) {
+    return 'PREVIEW_BACKUP_SIGNING_KEY_COLLISION';
+  }
   if (env.RECRUITOS_PREVIEW_SETUP_TOKEN && env.RECRUITOS_SETUP_TOKEN
     && env.RECRUITOS_PREVIEW_SETUP_TOKEN === env.RECRUITOS_SETUP_TOKEN) {
     return 'PREVIEW_SETUP_TOKEN_COLLISION';
   }
   if (env.SUPABASE_URL || env.SUPABASE_SECRET_KEY
-    || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_SETUP_TOKEN) {
+    || env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY || env.RECRUITOS_BACKUP_SIGNING_KEY || env.RECRUITOS_SETUP_TOKEN) {
     return 'PREVIEW_PRODUCTION_BINDINGS_PRESENT';
   }
   return '';
@@ -106,6 +113,14 @@ export default {
       env,
       isPreview: isPreviewHost,
     });
+    // Data Migration is centrally reserved by routeConfig even while disabled;
+    // never let these sensitive paths fall through to the legacy API proxy.
+    if (routeConfig?.group === 'data-migration' && !routeConfig.enabled) {
+      return Response.json({
+        error: 'RecruitOS Data Migration Worker routes are disabled.',
+        code: 'DATA_MIGRATION_ROUTES_DISABLED',
+      }, { status: 501, headers: { 'Cache-Control': 'no-store' } });
+    }
 
     if (routeConfig) {
       if (routeConfig.group === 'health') {
@@ -201,12 +216,14 @@ export default {
         supabaseUrl: env.RECRUITOS_PREVIEW_SUPABASE_URL,
         serviceRoleKey: env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY,
         documentEncryptionKey: env.RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY,
+        backupSigningKey: env.RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY,
         setupToken: env.RECRUITOS_PREVIEW_SETUP_TOKEN || '',
         privateDocumentsBucket: env.RECRUITOS_PREVIEW_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
       } : {
         supabaseUrl: env.SUPABASE_URL,
         serviceRoleKey: env.SUPABASE_SECRET_KEY,
         documentEncryptionKey: env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY,
+        backupSigningKey: env.RECRUITOS_BACKUP_SIGNING_KEY,
         setupToken: env.RECRUITOS_SETUP_TOKEN || '',
         privateDocumentsBucket: env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET || 'recruitos-private-documents',
       };
@@ -244,6 +261,30 @@ export default {
           case 'team':
             nativeResponse = await handleTeamReadRoute(request, { sessions, stores });
             break;
+          case 'data-migration': {
+            const repository = createDataMigrationRepository({
+              ...repositoryConfig,
+              encryptionKey: runtimeBindings.documentEncryptionKey,
+            });
+            const files = createPrivateDocumentRepository({
+              ...repositoryConfig,
+              bucket: runtimeBindings.privateDocumentsBucket,
+              encryptionKey: runtimeBindings.documentEncryptionKey,
+            });
+            const backupIntegrity = createBackupIntegrityService({
+              signingKey: runtimeBindings.backupSigningKey,
+            });
+            nativeResponse = await handleDataMigrationRoute(request, {
+              sessions,
+              stores,
+              repository,
+              files,
+              backupIntegrity,
+              tenantId: tenantResolution.tenantId,
+              isPreview: isPreviewHost,
+            });
+            break;
+          }
           case 'settings':
             nativeResponse = await handleSettingsRoute(request, { sessions, stores });
             break;
@@ -361,5 +402,5 @@ export default {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
-  },
+  }
 };
