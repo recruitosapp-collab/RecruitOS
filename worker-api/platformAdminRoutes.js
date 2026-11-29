@@ -33,7 +33,7 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
   const auditMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/audit$/i.exec(url.pathname);
   const detailsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/details$/i.exec(url.pathname);
   const planMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/plan$/i.exec(url.pathname);
-  const trialMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/trial$/i.exec(url.pathname);
+  const trialMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/trial$/i.exec(url.pathname);
   const creditsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/credits$/i.exec(url.pathname);
   const isWorkspaceControlsPatch = Boolean(controlsMatch) && request.method === 'PATCH';
   const isWorkspaceControlsRoute = Boolean(controlsMatch) && ['GET', 'PATCH'].includes(request.method);
