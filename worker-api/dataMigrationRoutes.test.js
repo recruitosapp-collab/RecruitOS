@@ -9,6 +9,8 @@ const jobId = '00000000-0000-4000-8000-000000000001';
 function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable = true, isPreview = false, workspace = null, documents = [] } = {}) {
   const jobs = new Map();
   const chunks = new Map();
+  const filesWritten = [];
+  const filesRemoved = [];
   const storePayloads = {
     workspace: workspace || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: {} },
     documents,
@@ -16,6 +18,11 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
   };
   const user = { id: '00000000-0000-4000-8000-000000000002', name: 'Workspace Owner', active: true, isOwner: owner };
   let ownerAssertionCalls = 0;
+  const actorCalls = [];
+  function assertActor(method, actorUserId) {
+    actorCalls.push({ method, actorUserId });
+    if (actorUserId !== user.id) throw Object.assign(new Error('Authenticated owner actor is required for every migration RPC.'), { status: 403 });
+  }
   const repository = {
     tenantId,
     async assertOwner(actorId) {
@@ -25,6 +32,7 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
       return true;
     },
     async createJob(input) {
+      assertActor('createJob', input.actorUserId);
       const existing = [...jobs.values()].find((item) => item.idempotency_key === input.idempotencyKey);
       if (existing) {
         if (existing.request_hash !== input.requestHash) {
@@ -43,10 +51,12 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
       jobs.set(jobId, job);
       return job;
     },
-    async getJob(id) { return jobs.get(id) || null; },
-    async reconcileImportCommit(id) { return { settled: true, job: jobs.get(id) || null }; },
-    async listJobs() { return [...jobs.values()]; },
-    async appendChunk(id, kind, index, checksum, payload) {
+    async getJob(id, actorUserId) { assertActor('getJob', actorUserId); return jobs.get(id) || null; },
+    async reconcileImportCommit(id, actorUserId) { assertActor('reconcileImportCommit', actorUserId); return { settled: true, job: jobs.get(id) || null }; },
+    async listJobs(limit, actorUserId) { assertActor('listJobs', actorUserId); return [...jobs.values()].slice(0, limit || 25); },
+    async listEvents(id, limit, actorUserId) { assertActor('listEvents', actorUserId); return []; },
+    async appendChunk(id, kind, index, checksum, payload, actorUserId) {
+      assertActor('appendChunk', actorUserId);
       const key = id + ':' + kind + ':' + index;
       const existing = chunks.get(key);
       if (existing) {
@@ -60,16 +70,20 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
         job.progress = { ...job.progress, sourceChunks: (job.progress.sourceChunks || 0) + 1 };
       } else if (kind === 'artifact') {
         job.progress = { ...job.progress, artifactChunks: (job.progress.artifactChunks || 0) + 1 };
+      } else if (kind === 'attachments') {
+        job.progress = { ...job.progress, attachmentChunks: (job.progress.attachmentChunks || 0) + 1 };
       } else if (kind === 'errors') {
         job.progress = { ...job.progress, errorChunks: (job.progress.errorChunks || 0) + 1 };
       }
       return { stored: true, duplicate: false, chunkIndex: index };
     },
-    async readChunks(id, kind, after = -1, limit = 100) {
+    async readChunks(id, kind, after = -1, limit = 100, actorUserId) {
+      assertActor('readChunks', actorUserId);
       return [...chunks.entries()].filter(([key, item]) => key.startsWith(id + ':' + kind + ':') && item.chunkIndex > after)
         .map(([, item]) => item).sort((a, b) => a.chunkIndex - b.chunkIndex).slice(0, limit);
     },
     async updateJob(id, actorId, status, progress, errors, result) {
+      assertActor('updateJob', actorId);
       const job = jobs.get(id);
       job.status = status;
       if (progress) job.progress = progress;
@@ -77,10 +91,12 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
       if (result) job.result = result;
       return job;
     },
-    async readStoreSnapshot(key) {
+    async readStoreSnapshot(key, actorUserId) {
+      assertActor('readStoreSnapshot', actorUserId);
       return { payload: storePayloads[key] ?? null, updatedAt: key + '-version-1' };
     },
     async applyImport(id, actorId, snapshots, workspaceValue, documentsValue, auditValue, result) {
+      assertActor('applyImport', actorId);
       storePayloads.workspace = workspaceValue;
       storePayloads.documents = documentsValue;
       storePayloads['audit-events'] = auditValue;
@@ -96,12 +112,15 @@ function harness({ owner = true, membershipOwner = true, ownerAssertionAvailable
     stores: { async readStore(key) { return key === 'users' ? [user] : storePayloads[key] ?? null; } },
     files: {
       async read() { return 'data:text/plain;base64,QQ=='; },
-      async write() { return { privateFile: true, privateFileKey: '00000000-0000-4000-8000-000000000099', fileSize: 1, mimeType: 'text/plain' }; },
-      async remove() { return { deleted: true }; },
+      async write(dataUrl, fileKey) {
+        filesWritten.push({ dataUrl, fileKey });
+        return { privateFile: true, privateFileKey: fileKey || '00000000-0000-4000-8000-000000000099', fileSize: 1, mimeType: 'text/plain' };
+      },
+      async remove(fileKey) { filesRemoved.push(fileKey); return { deleted: true }; },
     },
     backupIntegrity: { async sign() { return { signature: 'test-signature' }; }, async verify() { return true; } },
   };
-  return { deps, repository, jobs, chunks, storePayloads, get ownerAssertionCalls() { return ownerAssertionCalls; } };
+  return { deps, repository, jobs, chunks, storePayloads, actorCalls, filesWritten, filesRemoved, get ownerAssertionCalls() { return ownerAssertionCalls; } };
 }
 
 function request(path, method = 'GET', body = undefined, extraHeaders = {}) {
@@ -796,13 +815,51 @@ test('private attachment import requires explicit authorization and re-encrypts 
   assert.equal((await preview.json()).summary.errorRows, 0);
   const commit = await handleDataMigrationRoute(request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps);
   assert.equal(commit.status, 200);
-  assert.equal(h.storePayloads.documents[0].privateFileKey, '00000000-0000-4000-8000-000000000099');
+  const manifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
+  assert.equal(h.storePayloads.documents[0].privateFileKey, manifest.fileKey);
+  assert.equal(h.filesWritten[0].fileKey, manifest.fileKey);
   assert.equal(h.storePayloads.documents[0].attachmentDataUrl, undefined);
   assert.equal(h.storePayloads.documents[0].attachmentAvailable, true);
   assert.equal(h.storePayloads.documents[0].attachmentMissing, undefined);
 });
 
-test('import commit reconciles a lost RPC response before cleaning staged private files', async () => {
+test('attachment manifest is durable before storage write and retries reuse the same private object ID', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  const originalWrite = h.deps.files.write;
+  const attemptedKeys = [];
+  const simulatedStorage = new Map();
+  let loseFirstResponse = true;
+  h.deps.files.write = async (dataUrl, fileKey) => {
+    attemptedKeys.push(fileKey);
+    simulatedStorage.set(fileKey, dataUrl);
+    if (loseFirstResponse) {
+      loseFirstResponse = false;
+      throw new Error('simulated storage response loss after object acceptance');
+    }
+    return await originalWrite(dataUrl, fileKey);
+  };
+
+  const first = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(first.status, 503);
+  const manifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
+  assert.equal(attemptedKeys[0], manifest.fileKey);
+  assert.equal(simulatedStorage.get(manifest.fileKey), 'data:text/plain;base64,QQ==');
+  assert.equal(h.filesRemoved.length, 0);
+  assert.equal(h.jobs.get(job.id).status, 'previewed');
+
+  const second = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(second.status, 200);
+  assert.equal(attemptedKeys[1], manifest.fileKey);
+  assert.equal(h.storePayloads.documents[0].privateFileKey, manifest.fileKey);
+  assert.equal(h.filesRemoved.length, 0);
+});
+
+test('import commit reconciles a lost RPC response without deleting committed private files', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
   let removeCalls = 0;
@@ -848,7 +905,7 @@ test('import commit preserves staged files when serialized reconciliation is una
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
-test('import commit cleans staged files after serialized reconciliation confirms an ambiguous RPC rolled back', async () => {
+test('confirmed rollback retains the durable attachment manifest for same-job retry', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
   let removeCalls = 0;
@@ -865,7 +922,9 @@ test('import commit cleans staged files after serialized reconciliation confirms
   assert.equal(body.code, 'DATA_MIGRATION_COMMIT_NOT_APPLIED');
   assert.equal(body.jobId, job.id);
   assert.equal(body.observedJobStatus, 'previewed');
-  assert.equal(removeCalls, 1);
+  assert.equal(body.attachmentsRetainedForRetry, true);
+  assert.equal(removeCalls, 0);
+  assert.equal(h.chunks.has(job.id + ':attachments:0'), true);
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
@@ -890,7 +949,7 @@ test('import commit retains staged files when serialized reconciliation does not
   assert.equal(h.storePayloads.documents.length, 0);
 });
 
-test('import commit cleans staged files after a confirmed transaction conflict', async () => {
+test('confirmed transaction conflict retains staged attachments until the owner cancels the job', async () => {
   const h = harness();
   const job = await prepareAuthorizedAttachmentImport(h);
   let removeCalls = 0;
@@ -902,9 +961,85 @@ test('import commit cleans staged files after a confirmed transaction conflict',
   const response = await handleDataMigrationRoute(
     request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
   );
+  const body = await response.json();
   assert.equal(response.status, 409);
-  assert.equal(removeCalls, 1);
+  assert.equal(body.attachmentsRetainedForRetry, true);
+  assert.equal(removeCalls, 0);
   assert.equal(h.storePayloads.documents.length, 0);
+
+  const cancelled = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(cancelled.status, 200);
+  assert.equal((await cancelled.json()).job.status, 'cancelled');
+  assert.equal(removeCalls, 1);
+});
+
+test('expired import jobs still allow owner cancellation to clean staged private attachments', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  h.repository.applyImport = async () => {
+    throw Object.assign(new Error('workspace changed during transaction'), { status: 409 });
+  };
+
+  const conflict = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/commit', 'POST', { confirm: true }), h.deps,
+  );
+  assert.equal(conflict.status, 409);
+  const manifest = h.chunks.get(job.id + ':attachments:0').payload.items[0];
+  assert.ok(manifest.fileKey);
+
+  h.jobs.get(job.id).expires_at = new Date(Date.now() - 1_000).toISOString();
+  const expiredRead = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id, 'GET'), h.deps,
+  );
+  assert.equal(expiredRead.status, 410);
+  let removeCalls = 0;
+  h.deps.files.remove = async (fileKey) => {
+    assert.equal(fileKey, manifest.fileKey);
+    removeCalls += 1;
+    return removeCalls === 1 ? { deleted: true } : { deleted: false, missing: true, status: 404 };
+  };
+
+  const first = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(firstBody.jobExpired, true);
+  assert.equal(firstBody.attachmentCleanup.removed, 1);
+  assert.equal(removeCalls, 1);
+
+  const retry = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).jobExpired, true);
+  assert.equal(removeCalls, 2);
+});
+
+test('cancelled attachment cleanup can be retried after a transient Storage failure', async () => {
+  const h = harness();
+  const job = await prepareAuthorizedAttachmentImport(h);
+  let removeCalls = 0;
+  h.deps.files.remove = async () => {
+    removeCalls += 1;
+    if (removeCalls === 1) throw Object.assign(new Error('Storage temporarily unavailable'), { status: 503 });
+    return { deleted: true };
+  };
+
+  const first = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(first.status, 503);
+  assert.equal(h.jobs.get(job.id).status, 'cancelled');
+
+  const second = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + job.id + '/cancel', 'POST', {}), h.deps,
+  );
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).job.progress.attachmentsCleanedAt !== undefined, true);
+  assert.equal(removeCalls, 2);
 });
 
 test('authorized JSON export marks included private attachments available', async () => {
@@ -1567,4 +1702,38 @@ test('a migration job from another tenant is indistinguishable from a missing jo
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: 'Data migration job was not found.' });
   assert.deepEqual(h.storePayloads.workspace.candidates, []);
+});
+
+
+test('every Data Migration persistence operation is bound to the authenticated owner actor', async () => {
+  const h = harness();
+  const listResponse = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs'),
+    h.deps,
+  );
+  assert.equal(listResponse.status, 200);
+  const idempotencyKey = 'owner-bound-export-123456';
+  const response = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs', 'POST', {
+      operation: 'export', format: 'json', sourceSystem: 'RecruitOS', mapping: {}, options: {}, idempotencyKey,
+    }, { 'idempotency-key': idempotencyKey }),
+    h.deps,
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.job.status, 'completed');
+  const download = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + body.job.id + '/download'),
+    h.deps,
+  );
+  assert.equal(download.status, 200);
+  const events = await handleDataMigrationRoute(
+    request('/api/integrations/data-migration/jobs/' + body.job.id + '/events'),
+    h.deps,
+  );
+  assert.equal(events.status, 200);
+  const expected = new Set(['listJobs', 'createJob', 'readStoreSnapshot', 'appendChunk', 'updateJob', 'getJob', 'readChunks', 'listEvents']);
+  for (const method of expected) assert.ok(h.actorCalls.some((call) => call.method === method), method + ' must carry the actor');
+  assert.ok(h.actorCalls.length >= expected.size);
+  assert.ok(h.actorCalls.every((call) => call.actorUserId === '00000000-0000-4000-8000-000000000002'));
 });
