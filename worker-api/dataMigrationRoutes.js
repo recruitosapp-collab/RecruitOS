@@ -1306,7 +1306,9 @@ export async function handleDataMigrationRoute(request, {
     if (job.status === 'completed') return json({ error: 'Completed migration jobs cannot be cancelled.' }, 409);
     try {
       let updated = job;
-      if (!['cancelled','expired'].includes(job.status)) {
+      const expiresAt = Date.parse(job.expires_at);
+      const expiredByTime = Number.isFinite(expiresAt) && expiresAt <= Date.now();
+      if (!['cancelled','expired'].includes(job.status) && !expiredByTime) {
         updated = await repository.updateJob(job.id, actor.id, 'cancelled', job.progress || {}, job.error_report || [], job.result || {}, 'job_cancelled');
       }
       if (updated.progress?.attachmentsCleanedAt) return json({ job: updated, attachmentCleanup: { removed: 0, alreadyCleaned: true } });
@@ -1326,7 +1328,7 @@ export async function handleDataMigrationRoute(request, {
           updated.error_report || [], updated.result || {}, 'private_attachments_cleaned',
         );
       }
-      return json({ job: updated, attachmentCleanup: { removed: cleanup.removed } });
+      return json({ job: updated, jobExpired: expiredByTime || updated.status === 'expired', attachmentCleanup: { removed: cleanup.removed } });
     } catch { return json({ error: 'Migration job cancellation or private attachment cleanup failed.' }, 503); }
   }
 
