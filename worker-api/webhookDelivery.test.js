@@ -5,6 +5,7 @@ import {
   deliverDueWebhooks,
   encryptWebhookSecret,
   isSafeWebhookEndpoint,
+  parseWebhookAllowedHosts,
   signWebhookPayload,
   webhookRetryDelayMs,
 } from './webhookDelivery.js';
@@ -34,8 +35,15 @@ test('signs the timestamp, stable delivery ID and exact body using HMAC-SHA256',
   assert.match(first, /^[0-9a-f]{64}$/);
 });
 
-test('rejects unsafe webhook destinations including private address literals', () => {
-  assert.equal(isSafeWebhookEndpoint('https://hooks.example.com/events'), true);
+test('parses exact public webhook host allowlists and rejects unsafe destinations', () => {
+  const allowedHosts = parseWebhookAllowedHosts('hooks.acmeintegration.com, hooks.preview-acmeintegration.com');
+  assert.ok(allowedHosts instanceof Set);
+  assert.equal(allowedHosts.size, 2);
+  assert.equal(isSafeWebhookEndpoint('https://hooks.acmeintegration.com/events', allowedHosts), true);
+  assert.equal(isSafeWebhookEndpoint('https://other-acmeintegration.com/events', allowedHosts), false);
+  assert.equal(parseWebhookAllowedHosts('localhost'), null);
+  assert.equal(parseWebhookAllowedHosts('*.acmeintegration.com'), null);
+  assert.equal(parseWebhookAllowedHosts('hooks.example.com'), null);
   for (const value of [
     'http://hooks.example.com/events',
     'https://localhost/events',
@@ -48,8 +56,8 @@ test('rejects unsafe webhook destinations including private address literals', (
     'https://[::1]/events',
     'https://hooks.example.com:8443/events',
     'https://user:pass@hooks.example.com/events',
-    'https://hooks.example.com/events?token=secret',
-  ]) assert.equal(isSafeWebhookEndpoint(value), false, value);
+    'https://hooks.acmeintegration.com/events?token=secret',
+  ]) assert.equal(isSafeWebhookEndpoint(value, allowedHosts), false, value);
 });
 
 test('uses bounded exponential retry with jitter and a twelve-hour cap', () => {
@@ -67,7 +75,7 @@ test('delivers signed webhook and records a successful attempt without following
   const repository = {
     claimDueWebhookDeliveries: async () => [{
       delivery_id: deliveryId, event_id: eventId, subscription_id: subscriptionId,
-      claim_token: claimToken, attempt_number: 1, endpoint_url: 'https://hooks.example.com/events',
+      claim_token: claimToken, attempt_number: 1, endpoint_url: 'https://hooks.acmeintegration.com/events',
       secret_ciphertext: encrypted.ciphertext, secret_iv: encrypted.iv,
       event_type: 'test.ping', event_created_at: '2026-11-28T04:00:00.000Z', payload: { ok: true },
     }],
@@ -84,7 +92,7 @@ test('delivers signed webhook and records a successful attempt without following
     },
   });
   assert.deepEqual(result, { claimed: 1, delivered: 1, retrying: 0, failed: 0 });
-  assert.equal(request.url, 'https://hooks.example.com/events');
+  assert.equal(request.url, 'https://hooks.acmeintegration.com/events');
   assert.equal(request.init.redirect, 'manual');
   assert.equal(request.init.headers['X-RecruitOS-Event-Id'], eventId);
   assert.equal(request.init.headers['X-RecruitOS-Delivery-Id'], deliveryId);
@@ -100,14 +108,14 @@ test('retries transient HTTP errors with a new bounded next-attempt time', async
   const repository = {
     claimDueWebhookDeliveries: async () => [{
       delivery_id: deliveryId, event_id: eventId, subscription_id: subscriptionId,
-      claim_token: claimToken, attempt_number: 2, endpoint_url: 'https://hooks.example.com/events',
+      claim_token: claimToken, attempt_number: 2, endpoint_url: 'https://hooks.acmeintegration.com/events',
       secret_ciphertext: encrypted.ciphertext, secret_iv: encrypted.iv,
       event_type: 'candidate.updated', payload: { id: 'candidate-1' },
     }],
     completeWebhookDelivery: async (input) => { completion = input; return { completed: true, status: 'retrying' }; },
   };
   const result = await deliverDueWebhooks({
-    repository, encryptionKey, environment: 'production', now: () => Date.parse('2026-11-28T04:01:00.000Z'), random: () => 0,
+    repository, encryptionKey, environment: 'production', allowedHosts: new Set(['hooks.acmeintegration.com']), now: () => Date.parse('2026-11-28T04:01:00.000Z'), random: () => 0,
     fetchImpl: async () => new Response('ignored provider body', { status: 503 }),
   });
   assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 1, failed: 0 });
@@ -123,14 +131,14 @@ test('does not retry permanent 4xx responses and never persists provider respons
   const repository = {
     claimDueWebhookDeliveries: async () => [{
       delivery_id: deliveryId, event_id: eventId, subscription_id: subscriptionId,
-      claim_token: claimToken, attempt_number: 1, endpoint_url: 'https://hooks.example.com/events',
+      claim_token: claimToken, attempt_number: 1, endpoint_url: 'https://hooks.acmeintegration.com/events',
       secret_ciphertext: encrypted.ciphertext, secret_iv: encrypted.iv,
       event_type: 'test.ping', payload: {},
     }],
     completeWebhookDelivery: async (input) => { completion = input; return { completed: true, status: 'failed' }; },
   };
   const result = await deliverDueWebhooks({
-    repository, encryptionKey, environment: 'production', now: () => Date.parse('2026-11-28T04:01:00.000Z'),
+    repository, encryptionKey, environment: 'production', allowedHosts: new Set(['hooks.acmeintegration.com']), now: () => Date.parse('2026-11-28T04:01:00.000Z'),
     fetchImpl: async () => new Response('sensitive receiver body', { status: 400 }),
   });
   assert.deepEqual(result, { claimed: 1, delivered: 0, retrying: 0, failed: 1 });
@@ -145,5 +153,5 @@ test('refuses to claim webhook deliveries without an explicit environment', asyn
     claimDueWebhookDeliveries: async () => [],
     completeWebhookDelivery: async () => ({ completed: true }),
   };
-  await assert.rejects(deliverDueWebhooks({ repository, encryptionKey }), /environment is invalid/);
+  await assert.rejects(deliverDueWebhooks({ repository, encryptionKey, allowedHosts: new Set(['hooks.acmeintegration.com']) }), /environment is invalid/);
 });
