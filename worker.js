@@ -11,7 +11,6 @@ import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
 import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
-import { deliverDueWebhooks, parseWebhookAllowedHosts } from './worker-api/webhookDelivery.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -397,43 +396,5 @@ export default {
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404 || request.method !== 'GET' || incomingUrl.pathname.includes('.')) return assetResponse;
     return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
-  },
-  async scheduled(controller, env, ctx) {
-    const deliveryEnvironment = String(env.RECRUITOS_WEBHOOK_DELIVERY_ENVIRONMENT || '').trim().toLowerCase();
-    if (env.RECRUITOS_WEBHOOK_DELIVERY_ENABLED !== 'true'
-      || !['production', 'preview'].includes(deliveryEnvironment)) return;
-    const isPreview = deliveryEnvironment === 'preview';
-    if (isPreview && previewBindingCollision(env)) return;
-    const runtimeBindings = isPreview ? {
-      supabaseUrl: env.RECRUITOS_PREVIEW_SUPABASE_URL,
-      serviceRoleKey: env.RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY,
-      webhookEncryptionKey: env.RECRUITOS_PREVIEW_WEBHOOK_ENCRYPTION_KEY,
-      webhookAllowedHosts: env.RECRUITOS_PREVIEW_WEBHOOK_ALLOWED_HOSTS,
-    } : {
-      supabaseUrl: env.SUPABASE_URL,
-      serviceRoleKey: env.SUPABASE_SECRET_KEY,
-      webhookEncryptionKey: env.RECRUITOS_WEBHOOK_ENCRYPTION_KEY,
-      webhookAllowedHosts: env.RECRUITOS_WEBHOOK_ALLOWED_HOSTS,
-    };
-    const allowedHosts = parseWebhookAllowedHosts(runtimeBindings.webhookAllowedHosts);
-    if (!runtimeBindings.supabaseUrl || !runtimeBindings.serviceRoleKey
-      || !runtimeBindings.webhookEncryptionKey || !allowedHosts) return;
-    const task = (async () => {
-      const repository = createPublicApiRepository({
-        supabaseUrl: runtimeBindings.supabaseUrl,
-        serviceRoleKey: runtimeBindings.serviceRoleKey,
-      });
-      await deliverDueWebhooks({
-        repository,
-        encryptionKey: runtimeBindings.webhookEncryptionKey,
-        environment: deliveryEnvironment,
-        allowedHosts,
-        limit: 20,
-      });
-    })().catch(() => {
-      console.warn('[RecruitOS webhook dispatcher]', { code: 'WEBHOOK_DELIVERY_BATCH_FAILED' });
-    });
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(task);
-    else await task;
   },
 };
