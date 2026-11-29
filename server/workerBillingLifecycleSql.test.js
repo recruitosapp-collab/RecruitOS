@@ -55,7 +55,8 @@ test('active and grace subscription periods fail closed when incomplete', async 
   migration ||= await readFile(migrationUrl, 'utf8');
   assert.match(migration, /subscriptions_active_period_check[\s\S]{0,300}current_period_start is not null and current_period_end is not null/);
   assert.match(migration, /subscriptions_grace_period_check[\s\S]{0,200}grace_ends_at is not null/);
-  assert.match(migration, /v_subscription\.current_period_start is null or v_subscription\.current_period_end is null or v_subscription\.current_period_end <= statement_timestamp\(\)/);
+  assert.match(migration, /v_subscription\\.current_period_start is null or v_subscription\\.current_period_start > statement_timestamp\\(\\)/);
+  assert.match(migration, /v_subscription\\.current_period_end is null or v_subscription\\.current_period_end <= statement_timestamp\\(\\)/);
   assert.match(migration, /v_subscription\.trial_started_at is null or v_subscription\.trial_ends_at is null/);
   assert.match(migration, /v_subscription\.trial_started_at is null or v_subscription\.trial_started_at > statement_timestamp\(\)/);
   assert.match(migration, /v_subscription\.current_period_start is null or v_subscription\.current_period_start > statement_timestamp\(\)/);
