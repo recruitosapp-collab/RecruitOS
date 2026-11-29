@@ -76,7 +76,7 @@ async function authenticate(request, sessions, stores, now) {
   if (typeof actor.id !== 'string' || !actor.id.trim() || actor.id.length > 128) {
     return { response: json({ error: 'Workspace user identity is invalid.' }, 503) };
   }
-  return { actor };
+  return { actor, role };
 }
 
 const GEMINI_GENERATE_PATH = '/api/ai/gemini/generate';
@@ -202,6 +202,9 @@ export async function handleAiGenerationRoute(request, {
       error: 'Gemini currently supports structured job-description drafts only. Candidate matching, CV parsing and recruitment email prompts remain local-only until record-bound consent and data sourcing are implemented.',
       code: 'GEMINI_CANDIDATE_TASKS_DISABLED',
     }, 409);
+  }
+  if (auth.actor.isOwner !== true && !(Array.isArray(auth.role?.modules) && auth.role.modules.includes('Requirements'))) {
+    return json({ error: 'Your role cannot access tenant requirements for Gemini generation.', code: 'GEMINI_REQUIREMENT_PERMISSION_REQUIRED' }, 403);
   }
   if (['prompt', 'subjectRefs', 'candidateIds', 'jobTitle', 'skills', 'experience', 'location'].some((key) => input[key] !== undefined)) {
     return json({ error: 'Gemini job-description generation accepts a tenant-owned requirement ID only; free-form prompts and client-supplied content are not accepted.', code: 'GEMINI_RECORD_BOUND_INPUT_REQUIRED' }, 400);
