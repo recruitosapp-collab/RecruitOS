@@ -151,8 +151,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         setError('Gemini currently supports job-description drafts only. Candidate matching, CV parsing and recruitment email prompts remain local-only.')
         return
       }
-      if (!jobTitle.trim()) {
-        setError('Enter a job title.')
+      if (!selectedRequirement) {
+        setError('Select a requirement first. Gemini uses only the tenant-owned requirement record.')
         return
       }
       if (canManageGeminiConsent && geminiConsent?.status !== 'granted') {
@@ -162,10 +162,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
       endpoint = '/api/ai/gemini/generate'
       payload = {
         task: 'jd',
-        jobTitle,
-        skills,
-        experience,
-        location,
+        requirementId: String(selectedRequirement.id),
         idempotencyKey: crypto.randomUUID(),
       }
     } else {
@@ -240,7 +237,7 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
         </div>
         {!models.length && <p className="ai-setup-hint">To use local tools, install Ollama and download a model on the RecruitOS server. Gemini is a separate external provider and does not use this model list.</p>}
       </> : <>
-        <div className="ai-local-notice"><strong>External processing — Google Gemini</strong><span>Only structured job-description fields (title, skills, experience and location) are sent to Google Gemini. Candidate CVs, matching profiles and recruitment email prompts are not accepted by this Worker route.</span></div>
+        <div className="ai-local-notice"><strong>External processing — Google Gemini</strong><span>Only the selected tenant-owned requirement record (role, skills, experience, location and role description) is sent to Google Gemini. The Worker resolves it server-side; client-supplied prompts and candidate data are rejected.</span></div>
         <div className="ai-local-notice">
           <strong>Workspace consent</strong>
           {canManageGeminiConsent ? <>
@@ -264,7 +261,8 @@ export default function AIAssistant({ requirements = [], candidates = [], setDoc
             </select>
           </label>
           {task === 'match' && <label className="form-wide">Requirement<select value={requirementId} onChange={(event) => setRequirementId(event.target.value)}><option value="">Select requirement</option>{requirements.map((item) => <option key={item.id} value={item.id}>{item.recordCode || item.role} · {item.client || item.location || 'Unassigned'}</option>)}</select></label>}
-          {task === 'jd' && <><label>Job title<input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} placeholder="e.g. Senior .NET Developer" /></label><label>Experience range<input value={experience} onChange={(event) => setExperience(event.target.value)} placeholder="e.g. 5–8 years" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City or remote" /></label><label>Required skills<input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="Comma-separated skills" /></label></>}
+          {task === 'jd' && providerMode === 'gemini' && <label className="form-wide">Tenant-owned requirement<select value={requirementId} onChange={(event) => setRequirementId(event.target.value)}><option value="">Select requirement</option>{requirements.map((item) => <option key={item.id} value={item.id}>{item.recordCode || item.role} · {item.client || item.location || 'Unassigned'}</option>)}</select><span>Gemini will receive only the selected requirement fields resolved again by the Worker.</span></label>}
+          {task === 'jd' && providerMode === 'local' && <><label>Job title<input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} placeholder="e.g. Senior .NET Developer" /></label><label>Experience range<input value={experience} onChange={(event) => setExperience(event.target.value)} placeholder="e.g. 5–8 years" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City or remote" /></label><label>Required skills<input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="Comma-separated skills" /></label></>}
           {task === 'cv' && <label className="form-wide">CV text<textarea rows="12" value={resumeText} onChange={(event) => setResumeText(event.target.value)} placeholder="Paste CV text here. Review all extracted details before adding them to a candidate profile." /></label>}
           {task === 'email' && <><label>Recipient or context<input value={emailRecipient} onChange={(event) => setEmailRecipient(event.target.value)} placeholder="Client, candidate, or vendor; no email is sent" /></label><label className="form-wide">Email purpose<textarea rows="4" value={emailPurpose} onChange={(event) => setEmailPurpose(event.target.value)} placeholder="What should the draft communicate?" /></label></>}
         </div>
