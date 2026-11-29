@@ -87,15 +87,12 @@ test('processes a verified event in one PostgreSQL transaction and commits the i
 
   assert.equal(result.status, 'processed');
   assert.equal(processed, 1);
-  assert.deepEqual(fake.statements.map((item) => item.statement), [
-    'BEGIN',
-    fake.statements[1].statement,
-    'INSERT INTO consumer_event_log (event_id) VALUES ($1)',
-    fake.statements[3].statement,
-    'COMMIT',
-  ]);
-  assert.match(fake.statements[1].statement, /^\\s*INSERT INTO recruitos_receiver_webhook_inbox/i);
-  assert.match(fake.statements[3].statement, /^\\s*UPDATE recruitos_receiver_webhook_inbox/i);
+  assert.equal(fake.statements.length, 5);
+  assert.equal(fake.statements[0].statement, 'BEGIN');
+  assert.match(fake.statements[1].statement, /^\s*INSERT INTO recruitos_receiver_webhook_inbox/i);
+  assert.equal(fake.statements[2].statement, 'INSERT INTO consumer_event_log (event_id) VALUES ($1)');
+  assert.match(fake.statements[3].statement, /^\s*UPDATE recruitos_receiver_webhook_inbox/i);
+  assert.equal(fake.statements[4].statement, 'COMMIT');
   assert.equal(fake.statements[1].values[0], CONSUMER_ID);
   assert.equal(fake.statements[1].values[1], EVENT_ID);
   assert.equal(fake.statements[1].values[2], DELIVERY_ID);
@@ -116,11 +113,10 @@ test('acknowledges a duplicate event without repeating its business side effect'
   assert.equal(result.eventId, EVENT_ID);
   assert.equal(result.deliveryId, DELIVERY_ID);
   assert.equal(processed, 0);
-  assert.deepEqual(fake.statements.map((item) => item.statement), [
-    'BEGIN',
-    fake.statements[1].statement,
-    'COMMIT',
-  ]);
+  assert.equal(fake.statements.length, 3);
+  assert.equal(fake.statements[0].statement, 'BEGIN');
+  assert.match(fake.statements[1].statement, /^\s*INSERT INTO recruitos_receiver_webhook_inbox/i);
+  assert.equal(fake.statements[2].statement, 'COMMIT');
   assert.match(fake.statements[1].statement, /ON CONFLICT DO NOTHING/i);
   assert.equal(fake.released, 1);
 });
