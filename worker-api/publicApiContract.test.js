@@ -7,6 +7,7 @@ const credentialsSql = readFileSync(new URL('../supabase/migrations/202611281600
 const webhooksSql = readFileSync(new URL('../supabase/migrations/20261128161000_recruitos_webhook_delivery.sql', import.meta.url), 'utf8');
 const outboxSql = readFileSync(new URL('../supabase/migrations/20261128162000_recruitos_webhook_workspace_outbox_trigger.sql', import.meta.url), 'utf8');
 const integrationGuide = readFileSync(new URL('../docs/RecruitOS-Public-API-and-Webhooks.md', import.meta.url), 'utf8');
+const openApiSpec = readFileSync(new URL('../docs/openapi/recruitos-v1.yaml', import.meta.url), 'utf8');
 
 function quotedValues(fragment) {
   return [...fragment.matchAll(/'([^']+)'/g)].map((match) => match[1]);
@@ -169,4 +170,11 @@ test('public API detail routes reject unsupported query parameters and malformed
     assert.equal((await response.json()).error.code, 'INVALID_ID', identifier.slice(0, 40));
     assert.equal(storeReads, 0, 'invalid detail identifiers must be rejected before tenant data reads');
   }
+});
+
+
+test('OpenAPI pagination and candidate-search scope match the Worker contract', () => {
+  assert.match(openApiSpec, /maximum: 500001/);
+  assert.match(openApiSpec, /Candidate text search also requires candidates:pii:read/);
+  assert.match(openApiSpec, /Candidate-name text search requires candidates:pii:read/);
 });
