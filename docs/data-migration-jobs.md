@@ -33,7 +33,7 @@ The portable contract deliberately excludes user accounts, password hashes, sess
 - `documents`: optional metadata and, only with explicit authorization, attachment data URLs
 - `integrity`: HMAC signature over the complete archive manifest and records
 
-RecruitOS-origin archives must have a valid signature and a recognized source environment; provenance rejects extra fields so tenant/user/actor identifiers cannot be exported. A signed Preview-origin archive is rejected by a production Worker. Production-to-production tenant migration is owner-authorized and still writes only to the currently authenticated target tenant.
+RecruitOS-origin archives must have a valid signature and a recognized source environment; provenance rejects extra fields so tenant/user/actor identifiers cannot be exported. Cross-environment imports are rejected in both directions: Preview-origin archives cannot enter Production, and Production-origin archives cannot enter Preview. Same-environment tenant migration is owner-authorized and still writes only to the currently authenticated target tenant.
 
 ### CSV and XLSX
 
@@ -128,7 +128,7 @@ Before enabling `RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED`:
 4. Verify authenticated Cloudflare staging with isolated tenant data and private document storage.
 5. Coordinate route registration and public API/webhook namespace ownership with Platform Foundation and the public API teammate.
 
-Never import a signed Preview-origin archive into production.
+Never import a signed archive across environments; Preview archives are accepted only by Preview Workers and Production archives only by Production Workers.
 
 
 ## Encrypted chunk context binding
@@ -168,3 +168,24 @@ The trigger is source-only and must be replayed after the base data-migration jo
 ## Authorization invariant
 
 Every Data Migration request requires both the existing authenticated owner session and a fresh database assertion through `recruitos_assert_integration_owner`. The assertion is tenant-pinned by the Worker repository and requires an active `workspace_memberships` row with `role_key = 'owner'` plus the matching active owner snapshot in that same tenant. A stale `users.isOwner` value cannot preserve migration access after owner membership revocation. Missing RPC/configuration fails closed with 503; an inactive or non-owner membership is denied with 403. Public API bearer credentials do not satisfy this owner-session requirement.
+
+
+## Atomic owner authorization for every persistence operation
+
+The Worker performs an early `recruitos_assert_integration_owner` check to return a clear authorization response, but that check alone is not the authorization boundary: its row lock ends when that RPC transaction finishes. A membership could otherwise be revoked between the preflight and the subsequent job/chunk/store RPC.
+
+Migration `20261129170000_recruitos_data_migration_atomic_owner_guard.sql` closes that gap. Every customer-facing Data Migration persistence operation now calls an `*_authorized` RPC with the authenticated actor UUID. Each wrapper invokes `recruitos_assert_integration_owner` and delegates to the existing operation in the same database transaction, keeping the active owner-membership row lock until the read or write completes. Direct service-role execution of the unguarded customer-facing RPCs is revoked; only the wrappers remain executable by `service_role`. The platform-only expired-payload purge remains a separate maintenance RPC and is not exposed to workspace sessions.
+
+The Worker repository pins the tenant and validates the actor UUID before calling the wrappers. Job creation, job reads, lists, audit reads, source/preview/error/artifact chunk writes and reads, store snapshots, import commit, and commit reconciliation all carry the authenticated actor. The route-level owner assertion remains as an early fail-closed check, while the database wrapper is the transaction-level authorization boundary.
+
+This migration is source-only and unapplied. Verify it after the existing Public API owner assertion migration in a disposable PostgreSQL database, including a concurrent owner-revocation test that attempts revocation while an import commit is holding the owner-membership lock. Do not enable Data Migration routes or apply this migration to Production until replay, rollback and authenticated two-tenant staging pass.
+
+## Resumable private attachment staging
+
+Private attachment imports persist an encrypted, tenant/job-bound `attachments` manifest chunk before writing any object to Supabase Storage. Each entry binds the stable document ID, a SHA-256 digest of the immutable preview data URL, and a caller-generated private object UUID. The manifest is encrypted with the same tenant/job/kind/index/checksum AES-GCM context as other migration chunks.
+
+Storage writes use the manifest UUID with upsert enabled, so a Worker restart or a lost Storage response can retry the same object without creating an untracked random object. A changed attachment payload for an existing document ID is rejected rather than overwriting the staged object.
+
+Retryable commit failures retain the encrypted manifest and staged private objects for same-job retry. They are not eagerly deleted after a failed commit because another concurrent commit may still be able to complete. Cancelling the import first makes the job terminal, then removes every manifest object; missing objects count as already cleaned, and a failed cleanup can be resumed by repeating cancellation. An otherwise expired job may still use the owner-only cancel action solely to finish this idempotent private-file cleanup; all other expired-job actions remain HTTP 410. Completed jobs never delete manifest objects because they may be referenced by committed document metadata.
+
+The manifest contains storage object IDs but no attachment bytes; the bytes remain in the separately encrypted preview chunks until an explicitly configured payload-retention cleanup. No automatic purge is enabled by default. Manifest chunks are private to the owner-authorized migration repository and are never returned in Admin job responses.
