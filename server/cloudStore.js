@@ -16,9 +16,13 @@ const storeKeyByFileName = new Map([
 
 const projectUrl = process.env.SUPABASE_URL?.trim()
 const secretKey = process.env.SUPABASE_SECRET_KEY?.trim()
-export const tenantId = resolveConfiguredTenantId(process.env.RECRUITOS_TENANT_ID, { nodeEnv: process.env.NODE_ENV, defaultTenantId })
-export const privateDocumentsBucket = process.env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET?.trim() || 'recruitos-private-documents'
 export const cloudPersistenceEnabled = Boolean(projectUrl && secretKey)
+export const tenantId = resolveConfiguredTenantId(process.env.RECRUITOS_TENANT_ID, {
+  nodeEnv: process.env.NODE_ENV,
+  defaultTenantId,
+  requireExplicit: cloudPersistenceEnabled,
+})
+export const privateDocumentsBucket = process.env.RECRUITOS_PRIVATE_DOCUMENTS_BUCKET?.trim() || 'recruitos-private-documents'
 
 if (process.env.NODE_ENV === 'production' && !cloudPersistenceEnabled) {
   throw new Error('Production requires SUPABASE_URL and SUPABASE_SECRET_KEY; local file persistence is disabled.')
