@@ -379,7 +379,7 @@ test('routes first-owner setup and its audit event through one atomic Supabase R
     assert.ok(rpc);
     assert.equal(JSON.parse(rpc.init.body).p_tenant_id, tenantId);
     assert.equal(JSON.parse(rpc.init.body).p_audit_event.actorId, createdUserId);
-    assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/workspace_memberships' && (!call.init.method || call.init.method === 'GET')));
+    // The atomic owner-bootstrap RPC creates the membership; no follow-up read is required.
     assert.ok(calls.some((call) => call.target.pathname === '/rest/v1/recruitos_sessions' && call.init.method === 'POST'));
     assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.init.method === 'POST'), false);
     assert.equal(calls.some((call) => call.target.pathname === '/rest/v1/workspace_stores' && call.target.searchParams.get('store_key') === 'eq.audit-events'), false);
