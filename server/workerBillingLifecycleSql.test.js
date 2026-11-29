@@ -75,7 +75,7 @@ test('AI entitlement snapshots no longer read legacy JSON usage', async () => {
   const snapshotStart = aiEntitlement.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
   const snapshotEnd = aiEntitlement.indexOf('create or replace function public.recruitos_authorize_ai_processing', snapshotStart);
   assert.ok(snapshotStart >= 0 && snapshotEnd > snapshotStart);
-  const snapshot = migration.slice(snapshotStart, snapshotEnd);
+  const snapshot = aiEntitlement.slice(snapshotStart, snapshotEnd);
   assert.match(snapshot, /v_prior_usage integer := 0/);
   assert.match(snapshot, /v_prior_usage := 0/);
   assert.doesNotMatch(snapshot, /aiUsageMonthly|workspace_stores|ai_credit_ledger/);
@@ -86,7 +86,7 @@ test('AI entitlement snapshots no longer read legacy JSON usage', async () => {
 test('subscription and Cashfree owner operations reuse the active Owner membership assertion', async () => {
   migration ||= await readFile(migrationUrl, 'utf8');
   const start = migration.indexOf('create or replace function public.recruitos_assert_subscription_owner');
-  const end = migration.indexOf('\n$;', start);
+  const end = migration.indexOf('\n$$;', start);
   assert.ok(start >= 0 && end > start);
   const fn = migration.slice(start, end + 4);
   assert.match(fn, /recruitos_assert_ai_consent_owner\(p_tenant_id, p_actor_id\)/);
@@ -108,14 +108,15 @@ test('Cashfree payment intent amount comes from published plan version, not requ
 
 test('base reservation derives included usage from ledger when snapshot legacy usage is zero', async () => {
   migration ||= await readFile(migrationUrl, 'utf8');
+  aiEntitlement ||= await readFile(aiEntitlementUrl, 'utf8');
   reservationMigration ||= await readFile(reservationUrl, 'utf8');
   const start = reservationMigration.indexOf('create or replace function public.recruitos_ai_credit_reserve(');
   const end = reservationMigration.indexOf('create or replace function public.recruitos_ai_credit_settle_reservation', start);
   const reserve = reservationMigration.slice(start, end);
   assert.match(reserve, /select coalesce\(sum\(credits_delta\), 0\)::integer[\s\S]{0,180}from public\.ai_credit_ledger/);
-  const snapshotStart = migration.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
-  const snapshotEnd = migration.indexOf('create or replace function public.recruitos_subscription_read', snapshotStart);
-  const snapshot = migration.slice(snapshotStart, snapshotEnd);
+  const snapshotStart = aiEntitlement.indexOf('create or replace function public.recruitos_get_ai_credit_snapshot');
+  const snapshotEnd = aiEntitlement.indexOf('create or replace function public.recruitos_authorize_ai_processing', snapshotStart);
+  const snapshot = aiEntitlement.slice(snapshotStart, snapshotEnd);
   assert.match(snapshot, /v_prior_usage := 0/);
 });
 
