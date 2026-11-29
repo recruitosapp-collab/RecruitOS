@@ -341,7 +341,9 @@ $function$;
 
 -- Freeze workspace writes across backfill and trigger installation so no concurrent
 -- update can commit between the snapshot copy and the transactional sync trigger.
-lock table public.workspace_stores in share row exclusive mode;
+lock table public.workspace_stores,public.candidates,public.submissions,public.placements,
+  public.requirements,public.recruiter_incentives,public.recruiter_incentive_events
+  in share row exclusive mode;
 
 -- Backfill from the current tenant workspace snapshots. Invalid/incomplete source arrays
 -- remain explicitly not-ready and continue through the same-tenant compatibility reader.
