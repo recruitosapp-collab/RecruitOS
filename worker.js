@@ -407,7 +407,7 @@ export default {
       }
     }
 
-    if isApiPath {
+    if (isApiPath) {
       const upstreamUrl = new URL(incomingUrl.pathname + incomingUrl.search, configuredApiOrigin);
 
       try {
