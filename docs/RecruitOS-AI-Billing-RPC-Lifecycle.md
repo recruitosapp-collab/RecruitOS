@@ -23,7 +23,7 @@ Prerequisites already present on the current Platform Foundation base include `2
 11. `20261129198000_recruitos_cashfree_ai_credit_topups.sql`
 12. `20261129199000_recruitos_subscription_owner_role_guard.sql`
 
-Each later migration has a preflight dependency check. Do not skip or reorder these migrations. The ledger semantics check is `NOT VALID`: new writes are constrained, while legacy rows are not rewritten or validated during rollout.
+The AI/Billing migrations include dependency checks where required; apply the complete chain in this exact order and do not skip or reorder it. The ledger semantics check is `NOT VALID`: new writes are constrained, while legacy rows are not rewritten or validated during rollout.
 
 ## Tenant and credit invariants
 
@@ -50,7 +50,7 @@ All provider settlement is separate from order-intent creation. Browser-supplied
 
 - Cashfree provider operations remain explicit sandbox-only; missing sandbox mode, credentials, safe URLs or required bindings disable operations. No real payments are allowed.
 - Consent audit stores bounded evidence references/hashes and authorization metadata, not prompt or document contents.
-- The current draft stack now contains Worker-native Gemini generation/consent routes and Cashfree checkout/top-up/webhook routes, all behind separate default-off flags. Remaining product/API work includes subscription read/mutation, entitlement read, AI ledger read/adjustment, refund provider lifecycle and customer-facing billing/top-up UI. The Node/Ollama fallback remains separate and must use durable reserve-before-generation settlement.
+- The current draft stack now contains Worker-native Gemini generation/consent routes and Cashfree checkout/top-up/webhook routes, all behind separate default-off flags. Remaining product/API work includes subscription read/mutation, entitlement read, AI ledger read/adjustment, refund provider lifecycle and customer-facing billing/top-up UI. The existing Node/Ollama fallback remains separate. Its durable reserve-before-generation successor is not included in this current-Worker port; do not rely on the Node AI billing path until that successor is selectively ported and validated.
 - All Worker flags remain default-off. Public API bearer keys must not gain owner-only billing, consent, migration or private-document access.
 - No Production migration, Preview-to-Production copy, customer-data mutation, provider request, secret change or deployment is authorized by these source changes.
 
