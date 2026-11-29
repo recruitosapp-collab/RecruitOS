@@ -61,7 +61,7 @@ A free-first Workers Builds configuration is attached to the existing Worker tag
 - The Wrangler config names the existing `recruitos-platform-preview` Worker. The repository's `main` branch remains the sole Production branch; this build configuration does not target the Production Worker.
 - The existing RecruitOS build token was reused; no new token or Worker was created.
 - Cloudflare documents a Workers Builds Free allowance of 3,000 build minutes/month, one concurrent build and a 20-minute timeout. No paid build plan was selected or enabled: https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/
-- Build configuration is saved, but no build has run yet. The next canonical-branch commit is expected to trigger the first build; its status and logs must be inspected before claiming a deploy.
+- The first three canonical-branch builds ran `npm ci` and `npm test` but stopped on test failures; the current build `78c7ea69-4332-43dc-b9ff-b6171dc20ad5` is queued for commit `ec6abdd8adb8aad59477f1d19b88ceac9cf57eb2`. No lint, Vite build or deploy has run for the current head.
 
 The live Preview Worker currently has `has_modules=true` and `has_assets=false`. Its last 100% deployment, `fa7d1f70-19ec-4999-8dde-627b48a92b78`, was created by the settings-only safety update and is **not** a canonical application build. No frontend assets have been uploaded.
 
@@ -83,13 +83,13 @@ The Production workflow is now manual-dispatch only, restricted to `main`, requi
 
 - Focused Node 22.16.0 tests for API-origin policy, private-file rollback, legacy scrypt password compatibility and platform-admin repository/route behavior: **25/25 passed**.
 - Route integration regression tests were added but have not been run in the full repository runner.
-- Full `npm test`, lint and Vite build were not run; no complete local checkout/dependency tree is available.
+- Full `npm test` ran in three Cloudflare Builds attempts and failed on source/test drift; the failures were progressively reduced to two stale assertions. The fourth attempt is queued. `npm run lint` and `npm run build` have not run because the test command did not pass.
 - The RecruitOS-specific Cloudflare connector was available and used against the RecruitOS account only. Read-only inspection found the existing `recruitos-platform-preview` Worker has `has_modules=true` but `has_assets=false`; therefore it is not a complete frontend deployment.
 - The live Worker settings initially contained `SUPABASE_SECRET_KEY`, `SUPABASE_URL`, and the Production `RECRUITOS_TENANT_ID` as `plain_text` bindings. These three Production-bound bindings were removed from the existing Preview Worker. No secret values were read or emitted. The remaining live bindings are the legacy-fallback-disable flag, the approved Preview tenant reference, and an older AI-generation flag.
 - The settings-only Cloudflare API update created deployment version `fa7d1f70-19ec-4999-8dde-627b48a92b78` (100% allocation). It did not upload canonical application code or frontend assets. The live settings still do not match the checked-in Preview config: the live binding set lacks `RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED` and `RECRUITOS_PREVIEW_ALLOWED_ORIGINS`; no `ASSETS` binding is present.
 - Live HTTP verification is blocked by connector egress: requests to the Preview hostname are rejected before reaching the Worker; the web fetch path also reports the hostname inaccessible. Homepage, API health and login behavior are therefore unverified.
 - Cloudflare reports Worker `usage_model=standard`; no paid service/plan was created or enabled. The account subscription/billing read required an interactive authorization step unavailable in this non-interactive run, so the existing account plan could not be independently confirmed. No usage-generating test or code upload was attempted.
-- No partial Worker or placeholder asset upload was made. A complete canonical source checkout, dependency install, `dist/` build and Wrangler artifact are still required.
+- No partial Worker or placeholder asset upload was made. Workers Builds now checks out the canonical GitHub branch and is configured to produce the complete `dist/` plus Worker modules; no successful artifact exists yet.
 - GitHub Actions were not dispatched, retried or rerun.
 
 ## Render standby — fresh service metadata inspection
@@ -104,3 +104,17 @@ The Production workflow is now manual-dispatch only, restricted to `main`, requi
 - For the 24 hours ending 2026-11-29 17:38 UTC, application/request logs and HTTP request count, latency, CPU, memory and instance metrics returned no samples. This does not prove zero traffic or a healthy HTTP endpoint.
 
 Keep Render active and unchanged until Preview acceptance, Production data/auth parity and rollback are proven. No DNS/traffic change, Production deployment, production migration, customer-data copy or real payment/webhook is allowed before those gates pass.
+
+
+## 2026-11-30 execution update — free Preview build path
+
+- Canonical branch: `codex/recruitos-clean-consolidation-20261129`; HEAD `ec6abdd8adb8aad59477f1d19b88ceac9cf57eb2`; 93 commits ahead of `main`, zero behind; 161 changed files. `main` remains the sole Production branch.
+- Existing Worker: `recruitos-platform-preview`, tag `1cba8597456549d4854be33b59bf1901`. Workers Builds is connected to the existing Worker only and watches the canonical branch. `previews_enabled=false`; no extra Worker is created.
+- Build: `npm ci && npm test && npm run lint && npm run build`; Node `22.23.4`; `SKIP_DEPENDENCY_INSTALL=1`; deploy: `npx --yes wrangler@4.169.0 deploy --config wrangler.preview.jsonc`. Documentation-only changes are excluded from build triggers.
+- Existing build token was reused. No new token, Worker, paid build plan, paid Supabase branch or paid environment was created.
+- Cloudflare Free Workers Builds limits are 3,000 build minutes/month, one concurrent build and 20-minute timeout. The account API reports `has_reached_build_minutes_limit=false`, refresh `2026-11-30T23:59:59.999Z`. The latest build remains queued; do not upgrade or repeatedly retry to bypass the concurrency/runner queue. See https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/
+- Build history: `f5b94537-c445-40eb-88bb-4bca39dc3ee9`, `05588c6a-2a86-4355-9af5-331784689bd2`, and `7644a486-c057-4637-9aa3-4cea02c0aca8` stopped on test failures; `78c7ea69-4332-43dc-b9ff-b6171dc20ad5` is queued for the current HEAD. No build has deployed the canonical application.
+- The existing Preview Worker still reports `has_modules=true`, `has_assets=false`. Its last 100% deployment `fa7d1f70-19ec-4999-8dde-627b48a92b78` was settings-only. Homepage, login and API health are not live-verified; no frontend assets have been uploaded.
+- Existing Worker metadata still reports `usage_model=standard`; this setting was not changed. Cloudflare documents Standard as a Workers Paid usage model, while the Builds API separately confirms the Free build-minute allowance. The account's Worker billing subscription was not read in this non-interactive run; owner should verify the existing subscription before any increase in usage. No new spend or paid-plan activation was performed.
+- Current source changes include the owner-only Data Migration UI, a forward-only AI entitlement period-validation migration `20261130100000`, fail-closed subscription period checks, and tests aligned to the canonical route registry and migration versions. No SQL migration was applied.
+- Exact next task: allow the queued build to acquire the Free-tier concurrency slot; inspect its test output. If tests pass, allow lint/build/deploy to run, then verify the existing Preview homepage, `/api/health`, `/api/edge-health` and `/api/edge-config-health`. If it remains queued, continue source-level work without upgrading or dispatching another build.
