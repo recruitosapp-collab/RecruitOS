@@ -16,7 +16,7 @@ function request(body = {}, headers = {}, path = generatePath, method = 'POST') 
     method,
     headers: {
       Cookie: 'recruitos_session=' + token,
-      ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' }),
+      ...(method === 'GET' ? {} : { Origin: 'https://recruitos.test', 'Content-Type': 'application/json' }),
       ...(method === 'POST' ? { 'Idempotency-Key': generationId } : {}),
       ...headers,
     },
