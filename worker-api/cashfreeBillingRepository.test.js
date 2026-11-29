@@ -28,7 +28,11 @@ test('billing RPC repository pins every owner operation to its configured tenant
   await repository.attachSubscriptionProviderOrder({ actorId, orderId, providerOrderId: '123' });
   const resolved = await repository.resolveWebhookOrder({ orderId });
   assert.equal(resolved.tenantId, tenantId);
-  assert.ok(calls.every((call) => call.payload.p_tenant_id === tenantId));
+  const tenantScopedCalls = calls.filter((call) => call.payload.p_tenant_id !== undefined);
+  assert.ok(tenantScopedCalls.length >= 3);
+  assert.ok(tenantScopedCalls.every((call) => call.payload.p_tenant_id === tenantId));
+  const resolverCall = calls.find((call) => call.url.endsWith('/recruitos_cashfree_resolve_webhook_order'));
+  assert.equal(resolverCall.payload.p_tenant_id, undefined);
   assert.equal(calls[1].payload.p_actor_id, actorId);
 });
 
