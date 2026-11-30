@@ -69,9 +69,9 @@ export default function Billing({ user }) {
   }
 
   useEffect(() => {
-    if (returnOrderId) return
+    if (!user?.isOwner || returnOrderId) return
     loadData().catch((error) => setMessage(error.message))
-  }, [])
+  }, [user?.isOwner, returnOrderId])
 
   const loadOrderStatus = async () => {
     if (!returnOrderId) return null
@@ -108,7 +108,7 @@ export default function Billing({ user }) {
   }
 
   useEffect(() => {
-    if (!returnOrderId) return
+    if (!user?.isOwner || !returnOrderId) return
     Promise.all([loadData(), loadOrderStatus()])
       .then(([, order]) => setMessage(orderStatusMessage(order)))
       .catch((error) => setMessage(error.message))
@@ -172,6 +172,7 @@ export default function Billing({ user }) {
       return
     }
     setInvoiceBusyId(invoiceId)
+    setInvoiceDetails(null)
     try {
       const response = await fetch('/api/billing/invoices/' + invoiceId, {
         credentials: 'same-origin',
