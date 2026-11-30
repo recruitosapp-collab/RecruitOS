@@ -106,3 +106,20 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 2. Add complete SST/CONTINUE validation and bounded worksheet dimensions/row/column/cell counts.
 3. Only then evaluate a value parser and integrate a preflight-plus-parser path; keep \`.xls\` unsupported until it produces exactly the expected two preview rows and preserves explicit confirmation, private CV linking, duplicate checks, recruiter/vendor ownership, tenant boundaries and partial-failure reporting.
 4. Keep PR #282 Draft. PR #285 remains a separate open Draft reporting-regression batch; do not merge either PR or deploy while CI/database isolation gates remain unproven.
+
+
+## Independent core-module audit — document saving (2026-12-01)
+
+- Re-inspected the current canonical \`worker.js\`, \`worker-api/routeConfig.js\`, \`worker-api/documentRoutes.js\`, \`worker-api/privateFileStorage.js\`, \`worker-api/tenantStore.js\`, \`worker-api/routeConfig.test.js\` and \`worker.test.js\`.
+- Confirmed the \`documents\` route is registered in the Worker dispatcher and remains behind \`RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED\`. Route readiness requires the environment-specific Supabase bindings and document encryption key; the document handler stores encrypted private files and tenant-scoped metadata. Existing route-level tests cover the POST/rollback path; the Worker integration test inspected here covers GET dispatch.
+- Found a configuration-validation gap: a non-empty but malformed AES-256 key passed route readiness because the documents branch checked presence only. \`createPrivateDocumentRepository\` validates/loads the key when an operation starts, so a bad value could surface as a generic document-operation 503 rather than a route-readiness configuration error.
+- Opened separate Draft PR #288: \`https://github.com/recruitosapp-collab/RecruitOS/pull/288\`. Branch \`codex/document-save-encryption-preflight-20261201\`, base \`codex/recruitos-clean-consolidation-20261129\`, commit \`5ac8c3e26c55d00bef21df3e793aaeba2300d5ca\`. It applies the existing canonical 32-byte base64 key validator to Production and Preview document bindings and adds tests for malformed Production, valid Production and malformed Preview values.
+- Local check actually run: Node predicate smoke test **3/3 passed** for valid 32-byte base64, malformed and empty values. The full \`worker-api/routeConfig.test.js\` was not run locally.
+- Automatic PR #288 checks: Quality checks run #46490642030 and RecruitOS CI run #46490642064 both failed with \`steps=null\` and \`logs_url=null\`; no source-level test result is available. No manual rerun.
+- This is configuration hardening, not proof that document saving works end-to-end. No Preview/Production write test was run because Preview and Production share Supabase and no isolated Preview DB is proven. No shared database write or deployment was performed.
+
+## Current core-module queue
+
+1. Candidate Intake remains P0 and PR #282 remains Draft. First validate the structural preflight against the existing LibreOffice-generated positive fixture and both malformed repository fixtures using the actual test runner; then complete SST/CONTINUE and worksheet dimension/cell bounds before considering any value parser.
+2. PR #288 remains Draft pending actual route-config tests and CI recovery; it only moves malformed encryption-key failures to readiness.
+3. Continue the remaining document-save acceptance work only in isolated local/mocked tests; then recheck Collections invoice eligibility, Interview requirement linkage, reporting/dashboard PR #285 and Vendors badge count without changing existing Draft-invoice collection policy.
