@@ -1,6 +1,6 @@
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
-function isValidConsentDate(value, today) {
+export function isValidCandidateConsentDate(value, today = new Date().toISOString().slice(0, 10)) {
   const date = String(value || '').trim()
   if (!ISO_DATE.test(date)) return false
   const parsed = new Date(date + 'T00:00:00.000Z')
@@ -10,9 +10,9 @@ function isValidConsentDate(value, today) {
 export function hasCandidateAiProcessingConsent(candidate, today = new Date().toISOString().slice(0, 10)) {
   if (!candidate || typeof candidate !== 'object') return false
   if (candidate.consentStatus !== 'Captured' || candidate.consentWithdrawnAt) return false
-  if (!isValidConsentDate(candidate.consentDate, today)) return false
+  if (!isValidCandidateConsentDate(candidate.consentDate, today)) return false
   if (candidate.aiProcessingConsentStatus !== 'Captured' || candidate.aiProcessingConsentWithdrawnAt) return false
-  if (!isValidConsentDate(candidate.aiProcessingConsentDate, today)) return false
+  if (!isValidCandidateConsentDate(candidate.aiProcessingConsentDate, today)) return false
   const evidenceRef = String(candidate.aiProcessingConsentEvidenceRef || '').trim()
   return evidenceRef.length >= 3 && evidenceRef.length <= 128 && !/[\u0000-\u001f\u007f]/.test(evidenceRef)
 }
