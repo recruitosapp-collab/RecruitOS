@@ -134,6 +134,8 @@ begin
       and pv.status = 'published'
       and pv.is_public = true
       and pv.published_at is not null
+      and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
+      and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
       and pv.published_at <= v_now
       and pv.effective_at <= v_now
     order by pv.plan_id, pv.version desc, pv.effective_at desc, pv.published_at desc, pv.id desc
@@ -206,12 +208,16 @@ begin
       raise exception 'Trial idempotency key conflict' using errcode = '23505';
     end if;
     select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id;
-    return jsonb_build_object('ok', true, 'duplicate', true, 'status', v_subscription.status,
-      'trialEndsAt', v_subscription.trial_ends_at, 'revision', v_subscription.revision);
+    return jsonb_build_object('ok', true, 'duplicate', true, 'status', v_event.to_status,
+      'trialEndsAt', v_event.metadata ->> 'trialEndsAt',
+      'revision', (v_event.metadata ->> 'subscriptionRevision')::bigint);
   end if;
   select pv.* into v_plan from public.plan_versions pv join public.plans p on p.id = pv.plan_id
     where pv.id = p_plan_version_id and pv.status = 'published' and pv.is_public = true
-      and pv.signup_enabled = true and pv.published_at is not null and pv.published_at <= v_start
+      and pv.signup_enabled = true and pv.published_at is not null
+      and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
+      and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
+      and pv.published_at <= v_start
       and p.status = 'active' and pv.effective_at <= v_start and pv.trial_days between 1 and 30;
   if not found then raise exception 'Published signup-enabled trial plan is unavailable' using errcode = 'P0002'; end if;
   v_end := v_start + make_interval(days => v_plan.trial_days);
@@ -237,7 +243,8 @@ begin
   insert into public.subscription_events (tenant_id, actor_id, event_type, from_status, to_status, plan_version_id, idempotency_key, metadata)
   values (p_tenant_id, p_actor_id, 'trial_started', v_old_status,
     'trialing', p_plan_version_id, 'trial:' || p_idempotency_key,
-    jsonb_build_object('trialDays', v_plan.trial_days, 'subscriptionRevision', v_subscription.revision));
+    jsonb_build_object('trialDays', v_plan.trial_days, 'trialEndsAt', v_subscription.trial_ends_at,
+      'subscriptionRevision', v_subscription.revision));
   return jsonb_build_object('ok', true, 'duplicate', false, 'status', v_subscription.status,
     'trialEndsAt', v_subscription.trial_ends_at, 'revision', v_subscription.revision);
 end;
@@ -263,11 +270,15 @@ begin
       raise exception 'Free-plan idempotency conflict' using errcode = '23505';
     end if;
     select * into v_subscription from public.subscriptions s where s.tenant_id = p_tenant_id;
-    return jsonb_build_object('ok', true, 'duplicate', true, 'status', v_subscription.status, 'revision', v_subscription.revision);
+    return jsonb_build_object('ok', true, 'duplicate', true, 'status', v_event.to_status,
+      'revision', (v_event.metadata ->> 'subscriptionRevision')::bigint);
   end if;
   select pv.* into v_plan from public.plan_versions pv join public.plans p on p.id = pv.plan_id
     where pv.id = p_free_plan_version_id and pv.status = 'published' and pv.is_public = true
-      and pv.published_at is not null and pv.published_at <= statement_timestamp()
+      and pv.published_at is not null
+      and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
+      and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
+      and pv.published_at <= statement_timestamp()
       and p.status = 'active' and pv.effective_at <= statement_timestamp()
       and coalesce(pv.monthly_price_paise,0) = 0 and coalesce(pv.annual_price_paise,0) = 0;
   if not found then raise exception 'Published zero-price public Free plan version is unavailable' using errcode = 'P0002'; end if;
@@ -328,6 +339,8 @@ begin
   select pv.* into v_plan from public.plan_versions pv join public.plans p on p.id = pv.plan_id
     where pv.id = p_plan_version_id and pv.status = 'published' and pv.is_public = true
       and pv.signup_enabled = true and pv.published_at is not null
+      and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
+      and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
       and pv.published_at <= statement_timestamp() and p.status = 'active'
       and pv.effective_at <= statement_timestamp();
   if not found then raise exception 'Published signup-enabled plan version is unavailable' using errcode = 'P0002'; end if;
