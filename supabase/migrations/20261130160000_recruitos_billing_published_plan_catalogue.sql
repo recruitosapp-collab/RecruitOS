@@ -137,7 +137,6 @@ begin
       and pv.is_public = true
       and length(pg_catalog.btrim(pv.display_name)) between 2 and 120
       and pv.published_at is not null
-      and length(pg_catalog.btrim(pv.display_name)) between 2 and 120
       and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
       and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
       and pv.published_at <= v_now
@@ -283,6 +282,7 @@ begin
   select pv.* into v_plan from public.plan_versions pv join public.plans p on p.id = pv.plan_id
     where pv.id = p_free_plan_version_id and pv.status = 'published' and pv.is_public = true
       and pv.published_at is not null
+      and length(pg_catalog.btrim(pv.display_name)) between 2 and 120
       and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
       and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
       and pv.published_at <= statement_timestamp()
@@ -346,6 +346,7 @@ begin
   select pv.* into v_plan from public.plan_versions pv join public.plans p on p.id = pv.plan_id
     where pv.id = p_plan_version_id and pv.status = 'published' and pv.is_public = true
       and pv.signup_enabled = true and pv.published_at is not null
+      and length(pg_catalog.btrim(pv.display_name)) between 2 and 120
       and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
       and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
       and pv.published_at <= statement_timestamp() and p.status = 'active'
