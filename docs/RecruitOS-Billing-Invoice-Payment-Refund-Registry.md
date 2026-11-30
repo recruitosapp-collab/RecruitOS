@@ -83,6 +83,7 @@ The tenant-pinned, read-only registry is exposed to current workspace Owners thr
 - `GET /api/billing/invoices/:invoiceId` returns the immutable invoice snapshot, verified payment summary and append-only refund history.
 - The repository filters every read by the configured tenant and invoice UUID. The Worker rechecks current Owner membership in the database before either endpoint.
 - The API intentionally omits tenant IDs, registrar/verifier actor IDs, provider payment references, provider order references, provider refund IDs, idempotency keys and approval references from the UI projection.
+- Invoice list/detail paths are Worker-reserved and fail closed while `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED` is false; they do not fall through to an unreviewed legacy handler.
 - Admin > Billing displays issued invoices, verified payment amounts and refund-event history. This is read-only; no refund provider operation is exposed.
 
 Refund writes and Cashfree refund webhooks remain unavailable. The current Cashfree webhook accepts only the three verified payment event types and rejects `REFUND_SUCCESS` before resolving an order or invoking any RPC. Do not route asynchronous refund events through the Owner-only `recruitos_apply_billing_refund_event` RPC. A separate service-role-only reconciliation RPC and Worker handler must be added only after the exact Cashfree refund webhook schema and signature contract are verified from current official documentation.
