@@ -49,6 +49,8 @@ server/candidateIntake.test.js covers:
 - Evidence-backed profile extraction and missing-field flags.
 - CSV and XLSX parsing.
 - Header mapping and row correction.
+- Active recruiter/vendor assignment resolution and rejection of unknown or ambiguous workspace assignments.
+- Duplicate normalized heading rejection.
 - Existing-record and within-upload duplicate detection.
 - Weak name/role duplicate warnings.
 - Batch persistence failure.
