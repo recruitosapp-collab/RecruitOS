@@ -176,3 +176,61 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 ### Preview tenant-reference configuration detail
 - Stable Preview binding RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE is true. A distinct RECRUITOS_PREVIEW_TENANT_ID is configured, and the Preview setup-token and Supabase-secret bindings are present; secret values were not read.
 - The Preview Supabase URL still equals Production SUPABASE_URL. The tenant-reference requirement and distinct tenant UUID do not create database isolation; write-capable testing remains blocked.
+
+## Fresh Platform Foundation postflight — 2026-12-01 02:57 IST
+
+### Branch and repository state
+- Canonical `codex/recruitos-clean-consolidation-20261129` remains at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; no canonical ref update.
+- Foundation review branch `codex/platform-foundation-migration-ledger-reconcile-20261130` remains directly based on canonical, 9 commits ahead and 0 behind. Pre-update HEAD: `0984f0e73c36524ef7de9b50a17e3b704bc48054`.
+- Current GitHub REST enumeration returned 317 repository branches and 264 open PRs (three pages: 100 + 100 + 64). The open issue search returned Issue #281 only.
+- No PRs merged/closed and no branches deleted. This review branch remains without a PR to avoid triggering Actions and the observed `recruitos/production/previews` branch-deployment path.
+
+### Current PR dependency map
+- #266 (subscription/Cashfree lifecycle) → #267 (Cashfree routes).
+- #276 → #277 → #278 → #279 (Data Migration → AI/Billing → Cashfree webhook hardening); #280 is a separate child of the older PR #188 integration line.
+- #282 Candidate Intake, #284 Billing Preview, #285 reporting regressions and #288 document encryption-key preflight target canonical directly.
+- #288 is Draft, one commit ahead of canonical, and adds environment-specific document-key format validation before document route dispatch. Its Cloudflare bot comment records a branch Preview deployment at `https://b1bda260-recruitos.recruitos-app.workers.dev` for commit `5ac8c3e26c55d00bef21df3e793aaeba2300d5ca`; this is not the stable Preview Worker.
+- Billing chain: #289 → #290 → #294, with #291 → #292 → #293 → #294 also carrying a separate Data Migration-based lineage. These chains remain Draft and must be reconciled by exact base/head diffs, not merged wholesale.
+- Issue #281 remains open; its stable-Preview acceptance gate is blocked by the shared database.
+
+### Historical Cashfree migration source recovery
+- Live Supabase ledger still contains 11 entries. Two historical names remain without source matches: `recruitos_cashfree_worker_payments` (version `20261125063529`) and `recruitos_cashfree_worker_payment_fix` (version `20261125063811`).
+- GitHub commit-history queries for the two expected paths under `supabase/migrations/` returned no commits. Read-only directory inspection covered all 13 branches returned by the Cashfree branch search plus selected Worker Billing branches; neither exact historical filename was found.
+- The closest available later sources, `20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql` and `20261129195000_recruitos_worker_subscription_cashfree_lifecycle.sql`, create the newer `cashfree_order_intents` / `cashfree_webhook_events` lifecycle and different RPCs. They do not define the two legacy `recruitos_add_cashfree_pending_payment` / `recruitos_finalize_cashfree_payment` functions and are not substitutes for the missing historical source.
+- Keep both applied ledger entries unresolved. Do not fabricate, rename, or replay a replacement migration until the original SQL bodies or an independently proven equivalent are recovered.
+
+### New read-only database postflight
+- Added `scripts/platform-foundation-postflight.sql`, a single catalog-only SELECT covering public-table RLS/policies/grants, SECURITY DEFINER function search paths/EXECUTE grants, role BYPASSRLS, and public-schema CREATE/USAGE.
+- Added `server/platformFoundationPostflightSql.test.js` and `docs/RECRUITOS_PLATFORM_DATABASE_POSTFLIGHT.md`.
+- Exact query executed read-only against RecruitOS Supabase project `smabksaqfsnycavanyyv`; 17 catalog rows returned: 8 tables, 6 SECURITY DEFINER functions, 3 roles.
+- All 8 tables: RLS enabled, 0 policies, FORCE RLS false. Checked direct SELECT/INSERT/UPDATE privileges are false for `anon` and `authenticated`. `service_role` has BYPASSRLS=true; checked grants vary by table. All three checked roles have public-schema CREATE=false.
+- Two legacy Cashfree SECURITY DEFINER functions retain `search_path=public`, with EXECUTE only for `service_role`. The new conditional hardening migration remains source-only.
+- `public.rls_auto_enable()` has `search_path=pg_catalog`, no EXECUTE for the checked roles, and no non-internal trigger reference in the current catalog; preserve it pending ownership/extension audit.
+
+### Actual Cloudflare state — read-only
+- Connected identity: RecruitOS Cloudflare account. Account Worker inventory contains exactly four scripts: `recruitos`, `recruitos-platform-preview`, `recruitos-cutover-pr188-20261128-run11`, and `recruitos-cutover-staging-20261128-r11`.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% traffic to version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`, created `2026-11-30T09:17:59Z`. URL: `https://recruitos-platform-preview.recruitos-app.workers.dev/`. No live HTTP health request was made.
+- Production `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, 100% traffic to version `825ce64e-25af-46d2-b423-0546b0b0b0b8`. Legacy API fallback remains enabled in its current binding. No Production Worker setting was changed.
+- Preview and Production both point to `smabksaqfsnycavanyyv.supabase.co`. Different tenant UUIDs do not provide database isolation.
+- Stable Preview currently has auth/workspace/health route flags true; billing, Cashfree, backup, Platform Admin and AI flags false. No flags or secrets were changed/read.
+- The two cutover/staging Workers remain preserved. Their current bindings use synthetic placeholder configuration and an invalid Supabase host; code/data/rollback value is not yet fully audited. Do not delete them.
+
+### Tests and validation actually run
+- Node.js v22.16.0, temporary local fixture: `node --test server/platformFoundationPostflightSql.test.js` — 4/4 passed.
+- The exact SQL query was executed against Supabase using read-only catalog SELECTs; no application rows were read.
+- This is not the full repository `npm test`, lint, Vite build, PostgreSQL migration replay, or tenant-isolation E2E.
+- No GitHub Actions run/retry, Worker deployment, migration, RLS change, payment, webhook, or paid resource was performed.
+
+### Next actions
+1. Continue source recovery for the two legacy Cashfree migrations; preserve unresolved status if original bodies remain unavailable.
+2. Obtain an already-available isolated Preview Supabase project/branch without creating paid resources; current project branch list is empty and only one RecruitOS Supabase project is available.
+3. Use the new postflight SQL on isolated Preview, then validate full migration chronology and rollback in disposable PostgreSQL.
+4. Review PR #288's encryption-key guard and PR #282/#284/#285 separately; do not merge until exact diffs and local checks are complete.
+5. Reconcile #276–#280 and #289–#294 dependency chains against canonical with no blind merges.
+6. Keep database-dependent Preview writes blocked; keep Production Worker/database/DNS and Render unchanged.
+
+### Safety
+- No Production or shared Supabase writes/migrations; no RLS/grant changes.
+- No Cloudflare Worker, binding, secret, DNS or Render changes.
+- No real payment/webhook activity and no customer data in tests.
+- No paid resources created; new spend **$0**.

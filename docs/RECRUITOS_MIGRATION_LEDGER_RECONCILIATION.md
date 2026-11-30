@@ -97,3 +97,22 @@ Source-only migration `20261130160000_recruitos_legacy_cashfree_search_path_hard
 - `npm run db:migration-audit`: exit 0 with the warnings above.
 - `npm run db:migration-audit:strict`: exit 1 as expected while nine applied entries remain non-exact.
 - No PostgreSQL parser/replay, full repository npm test, lint or Vite build was run.
+
+## Historical Cashfree source recovery — 2026-12-01
+
+The two applied ledger entries below remain unresolved:
+
+- `20261125063529_recruitos_cashfree_worker_payments`
+- `20261125063811_recruitos_cashfree_worker_payment_fix`
+
+Read-only GitHub commit-history queries for the expected paths `supabase/migrations/20261125063529_recruitos_cashfree_worker_payments.sql` and `supabase/migrations/20261125063811_recruitos_cashfree_worker_payment_fix.sql` returned no commits. Directory inspection covered all 13 branches returned by the Cashfree branch search plus selected Worker Billing branches; neither exact historical filename was found.
+
+The closest available later migrations, `20261127210000_recruitos_worker_subscription_cashfree_lifecycle.sql` and `20261129195000_recruitos_worker_subscription_cashfree_lifecycle.sql`, create the newer `cashfree_order_intents` and `cashfree_webhook_events` lifecycle and different RPCs. They do not define the two legacy functions `recruitos_add_cashfree_pending_payment` and `recruitos_finalize_cashfree_payment`. They are not equivalent replacements for the missing applied migration source.
+
+Do not fabricate a historical file, rename a later migration to an earlier version, or replay a replacement. Recover the original SQL body from a trustworthy source or prove equivalence against the actual stored function definitions and associated schema before proposing any forward-only reconciliation. No database changes were made during this search.
+
+## Read-only RLS/grants/function postflight — 2026-12-01
+
+Repeatable catalog-only query: [`scripts/platform-foundation-postflight.sql`](../scripts/platform-foundation-postflight.sql). Usage and limitations: [`docs/RECRUITOS_PLATFORM_DATABASE_POSTFLIGHT.md`](RECRUITOS_PLATFORM_DATABASE_POSTFLIGHT.md).
+
+The exact query ran read-only against the shared RecruitOS project and returned 8 public tables, 6 SECURITY DEFINER functions and 3 roles. All eight tables have RLS enabled, zero policies and FORCE RLS disabled. The checked direct SELECT/INSERT/UPDATE privileges are false for anon/authenticated; service_role has BYPASSRLS=true. Two legacy Cashfree SECURITY DEFINER functions still use `search_path=public`; the source-only hardening migration is not applied. This is a diagnostic snapshot, not tenant-isolation proof.
