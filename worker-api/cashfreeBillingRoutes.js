@@ -307,7 +307,7 @@ async function verifyCheckout(request, {
   const orderAmountPaise = amountToPaise(payment.order_amount);
   const paymentAmountPaise = amountToPaise(payment.payment_amount);
   if (!paymentId || paymentId.length > 128 || /[\r\n]/.test(paymentId)
-    || payment.order_currency !== 'INR' || payment.payment_currency !== 'INR'
+    || (payment.order_currency != null && payment.order_currency !== 'INR') || payment.payment_currency !== 'INR'
     || orderAmountPaise !== expectedAmountPaise || paymentAmountPaise !== expectedAmountPaise) {
     return json({ error: 'Cashfree payment does not match the stored INR order amount.', code: 'CASHFREE_PAYMENT_MISMATCH' }, 409);
   }

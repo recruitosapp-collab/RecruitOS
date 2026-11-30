@@ -53,7 +53,7 @@ function harness(overrides = {}) {
       events.push(['providerGetPaymentsForOrder', input]);
       return overrides.payments || [{
         entity: 'payment', order_id: orderId, cf_payment_id: 'payment-verify-1',
-        order_amount: 1769, order_currency: 'INR', payment_amount: 1769,
+        order_amount: 1769, payment_amount: 1769,
         payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true,
       }];
     },
@@ -510,4 +510,29 @@ test('persisted paid status remains readable when Cashfree sandbox credentials a
   assert.equal(body.paid, true);
   assert.equal(body.alreadyPaid, true);
   assert.equal(h.events.some(([name]) => name === 'providerGetPaymentsForOrder'), false);
+});
+
+
+test('verification accepts Cashfree payment responses that omit order_currency but rejects an explicit non-INR value', async () => {
+  const omitted = harness({ payments: [{
+    entity: 'payment', order_id: orderId, cf_payment_id: 'payment-no-order-currency',
+    order_amount: 1769, payment_amount: 1769, payment_currency: 'INR',
+    payment_status: 'SUCCESS', is_captured: true,
+  }] });
+  const omittedResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), omitted);
+  assert.equal(omittedResponse.status, 200);
+  assert.equal((await omittedResponse.json()).paid, true);
+
+  const wrongCurrency = harness({ payments: [{
+    entity: 'payment', order_id: orderId, cf_payment_id: 'payment-wrong-currency',
+    order_amount: 1769, order_currency: 'USD', payment_amount: 1769,
+    payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true,
+  }] });
+  const wrongCurrencyResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), wrongCurrency);
+  assert.equal(wrongCurrencyResponse.status, 409);
+  assert.equal(wrongCurrency.events.some(([name]) => name === 'applyPaymentEvent'), false);
 });
