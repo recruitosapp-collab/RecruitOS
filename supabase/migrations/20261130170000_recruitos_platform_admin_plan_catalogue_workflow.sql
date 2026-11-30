@@ -236,7 +236,7 @@ begin
 
   perform pg_advisory_xact_lock(hashtext('platform-plan-catalogue-plan:' || p_plan_id));
   insert into public.plans (id, name, status)
-  values (p_plan_id, btrim(p_display_name), 'draft')
+  values (p_plan_id, left(btrim(p_display_name), 100), 'draft')
   on conflict (id) do nothing;
   select status into v_plan_status from public.plans where id = p_plan_id for update;
   if not found or v_plan_status = 'retired' then
