@@ -165,3 +165,10 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 ### Safety
 - No Production or shared Supabase writes/migrations; no Cloudflare Worker/config/secret/DNS change; no Render operation; no payment or provider call; no paid resource.
 - New spend: $0.
+
+## Exact commit checkpoint and preserved Workers — 2026-11-30
+
+- Migration audit and conditional legacy Cashfree search_path implementation: commit 55ae62afb4a2d9b99267e452ba7b800f4e1c2510 (parent d2e0ced6ec6bd12ae7602a22d22a26f01c29c459).
+- Review branch remains codex/platform-foundation-migration-ledger-reconcile-20261130, based directly on canonical codex/recruitos-clean-consolidation-20261129; canonical remains unchanged.
+- Cloudflare inventory also contains recruitos-cutover-pr188-20261128-run11 and recruitos-cutover-staging-20261128-r11. Only their existence was inventoried; their code, configuration, data and rollback value have not yet been audited. Preserve both; do not delete until that audit is recorded.
+- Latest live Worker settings confirm Preview auth/workspace/health flags are enabled while Preview and Production use the same Supabase project URL. Tenant IDs differ but do not prove database isolation. No write-capable Preview test or flag change was performed.
