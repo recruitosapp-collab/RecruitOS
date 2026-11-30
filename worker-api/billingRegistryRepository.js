@@ -46,7 +46,7 @@ function requireUuid(value, label) {
 
 function requireText(value, label, max) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max
-    || /[\r\n]/.test(value)) throw new TypeError(label + ' is invalid.');
+    || /[\u0000-\u001f\u007f]/.test(value)) throw new TypeError(label + ' is invalid.');
   return value.trim();
 }
 
@@ -214,13 +214,18 @@ export function createBillingRegistryRepository({
     let data = null;
     try { data = await response.json(); } catch {}
     if (!response?.ok) {
+      const code = String(data?.code || '');
       const error = new Error('RecruitOS billing registry persistence is unavailable.');
-      error.status = Number(response?.status) === 400 ? 400
-        : Number(response?.status) === 401 ? 401
-          : Number(response?.status) === 403 ? 403
-            : Number(response?.status) === 404 ? 404
-              : Number(response?.status) === 409 ? 409 : 503;
-      error.code = String(data?.code || 'BILLING_REGISTRY_RPC_FAILED');
+      error.status = code === '42501' ? 403
+        : code === 'P0002' ? 404
+          : code === '22023' ? 400
+            : ['23505', '23514', '23503', '40001', 'P0001', '0A000'].includes(code) ? 409
+              : Number(response?.status) === 401 ? 401
+                : Number(response?.status) === 403 ? 403
+                  : Number(response?.status) === 404 ? 404
+                    : Number(response?.status) === 409 ? 409
+                      : Number(response?.status) >= 500 ? 503 : 503;
+      error.code = code || 'BILLING_REGISTRY_RPC_FAILED';
       throw error;
     }
     if (response.status === 204) return null;
