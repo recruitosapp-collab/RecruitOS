@@ -245,8 +245,8 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
           publicPlans,
           proposedPlans: getPublicDraftPlans(),
         },
-        checkoutAvailable: provider?.ready === true && catalogue.draft === false && hasPurchasablePlan,
-        checkoutMode: provider?.mode || null,
+        checkoutAvailable: provider?.ready === true && provider?.mode === 'sandbox' && catalogue.draft === false && hasPurchasablePlan,
+        checkoutMode: provider?.mode === 'sandbox' ? 'sandbox' : null,
         billingInvoices: Array.isArray(billing.invoices) ? billing.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
       });
