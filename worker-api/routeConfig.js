@@ -61,8 +61,12 @@ function platformAdminMethods(path) {
   const methods = {
     '/api/platform-admin/status': ['GET'],
     '/api/platform-admin/workspaces': ['GET'],
+    '/api/platform-admin/plan-catalogue': ['GET'],
+    '/api/platform-admin/plan-catalogue/drafts': ['POST'],
   };
   if (methods[path]) return methods[path];
+  const catalogueVersion = /^\/api\/platform-admin\/plan-catalogue\/versions\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/(validate|publish))?$/.exec(path);
+  if (catalogueVersion) return catalogueVersion[2] ? ['POST'] : ['PATCH'];
   const match = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/(controls|audit|details|plan|trial|credits)$/i.exec(path);
   if (!match) return null;
   switch (match[2].toLowerCase()) {
@@ -195,6 +199,7 @@ const ROUTES = Object.freeze([
   {
     group: 'platform-admin',
     flag: 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED',
+    reserveWhenDisabled: (path) => isFamilyPath(path, '/api/platform-admin/plan-catalogue'),
     matchesPath: (path) => isFamilyPath(path, '/api/platform-admin'),
     methodsForPath: platformAdminMethods,
     requiredBindings: [],

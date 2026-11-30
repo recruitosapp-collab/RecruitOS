@@ -15,6 +15,16 @@ function expiredCookie() {
   return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
 }
 
+function adminOperationStatus(error) {
+  const status = Number(error?.status);
+  if ([400, 401, 403, 404, 409].includes(status)) return status;
+  return error instanceof TypeError ? 400 : 503;
+}
+
+function hasOnlyKeys(value, allowed) {
+  return Object.keys(value || {}).every((key) => allowed.includes(key));
+}
+
 /** Platform-admin status/workspace views and atomic controls mutation; session and global-admin checks precede cross-tenant access. */
 export async function handlePlatformAdminRoute(request, { sessions, stores, repository, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
@@ -35,6 +45,21 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
   const planMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/plan$/i.exec(url.pathname);
   const trialMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/trial$/i.exec(url.pathname);
   const creditsMatch = /^\/api\/platform-admin\/workspaces\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/credits$/i.exec(url.pathname);
+  const isPlanCatalogueListPath = url.pathname === '/api/platform-admin/plan-catalogue';
+  const isPlanCatalogueDraftCreatePath = url.pathname === '/api/platform-admin/plan-catalogue/drafts';
+  const planCatalogueVersionMatch = /^\/api\/platform-admin\/plan-catalogue\/versions\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/(validate|publish))?$/.exec(url.pathname);
+  const isPlanCatalogueListRoute = isPlanCatalogueListPath && request.method === 'GET';
+  const isPlanCatalogueDraftCreateRoute = isPlanCatalogueDraftCreatePath && request.method === 'POST';
+  const isPlanCatalogueDraftUpdateRoute = Boolean(planCatalogueVersionMatch) && !planCatalogueVersionMatch[2] && request.method === 'PATCH';
+  const isPlanCatalogueValidateRoute = Boolean(planCatalogueVersionMatch) && planCatalogueVersionMatch[2] === 'validate' && request.method === 'POST';
+  const isPlanCataloguePublishRoute = Boolean(planCatalogueVersionMatch) && planCatalogueVersionMatch[2] === 'publish' && request.method === 'POST';
+  const isPlanCatalogueKnownPath = isPlanCatalogueListPath || isPlanCatalogueDraftCreatePath || Boolean(planCatalogueVersionMatch);
+  const isPlanCatalogueMutation = isPlanCatalogueDraftCreateRoute || isPlanCatalogueDraftUpdateRoute
+    || isPlanCatalogueValidateRoute || isPlanCataloguePublishRoute;
+  if (isPlanCatalogueKnownPath && !(
+    isPlanCatalogueListRoute || isPlanCatalogueDraftCreateRoute || isPlanCatalogueDraftUpdateRoute
+    || isPlanCatalogueValidateRoute || isPlanCataloguePublishRoute
+  )) return json({ error: 'Method not allowed.' }, 405);
   const isWorkspaceControlsPatch = Boolean(controlsMatch) && request.method === 'PATCH';
   const isWorkspaceControlsRoute = Boolean(controlsMatch) && ['GET', 'PATCH'].includes(request.method);
   const isWorkspacePlanPatch = Boolean(planMatch) && request.method === 'PATCH';
@@ -44,14 +69,16 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
     || (planMatch && !isWorkspacePlanPatch)
     || (trialMatch && !isWorkspaceTrialPatch)
     || (creditsMatch && !isWorkspaceCreditsPost)) return json({ error: 'Method not allowed.' }, 405);
-  if ((isWorkspaceControlsPatch || isWorkspacePlanPatch || isWorkspaceTrialPatch || isWorkspaceCreditsPost) && !origin) {
+  if ((isWorkspaceControlsPatch || isWorkspacePlanPatch || isWorkspaceTrialPatch || isWorkspaceCreditsPost || isPlanCatalogueMutation) && !origin) {
     return json({ error: 'Origin is not allowed.' }, 403);
   }
   const isWorkspaceAuditRoute = Boolean(auditMatch) && request.method === 'GET';
   const isWorkspaceDetailsRoute = Boolean(detailsMatch) && request.method === 'GET';
   if (!isStatusRoute && !isWorkspaceListRoute && !isWorkspaceControlsRoute
     && !isWorkspacePlanPatch && !isWorkspaceTrialPatch && !isWorkspaceCreditsPost
-    && !isWorkspaceAuditRoute && !isWorkspaceDetailsRoute) return json({ error: 'Not found.' }, 404);
+    && !isWorkspaceAuditRoute && !isWorkspaceDetailsRoute
+    && !isPlanCatalogueListRoute && !isPlanCatalogueDraftCreateRoute && !isPlanCatalogueDraftUpdateRoute
+    && !isPlanCatalogueValidateRoute && !isPlanCataloguePublishRoute) return json({ error: 'Not found.' }, 404);
 
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return json({ error: 'Sign in required.' }, 401);
@@ -71,6 +98,86 @@ export async function handlePlatformAdminRoute(request, { sessions, stores, repo
     const isPlatformAdmin = await repository.isPlatformAdmin(actor.email);
     if (isStatusRoute) return json({ enabled: true, isPlatformAdmin, email: actor.email });
     if (!isPlatformAdmin) return json({ error: 'Platform administrator access is required.' }, 403);
+
+    if (isPlanCatalogueListRoute) {
+      const catalogue = await repository.listPlanCatalogue({ actorEmail: actor.email });
+      return json({ catalogue });
+    }
+
+    if (isPlanCatalogueDraftCreateRoute || isPlanCatalogueDraftUpdateRoute) {
+      const parsed = await readJsonObject(request, 16_384);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      const allowed = [
+        'planId', 'displayName', 'monthlyPricePaise', 'annualPricePaise',
+        'includedAiCredits', 'enforcementEnabled', 'trialDays', 'entitlements',
+        'effectiveAt', 'isPublic', 'signupEnabled', 'reason', 'idempotencyKey',
+        'expectedRevision',
+      ];
+      if (!hasOnlyKeys(input, allowed)) return json({ error: 'Unsupported plan catalogue draft fields.' }, 400);
+      if (isPlanCatalogueDraftCreateRoute && Object.hasOwn(input, 'expectedRevision')) {
+        return json({ error: 'A new plan draft cannot include an expected revision.' }, 400);
+      }
+      try {
+        const outcome = await repository.savePlanVersionDraft({
+          ...input,
+          actorEmail: actor.email,
+          planVersionId: isPlanCatalogueDraftUpdateRoute ? planCatalogueVersionMatch[1] : null,
+        });
+        return json({ result: outcome });
+      } catch (error) {
+        return json({
+          error: 'Plan catalogue draft could not be saved.',
+          code: 'PLATFORM_PLAN_CATALOGUE_DRAFT_SAVE_FAILED',
+        }, adminOperationStatus(error));
+      }
+    }
+
+    if (isPlanCatalogueValidateRoute) {
+      try {
+        const validation = await repository.validatePlanVersion({
+          actorEmail: actor.email,
+          planVersionId: planCatalogueVersionMatch[1],
+        });
+        return json({ validation });
+      } catch (error) {
+        return json({
+          error: 'Plan catalogue version could not be validated.',
+          code: 'PLATFORM_PLAN_CATALOGUE_VALIDATION_FAILED',
+        }, adminOperationStatus(error));
+      }
+    }
+
+    if (isPlanCataloguePublishRoute) {
+      const parsed = await readJsonObject(request, 8_192);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      if (!hasOnlyKeys(input, ['approvalRecordId', 'reason', 'idempotencyKey'])) {
+        return json({ error: 'Unsupported plan catalogue publication fields.' }, 400);
+      }
+      if (typeof input.approvalRecordId !== 'string' || !input.approvalRecordId.trim()) {
+        return json({
+          error: 'An independent business-owner approval record is required before publication.',
+          code: 'BUSINESS_OWNER_APPROVAL_REQUIRED',
+        }, 409);
+      }
+      try {
+        const outcome = await repository.publishPlanVersion({
+          actorEmail: actor.email,
+          planVersionId: planCatalogueVersionMatch[1],
+          approvalRecordId: input.approvalRecordId,
+          reason: input.reason,
+          idempotencyKey: input.idempotencyKey,
+        });
+        return json({ result: outcome });
+      } catch (error) {
+        return json({
+          error: 'Plan catalogue publication was blocked. Verify the independent business-owner approval record and exact terms snapshot.',
+          code: error?.code || 'PLATFORM_PLAN_CATALOGUE_PUBLISH_FAILED',
+        }, adminOperationStatus(error));
+      }
+    }
+
 
     if (isWorkspaceListRoute) {
       const workspaces = await repository.listWorkspaces();

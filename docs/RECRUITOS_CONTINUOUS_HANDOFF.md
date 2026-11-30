@@ -140,3 +140,65 @@ Additional exact follow-up commits:
 - `cb3e6198f9ff055e3ac8191bad6b561dfeb313ea` and `e2ef1cb72216393be5e9a647b9de46c8326550aa` — preserve the AI ledger balance summary contract and test it.
 
 Latest source branch head before this handoff update: `b23933523b67c4c2c3950670b48683fab6dec007`.
+
+
+## Platform Admin global plan catalogue workflow (2026-12-01)
+
+Current branch: `codex/platform-admin-plan-catalogue-20261201-r1`  
+Base: PR #287 head `554556629f55b4f55adecafa54292c131767a6c0`.  
+Review PR: [#289 — Platform Admin global plan catalogue](https://github.com/recruitosapp-collab/RecruitOS/pull/289) (Draft, mergeable, not merged). Latest source commit: `4bcf63b85cf29d0d757d7971518054ad02b2e662`.
+
+### Implemented
+
+- Added global Platform Admin plan catalogue UI for draft creation/editing, validation and immutable publication.
+- Added Worker-only routes under `/api/platform-admin/plan-catalogue`. New catalogue paths are reserved while the Platform Admin Worker flag is disabled, so they cannot fall through to Node/Render.
+- Added SQL RPCs for catalogue listing, idempotent draft save, draft validation and publication.
+- Draft updates use optimistic `draft_revision` checks; stale writes return conflict.
+- Published and retired plan versions remain immutable under the existing plan-version guard.
+- Added server-only business-owner approver and commercial approval tables. No approvers or approval records are seeded, and no HTTP endpoint can create them.
+- Publish requires a current active business-owner approver distinct from the publishing platform admin, a fresh unused approval record, and exact JSON equality with the plan version's current terms. The approval is consumed once in the same transaction.
+- Draft and publish commands use UUID idempotency keys and append platform-admin audit events.
+- Added `docs/RecruitOS-Platform-Admin-Plan-Catalogue.md` with the out-of-band approval process and safety gates.
+
+### Review commits
+
+- `8f3252bdd38884ecd4218eb93f542e709928182e` — server-only approval/idempotency tables and RPC migration.
+- `04b54ceb5cd892aa41cf9e3747f273a396a114eb` — exact Worker route/method registration and disabled-path reservation.
+- `41e19b8fee688370b30856e7c98b3235f4766975` — repository RPC wrappers and input validation.
+- `9580395a8f99695028e77f7586ed5ba211a39dd4` — session/Origin/platform-admin route handlers.
+- `89d61dbae718e05f0050680a4d7d330018c014e6` — global catalogue editor UI.
+- `e5865f688240728b981a6b0943b1613a295984a3` — clear validation when draft inputs change.
+- `4bcf63b85cf29d0d757d7971518054ad02b2e662` — bound the internal plan registry name to its 100-character column limit.
+- `390fdfe1ea0485f2452439450912dc8fb3acb7f2` — route authorization and approval-gate tests.
+- `2bb6923419244b20b9208a50518f9ed2100be9b8` — repository RPC contract tests.
+- `387dda7db753aba03a1e7810ac092adcb0f0e68b` — migration invariant tests.
+- `85bfd8762048cfbaf8a92e7e7811e8384b11aa37` — UI gate tests.
+- `7a8e2455bf7cae3783a7c56802098c6aeb82749e` — plan catalogue operational documentation.
+
+### Verification and blockers
+
+- Executed isolated V8 source-contract checks: route configuration 5/5 paths, Worker handler 8/8 scenarios, repository 7/7 checks, migration invariants 7/7 and UI source checks 5/5. JavaScript syntax parsing passed for routeConfig, platformAdminRoutes and platformAdminRepository (3/3). These are in-memory V8 checks, not the repository Node test runner.
+- Added 9 route tests, 6 repository tests, 4 migration invariant tests and 2 UI source tests. They are committed but have not been executed by Node's test runner in this run.
+- Full Node regression, Vite build, oxlint and PostgreSQL replay/rollback remain pending.
+- PR #287's Cloudflare bot previously reported a branch-scoped build/deployment success for commit `5545566` at 2026-11-30 16:36 UTC. Direct GET to the Preview health/config endpoints was inaccessible through the current web fetch path. No authenticated smoke test was performed.
+- PR #287 CI run #46463590061 and Quality run #46463590077 both completed with failure; each exposed `steps: null` and `logs_url: null`, so no source test/build/lint execution is evidenced.
+- This branch uses `[skip ci]` commit messages to conserve Actions quota. No new workflow run was requested.
+- Stable Preview shares Supabase with Production. No migration was applied, no write-capable Preview E2E was run, no Worker route flag was enabled and no Production/Preview data was modified.
+- No business-owner approver or approval record exists. No commercial price, AI credit quantity or plan was published.
+
+### User-only / operator-only prerequisite
+
+A trusted database owner must independently verify and provision the business-owner allowlist row, then provision a one-use approval record containing the exact `approvalTerms` snapshot and evidence digest. The application deliberately has no endpoint for creating these records. Do not do this until commercial terms are explicitly approved and genuine isolated Preview DB validation is available.
+
+### Next priorities
+
+1. Reconcile existing invoice/payment registry and refund-ledger branches before adding duplicate tables or RPCs.
+2. Add tenant-scoped Cashfree order-status readback and sandbox-only refund initiation/reconciliation with webhook signature/replay protection.
+3. Port Node/Ollama durable reserve/settle/release onto the current Worker billing projection.
+4. Continue AI CV analysis/matching only after consent, server-side candidate/requirement binding, redaction and retention controls are complete.
+5. Design voice/video interview routes only with participant consent, recording access restrictions, retention and deletion controls.
+6. Complete disposable PostgreSQL replay/rollback, real Node tests, build/lint and isolated Preview acceptance before enabling any write-capable Worker route.
+
+## Migration version collision — release blocker resolved (2026-12-01)
+
+Repository inspection found two distinct migrations sharing version `20261130100000`: `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`. Supabase migration versions must be unique. The Preview owner-setup reconcile migration has been renamed to `20261130105000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, preserving its prior lexical order after the AI entitlement migration and before `20261130110000`. Its SQL body is unchanged; no migration was applied to Production or shared Preview. Before any apply, still verify remote migration history and run the full chain only in disposable PostgreSQL. Do not deploy until replay/rollback passes.
