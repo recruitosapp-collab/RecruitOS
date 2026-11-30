@@ -1,17 +1,18 @@
-export async function persistCandidateWithPrivateCv({ candidate, existingCandidates, persistCandidates, writePrivateCv, rollbackCandidates }) {
+export async function persistCandidateWithPrivateCv({ candidate, existingCandidates, persistCandidates, writePrivateCv }) {
   const nextCandidates = [candidate, ...existingCandidates]
-  try { await persistCandidates(nextCandidates) }
-  catch (error) { return { ok: false, stage: 'candidate', candidateSaved: false, rolledBack: false, nextCandidates: existingCandidates, error } }
+  try {
+    await persistCandidates(nextCandidates)
+  } catch (error) {
+    return { ok: false, stage: 'candidate', candidateSaved: false, cvSaved: false, nextCandidates: existingCandidates, error }
+  }
   try {
     await writePrivateCv()
     return { ok: true, stage: 'complete', candidateSaved: true, cvSaved: true, nextCandidates }
   } catch (error) {
-    try {
-      await rollbackCandidates(existingCandidates)
-      return { ok: false, stage: 'private_cv', candidateSaved: false, rolledBack: true, nextCandidates: existingCandidates, error }
-    } catch (rollbackError) {
-      return { ok: false, stage: 'private_cv', candidateSaved: true, cvSaved: false, rolledBack: false, nextCandidates, error, rollbackError }
-    }
+    // A failed HTTP response can be ambiguous: the private document may have
+    // committed before the connection failed. Keep the candidate visible and
+    // require an explicit attachment retry rather than risk an orphaned file.
+    return { ok: false, stage: 'private_cv', candidateSaved: true, cvSaved: false, nextCandidates, error }
   }
 }
 export async function persistCandidateBatch({ records, existingCandidates, persistCandidates }) {

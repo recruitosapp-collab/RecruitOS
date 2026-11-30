@@ -92,8 +92,10 @@ export function buildCandidateImportPreview({ records, mapping, existingCandidat
     if (email && seenEmails.has(email)) within.add(seenEmails.get(email))
     if (phone && seenPhones.has(phone)) within.add(seenPhones.get(phone))
     if (within.size) errors.push('Duplicate email or phone within this upload (row ' + [...within].join(', ') + ').')
-    if (email && !seenEmails.has(email)) seenEmails.set(email, row.rowNumber || index + 2)
-    if (phone && !seenPhones.has(phone)) seenPhones.set(phone, row.rowNumber || index + 2)
+    if (!errors.length) {
+      if (email) seenEmails.set(email, row.rowNumber || index + 2)
+      if (phone) seenPhones.set(phone, row.rowNumber || index + 2)
+    }
     if (!existing.matches.length) {
       const name = candidate.name.normalize('NFKC').toLowerCase()
       const role = candidate.role.normalize('NFKC').toLowerCase()

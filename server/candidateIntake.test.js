@@ -134,21 +134,36 @@ test('warns on a weak name/role match without blocking a distinct contact', () =
   const rows = buildCandidateImportPreview({ mapping, records: [{ rowNumber: 2, record: { Name: 'Riya Sharma', Email: 'new@example.com', Role: 'Recruiter' } }], existingCandidates: [{ id: 1, name: 'Riya Sharma', role: 'Recruiter', email: 'old@example.com' }] })
   assert.equal(rows[0].errors.length, 0); assert.ok(rows[0].warnings.some((item) => /resemble an existing candidate/.test(item)))
 })
+test('an invalid earlier row does not block a later corrected duplicate contact', () => {
+  const mapping = suggestCandidateColumnMapping(['Name', 'Email', 'Role'])
+  const rows = buildCandidateImportPreview({
+    mapping,
+    records: [
+      { rowNumber: 2, record: { Name: '', Email: 'same@example.com', Role: 'Recruiter' } },
+      { rowNumber: 3, record: { Name: 'Valid Candidate', Email: 'same@example.com', Role: 'Recruiter' } },
+    ],
+  })
+  assert.ok(rows[0].errors.some((item) => /Full name is required/.test(item)))
+  assert.equal(rows[1].errors.length, 0)
+})
 test('batch persistence failure reports zero imported rows', async () => {
   const result = await persistCandidateBatch({ records: [{ id: 1 }, { id: 2 }], existingCandidates: [], async persistCandidates() { throw new Error('workspace unavailable') } })
   assert.equal(result.ok, false); assert.equal(result.imported, 0); assert.equal(result.failed, 2)
 })
-test('CV upload failure rolls back the candidate when workspace rollback succeeds', async () => {
-  const existing = [{ id: 1, name: 'Existing' }]
+test('CV attachment failure is surfaced as a partial save without unsafe compensation', async () => {
   let persisted = null
   const result = await persistCandidateWithPrivateCv({
-    candidate: { id: 2, name: 'New' }, existingCandidates: existing,
+    candidate: { id: 2, name: 'New' },
+    existingCandidates: [{ id: 1, name: 'Existing' }],
     async persistCandidates(next) { persisted = next },
-    async writePrivateCv() { throw new Error('private storage unavailable') },
-    async rollbackCandidates(previous) { persisted = previous },
+    async writePrivateCv() { throw new Error('connection lost after upload request') },
   })
-  assert.equal(result.ok, false); assert.equal(result.rolledBack, true); assert.deepEqual(persisted, existing)
+  assert.equal(result.ok, false)
+  assert.equal(result.candidateSaved, true)
+  assert.equal(result.cvSaved, false)
+  assert.equal(persisted[0].id, 2)
 })
+
 test('candidate persistence failure prevents CV upload', async () => {
   let uploadCalled = false
   const result = await persistCandidateWithPrivateCv({
@@ -157,12 +172,4 @@ test('candidate persistence failure prevents CV upload', async () => {
     async writePrivateCv() { uploadCalled = true }, async rollbackCandidates() {},
   })
   assert.equal(result.ok, false); assert.equal(result.candidateSaved, false); assert.equal(uploadCalled, false)
-})
-test('failed candidate rollback is surfaced as a partial save', async () => {
-  const result = await persistCandidateWithPrivateCv({
-    candidate: { id: 2 }, existingCandidates: [],
-    async persistCandidates() {}, async writePrivateCv() { throw new Error('storage unavailable') },
-    async rollbackCandidates() { throw new Error('rollback unavailable') },
-  })
-  assert.equal(result.ok, false); assert.equal(result.candidateSaved, true); assert.equal(result.rolledBack, false)
 })

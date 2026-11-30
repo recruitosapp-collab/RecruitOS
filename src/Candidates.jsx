@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 import { updateDocumentRetention } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
+import CandidateIntake from './CandidateIntake'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
@@ -26,7 +27,7 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, vendors = [], recruiters = [], documents = [], setDocuments, user }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, vendors = [], recruiters = [], documents = [], setDocuments, user, persistCandidates }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [page, setPage] = useState(1)
@@ -38,81 +39,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [submissionOpen, setSubmissionOpen] = useState(false)
   const [submissionForm, setSubmissionForm] = useState({ requirementId: '', notes: '' })
   const [retentionError, setRetentionError] = useState('')
-  const [bulkRows, setBulkRows] = useState([])
-  const [bulkHeaders, setBulkHeaders] = useState([])
-  const [bulkError, setBulkError] = useState('')
-  const [bulkOpen, setBulkOpen] = useState(false)
-  const [cvNotice, setCvNotice] = useState('')
 
-  const parseCsv = (input) => {
-    const rows = []
-    let row = [], cell = '', quoted = false
-    for (let i = 0; i < input.length; i += 1) {
-      const char = input[i]
-      if (char === '"' && quoted && input[i + 1] === '"') { cell += '"'; i += 1 }
-      else if (char === '"') quoted = !quoted
-      else if (char === ',' && !quoted) { row.push(cell.trim()); cell = '' }
-      else if ((char === '\n' || char === '\r') && !quoted) {
-        if (char === '\r' && input[i + 1] === '\n') i += 1
-        row.push(cell.trim()); if (row.some(Boolean)) rows.push(row)
-        row = []; cell = ''
-      } else cell += char
-    }
-    row.push(cell.trim()); if (row.some(Boolean)) rows.push(row)
-    return rows
-  }
-  const normalizeHeader = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-  const importCsv = async (file) => {
-    setBulkError('')
-    try {
-      if (!file || !/\.csv$/i.test(file.name)) throw new Error('Please select a CSV file. Excel files are not enabled in this build yet.')
-      const matrix = parseCsv(await file.text())
-      if (matrix.length < 2) throw new Error('CSV must contain a header row and at least one candidate.')
-      const headers = matrix[0]
-      const aliases = { name: ['name','fullname','candidate','candidatename'], email: ['email','workemail'], phone: ['phone','mobile','contact'], role: ['role','targetrole','position','jobtitle'], location: ['location','city'], experience: ['experience','yearsofexperience','totalexperience'], skills: ['skills','keyskills'], source: ['source','candidatesource'] }
-      const indexes = Object.fromEntries(Object.entries(aliases).map(([key, names]) => [key, headers.findIndex((h) => names.includes(normalizeHeader(h)))]))
-      if (indexes.name < 0) throw new Error('A Name / Full Name column is required.')
-      const rows = matrix.slice(1).map((cells, index) => {
-        const value = (key) => indexes[key] >= 0 ? (cells[indexes[key]] || '') : ''
-        const name = value('name')
-        const email = value('email')
-        const phone = value('phone')
-        const duplicate = candidates.find((person) => (email && (person.email || '').toLowerCase() === email.toLowerCase()) || (phone && (person.phone || '').replace(/\D/g, '') === phone.replace(/\D/g, '')))
-        const internalDuplicate = matrix.slice(1, index).some((prior) => {
-          const priorEmail = indexes.email >= 0 ? prior[indexes.email] : ''
-          const priorPhone = indexes.phone >= 0 ? prior[indexes.phone] : ''
-          return (email && priorEmail && priorEmail.toLowerCase() === email.toLowerCase()) || (phone && priorPhone && priorPhone.replace(/\D/g, '') === phone.replace(/\D/g, ''))
-        })
-        return { rowNumber: index + 2, name, email, phone, role: value('role'), location: value('location'), experience: value('experience'), skills: value('skills'), source: value('source') || 'Bulk import', error: !name ? 'Name is required' : !email && !phone ? 'Email or phone is required' : duplicate ? 'Possible existing candidate: ' + duplicate.name : internalDuplicate ? 'Duplicate within this file' : '', selected: true }
-      })
-      setBulkHeaders(headers); setBulkRows(rows); setBulkOpen(true)
-    } catch (error) { setBulkError(error.message || 'Could not read this CSV file.') }
-  }
-  const commitBulkImport = () => {
-    const accepted = bulkRows.filter((row) => row.selected && !row.error)
-    if (!accepted.length) return
-    const at = isoNow()
-    const records = accepted.reduce((all, row, index) => { const recordCode = nextRecordCode([...candidates, ...all], 'CND'); return [...all, { ...blankCandidate, ...row, id: timestampNow() + index, recordCode, skills: row.skills.split(',').map((item) => item.trim()).filter(Boolean), workHistory: [], education: [], activities: [{ id: 'ACT-' + (timestampNow() + index), action: 'Candidate imported from CSV', details: 'Bulk candidate intake', at }], createdAt: at, updatedAt: at }] }, [])
-    setCandidates((items) => [...records, ...items])
-    setBulkRows([]); setBulkOpen(false)
-    setCvNotice(accepted.length + ' candidates imported. ' + (bulkRows.length - accepted.length) + ' invalid or skipped rows were not imported.')
-  }
-  const handleCvFile = async (file) => {
-    if (!file) return
-    if (!/\.txt$/i.test(file.name)) {
-      setCvNotice('CV file selected: ' + file.name + '. PDF/DOCX text extraction is not enabled yet; no candidate was saved. Please use the manual form until the document parser is connected.')
-      return
-    }
-    const text = await file.text()
-    const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || ''
-    const phone = text.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/)?.[0] || ''
-    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    const name = lines.find((line) => line.length > 2 && line.length < 60 && !/@|\d{5}/.test(line)) || ''
-    setEditing(null)
-    setForm({ ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND'), name, email, phone, workHistoryText: text.slice(0, 5000), source: 'CV upload' })
-    setCvNotice('Text CV parsed into a draft. Review and correct every field before saving; the original file is not yet stored.')
-    setFormOpen(true)
-  }
 
   const counts = useMemo(() => ({
     total: candidates.length,
@@ -236,13 +163,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
           <div className="candidate-heading">
             <div><h2>Candidate directory</h2><p>Profiles and progress across your talent pipeline.</p></div>
             <div className="candidate-intake-actions">
-              <label className="secondary-button">Upload CV<input type="file" accept=".txt,.pdf,.doc,.docx" hidden onChange={(event) => handleCvFile(event.target.files?.[0])} /></label>
-              <label className="secondary-button">Bulk CSV<input type="file" accept=".csv" hidden onChange={(event) => importCsv(event.target.files?.[0])} /></label>
+              <CandidateIntake candidates={candidates} setCandidates={setCandidates} persistCandidates={persistCandidates} setSelectedId={setSelectedId} setDocuments={setDocuments} user={user} />
               <button className="primary-button" onClick={() => openForm()}>＋ Add candidate</button>
             </div>
           </div>
-          {cvNotice && <div className="document-info" role="status">{cvNotice}<button className="text-button" onClick={() => setCvNotice('')}>Dismiss</button></div>}
-          {bulkError && <div className="document-error" role="alert">{bulkError}</div>}
           <div className="candidate-filters">
             <label className="candidate-search"><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="Search name, role, skills or location" /></label>
             <select aria-label="Filter candidates by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value) }}>
@@ -294,7 +218,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         </aside>
       </div>
 
-      {bulkOpen && <div className="crm-modal-backdrop"><section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title"><div className="candidate-heading"><div><h2 id="bulk-import-title">Review bulk candidate import</h2><p>{bulkRows.filter((row) => row.selected && !row.error).length} valid rows ready · {bulkRows.filter((row) => row.error).length} rows need attention</p></div><button className="crm-row-action" onClick={() => setBulkOpen(false)} aria-label="Close">×</button></div><div className="table-wrap"><table className="candidates-table"><thead><tr><th>IMPORT</th><th>ROW</th><th>NAME</th><th>EMAIL / PHONE</th><th>ROLE</th><th>VALIDATION</th></tr></thead><tbody>{bulkRows.map((row, index) => <tr key={row.rowNumber}><td><input type="checkbox" checked={row.selected} disabled={!!row.error} onChange={(event) => setBulkRows((items) => items.map((item, i) => i === index ? { ...item, selected: event.target.checked } : item))} /></td><td>{row.rowNumber}</td><td>{row.name || '—'}</td><td>{row.email || row.phone || '—'}</td><td>{row.role || '—'}</td><td>{row.error || 'Ready'}</td></tr>)}</tbody></table></div><div className="crm-form-actions"><button className="secondary-button" onClick={() => setBulkOpen(false)}>Cancel</button><button className="primary-button" onClick={commitBulkImport} disabled={!bulkRows.some((row) => row.selected && !row.error)}>Import valid rows</button></div></section></div>}
+
       {formOpen && (
         <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false) }}>
           <section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="candidate-form-title">
@@ -312,7 +236,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
                 <label>Location<input value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} /></label>
                 <label>Experience<input value={form.experience} onChange={(event) => setForm({ ...form, experience: event.target.value })} placeholder="e.g. 5 years" /></label>
                 <label>Pipeline status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option></select></label>
-                <label>Candidate source<select value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}><option>Referral</option><option>LinkedIn</option><option>Job board</option><option>Careers page</option><option>Direct</option><option>Vendor</option><option>Other</option></select></label>
+                <label>Candidate source<select value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}><option>Referral</option><option>LinkedIn</option><option>Job board</option><option>Careers page</option><option>Direct</option><option>Vendor</option><option>Other</option><option>CV upload</option><option>Bulk import</option></select></label>
                 <label>Assigned recruiter<select value={form.recruiterId || ''} onChange={(event) => { const recruiter = recruiters.find((item) => String(item.id) === event.target.value); setForm({ ...form, recruiterId: recruiter?.id || '', recruiter: recruiter?.name || '' }) }}><option value="">Unassigned</option>{recruiters.filter((item) => item.status === 'Active' || String(item.id) === String(form.recruiterId)).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email || item.specialty || 'Recruiter'}</option>)}</select></label>
                 <label>Source vendor<select value={form.vendorId || ''} onChange={(event) => { const vendor = vendors.find((item) => String(item.id) === event.target.value); setForm({ ...form, vendorId: vendor?.id || '', vendorName: vendor?.name || '', source: vendor ? 'Vendor' : form.source }) }}><option value="">No vendor</option>{vendors.filter((vendor) => vendor.status === 'Active' || String(vendor.id) === String(form.vendorId)).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name} · {vendor.recordCode || 'Vendor'}</option>)}</select></label>
                 <label>Consent status<select value={form.consentStatus || 'Not captured'} onChange={(event) => setForm({ ...form, consentStatus: event.target.value, consentDate: event.target.value === 'Captured' ? (form.consentDate || new Date().toISOString().slice(0, 10)) : form.consentDate })}><option>Not captured</option><option>Captured</option><option>Withdrawn</option></select></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} onChange={(event) => setForm({ ...form, consentDate: event.target.value })} /></label>}<label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label><label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>

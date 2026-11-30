@@ -368,3 +368,152 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 .invoice-status{text-transform:capitalize}
 
 .auth-mode-switch{display:block;width:100%;margin:14px 0 0;padding:8px;border:0;background:transparent;color:#3764db;font-size:12px;font-weight:600;text-align:center;cursor:pointer}.auth-mode-switch:hover{text-decoration:underline}
+
+/* Review-first candidate CV and bulk intake */
+.candidate-intake-actions,
+.candidate-intake-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.candidate-intake-tools .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.candidate-intake-modal {
+  width: min(980px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+}
+.candidate-bulk-modal {
+  width: min(1500px, 98vw);
+}
+.candidate-intake-review-note,
+.candidate-intake-consent-note {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.candidate-intake-field-warning {
+  display: inline-block;
+  margin-left: 7px;
+  color: #9a5b00;
+  font-size: 11px;
+  font-weight: 700;
+}
+.candidate-intake-evidence {
+  display: block;
+  margin-top: 5px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.candidate-intake-source-preview {
+  margin: 12px 0;
+  border: 1px solid #dbe3ef;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.candidate-intake-source-preview summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.candidate-intake-source-preview pre {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: #475569;
+}
+.candidate-intake-mapping {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.candidate-intake-mapping label,
+.candidate-intake-preview-table details label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+.candidate-intake-mapping select {
+  width: 100%;
+  min-width: 0;
+}
+.candidate-intake-import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 10px 0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+.candidate-intake-preview-wrap {
+  max-height: 440px;
+  overflow: auto;
+}
+.candidate-intake-preview-table {
+  min-width: 1160px;
+}
+.candidate-intake-preview-table td {
+  vertical-align: top;
+}
+.candidate-intake-preview-table td input:not([type="checkbox"]),
+.candidate-intake-preview-table td textarea {
+  width: 100%;
+  min-width: 105px;
+  padding: 7px 8px;
+  border: 1px solid #dbe3ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #18243a;
+  font-size: 12px;
+}
+.candidate-intake-preview-table td input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+.candidate-intake-preview-table details {
+  min-width: 180px;
+  margin-top: 6px;
+}
+.candidate-intake-preview-table details summary {
+  cursor: pointer;
+  color: #475569;
+  font-size: 11px;
+}
+.candidate-intake-preview-table details textarea {
+  margin-top: 6px;
+}
+.candidate-intake-row-error,
+.candidate-intake-row-warning,
+.candidate-intake-row-ready {
+  display: block;
+  max-width: 320px;
+  margin: 2px 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.candidate-intake-row-error { color: #b42318; }
+.candidate-intake-row-warning { color: #9a5b00; }
+.candidate-intake-row-ready { color: #137547; font-weight: 700; }
+@media (max-width: 760px) {
+  .candidate-intake-mapping { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .candidate-intake-actions { align-items: flex-start; }
+  .candidate-intake-modal { width: 96vw; padding: 16px; }
+}
