@@ -262,7 +262,7 @@ test('Preview documents require a separate document encryption key', () => {
   const ready = resolveEnabledRouteConfig({
     pathname: '/api/documents',
     method: 'GET',
-    env: { ...env, RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY: 'preview-document-key' },
+    env: { ...env, RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') },
     isPreview: true,
   });
   assert.equal(ready.ready, true);
@@ -825,4 +825,34 @@ test('Preview document routes validate the Preview encryption key, not the Produ
   });
   assert.equal(config.ready, false);
   assert.ok(config.invalidBindings.includes('RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY'));
+});
+
+
+test('document encryption keys reject noncanonical Base64 pad bits in Production and Preview', () => {
+  const nonCanonicalKey = 'A'.repeat(42) + 'B=';
+
+  const production = resolveEnabledRouteConfig({
+    pathname: '/api/documents',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: nonCanonicalKey,
+    }),
+  });
+  assert.equal(production.ready, false);
+  assert.ok(production.invalidBindings.includes('RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
+
+  const preview = resolveEnabledRouteConfig({
+    pathname: '/api/documents',
+    method: 'POST',
+    isPreview: true,
+    env: {
+      RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY: nonCanonicalKey,
+    },
+  });
+  assert.equal(preview.ready, false);
+  assert.ok(preview.invalidBindings.includes('RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY'));
 });
