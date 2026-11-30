@@ -1,6 +1,6 @@
 # RecruitOS Continuous Execution Handoff
 
-Last verified: 2026-11-30 21:20 IST (Asia/Kolkata)
+Last verified: 2026-11-30 21:26 IST (Asia/Kolkata)
 Scope: RecruitOS only
 Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
@@ -72,6 +72,12 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 5. Run focused Candidate Intake tests, then full `npm test`, `npm run build` and `npm run lint` locally when a checkout is available. Do not spend Actions quota on blind retries.
 6. Keep PR #285 Draft until full checks complete. Verify document/interview workflows only in an isolated environment; keep Collections limited to issued invoices.
 
+## Latest CI verification
+
+- After the parser review/test commits and handoff refresh, automatic PR checks for head `a895e6549ce5bc0aae0c4616f656d0b58fd94a7c` ran as RecruitOS CI #813 and Quality checks #1412.
+- Both jobs completed with failure before any steps: `verify` and `checks` each returned `steps=[]`, `logs_url=null`; log retrieval returned Azure `BlobNotFound`. These are GitHub Actions artifact/log infrastructure failures, not evidence of source test failures or passes.
+- No manual rerun was performed. The next handoff-only update uses `[skip ci]` to conserve Actions quota.
+ 
 ## Safety gates
 
 - Do not apply migrations or write to the shared Supabase project.
