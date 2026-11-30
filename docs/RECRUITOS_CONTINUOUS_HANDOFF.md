@@ -46,15 +46,14 @@ Base: `codex/billing-preview-draft-catalogue-clean-20261130`
 
 ## Next priorities
 
-1. Wire the existing tenant-locked `recruitos_billing_read` RPC into the Worker Billing read route and add a tenant-scoped published-plan catalogue read projection that returns immutable `planVersionId` values. Keep checkout disabled until published versions exist.
-2. Add a Platform Admin global plan catalogue workflow: draft, validate, publish immutable version, audit actor/reason, and never publish commercial values without explicit business approval.
-3. Add a tenant-scoped Cashfree order-status read projection so the return page can show the exact order's pending/paid/failed state without mutating payment state. Continue to treat only signed webhooks as payment authority.
-4. Reconcile invoice/payment registry and refund-ledger candidate branches; then implement sandbox-only refund initiation, webhook reconciliation, replay protection, and idempotent ledger reversal.
-5. Port Node/Ollama durable reservation/settlement without weakening current tenant and idempotency guarantees.
-6. Implement candidate CV analysis/matching only after server-side record binding, candidate consent, redaction, retention controls, and reviewer approval are complete. Track issue #281 without using shared-Preview write tests.
-7. Design AI voice/video interview routes only with explicit participant consent, retention/deletion controls, and tenant-scoped recording access.
-8. Run focused local Node tests, full test/build/lint when available, and chronological disposable-PostgreSQL replay/rollback. Do not use shared stable Preview for write-capable E2E.
-9. Only after release evidence is complete, plan a separate Worker cutover/rollback review. Do not remove Render in this workstream without a verified rollback path.
+1. Add the Platform Admin global plan catalogue workflow: draft, validate, publish immutable versions, and audit actor/reason. Publishing must remain blocked until an explicit business-owner approval record is verified; do not seed or publish the current proposed prices, limits, or credit quantities.
+2. Add a tenant-scoped Cashfree order-status read projection so the return page can show the exact order's pending/paid/failed state without mutating payment state. Continue to treat only signed webhooks as payment authority.
+3. Reconcile invoice/payment registry and refund-ledger candidate branches; then implement sandbox-only refund initiation, webhook reconciliation, replay protection, and idempotent ledger reversal.
+4. Port Node/Ollama durable reservation/settlement without weakening current tenant and idempotency guarantees.
+5. Implement candidate CV analysis/matching only after server-side record binding, candidate consent, redaction, retention controls, and reviewer approval are complete. Track issue #281 without using shared-Preview write tests.
+6. Design AI voice/video interview routes only with explicit participant consent, retention/deletion controls, and tenant-scoped recording access.
+7. Run focused local Node tests, full test/build/lint when available, and chronological disposable-PostgreSQL replay/rollback. Do not use shared stable Preview for write-capable E2E.
+8. Only after release evidence is complete, plan a separate Worker cutover/rollback review. Do not remove Render in this workstream without a verified rollback path.
 
 ## Latest review evidence
 
@@ -72,3 +71,52 @@ Base: `codex/billing-preview-draft-catalogue-clean-20261130`
 - Never copy Preview data into Production or mutate Production.
 - Never export passwords, session tokens, API secrets, or another tenant's data.
 - No real payments. Cashfree remains sandbox-only and fail-closed when configuration or published plan versions are absent.
+
+
+## Durable billing read and published-plan projection (2026-11-30)
+
+Current review branch: `codex/billing-durable-read-projection-20261130-r1`
+
+Base: PR #286 head `6501d7006e942b753e978912dbb8a17d08dab5eb`.
+
+Successor PR: [#287 — Wire tenant-locked billing reads and published plan catalogue](https://github.com/recruitosapp-collab/RecruitOS/pull/287).
+
+### Implemented
+
+- Worker subscription reads now call the existing owner-locked `recruitos_billing_read` RPC after durable subscription-expiry reconciliation. The AI ledger read route uses the same bounded projection instead of reading the full ledger directly.
+- Added `recruitos_billing_plan_catalogue_read(uuid,text)`, which revalidates the current workspace Owner and returns only active, effective, published, public immutable plan versions. The response includes each exact `planVersionId`, version, paise amounts, entitlements, limits/features, trial days and signup availability.
+- Added `plan_versions.is_public` and `signup_enabled`, both defaulting to false, plus publication timestamp/actor/reason and retirement metadata. Published/retired commercial terms are immutable; draft-to-published requires publication metadata.
+- Cashfree order-intent and trial-start RPCs now independently require a public, published, effective, signup-enabled version with publication actor/reason metadata. The Free-plan transition requires a public published zero-price Free version. This prevents bypassing the catalogue read by submitting a hidden version ID directly.
+- Trial and Free-plan mutation routes use tenant-pinned idempotent RPCs and require a stable idempotency key plus immutable plan-version ID. Trial/Free duplicate RPC responses replay their original event result rather than a later mutable subscription snapshot.
+- Billing UI uses proposed plans only while the published catalogue is empty. Published plans are rendered from immutable database versions; checkout requires the selected version to be signup-enabled, have a positive configured interval price, and have the Cashfree sandbox provider ready.
+- Legacy workspace settings are now read only for invoice display compatibility. Subscription and AI-ledger data no longer use the legacy settings projection. Invoice/payment registry reconciliation remains outstanding.
+- No plan rows, prices, credit quantities or commercial approvals were seeded or published.
+
+### Exact commits
+
+- `fd6204bf71ee1d5719b38bb4d0fc079ed7a04a58` — tenant-bound billing and plan-catalogue repository methods.
+- `da5bb111ababade95144d7ffe0d5b48dc49d4664` — immutable published-plan catalogue migration.
+- `cbe83aeb75a84737e74b5fef717ffa3e9663e3b0` — durable Worker billing reads and subscription mutations.
+- `2e51e510b8430173809e11a3a5d12dff7aae24a1` — separate draft proposals from published checkout versions.
+- `67cdabc78954913f9cdb90d738d4a9ccb3e21429` — Worker billing route regression coverage.
+- `717d058965db8f4024a07386707005140280d4b4` — repository and migration tests.
+- `b56974c95a5aa11827681cb78845b0012404d650` — enforce publication/signup policy inside trial and Cashfree RPCs.
+- `5676d5a9b2bef9ba39dc3cdc77b5ff228821373b` — stable idempotent subscription replay results.
+- `3b19757a2a725c2915f1a41fbe27be911e76fe8a` and `c7800f33c6dab691ed100edd6dd9071855c07164` — additional regression assertions.
+- `99a62de4877c8a53acad3ace74aff56ff5dc037c` — remove obsolete route crypto dependency.
+- `53d3634d62ec7fa1a5feb715ea994ff921fe8793` — distinguish published prices and unavailable billing intervals in the UI.
+
+### Focused verification
+
+- JavaScript syntax parsing passed for `aiCreditRepository.js`, `billingReadRoutes.js`, `billingReadRoutes.test.js`, and `billingReadProjection.test.js`.
+- An isolated V8 harness executed the repository methods for `recruitos_billing_read`, `recruitos_billing_plan_catalogue_read`, `recruitos_subscription_reconcile_expiry`, and `recruitos_subscription_start_trial`; tenant/actor payloads and paise-to-INR mapping were verified.
+- An isolated V8 Worker-route harness exercised the owner-authenticated subscription read; it returned the durable plan/subscription, draft proposal metadata, legacy invoices only, and `checkoutAvailable=false` with no published versions.
+- Focused source-contract checks: 14/14 passed.
+- Node's actual test runner, Vite build, oxlint, GitHub Actions execution, PostgreSQL migration replay/rollback, and authenticated Preview E2E were not run. The repository's earlier Actions runs #807/#810 and #1406/#1409 had no executable steps/logs; no rerun was started to conserve quota.
+
+### Remaining blockers and safety
+
+- PR #287 is a Draft successor to #286; do not merge before the migration chain is replayed in disposable PostgreSQL and the repository's real Node tests/build/lint run.
+- No business-owner approval record exists. The catalogue read is empty by default and checkout remains unavailable until a separately reviewed Platform Admin publication workflow verifies explicit approval.
+- Stable Preview shares Supabase with Production. No write-capable Preview E2E or DB-writing deployment is permitted until genuine Preview DB isolation and tenant isolation are proven.
+- No migration was applied, no Production/Preview data was modified, no deployment or secret change occurred, and no Cashfree/Gemini provider request or payment was made. All billing, Cashfree and Gemini Worker flags remain default-off.
