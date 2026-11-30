@@ -18,8 +18,8 @@ function boundedText(value, maximum) {
 
 function redactedProfileText(value, maximum) {
   return boundedText(value, maximum)
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[redacted]')
-    .replace(/(?:\\+?\\d[\\d\\s().-]{6,}\\d)/g, '[redacted]')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted]')
+    .replace(/(?:\+?\d[\d\s().-]{6,}\d)/g, '[redacted]')
 }
 
 function candidateConsentError(candidate, today) {
