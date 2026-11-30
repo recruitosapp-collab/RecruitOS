@@ -172,3 +172,7 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Review branch remains codex/platform-foundation-migration-ledger-reconcile-20261130, based directly on canonical codex/recruitos-clean-consolidation-20261129; canonical remains unchanged.
 - Cloudflare inventory also contains recruitos-cutover-pr188-20261128-run11 and recruitos-cutover-staging-20261128-r11. Only their existence was inventoried; their code, configuration, data and rollback value have not yet been audited. Preserve both; do not delete until that audit is recorded.
 - Latest live Worker settings confirm Preview auth/workspace/health flags are enabled while Preview and Production use the same Supabase project URL. Tenant IDs differ but do not prove database isolation. No write-capable Preview test or flag change was performed.
+
+### Preview tenant-reference configuration detail
+- Stable Preview binding RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE is true. A distinct RECRUITOS_PREVIEW_TENANT_ID is configured, and the Preview setup-token and Supabase-secret bindings are present; secret values were not read.
+- The Preview Supabase URL still equals Production SUPABASE_URL. The tenant-reference requirement and distinct tenant UUID do not create database isolation; write-capable testing remains blocked.
