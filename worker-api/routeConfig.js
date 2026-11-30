@@ -154,6 +154,7 @@ function backupReadMethods(path) {
 function cashfreeMethods(path) {
   const methods = {
     '/api/billing/cashfree/checkout': ['POST'],
+    '/api/billing/cashfree/verify': ['POST'],
     '/api/billing/cashfree/ai-topups': ['POST'],
     '/api/billing/cashfree/webhook': ['POST'],
   };

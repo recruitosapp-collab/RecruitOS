@@ -118,6 +118,30 @@ export function createCashfreeSandboxProvider({
       return { paymentSessionId, providerOrderId };
     },
 
+    async getPaymentsForOrder({ orderId } = {}) {
+      if (!ready) {
+        throw Object.assign(new Error('Cashfree sandbox is not configured.'), {
+          status: 503,
+          code: 'CASHFREE_NOT_CONFIGURED',
+        });
+      }
+      const safeOrderId = String(orderId || '').trim();
+      if (!/^rco_[0-9a-f-]{36}$/i.test(safeOrderId)) {
+        throw Object.assign(new Error('Cashfree order ID is invalid.'), {
+          status: 400,
+          code: 'INVALID_CASHFREE_ORDER_ID',
+        });
+      }
+      const payments = await request('/orders/' + encodeURIComponent(safeOrderId) + '/payments');
+      if (!Array.isArray(payments) || payments.length > 100) {
+        throw Object.assign(new Error('Cashfree returned an invalid payments list.'), {
+          status: 502,
+          code: 'CASHFREE_PAYMENTS_RESPONSE_INVALID',
+        });
+      }
+      return payments;
+    },
+
     async verifyWebhook(headers, rawBody) {
       if (!ready || typeof rawBody !== 'string') return false;
       const signature = String(headers?.get?.('x-webhook-signature') || '').trim();

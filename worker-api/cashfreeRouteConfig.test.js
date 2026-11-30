@@ -17,7 +17,7 @@ const sandbox = {
 const flag = 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED';
 
 test('checkout and top-up stay reserved while the disabled Worker webhook retains Node parity', () => {
-  for (const pathname of ['/api/billing/cashfree/checkout', '/api/billing/cashfree/ai-topups']) {
+  for (const pathname of ['/api/billing/cashfree/checkout', '/api/billing/cashfree/verify', '/api/billing/cashfree/ai-topups']) {
     const result = resolveEnabledRouteConfig({ pathname, method: 'POST', env: prod });
     assert.equal(result.group, 'cashfree-billing');
     assert.equal(result.enabled, false);
@@ -84,6 +84,8 @@ test('Cashfree route family exposes only its explicit methods and rejects nested
   const env = { ...prod, ...sandbox, [flag]: 'true' };
   for (const [pathname, method, allowed] of [
     ['/api/billing/cashfree/checkout', 'POST', true],
+    ['/api/billing/cashfree/verify', 'POST', true],
+    ['/api/billing/cashfree/verify', 'GET', false],
     ['/api/billing/cashfree/ai-topups', 'POST', true],
     ['/api/billing/cashfree/webhook', 'POST', true],
     ['/api/billing/cashfree/checkout', 'GET', false],

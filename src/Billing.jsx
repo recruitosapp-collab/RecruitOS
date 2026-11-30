@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0))
+const PLAN_VERSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const newCheckoutAttemptKey = () => typeof window.crypto?.randomUUID === 'function' ? `checkout-${window.crypto.randomUUID()}` : ''
 
 function loadCashfreeSdk() {
   if (window.Cashfree) return Promise.resolve()
@@ -30,9 +32,12 @@ export default function Billing({ user }) {
   const [busy, setBusy] = useState(Boolean(returnOrderId))
   const [message, setMessage] = useState(returnOrderId ? 'Verifying your payment with Cashfree…' : '')
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
+  const [checkoutAttemptKey, setCheckoutAttemptKey] = useState(newCheckoutAttemptKey)
 
   const plans = data?.publicPlans || []
   const selectedPlan = plans.find((plan) => plan.id === planId)
+  const planVersionId = typeof selectedPlan?.planVersionId === 'string' && PLAN_VERSION_ID.test(selectedPlan.planVersionId) ? selectedPlan.planVersionId : ''
+  const checkoutReady = checkoutAvailable && Boolean(planVersionId) && Boolean(checkoutAttemptKey)
   const subtotal = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
   const gst = Math.round(subtotal * 0.18)
   const total = subtotal + gst
@@ -63,9 +68,9 @@ export default function Billing({ user }) {
   useEffect(() => {
     const orderId = returnOrderId
     if (!orderId) return
-    fetch('/api/billing/subscription', {
+    fetch('/api/billing/cashfree/verify', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'verify_checkout', orderId }),
+      body: JSON.stringify({ orderId }),
     }).then(async (response) => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Payment verification failed.')
@@ -76,6 +81,10 @@ export default function Billing({ user }) {
   }, [returnOrderId])
 
   const startCheckout = async () => {
+    if (!checkoutReady) {
+      setMessage('Checkout is disabled until this draft plan has an active published plan version and Cashfree sandbox is configured.')
+      return
+    }
     if (!/^\+?[6-9]\d{9,12}$/.test(phone.trim().replace(/[\s-]/g, ''))) {
       setMessage('Enter a valid mobile number for Cashfree checkout.')
       return
@@ -83,14 +92,15 @@ export default function Billing({ user }) {
     setBusy(true)
     setMessage('')
     try {
-      const response = await fetch('/api/billing/subscription', {
+      const response = await fetch('/api/billing/cashfree/checkout', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'start_checkout', planId, billingInterval: interval, customerPhone: phone.trim() }),
+        body: JSON.stringify({ planVersionId, billingInterval: interval, idempotencyKey: checkoutAttemptKey, customerPhone: phone.trim().replace(/[^\d]/g, '') }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not start checkout.')
-        await loadCashfreeSdk()
-      const cashfree = window.Cashfree({ mode: result.mode === 'production' ? 'production' : 'sandbox' })
+      if (result.mode !== 'sandbox') throw new Error('Cashfree checkout is not in sandbox mode.')
+      await loadCashfreeSdk()
+      const cashfree = window.Cashfree({ mode: 'sandbox' })
       await cashfree.checkout({ paymentSessionId: result.paymentSessionId, redirectTarget: '_self' })
     } catch (error) {
       setMessage(error.message || 'Checkout could not be started.')
@@ -104,7 +114,7 @@ export default function Billing({ user }) {
     if (!orderId) return
     setBusy(true)
     try {
-      const response = await fetch('/api/billing/subscription', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'verify_checkout', orderId }) })
+      const response = await fetch('/api/billing/cashfree/verify', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId }) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Verification failed.')
       setMessage(result.paid ? 'Payment verified. Subscription active.' : `Still awaiting confirmation: ${result.paymentStatus || 'pending'}.`)
@@ -128,13 +138,13 @@ export default function Billing({ user }) {
     <section className="panel">
       <h2>Choose a plan</h2>
       <div className="billing-interval-switch">
-        <button className={interval === 'monthly' ? 'primary-button' : 'secondary-button'} onClick={() => setIntervalValue('monthly')}>Monthly</button>
-        <button className={interval === 'annual' ? 'primary-button' : 'secondary-button'} onClick={() => setIntervalValue('annual')}>Annual</button>
+        <button className={interval === 'monthly' ? 'primary-button' : 'secondary-button'} onClick={() => { setIntervalValue('monthly'); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>Monthly</button>
+        <button className={interval === 'annual' ? 'primary-button' : 'secondary-button'} onClick={() => { setIntervalValue('annual'); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>Annual</button>
       </div>
       <div className="billing-plans-grid">
         {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise').map((plan) => {
           const price = Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr)
-          return <button type="button" className={`billing-plan-card ${plan.id === planId ? 'selected' : ''}`} key={plan.id} onClick={() => setPlanId(plan.id)}>
+          return <button type="button" className={`billing-plan-card ${plan.id === planId ? 'selected' : ''}`} key={plan.id} onClick={() => { setPlanId(plan.id); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>
             <strong>{plan.name}</strong><span className="billing-plan-price">{money(price)} <small>/ {interval === 'annual' ? 'year' : 'month'}</small></span>
             <small>{plan.limits?.seats ?? 'Unlimited'} seats · {plan.limits?.activeJobs ?? 'Unlimited'} active jobs</small>
             <small>{Number(plan.includedAiCredits || 0).toLocaleString('en-IN')} AI credits / month</small>
@@ -149,8 +159,8 @@ export default function Billing({ user }) {
       <label className="billing-phone-label">Mobile number for payment
         <input inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="10-digit mobile number" />
       </label>
-      <button className="primary-button" disabled={busy || !checkoutAvailable} onClick={startCheckout}>{busy ? 'Please wait…' : checkoutAvailable ? 'Proceed to secure payment' : 'Payments not configured yet'}</button>
-      {!checkoutAvailable && <p className="muted-text">Checkout will be enabled once Cashfree sandbox credentials are configured on the API server.</p>}
+      <button className="primary-button" disabled={busy || !checkoutReady} onClick={startCheckout}>{busy ? 'Please wait…' : checkoutReady ? 'Proceed to secure payment' : 'Published plan required'}</button>
+      {!checkoutReady && <p className="muted-text">{!checkoutAvailable ? 'Cashfree sandbox credentials are not configured on the API server.' : !planVersionId ? 'These are draft prices only. Checkout remains disabled until the billing API provides an active published plan version.' : 'Secure checkout is unavailable in this browser.'}</p>}
       <p className="muted-text">Prices shown are draft plan prices. GST is calculated at 18%. Payment is verified server-side before the subscription activates.</p>
       {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Verify payment again</button>}
     </section>

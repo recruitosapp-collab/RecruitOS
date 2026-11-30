@@ -2,6 +2,7 @@ import { validateCashfreeWebhookEvent } from '../shared/cashfreeWebhook.js'
 
 const CHECKOUT_PATH = '/api/billing/cashfree/checkout';
 const TOPUP_PATH = '/api/billing/cashfree/ai-topups';
+const VERIFY_PATH = '/api/billing/cashfree/verify';
 const WEBHOOK_PATH = '/api/billing/cashfree/webhook';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_CHECKOUT_BODY = 16_000;
@@ -110,6 +111,15 @@ function validIdempotencyKey(value) {
   return typeof value === 'string' && /^[A-Za-z0-9._:-]{8,128}$/.test(value);
 }
 
+function amountToPaise(value) {
+  const amount = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const scaled = amount * 100;
+  const paise = Math.round(scaled);
+  if (!Number.isSafeInteger(paise) || Math.abs(scaled - paise) > 0.000001) return null;
+  return paise;
+}
+
 async function createCheckout(request, {
   sessions, stores, repository, provider, tenantId, now, topup = false,
 }) {
@@ -213,6 +223,148 @@ async function createCheckout(request, {
   }, intent.duplicate === true ? 200 : 201);
 }
 
+async function verifyCheckout(request, {
+  sessions, stores, repository, provider, tenantId, now,
+}) {
+  const url = new URL(request.url);
+  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  if (!sameOrigin(request, url)) return json({ error: 'A same-origin request is required.' }, 403);
+  if (!provider?.ready || provider.mode !== 'sandbox' || typeof provider.getPaymentsForOrder !== 'function') {
+    return json({ error: 'Cashfree sandbox payment verification is not configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
+  }
+
+  const auth = await authenticateOwner(request, { sessions, stores, repository, now });
+  if (auth.response) return auth.response;
+  const parsed = await readJson(request, MAX_CHECKOUT_BODY);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value;
+  if (Object.keys(input).some((key) => key !== 'orderId')) {
+    return json({ error: 'Only the server-issued order ID may be supplied for verification.' }, 400);
+  }
+  const orderId = typeof input.orderId === 'string' ? input.orderId.trim() : '';
+  if (!/^rco_[0-9a-f-]{36}$/i.test(orderId)) {
+    return json({ error: 'Cashfree order ID is invalid.' }, 400);
+  }
+  if (!UUID.test(String(tenantId || ''))) {
+    return json({ error: 'Preview tenant binding is unavailable.', code: 'BILLING_TENANT_UNAVAILABLE' }, 503);
+  }
+
+  let resolved;
+  try {
+    resolved = await repository.resolveWebhookOrder({ orderId });
+  } catch {
+    return json({ error: 'Cashfree order ownership could not be verified.', code: 'BILLING_ORDER_LOOKUP_UNAVAILABLE' }, 503);
+  }
+  if (!resolved?.found || resolved.orderId !== orderId
+    || String(resolved.tenantId || '').toLowerCase() !== String(tenantId).toLowerCase()
+    || (resolved.orderKind && resolved.orderKind !== 'subscription')) {
+    return json({ error: 'Cashfree order was not found for this workspace.' }, 404);
+  }
+  const expectedAmountPaise = Number(resolved.amountPaise);
+  if (!Number.isSafeInteger(expectedAmountPaise) || expectedAmountPaise <= 0 || resolved.currency !== 'INR') {
+    return json({ error: 'Stored billing intent is invalid.', code: 'BILLING_INTENT_INVALID' }, 503);
+  }
+  if (resolved.status === 'paid') {
+    return json({ ok: true, paid: true, alreadyPaid: true, paymentStatus: 'SUCCESS' });
+  }
+
+  let payments;
+  try {
+    payments = await provider.getPaymentsForOrder({ orderId });
+  } catch {
+    return json({
+      error: 'Cashfree sandbox payment status is temporarily unavailable.',
+      code: 'CASHFREE_PAYMENT_LOOKUP_FAILED',
+    }, 502);
+  }
+  if (!Array.isArray(payments) || payments.length > 100) {
+    return json({ error: 'Cashfree payment response is invalid.', code: 'CASHFREE_PAYMENTS_RESPONSE_INVALID' }, 502);
+  }
+
+  const matching = payments.filter((payment) => payment && typeof payment === 'object'
+    && payment.entity === 'payment' && payment.order_id === orderId);
+  if (!matching.length) return json({ ok: true, paid: false, paymentStatus: 'PENDING' });
+
+  const successful = matching.filter((payment) => payment.payment_status === 'SUCCESS');
+  if (successful.length > 1) {
+    return json({ error: 'Multiple successful payments require manual reconciliation.', code: 'CASHFREE_MULTIPLE_SUCCESS_PAYMENTS' }, 409);
+  }
+  if (!successful.length) {
+    const latest = [...matching].sort((left, right) => {
+      const leftAt = Date.parse(left.payment_completion_time || left.payment_time || '') || 0;
+      const rightAt = Date.parse(right.payment_completion_time || right.payment_time || '') || 0;
+      return rightAt - leftAt;
+    })[0];
+    const knownStatuses = new Set(['PENDING', 'NOT_ATTEMPTED', 'FAILED', 'USER_DROPPED', 'VOID', 'CANCELLED']);
+    return json({
+      ok: true,
+      paid: false,
+      paymentStatus: knownStatuses.has(latest.payment_status) ? latest.payment_status : 'PENDING',
+    });
+  }
+
+  const payment = successful[0];
+  const paymentId = String(payment.cf_payment_id || '').trim();
+  const orderAmountPaise = amountToPaise(payment.order_amount);
+  const paymentAmountPaise = amountToPaise(payment.payment_amount);
+  if (!paymentId || paymentId.length > 128 || /[\r\n]/.test(paymentId)
+    || payment.order_currency !== 'INR' || payment.payment_currency !== 'INR'
+    || orderAmountPaise !== expectedAmountPaise || paymentAmountPaise !== expectedAmountPaise) {
+    return json({ error: 'Cashfree payment does not match the stored INR order amount.', code: 'CASHFREE_PAYMENT_MISMATCH' }, 409);
+  }
+  if (payment.is_captured !== true) {
+    return json({ ok: true, paid: false, paymentStatus: 'PENDING' });
+  }
+
+  let payloadSha256;
+  try {
+    payloadSha256 = await provider.sha256Hex(JSON.stringify({
+      orderId,
+      paymentId,
+      orderAmountPaise,
+      paymentAmountPaise,
+      currency: 'INR',
+      paymentStatus: 'SUCCESS',
+      isCaptured: true,
+    }));
+  } catch {
+    return json({ error: 'Verified payment could not be fingerprinted.', code: 'CASHFREE_PAYMENT_FINGERPRINT_UNAVAILABLE' }, 503);
+  }
+  if (typeof payloadSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(payloadSha256)) {
+    return json({ error: 'Verified payment fingerprint is invalid.', code: 'CASHFREE_PAYMENT_FINGERPRINT_INVALID' }, 503);
+  }
+
+  const providerEventKey = 'cashfree-verify:' + paymentId + ':PAYMENT_SUCCESS';
+  if (providerEventKey.length > 160) {
+    return json({ error: 'Cashfree payment reference is invalid.' }, 502);
+  }
+  let applied;
+  try {
+    applied = await repository.applyPaymentEvent({
+      tenantId: resolved.tenantId,
+      orderId,
+      providerEventKey,
+      eventType: 'PAYMENT_SUCCESS',
+      paymentId,
+      amountPaise: expectedAmountPaise,
+      currency: 'INR',
+      payloadSha256,
+    });
+  } catch {
+    return json({ error: 'Verified payment could not be persisted safely.', code: 'PAYMENT_RECONCILIATION_UNAVAILABLE' }, 503);
+  }
+  if (!applied || applied.ok !== true || applied.orderStatus !== 'paid') {
+    return json({ error: 'Payment reconciliation was not confirmed.', code: 'PAYMENT_RECONCILIATION_UNCONFIRMED' }, 503);
+  }
+  return json({
+    ok: true,
+    paid: true,
+    alreadyPaid: applied.duplicate === true || applied.outcome === 'ignored',
+    paymentStatus: 'SUCCESS',
+    outcome: String(applied.outcome || ''),
+  });
+}
+
 async function handleWebhook(request, { repository, provider }) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!provider?.ready || provider.mode !== 'sandbox') {
@@ -306,6 +458,7 @@ export async function handleCashfreeBillingRoute(request, {
   now = () => Date.now(),
 } = {}) {
   const path = new URL(request.url).pathname;
+  if (path === VERIFY_PATH) return verifyCheckout(request, { sessions, stores, repository, provider, tenantId, now });
   if (path === WEBHOOK_PATH) return handleWebhook(request, { repository, provider });
   if (path === CHECKOUT_PATH) {
     return createCheckout(request, { sessions, stores, repository, provider, tenantId, now });
