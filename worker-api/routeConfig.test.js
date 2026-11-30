@@ -787,3 +787,42 @@ test('backup export is opt-in and requires distinct valid encryption and signing
   assert.equal(missingKey.ready, false);
   assert.ok(missingKey.missingBindings.includes('RECRUITOS_BACKUP_SIGNING_KEY'));
 });
+
+
+test('documents reject malformed encryption keys before entering the Worker handler', () => {
+  const invalid = resolveEnabledRouteConfig({
+    pathname: '/api/documents',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'not-a-32-byte-base64-key',
+    }),
+  });
+  assert.equal(invalid.ready, false);
+  assert.ok(invalid.invalidBindings.includes('RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
+
+  const valid = resolveEnabledRouteConfig({
+    pathname: '/api/documents',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    }),
+  });
+  assert.equal(valid.ready, true);
+});
+
+test('Preview document routes validate the Preview encryption key, not the Production key', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/documents',
+    method: 'POST',
+    isPreview: true,
+    env: {
+      RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY: 'invalid-preview-key',
+    },
+  });
+  assert.equal(config.ready, false);
+  assert.ok(config.invalidBindings.includes('RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY'));
+});

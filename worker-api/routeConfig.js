@@ -365,6 +365,10 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
       invalidBindings.push(supabaseUrlBinding);
     }
   }
+  if (route.group === 'documents') {
+    const encryptionBinding = isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY';
+    if (hasText(env[encryptionBinding]) && !validBase64Key(env[encryptionBinding])) invalidBindings.push(encryptionBinding);
+  }
   if (route.group === 'backup-read') {
     const encryptionBinding = isPreview ? 'RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY' : 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY';
     const signingBinding = isPreview ? 'RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY' : 'RECRUITOS_BACKUP_SIGNING_KEY';
