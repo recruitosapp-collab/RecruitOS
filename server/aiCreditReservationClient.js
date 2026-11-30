@@ -7,6 +7,7 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const DEFAULT_TTL_SECONDS = 900
+const TASKS = new Set(['match', 'jd', 'cv', 'email'])
 const ALLOWED_RESERVATION_KEYS = new Set(['month', 'task', 'generationId', 'actorId', 'ttlSeconds'])
 
 function plainObject(value) {
@@ -72,7 +73,7 @@ export function createAiCreditReservationClient({ tenantId, rpc } = {}) {
       const month = typeof input.month === 'string' ? input.month : ''
       const task = typeof input.task === 'string' ? input.task : ''
       const ttlSeconds = input.ttlSeconds ?? DEFAULT_TTL_SECONDS
-      if (!MONTH.test(month) || month.slice(0, 4) === '0000'
+      if (!MONTH.test(month) || month.slice(0, 4) === '0000' || !TASKS.has(task)
         || !Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 1800) {
         throw new TypeError('AI credit reservation month or TTL is invalid.')
       }
