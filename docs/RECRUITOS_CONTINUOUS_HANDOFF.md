@@ -209,3 +209,18 @@ Parent: PR #294 head `6ec1a1e69db53757f7242618708b67b0683ad213`. This is a selec
 2. Run the full Node test suite, Vite build and oxlint, then replay the existing reservation/FIFO migrations in disposable PostgreSQL with concurrent-generation and two-tenant checks.
 3. Continue AI CV analysis/matching and voice/video interview consent/retention only after the billing reservation and refund contracts are validated. Cashfree refund webhook remains blocked pending the exact official provider payload, status, signature and replay contract.
 4. Keep all Node, Worker and billing flags disabled until isolated database and release gates are evidenced.
+
+
+### Latest execution evidence — 2026-12-01
+
+- Current branch head: `3b4e6f0449f18713997456599de620662ccadae7`; parent release branch is PR #294 head `6ec1a1e69db53757f7242618708b67b0683ad213`.
+- Branch comparison: 10 commits ahead, 0 behind the exact PR #294 head.
+- Focused source-contract review: 15/15 checks passed for explicit cloud tenant binding, reservation RPC wiring, retirement of the post-generation-only RPC, reserve-before-Ollama ordering, duplicate rejection, header/body idempotency, success settlement, failure release, actor UUID validation, unlimited-entitlement null preservation, FIFO bucket compatibility, test presence and handoff state.
+- These are source-contract checks only. A local RecruitOS checkout is not mounted, so the actual Node test runner, Vite build and oxlint were not executed. Disposable PostgreSQL replay/rollback and concurrent multi-instance tests remain pending.
+- No additional SQL migration was copied: the canonical chain already includes `20261129190000`, `20261129191000` and `20261129197000`. No migration was applied.
+- No Preview deployment or write-capable E2E was performed. The current shared Preview/Supabase boundary remains unproven; all feature flags stay unchanged/default-off.
+- No provider request, payment, secret/DNS change, Production/Preview mutation or paid resource was used.
+
+User-only prerequisite before any cloud-backed Node deployment: set a distinct, verified `RECRUITOS_TENANT_ID` for that isolated process. Do not reuse a shared Preview tenant or fall back to the local fixture.
+
+Next: run the focused Node tests and full build/lint in a complete checkout; then disposable PostgreSQL replay/rollback and concurrent two-tenant reservation tests. Continue CV/matching and voice/video consent only after these ledger/refund contracts pass. Cashfree refund webhook remains blocked until the exact current official payload, status, signature and replay contract is verified.
