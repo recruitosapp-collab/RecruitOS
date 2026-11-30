@@ -59,8 +59,9 @@ test('withdrawn candidate consent blocks local AI processing', () => {
   }
 })
 
-test('invalid and future consent dates fail closed', () => {
-  for (const update of [{ consentDate: 'not-a-date' }, { aiProcessingConsentDate: '2026-12-02' }]) {
+test('a one-day timezone offset is accepted but invalid and farther-future dates fail closed', () => {
+  assert.doesNotThrow(() => buildCandidateMatchPrompt({ workspace: { candidates: [{ ...candidate, aiProcessingConsentDate: '2026-12-02' }], requirements: [requirement] }, requirementId: 'r-1', candidateIds: ['c-1'], today }))
+  for (const update of [{ consentDate: 'not-a-date' }, { aiProcessingConsentDate: '2026-12-03' }]) {
     assert.throws(
       () => buildCandidateMatchPrompt({ workspace: { candidates: [{ ...candidate, ...update }], requirements: [requirement] }, requirementId: 'r-1', candidateIds: ['c-1'], today }),
       (error) => error.code === 'AI_CANDIDATE_CONSENT_REQUIRED',
