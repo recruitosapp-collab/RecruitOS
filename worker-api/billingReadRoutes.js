@@ -57,7 +57,10 @@ async function authenticate(request, { sessions, stores, aiCredits, now, ownerOn
       return { response: json({ error: 'Current workspace owner membership could not be verified.', code: 'BILLING_OWNER_ASSERTION_UNAVAILABLE' }, 503) };
     }
     try {
-      await aiCredits.assertOwner({ actorId: actor.id });
+      const assertion = await aiCredits.assertOwner({ actorId: actor.id });
+      if (assertion?.allowed !== true) {
+        throw Object.assign(new Error('Current workspace owner membership is required.'), { status: 403 });
+      }
     } catch (error) {
       const status = [401, 403].includes(Number(error?.status)) ? 403 : 503;
       return { response: json({
@@ -267,8 +270,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
         }
       }
 
-      const { plan, entitlements } = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
-      const catalogueState = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
+      const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
       const publicPlans = getPublicDraftPlans();
       return json({
         subscription,
@@ -276,11 +278,11 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
         entitlements,
         publicPlans,
         catalogue: {
-          version: catalogueState.planCatalogueVersion,
-          draft: catalogueState.isDraftCatalogue,
+          version: planCatalogueVersion,
+          draft: isDraftCatalogue,
           publicPlans,
         },
-        checkoutAvailable: provider?.ready === true && catalogueState.isDraftCatalogue === false,
+        checkoutAvailable: provider?.ready === true && isDraftCatalogue === false,
         checkoutMode: provider?.mode || null,
         billingInvoices: Array.isArray(responseBilling.invoices) ? responseBilling.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
