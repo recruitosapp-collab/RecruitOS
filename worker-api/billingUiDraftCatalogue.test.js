@@ -16,3 +16,18 @@ test('draft catalogue cannot start checkout or collect payment phone details', (
   assert.match(billingSource, /!showingDraftPlans && <label className="billing-phone-label">/);
   assert.match(billingSource, /Proposed total \(not payable\)/);
 });
+
+test('published checkout uses the tenant-scoped Cashfree sandbox contract', () => {
+  assert.match(billingSource, /\/api\/billing\/cashfree\/checkout/);
+  assert.match(billingSource, /planVersionId/);
+  assert.match(billingSource, /idempotencyKey: crypto\.randomUUID\(\)/);
+  assert.match(billingSource, /result\.mode !== 'sandbox'/);
+  assert.doesNotMatch(billingSource, /verify_checkout/);
+});
+
+test('payment return refreshes subscription state without a client-side payment mutation', () => {
+  assert.match(billingSource, /loadData\(\)\.then\(\(result\) =>/);
+  assert.match(billingSource, /signed server-side payment webhook is still pending/);
+  assert.match(billingSource, /Refresh subscription status/);
+  assert.doesNotMatch(billingSource, /action: 'verify_checkout'/);
+});
