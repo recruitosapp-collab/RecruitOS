@@ -171,6 +171,9 @@ test('a duplicate trial start replays its original status even after the live su
 test('billing catalogue migration requires owner authorization, published metadata and immutable versions', () => {
   const migrationUrl = new URL('../supabase/migrations/20261130160000_recruitos_billing_published_plan_catalogue.sql', import.meta.url);
   const sql = readFileSync(fileURLToPath(migrationUrl), 'utf8');
+  assert.match(sql, /add column if not exists display_name text/i);
+  assert.match(sql, /new.display_name is null/i);
+  assert.match(sql, /pv.display_name as name/i);
   assert.match(sql, /add column if not exists is_public boolean not null default false/i);
   assert.match(sql, /add column if not exists signup_enabled boolean not null default false/i);
   assert.match(sql, /published_at is not null/i);
