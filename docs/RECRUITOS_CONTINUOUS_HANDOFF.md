@@ -123,3 +123,27 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 1. Candidate Intake remains P0 and PR #282 remains Draft. First validate the structural preflight against the existing LibreOffice-generated positive fixture and both malformed repository fixtures using the actual test runner; then complete SST/CONTINUE and worksheet dimension/cell bounds before considering any value parser.
 2. PR #288 remains Draft pending actual route-config tests and CI recovery; it only moves malformed encryption-key failures to readiness.
 3. Continue the remaining document-save acceptance work only in isolated local/mocked tests; then recheck Collections invoice eligibility, Interview requirement linkage, reporting/dashboard PR #285 and Vendors badge count without changing existing Draft-invoice collection policy.
+
+
+## Work performed in automation run 12 (2026-12-01 03:19 IST)
+
+- Re-inspected PR #282, PR #285, PR #288, recent repository PR activity, the Candidate Intake branch comparison and this durable handoff before changing files. PR #282 remains open/Draft. The Candidate Intake branch `codex/candidate-intake-cv-bulk-281` is 24 commits ahead and 0 behind `codex/recruitos-clean-consolidation-20261129` at the inspected comparison; no branch was deleted or merged.
+- Reviewed the complete current `src/candidateBiff8Preflight.js`, the existing synthetic preflight tests, the LibreOffice-generated positive fixture module, the fixture provenance document, and `src/candidateBulkImport.js`.
+- Added three regression cases to `server/candidateBiff8Preflight.test.js` that run the structural preflight against the repository's existing fixtures:
+  1. The positive LibreOffice-generated BIFF8 workbook must report BIFF8, one worksheet, 113 records and a 2,165-byte Workbook stream.
+  2. The malformed CFB MiniFAT self-loop must reject with a mini-sector-chain validation error.
+  3. The malformed BIFF BOF-length overflow must reject with a BIFF record-length validation error.
+- The import path in `src/candidateBulkImport.js` is unchanged: binary BIFF8 `.xls` remains explicitly unsupported. The preflight remains a structural validator only; no cell-value parser, SST/CONTINUE decoder, worksheet row/column/cell limits, or candidate staging integration has been added.
+- Commit for the fixture regression tests: `fd930bcf41b4cc01612fb35132c5cb06ca8029f7` — `[skip ci] Test BIFF8 preflight against repository fixtures`.
+- Local checkout/test limitation: attempted `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git`; the environment could not resolve `github.com`. The test additions were therefore **not executed** locally. No GitHub Actions rerun was triggered. No test pass is claimed for these three new cases.
+- Source review indicates the positive fixture's documented contract is 2,165 Workbook bytes, one worksheet and 113 BIFF records; the assertions intentionally make any mismatch visible in the next available test run. The malformed fixture mutations target the MiniFAT first entry and first BIFF BOF length respectively.
+- PR #282 remains Draft pending actual execution of the new fixture tests, complete SST/CONTINUE and worksheet dimension/cell bounds, a validated cell-value parser yielding exactly two preview rows, full regression/build/lint checks, and the isolated Preview/database acceptance gates.
+- No dependency was installed, no shared Supabase write or migration was performed, no write-capable E2E or deployment was run, and no secrets, paid resources, Production, Render, DNS or other projects were touched.
+
+## Next highest-priority task
+
+1. Obtain a working local checkout or a repository-attached test environment and run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Fixtures.test.js server/candidateBiff8Unsupported.test.js` against the exact branch head. Resolve any positive-fixture mismatch without weakening malformed-input rejection.
+2. Complete SST/CONTINUE validation and explicit worksheet dimension, row, column, cell and aggregate output bounds before evaluating any value parser.
+3. Keep binary `.xls` rejected until a pinned, source-reviewed parser yields exactly two preview rows and malformed CFB/BIFF fixtures reject before staging.
+4. Then resume the remaining Candidate Intake acceptance checks (explicit review/confirmation, duplicate detection, private CV linking, recruiter/vendor ownership, tenant boundaries and partial-failure reporting). PR #282 stays Draft.
+5. Continue PR #288 document-route tests and PR #285 reporting regression verification only in local/mocked environments; do not write to shared Supabase or run write-capable Preview E2E.
