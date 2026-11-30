@@ -156,3 +156,21 @@ The stable Preview Worker's Workers Builds configuration is attached to the cano
 
 
 The owner-setup reconciliation migration is named `20261130105000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` in the verified candidate. The prior `20261130100000` prefix collided with the existing AI entitlement migration; the owner-setup file is renamed before any migration application. No migration has been applied.
+
+
+## Stable Preview deployment verified on 2026-11-30
+
+- Stable Worker: `recruitos-platform-preview`
+- URL: `https://recruitos-platform-preview.recruitos-app.workers.dev/`
+- Cloudflare Workers Build: `90a44c65-7c2c-4818-adae-018f1928e85d`
+- Source commit built: `17bc983f68ba7ae986fb0219f108ae8abeec857f`
+- Worker version: `73d019df-cc4e-4f6d-9c8c-82e3191fce39` (version 13)
+- Deployment: `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% traffic allocation
+- Build command: `npm ci && npm test && npm run lint && npm run build` — 915/915 tests passed; lint 18 warnings and 0 errors; Vite build succeeded.
+- Worker upload: 543.49 KiB total / 112.48 KiB gzip; 6 asset files read, 2 uploaded, 3 already present; Worker startup 19 ms.
+- Deploy command: `npx --yes wrangler@4.169.0 deploy --config wrangler.preview.jsonc` — successful.
+- Preview setup-token and Supabase secret bindings remained present after deployment. Billing, Cashfree, backup, Platform Admin and AI route flags remain disabled.
+
+The stable Preview and Production Workers use the same Supabase project URL, although their configured tenant UUIDs differ. No Preview data was written and no login/CRUD/billing E2E was run. Do not use this Preview for write-capable testing until an isolated database is available and tenant isolation, backup and rollback are proven. Direct HTTP smoke tests of the workers.dev hostname were blocked by the execution environment's DNS/egress policy; deployment/version evidence is verified, application HTTP responses are not.
+
+The Production Worker `recruitos` remained on version `825ce64e-25af-46d2-b423-0546b0b0b0b8` at 100% traffic, last deployed 2026-11-25. Its Workers Builds config still has `previews_enabled=true`; the stable Preview Worker config has `previews_enabled=false`. Neither config was modified. The candidate was built by commit hash directly against the stable Preview Worker, avoiding a branch push and any Production-service preview build.

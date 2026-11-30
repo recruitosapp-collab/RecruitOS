@@ -150,3 +150,8 @@ The billing subscription GET path now calls the tenant-bound `recruitos_subscrip
 
 
 The owner-setup reconciliation migration uses unique version prefix `20261130105000`; the previous duplicate `20261130100000` candidate filename is removed. Migration remains unapplied.
+
+
+## Latest verified stable Preview artifact (2026-11-30)
+
+Commit `17bc983f68ba7ae986fb0219f108ae8abeec857f` passed the full Cloudflare Workers Builds command (915/915 tests, lint with 18 warnings/0 errors, Vite production build) and deployed to the existing stable Preview Worker. Worker version 13 `73d019df-cc4e-4f6d-9c8c-82e3191fce39` is allocated 100% under deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`. HTTP smoke tests remain unverified because workers.dev requests are blocked by the execution environment. Preview and Production share a Supabase project URL; no database writes or migrations were performed.
