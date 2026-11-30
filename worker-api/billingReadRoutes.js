@@ -1,0 +1,284 @@
+import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
+import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
+import { getAiUsageMonth } from '../server/aiCreditUsage.js';
+
+import { readJsonObject } from './readJsonBody.js';
+
+const ENTITLEMENTS_PATH = '/api/billing/entitlements';
+const SUBSCRIPTION_PATH = '/api/billing/subscription';
+const AI_LEDGER_PATH = '/api/billing/ai-ledger';
+const MAX_ADJUSTMENT_BODY_BYTES = 16_000;
+
+function json(body, status = 200, headers = {}) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+}
+
+function cookieValue(request, name) {
+  const cookies = String(request.headers.get('cookie') || '').split(';');
+  const item = cookies.map((part) => part.trim()).find((part) => part.startsWith(name + '='));
+  if (!item) return '';
+  try { return decodeURIComponent(item.slice(name.length + 1)); } catch { return ''; }
+}
+
+function expiredCookie() {
+  return 'recruitos_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure';
+}
+
+function monthlyAiUsageFromLedger(ledger, month) {
+  const entries = ledger.filter((entry) => entry.month === month && entry.type === 'usage');
+  const creditsUsed = entries.reduce((sum, entry) => sum + Math.abs(entry.creditsDelta), 0);
+  const byTask = entries.reduce((result, entry) => {
+    const task = entry.task || 'other';
+    result[task] = (result[task] || 0) + Math.abs(entry.creditsDelta);
+    return result;
+  }, {});
+  return { month, creditsUsed, byTask, updatedAt: entries.at(-1)?.createdAt || null };
+}
+
+async function authenticate(request, { sessions, stores, aiCredits, now, ownerOnly = false }) {
+  const token = cookieValue(request, 'recruitos_session');
+  if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
+  const session = await sessions.get(token);
+  if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) {
+    return { response: json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() }) };
+  }
+  const users = await stores.readStore('users');
+  if (!Array.isArray(users)) return { response: json({ error: 'Workspace user store is unavailable.' }, 503) };
+  const actor = users.find((user) => user?.id === session.userId && user.active === true);
+  if (!actor) {
+    await sessions.revoke(token);
+    return { response: json({ error: 'Sign in required.' }, 401, { 'Set-Cookie': expiredCookie() }) };
+  }
+  if (ownerOnly && !(actor.isOwner === true || actor.isOwner === 'true')) {
+    return { response: json({ error: 'Only the workspace owner can manage billing.' }, 403) };
+  }
+  if (ownerOnly) {
+    if (typeof aiCredits?.assertOwner !== 'function') {
+      return { response: json({ error: 'Current workspace owner membership could not be verified.', code: 'BILLING_OWNER_ASSERTION_UNAVAILABLE' }, 503) };
+    }
+    try {
+      const assertion = await aiCredits.assertOwner({ actorId: actor.id });
+      if (assertion?.allowed !== true) {
+        throw Object.assign(new Error('Current workspace owner membership is required.'), { status: 403 });
+      }
+    } catch (error) {
+      const status = [401, 403].includes(Number(error?.status)) ? 403 : 503;
+      return { response: json({
+        error: status === 403 ? 'Current workspace owner membership is required.' : 'Current workspace owner membership could not be verified.',
+        code: status === 403 ? 'BILLING_OWNER_REQUIRED' : 'BILLING_OWNER_ASSERTION_UNAVAILABLE',
+      }, status) };
+    }
+  }
+  return { actor, users };
+}
+
+/**
+ * Worker billing parity. Expired trials are persisted through the tenant-locked
+ * owner RPC so the settings snapshot and audit event commit atomically.
+ */
+export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, provider, now = () => Date.now() } = {}) {
+  const url = new URL(request.url);
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== url.origin) return json({ error: 'Origin is not allowed.' }, 403);
+    } catch {
+      return json({ error: 'Origin is not allowed.' }, 403);
+    }
+  }
+
+  const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH].includes(url.pathname);
+  if (!knownPath) return json({ error: 'Not found.' }, 404);
+  const adjustmentRequest = url.pathname === AI_LEDGER_PATH && request.method === 'POST';
+  const subscriptionMutationRequest = url.pathname === SUBSCRIPTION_PATH && request.method === 'POST';
+  if (request.method !== 'GET' && !adjustmentRequest && !subscriptionMutationRequest) return json({ error: 'Method not allowed.' }, 405);
+  if ((adjustmentRequest || subscriptionMutationRequest) && !origin) return json({ error: 'Origin is not allowed.' }, 403);
+  if ((adjustmentRequest || subscriptionMutationRequest) && !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
+    return json({ error: 'Content-Type must be application/json.' }, 415);
+  }
+
+  const ownerOnly = url.pathname !== ENTITLEMENTS_PATH;
+  try {
+    const auth = await authenticate(request, { sessions, stores, aiCredits, now, ownerOnly });
+    if (auth.response) return auth.response;
+
+    if (subscriptionMutationRequest) {
+      const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      if (Object.keys(input).some((key) => !['action', 'planId', 'idempotencyKey'].includes(key))) {
+        return json({ error: 'Unsupported subscription mutation fields.' }, 400);
+      }
+      const action = typeof input.action === 'string' ? input.action.trim() : '';
+      if (action === 'start_checkout') {
+        return json({ error: 'Paid checkout must use the Cashfree sandbox checkout route.', code: 'CASHFREE_CHECKOUT_ROUTE_REQUIRED', checkoutRoute: '/api/billing/cashfree/checkout' }, 409);
+      }
+      if (action === 'verify_checkout' || action === 'change_plan') {
+        if (action !== 'change_plan' || input.planId !== 'free') {
+          return json({ error: 'Paid plan activation requires a verified Cashfree payment.', code: 'CHECKOUT_REQUIRED' }, 409);
+        }
+      }
+      if (!['start_trial', 'switch_to_free', 'change_plan'].includes(action)) {
+        return json({ error: 'Unsupported subscription action.' }, 400);
+      }
+      const idempotencyKey = typeof input.idempotencyKey === 'string'
+        ? input.idempotencyKey.trim()
+        : String(request.headers.get('idempotency-key') || '').trim();
+      if (!/^[A-Za-z0-9._:-]{8,122}$/.test(idempotencyKey)) {
+        return json({ error: 'A stable subscription idempotency key is required.' }, 400);
+      }
+      if (typeof aiCredits?.readPublishedPlanCatalogue !== 'function') {
+        return json({ error: 'Published plan catalogue persistence is not configured.', code: 'PLAN_CATALOGUE_UNAVAILABLE' }, 503);
+      }
+      const catalogue = await aiCredits.readPublishedPlanCatalogue({ actorId: auth.actor.id });
+      if (action === 'start_trial') {
+        const planId = typeof input.planId === 'string' && input.planId.trim() ? input.planId.trim() : '';
+        const plan = catalogue.publicPlans.find((item) => item.id === planId && item.signupEnabled === true
+          && Number.isSafeInteger(item.trialDays) && item.trialDays >= 1 && item.trialDays <= 30);
+        if (!plan) return json({ error: 'A published, signup-enabled trial plan is not available.', code: 'TRIAL_PLAN_NOT_PUBLISHED' }, 409);
+        if (typeof aiCredits.startTrial !== 'function') {
+          return json({ error: 'Durable subscription trial persistence is not configured.', code: 'SUBSCRIPTION_PERSISTENCE_UNAVAILABLE' }, 503);
+        }
+        try {
+          const result = await aiCredits.startTrial({ actorId: auth.actor.id, planVersionId: plan.versionId, idempotencyKey });
+          return json({ ok: true, duplicate: result.duplicate, subscription: { status: result.status, planVersionId: plan.versionId, trialEndsAt: result.trialEndsAt, revision: result.revision }, plan: { id: plan.id, name: plan.name } }, result.duplicate ? 200 : 201);
+        } catch (error) {
+          const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+          return json({ error: 'Subscription trial could not be persisted safely.', code: status === 409 ? 'SUBSCRIPTION_CONFLICT' : 'SUBSCRIPTION_UPDATE_UNAVAILABLE' }, status);
+        }
+      }
+      const freePlan = catalogue.publicPlans.find((item) => item.id === 'free'
+        && item.monthlyPricePaise === 0 && item.annualPricePaise === 0);
+      if (!freePlan) return json({ error: 'A published zero-price Free plan version is unavailable.', code: 'FREE_PLAN_NOT_PUBLISHED' }, 409);
+      if (typeof aiCredits.switchToFree !== 'function') {
+        return json({ error: 'Durable subscription persistence is not configured.', code: 'SUBSCRIPTION_PERSISTENCE_UNAVAILABLE' }, 503);
+      }
+      try {
+        const result = await aiCredits.switchToFree({ actorId: auth.actor.id, planVersionId: freePlan.versionId, idempotencyKey });
+        return json({ ok: true, duplicate: result.duplicate, subscription: { status: result.status, planVersionId: freePlan.versionId, revision: result.revision }, plan: { id: 'free', name: 'Free' } }, result.duplicate ? 200 : 200);
+      } catch (error) {
+        const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+        return json({ error: 'Free-plan transition could not be persisted safely.', code: status === 409 ? 'SUBSCRIPTION_CONFLICT' : 'SUBSCRIPTION_UPDATE_UNAVAILABLE' }, status);
+      }
+    }
+
+    if (url.pathname === AI_LEDGER_PATH && adjustmentRequest) {
+      const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const input = parsed.value;
+      if (Object.keys(input).some((key) => !['creditsDelta', 'reason', 'idempotencyKey'].includes(key))) return json({ error: 'Unsupported AI credit adjustment fields.' }, 400);
+      const creditsDelta = typeof input.creditsDelta === 'number' || typeof input.creditsDelta === 'string' ? Number(input.creditsDelta) : NaN;
+      const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+      const idempotencyKey = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
+      if (!Number.isSafeInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000
+        || reason.length < 3 || reason.length > 300 || /[\u0000-\u001f\u007f]/.test(reason)
+        || !/^[A-Za-z0-9._:-]{8,100}$/.test(idempotencyKey)) return json({ error: 'AI credit adjustment details are invalid.' }, 400);
+      if (typeof aiCredits?.adjustLedger !== 'function') return json({ error: 'Atomic owner-authorized AI credit adjustment is not configured.' }, 503);
+      try {
+        const result = await aiCredits.adjustLedger({ creditsDelta, reason, actorId: auth.actor.id, idempotencyKey: 'admin-adjustment:' + idempotencyKey });
+        return json({ ok: true, duplicate: result.duplicate, entry: result.entry }, result.duplicate ? 200 : 201);
+      } catch (error) {
+        const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+        return json({ error: 'AI credit adjustment could not be verified.', code: 'AI_CREDIT_ADJUSTMENT_UNAVAILABLE' }, status);
+      }
+    }
+
+    if (url.pathname === AI_LEDGER_PATH) {
+      const requestedLimit = Number(url.searchParams.get('limit'));
+      const limit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(100, requestedLimit)) : 50;
+      if (typeof aiCredits?.readBillingProjection !== 'function') {
+        return json({ error: 'Durable billing read projection is not configured.', code: 'BILLING_READ_UNAVAILABLE' }, 503);
+      }
+      const projection = await aiCredits.readBillingProjection({ actorId: auth.actor.id, limit });
+      return json({
+        entries: projection.entries,
+        summary: { ...projection.aiCredits, balanceByBucket: projection.aiCredits.bucketBalances },
+        totalEntries: projection.totalEntries,
+      });
+    }
+
+    if (url.pathname === SUBSCRIPTION_PATH) {
+      if (typeof aiCredits?.reconcileSubscriptionExpiry !== 'function'
+        || typeof aiCredits?.readBillingProjection !== 'function'
+        || typeof aiCredits?.readPublishedPlanCatalogue !== 'function') {
+        return json({ error: 'Durable subscription and plan-catalogue reads are not configured.', code: 'BILLING_READ_UNAVAILABLE' }, 503);
+      }
+      await aiCredits.reconcileSubscriptionExpiry();
+      const projection = await aiCredits.readBillingProjection({ actorId: auth.actor.id, limit: 50 });
+      const catalogue = await aiCredits.readPublishedPlanCatalogue({ actorId: auth.actor.id });
+      const rawSubscription = projection.subscription
+        ? { ...projection.subscription, planId: projection.plan?.id || 'free' }
+        : { status: 'free', planId: 'free', trialUsed: false };
+      const trialEndsAt = rawSubscription.trialEndsAt || null;
+      const trialExpired = rawSubscription.status === 'trialing' && trialEndsAt
+        && Date.parse(trialEndsAt) <= now();
+      const subscriptionStatus = trialExpired ? 'expired' : rawSubscription.status;
+      const subscriptionPlanId = ['free', 'expired', 'cancelled'].includes(subscriptionStatus) ? 'free' : rawSubscription.planId;
+      const daysRemaining = subscriptionStatus === 'trialing' && trialEndsAt
+        ? Math.max(0, Math.ceil((Date.parse(trialEndsAt) - now()) / 86_400_000))
+        : 0;
+      const subscription = {
+        ...rawSubscription,
+        status: subscriptionStatus,
+        planId: subscriptionPlanId,
+        daysRemaining,
+        trialExpired: Boolean(trialExpired),
+      };
+      const plan = subscriptionPlanId === 'free'
+        ? { id: 'free', name: 'Free', status: 'active' }
+        : { id: projection.plan.id, name: projection.plan.name, status: projection.plan.status };
+      // Invoices remain a read-only compatibility projection until the existing
+      // invoice/payment registry branch is reconciled onto this billing base.
+      const settings = await stores.readStore('settings') ?? {};
+      const billing = settings.billing || {};
+      const publicPlans = catalogue.publicPlans;
+      const hasPurchasablePlan = publicPlans.some((item) => item.signupEnabled === true
+        && ((item.monthlyPricePaise ?? 0) > 0 || (item.annualPricePaise ?? 0) > 0));
+      return json({
+        subscription,
+        plan,
+        entitlements: projection.plan?.entitlements || {},
+        publicPlans,
+        catalogue: {
+          version: catalogue.version,
+          draft: catalogue.draft,
+          publicPlans,
+          proposedPlans: getPublicDraftPlans(),
+        },
+        checkoutAvailable: provider?.ready === true && provider?.mode === 'sandbox' && catalogue.draft === false && hasPurchasablePlan,
+        checkoutMode: provider?.mode === 'sandbox' ? 'sandbox' : null,
+        billingInvoices: Array.isArray(billing.invoices) ? billing.invoices : [],
+        trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
+      });
+    }
+
+    const workspace = await stores.readStore('workspace') ?? {};
+    const { plan, entitlements, planCatalogueVersion, isDraftCatalogue, subscription } = resolveWorkspaceEntitlements(settings, new Date(now()));
+    const month = getAiUsageMonth(new Date(now()));
+    const ledger = normalizeAiCreditLedger(await aiCredits.readLedger({ limit: 10_000 }));
+    const aiUsage = monthlyAiUsageFromLedger(ledger, month);
+    const usage = {
+      seats: auth.users.filter((user) => user.active === true).length,
+      activeJobs: countActiveJobs(workspace.requirements || []),
+      storageBytes: null,
+      aiCredits: aiUsage.creditsUsed,
+    };
+    const enforcementEnabled = billing.enforcementEnabled === true;
+    const aiCreditLimit = entitlements.includedAiCredits;
+    const aiCreditsRemaining = aiCreditLimit == null ? null : Math.max(0, Number(aiCreditLimit) - aiUsage.creditsUsed);
+    const aiLedgerSummary = getAiCreditLedgerBalances(ledger, { month, at: new Date(now()) });
+    return json({
+      plan: { id: plan.id, name: plan.name, status: plan.status },
+      subscription: subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false, daysRemaining: 0, trialExpired: false },
+      entitlements,
+      access: getFeatureAccess(entitlements),
+      limitStatus: getLimitStatus(entitlements, usage),
+      usage,
+      aiCredits: { month, used: aiUsage.creditsUsed, limit: aiCreditLimit, remaining: aiCreditsRemaining, byTask: aiUsage.byTask, updatedAt: aiUsage.updatedAt, unit: 'successful_generation', ledger: aiLedgerSummary },
+      catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
+      enforcement: { enabled: enforcementEnabled, activeJobs: enforcementEnabled, reason: enforcementEnabled ? 'Workspace SaaS enforcement is enabled.' : 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
+    });
+  } catch {
+    return json({ error: 'Billing data could not be verified. Try again later.' }, 503);
+  }
+}

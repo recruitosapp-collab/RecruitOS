@@ -77,3 +77,34 @@ The current refund event RPC also does not enforce that requester and approver a
 6. Port PR #257 Node/Ollama durable reserve/settle/release.
 7. Inspect and implement missing AI CV analysis/matching and consented voice/video interview routes only after checking existing modules.
 8. Run full local tests/build/lint and disposable PostgreSQL replay/rollback; only then consider isolated Preview acceptance.
+
+
+## Canonical billing-read and published plan catalogue port (2026-12-01)
+
+Current branch: `codex/billing-durable-read-plan-catalogue-current-data-migration-20261201-r1`
+
+Parent: PR #291 head `b37bdc01140b44876ad6fb7f690e7ad535f2d995` (canonical child of PR #279). Source implementation selectively reconciled from PR #287; no separate billing branch was merged wholesale.
+
+### Implemented in this successor
+
+- Added the tenant-bound `billing-read` Worker route family for `GET /api/billing/entitlements`, `GET/POST /api/billing/subscription`, and `GET/POST /api/billing/ai-ledger`.
+- Added `handleBillingReadRoute` dispatch using the current tenant-pinned AI credit repository and the environment-specific Cashfree sandbox provider. Billing reads do not require Cashfree secrets; checkout availability remains false unless the provider is explicitly ready in sandbox mode.
+- Added durable `recruitos_billing_read` and `recruitos_billing_plan_catalogue_read` repository projections. Subscription expiry is reconciled before reads; AI ledger reads are bounded and preserve the existing balance-summary response contract.
+- Added the immutable published-plan catalogue migration at `20261130160000_recruitos_billing_published_plan_catalogue.sql`. It follows the canonical AI/subscription migrations and precedes PR #291's `20261130180000` refund ledger migration. Publication metadata defaults off; no plans, prices, credit quantities or approvals are seeded.
+- Published plan versions are immutable. Trial and Free-plan RPCs independently enforce public/effective/published plan rules and tenant-scoped idempotency.
+- Replaced the legacy Billing `verify_checkout` mutation with read-only exact Cashfree order-status lookup from PR #291. The UI only reports payment confirmation when the persisted order projection says `paid` and `paymentAuthority=signed_webhook_projection`.
+- Added the `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED` flag, default false. GET reads retain the explicit legacy fallback while disabled; AI ledger adjustment POST remains Worker-reserved and fails closed while disabled.
+
+### Validation and release gates
+
+- Added the reviewed repository, Worker-route, billing projection and route-registry regression suites from PR #287; added route-config coverage for method-aware disabled reservation.
+- Source-level integration checks were performed before commit. The repository Node test runner, Vite build, oxlint, PostgreSQL replay/rollback and authenticated Preview E2E have not been executed in this run.
+- No SQL migration was applied. Stable Preview shares Supabase with Production; no write-capable Preview test or DB-writing deployment is permitted until a genuinely isolated Preview Supabase project and distinct tenant are proven.
+- All billing, Cashfree, Gemini and Data Migration Worker flags remain default-off. No provider request, payment, secret change, Production/Preview mutation or deployment occurred.
+
+### Next work
+
+1. Port the global Platform Admin draft/validate/publish workflow from PR #289 onto this canonical branch, keeping independent business-owner approval unprovisioned and publication blocked.
+2. Add the Cashfree refund webhook reconciliation RPC separately; never call the Owner-only refund RPC from an asynchronous provider webhook.
+3. Reconcile invoice/payment registry UI with the new exact order-status projection.
+4. Run actual Node tests/build/lint and chronological disposable-PostgreSQL replay/rollback before any merge or deployment.

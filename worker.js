@@ -20,6 +20,7 @@ import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
 import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.js'
+import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -345,6 +346,25 @@ export default {
               consent: credits,
               entitlements: credits,
               provider,
+            });
+            break;
+          }
+          case 'billing-read': {
+            const aiCredits = createAiCreditReservationRepository(repositoryConfig);
+            const provider = createCashfreeSandboxProvider({
+              mode: runtimeBindings.cashfreeMode,
+              clientId: runtimeBindings.cashfreeClientId,
+              clientSecret: runtimeBindings.cashfreeClientSecret,
+              webhookSecret: runtimeBindings.cashfreeWebhookSecret,
+              apiVersion: runtimeBindings.cashfreeApiVersion,
+            });
+            nativeResponse = await handleBillingReadRoute(request, {
+              sessions,
+              stores,
+              aiCredits,
+              provider,
+              cryptoImpl: globalThis.crypto,
+              now: () => Date.now(),
             });
             break;
           }
