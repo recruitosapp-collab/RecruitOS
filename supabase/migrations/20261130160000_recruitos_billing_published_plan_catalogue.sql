@@ -59,10 +59,14 @@ begin
     if new.status = 'published' and new.retired_at is not null then
       raise exception 'Published RecruitOS plan versions cannot carry retirement metadata' using errcode = '23514';
     end if;
-    if new.status = 'retired' and new.retired_at is null then
+    if old.status = 'published' and new.status = 'retired' then
       new.retired_at := statement_timestamp();
     end if;
     return new;
+  end if;
+
+  if old.status = 'draft' and new.status = 'retired' then
+    raise exception 'Draft RecruitOS plan versions must be deleted or published before retirement' using errcode = '23514';
   end if;
 
   if new.status = 'published' and (
