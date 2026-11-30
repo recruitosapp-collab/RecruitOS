@@ -21,6 +21,8 @@ import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRep
 import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvider.js'
 import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.js'
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
+import { createPlatformAdminRepository } from './worker-api/platformAdminRepository.js'
+import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -347,6 +349,11 @@ export default {
               entitlements: credits,
               provider,
             });
+            break;
+          }
+          case 'platform-admin': {
+            const repository = createPlatformAdminRepository(repositoryConfig);
+            nativeResponse = await handlePlatformAdminRoute(request, { sessions, stores, repository });
             break;
           }
           case 'billing-read': {
