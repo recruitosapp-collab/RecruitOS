@@ -153,9 +153,10 @@ Parent: PR #293 head `9a89195a7f6a0d357433ae99474c4fec6afd0a5a`; this successor 
 - Added tenant-pinned `listInvoices` and `listInvoiceRefundEvents` repository reads. Every REST read includes the configured tenant UUID and invoice UUID; page limits are bounded and cross-tenant rows are rejected.
 - Added Owner-only `GET /api/billing/invoices` and `GET /api/billing/invoices/:invoiceId` to the existing `billing-read` Worker family.
 - Invoice detail returns the immutable invoice snapshot, verified payment summary and refund event history. The public projection omits tenant IDs, actor IDs, provider payment/order/refund references, provider idempotency keys and approval references.
-- Billing UI now displays issued invoices, payment amounts and refund history from the immutable registry. It no longer uses the legacy settings invoice array for the main invoice list. Reads are skipped for non-Owners; the Worker still rechecks current database Owner membership.
+- Billing UI now displays issued invoices, payment amounts and refund history from the immutable registry. Older settings-based invoice records remain in a separate, explicitly unreconciled legacy section. Reads are skipped for non-Owners; the Worker still rechecks current database Owner membership.
 - Fixed a runtime bug in the billing entitlements route: `settings` and `billing` were declared inside the subscription branch but referenced by the entitlements branch. The entitlements branch now loads its own scoped settings snapshot.
-- Added repository, route, route-config and UI behavior coverage; no schema migration was needed.
+- Added three repository tests, five billing-route tests, route-config method/UUID tests and the read-only Billing UI path; no schema migration was needed. 18/18 focused source-contract checks passed.
+- No local RecruitOS checkout is mounted in this execution environment, so the actual Node test runner, Vite build and oxlint could not be run. Disposable PostgreSQL replay/rollback also remains pending.
 
 ### Refund webhook boundary
 
@@ -165,8 +166,8 @@ Parent: PR #293 head `9a89195a7f6a0d357433ae99474c4fec6afd0a5a`; this successor 
 
 ### Validation and safety
 
-- Added three repository tests, four route tests and invoice-route method/UUID assertions.
-- Static source-contract checks are pending final review. The Node test runner, Vite build, oxlint and disposable PostgreSQL tests have not been executed.
+- Added three repository tests, five billing-route tests and invoice-route method/UUID assertions. 18/18 focused source-contract checks passed.
+- No local RecruitOS checkout is mounted in this execution environment, so the Node test runner, Vite build and oxlint were not executed. Disposable PostgreSQL replay/rollback also remains pending.
 - No migration was applied; no Production or shared-Preview data was modified. No write-capable Preview E2E, deployment, secret change, Cashfree/Gemini request or payment occurred.
 - Billing, Platform Admin, Gemini, Cashfree and Data Migration Worker flags remain default-off.
 
