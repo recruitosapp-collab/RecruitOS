@@ -81,3 +81,22 @@ Either select a different parser whose exact source and artifact integrity are v
 - Exact package metadata and MIT license were read from the inspected upstream source revision.
 - CFB and BIFF parser source plus upstream CFB-limit tests were inspected; no dependency was installed and no application code was changed to enable .xls.
 - The execution environment has no local RecruitOS checkout and cannot resolve `github.com` for `git ls-remote`; no local parser execution or full repository test/build/lint run was possible in this review.
+
+
+## Strict RecruitOS structural preflight foundation (2026-12-01)
+
+A dependency-free structural preflight prototype now exists at \`src/candidateBiff8Preflight.js\`, with isolated synthetic regression coverage in \`server/candidateBiff8Preflight.test.js\`.
+
+The helper currently enforces:
+- 10 MiB maximum file size and CFB v3/v4 sector geometry.
+- Exact physical-sector alignment, bounded FAT/DIFAT/MiniFAT counts and valid sector indexes.
+- Visited-set FAT and DIFAT chain traversal, exact declared chain lengths and overlap rejection.
+- Bounded directory entry count and iterative child/left/right graph traversal with cycle, duplicate, invalid-reference and unreachable-live-entry rejection.
+- Exact root mini-stream, regular-stream and mini-stream chain sizes; no partial-sector padding, cycles or cross-stream sector reuse.
+- BIFF8 record framing to exact end-of-stream, a 100,000-record limit, 8,224-byte record limit, BOF/EOF balance, worksheet-only substreams (maximum 16) and BOUNDSHEET offset consistency.
+
+This is deliberately **structural preflight only**, not a complete spreadsheet parser. It does not decode cell values, validate SST/CONTINUE string payload semantics, enforce row/column/cell-count limits, or produce candidate rows. It is not yet wired into \`src/candidateBulkImport.js\`; legacy binary \`.xls\` remains explicitly unsupported and the current import behavior is unchanged.
+
+Local isolated Node harness: 10/10 tests passed against a synthetic minimal BIFF8/CFB workbook and mutated malformed copies (partial sector, directory self-reference, FAT cycle, MiniFAT cycle, oversized BIFF record, over-limit file, multi-node directory cycle, invalid DIFAT sector and missing EOF / incorrect BOUNDSHEET offset). This is not the full repository test suite and does not yet prove the existing LibreOffice-generated positive fixture passes this preflight.
+
+Before integration, run the helper against the existing positive and malformed fixtures in the repository's real test runner; then add SST continuation and worksheet dimension/cell bounds. Keep \`.xls\` rejected until the combined parser produces exactly the expected two preview rows and all existing review, duplicate, private-CV, recruiter/vendor ownership, tenant and partial-failure gates pass.

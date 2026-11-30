@@ -1,0 +1,300 @@
+const CFB_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
+const FREE = 0xffffffff
+const EOC = 0xfffffffe
+const FATSECT = 0xfffffffd
+const DIFSECT = 0xfffffffc
+const MAXREGSECT = 0xfffffffa
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+const MAX_DIRECTORY_ENTRIES = 10_000
+const MAX_BIFF_RECORDS = 100_000
+const MAX_BIFF_RECORD_BYTES = 8_224
+const MAX_SHEETS = 16
+
+function fail(message) { throw new Error('Invalid legacy Excel workbook: ' + message) }
+function bytesOf(input) {
+  if (input instanceof Uint8Array) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+  if (input instanceof ArrayBuffer) return new Uint8Array(input)
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+  throw new TypeError('A binary workbook byte array is required.')
+}
+function viewOf(bytes) { return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) }
+function u16(view, offset) { if (offset < 0 || offset + 2 > view.byteLength) fail('truncated 16-bit field'); return view.getUint16(offset, true) }
+function u32(view, offset) { if (offset < 0 || offset + 4 > view.byteLength) fail('truncated 32-bit field'); return view.getUint32(offset, true) }
+function u64(view, offset) {
+  const low = u32(view, offset)
+  const high = u32(view, offset + 4)
+  const value = high * 0x100000000 + low
+  if (!Number.isSafeInteger(value)) fail('stream size is outside the safe integer range')
+  return value
+}
+function isSectorId(value, physicalCount) { return Number.isInteger(value) && value >= 0 && value < physicalCount }
+function readSector(bytes, sectorSize, sectorId) {
+  const offset = (sectorId + 1) * sectorSize
+  if (!Number.isSafeInteger(offset) || offset < sectorSize || offset + sectorSize > bytes.length) fail('sector points outside the uploaded file')
+  return bytes.subarray(offset, offset + sectorSize)
+}
+function walkChain(table, start, physicalCount, label, expectedCount, forbidden = new Set()) {
+  if (expectedCount === 0) {
+    if (start !== EOC && start !== FREE) fail(label + ' has a start sector but declares no sectors')
+    return []
+  }
+  if (!isSectorId(start, physicalCount)) fail(label + ' start sector is invalid')
+  const chain = []
+  const visited = new Set()
+  let current = start
+  while (true) {
+    if (!isSectorId(current, physicalCount)) fail(label + ' references an out-of-range sector')
+    if (visited.has(current)) fail(label + ' contains a cyclic sector chain')
+    if (forbidden.has(current)) fail(label + ' overlaps another allocated CFB structure')
+    visited.add(current)
+    chain.push(current)
+    if (chain.length > physicalCount || (expectedCount != null && chain.length > expectedCount)) fail(label + ' exceeds its declared sector bound')
+    const next = table[current]
+    if (next === EOC) break
+    if (next === FREE || next === FATSECT || next === DIFSECT || next >= MAXREGSECT) fail(label + ' terminates with an invalid FAT marker')
+    current = next
+  }
+  if (expectedCount != null && chain.length !== expectedCount) fail(label + ' sector count does not match its declared size')
+  return chain
+}
+function readChainBytes(bytes, sectorSize, chain, size) {
+  const result = new Uint8Array(size)
+  let cursor = 0
+  for (const sectorId of chain) {
+    if (cursor >= size) break
+    const sector = readSector(bytes, sectorSize, sectorId)
+    const length = Math.min(sector.length, size - cursor)
+    result.set(sector.subarray(0, length), cursor)
+    cursor += length
+  }
+  if (cursor !== size) fail('stream chain is shorter than its declared size')
+  return result
+}
+function parseBiff8Stream(stream) {
+  const view = viewOf(stream)
+  const records = []
+  const sheetOffsets = new Set()
+  const boundSheets = []
+  let offset = 0
+  let openSubstream = false
+  let globalSubstream = false
+  let worksheetCount = 0
+  while (offset < stream.length) {
+    if (records.length >= MAX_BIFF_RECORDS) fail('BIFF record count exceeds the safety limit')
+    if (offset + 4 > stream.length) fail('truncated BIFF record header')
+    const id = u16(view, offset)
+    const length = u16(view, offset + 2)
+    const end = offset + 4 + length
+    if (length > MAX_BIFF_RECORD_BYTES || end > stream.length) fail('BIFF record length exceeds the available Workbook stream')
+    if (records.length === 0 && id !== 0x0809) fail('Workbook stream must begin with a BIFF8 BOF record')
+    if (id === 0x0809) {
+      if (openSubstream || length < 16 || u16(view, offset + 4) !== 0x0600) fail('BIFF8 BOF record is malformed or nested')
+      const type = u16(view, offset + 6)
+      if (records.length === 0 && (offset !== 0 || type !== 0x0005)) fail('Workbook stream must begin with workbook globals')
+      if (records.length > 0) {
+        if (type !== 0x0010) fail('only worksheet substreams are accepted for candidate import')
+        worksheetCount += 1
+        sheetOffsets.add(offset)
+      }
+      openSubstream = true
+      globalSubstream = type === 0x0005
+    } else if (id === 0x000a) {
+      if (length !== 0 || !openSubstream) fail('BIFF EOF is malformed or unbalanced')
+      openSubstream = false
+      globalSubstream = false
+    } else if (id === 0x0085) {
+      if (!openSubstream || !globalSubstream || length < 8) fail('BIFF BOUNDSHEET record is malformed')
+      const sheetOffset = u32(view, offset + 4)
+      const sheetType = stream[offset + 9]
+      const nameLength = stream[offset + 10]
+      const flags = stream[offset + 11]
+      const nameBytes = nameLength * ((flags & 1) ? 2 : 1)
+      if (sheetType !== 0 || nameLength === 0 || 8 + nameBytes !== length) fail('BIFF BOUNDSHEET metadata is invalid')
+      if (boundSheets.some((item) => item.offset === sheetOffset)) fail('BIFF BOUNDSHEET offsets are duplicated')
+      boundSheets.push({ offset: sheetOffset })
+      if (boundSheets.length > MAX_SHEETS) fail('workbook contains too many worksheets')
+    } else if (id !== 0x0809 && id !== 0x000a && !openSubstream) {
+      fail('BIFF record appears outside a BOF/EOF substream')
+    }
+    records.push({ id, offset })
+    offset = end
+  }
+  if (offset !== stream.length || openSubstream || worksheetCount < 1 || worksheetCount > MAX_SHEETS) fail('BIFF substreams are incomplete or unbalanced')
+  if (boundSheets.length !== worksheetCount || boundSheets.some((sheet) => !sheetOffsets.has(sheet.offset))) fail('BIFF worksheet offsets do not match worksheet BOF records')
+  return { recordCount: records.length, sheetCount: worksheetCount }
+}
+
+/** Strict structural preflight only. It does not decode cell values or enable .xls import. */
+export function preflightBiff8Workbook(input, options = {}) {
+  const bytes = bytesOf(input)
+  const maxFileBytes = Math.min(Number(options?.maxFileBytes) || MAX_FILE_BYTES, MAX_FILE_BYTES)
+  if (bytes.length < 512 || bytes.length > maxFileBytes) fail('file size is outside the allowed 512-byte to 10-MiB range')
+  for (let i = 0; i < CFB_SIGNATURE.length; i += 1) if (bytes[i] !== CFB_SIGNATURE[i]) fail('Compound File Binary signature is invalid')
+  const header = viewOf(bytes)
+  const majorVersion = u16(header, 26)
+  const sectorShift = u16(header, 30)
+  const miniSectorShift = u16(header, 32)
+  if (u16(header, 28) !== 0xfffe || !((majorVersion === 3 && sectorShift === 9) || (majorVersion === 4 && sectorShift === 12)) || miniSectorShift !== 6) fail('CFB byte order or sector geometry is unsupported')
+  for (let i = 34; i < 40; i += 1) if (bytes[i] !== 0) fail('CFB reserved header bytes must be zero')
+  const sectorSize = 2 ** sectorShift
+  if (bytes.length % sectorSize !== 0) fail('CFB file ends with a partial sector')
+  const physicalCount = bytes.length / sectorSize - 1
+  if (physicalCount < 4 || physicalCount > Math.floor(maxFileBytes / sectorSize)) fail('CFB physical sector count is outside the safety limit')
+  const numDirectorySectors = u32(header, 40)
+  const numFatSectors = u32(header, 44)
+  const firstDirectorySector = u32(header, 48)
+  const miniStreamCutoff = u32(header, 56)
+  const firstMiniFatSector = u32(header, 60)
+  const numMiniFatSectors = u32(header, 64)
+  const firstDifatSector = u32(header, 68)
+  const numDifatSectors = u32(header, 72)
+  if ((majorVersion === 3 && numDirectorySectors !== 0) || numFatSectors === 0 || numFatSectors > physicalCount || miniStreamCutoff !== 4096 || numMiniFatSectors > physicalCount || numDifatSectors > physicalCount) fail('CFB allocation counts or mini-stream cutoff are invalid')
+
+  const fatSectorIds = []
+  const headerDifat = new Set()
+  for (let i = 0; i < 109; i += 1) {
+    const id = u32(header, 76 + i * 4)
+    if (id === FREE) continue
+    if (!isSectorId(id, physicalCount) || headerDifat.has(id)) fail('CFB header DIFAT contains an invalid or duplicate FAT sector')
+    headerDifat.add(id)
+    fatSectorIds.push(id)
+  }
+  if (fatSectorIds.length > numFatSectors) fail('CFB header DIFAT contains more FAT sectors than declared')
+  const entriesPerSector = sectorSize / 4
+  const requiredDifatSectors = Math.ceil(Math.max(0, numFatSectors - 109) / (entriesPerSector - 1))
+  if (numDifatSectors !== requiredDifatSectors) fail('CFB DIFAT sector count is inconsistent with its FAT sector count')
+  const difatSectorIds = []
+  const difatSeen = new Set()
+  let difatCurrent = firstDifatSector
+  if (numDifatSectors === 0 && difatCurrent !== EOC && difatCurrent !== FREE) fail('CFB declares a DIFAT start without DIFAT sectors')
+  for (let i = 0; i < numDifatSectors; i += 1) {
+    if (!isSectorId(difatCurrent, physicalCount) || difatSeen.has(difatCurrent) || headerDifat.has(difatCurrent)) fail('CFB DIFAT chain is cyclic, overlapping or out of range')
+    difatSeen.add(difatCurrent)
+    difatSectorIds.push(difatCurrent)
+    const sector = viewOf(readSector(bytes, sectorSize, difatCurrent))
+    const difatEntriesPerSector = sectorSize / 4
+    for (let j = 0; j < difatEntriesPerSector - 1; j += 1) {
+      const id = u32(sector, j * 4)
+      if (id === FREE) continue
+      if (!isSectorId(id, physicalCount)) fail('CFB DIFAT references an invalid FAT sector')
+      fatSectorIds.push(id)
+    }
+    difatCurrent = u32(sector, (difatEntriesPerSector - 1) * 4)
+  }
+  if (numDifatSectors > 0 && difatCurrent !== EOC) fail('CFB DIFAT chain length does not match its header count')
+  if (fatSectorIds.length !== numFatSectors || new Set(fatSectorIds).size !== fatSectorIds.length || fatSectorIds.some((id) => difatSeen.has(id))) fail('CFB FAT sector directory is incomplete or overlapping')
+
+  const fat = new Uint32Array(numFatSectors * entriesPerSector)
+  if (fat.length < physicalCount) fail('CFB FAT does not cover every physical sector')
+  let fatCursor = 0
+  for (const id of fatSectorIds) {
+    const sector = viewOf(readSector(bytes, sectorSize, id))
+    for (let i = 0; i < entriesPerSector; i += 1) fat[fatCursor++] = u32(sector, i * 4)
+  }
+  for (const id of fatSectorIds) if (fat[id] !== FATSECT) fail('CFB FAT sector is not marked FATSECT')
+  for (const id of difatSectorIds) if (fat[id] !== DIFSECT) fail('CFB DIFAT sector is not marked DIFSECT')
+  for (let i = 0; i < physicalCount; i += 1) {
+    const value = fat[i]
+    if (value !== FREE && value !== EOC && value !== FATSECT && value !== DIFSECT && value >= MAXREGSECT) fail('CFB FAT contains an unknown reserved marker')
+    if (value < MAXREGSECT && value >= physicalCount) fail('CFB FAT contains an out-of-range sector pointer')
+  }
+
+  const claimed = new Set([...fatSectorIds, ...difatSectorIds])
+  const directoryChain = walkChain(fat, firstDirectorySector, physicalCount, 'directory stream', majorVersion === 4 ? numDirectorySectors : null, claimed)
+  for (const id of directoryChain) claimed.add(id)
+  const directoryBytes = readChainBytes(bytes, sectorSize, directoryChain, directoryChain.length * sectorSize)
+  if (directoryBytes.length % 128 !== 0 || directoryBytes.length / 128 > MAX_DIRECTORY_ENTRIES) fail('CFB directory entry count is invalid or excessive')
+  const directoryView = viewOf(directoryBytes)
+  const entryCount = directoryBytes.length / 128
+  const entries = []
+  for (let i = 0; i < entryCount; i += 1) {
+    const offset = i * 128
+    const type = directoryBytes[offset + 66]
+    if (type === 0) { entries.push(null); continue }
+    if (![1, 2, 5].includes(type)) fail('CFB directory contains an unsupported entry type')
+    const nameLength = u16(directoryView, offset + 64)
+    if (nameLength < 2 || nameLength > 64 || nameLength % 2 !== 0 || u16(directoryView, offset + 64 + nameLength - 2) !== 0) fail('CFB directory entry name is malformed')
+    let name = ''
+    for (let j = 0; j < nameLength - 2; j += 2) name += String.fromCharCode(u16(directoryView, offset + j))
+    const left = u32(directoryView, offset + 68)
+    const right = u32(directoryView, offset + 72)
+    const child = u32(directoryView, offset + 76)
+    const start = u32(directoryView, offset + 116)
+    const size = u64(directoryView, offset + 120)
+    if (directoryBytes[offset + 67] > 1 || (type === 2 && child !== FREE) || (type === 1 && (size !== 0 || (start !== EOC && start !== FREE))) || size > maxFileBytes || (majorVersion === 3 && u32(directoryView, offset + 124) !== 0)) fail('CFB directory entry metadata is invalid')
+    for (const pointer of [left, right, child]) if (pointer !== FREE && (pointer >= entryCount || pointer === i)) fail('CFB directory graph contains an invalid reference')
+    entries.push({ index: i, type, name, left, right, child, start, size })
+  }
+  if (!entries[0] || entries[0].type !== 5 || entries[0].left !== FREE || entries[0].right !== FREE || entries.filter((entry) => entry?.type === 5).length !== 1) fail('CFB root directory entry is missing or malformed')
+  const visited = new Set()
+  const stack = entries[0].child === FREE ? [] : [entries[0].child]
+  while (stack.length) {
+    const id = stack.pop()
+    if (id === FREE) continue
+    if (id === 0 || id >= entryCount || !entries[id] || visited.has(id)) fail('CFB directory tree contains a cycle, duplicate or invalid node')
+    visited.add(id)
+    const entry = entries[id]
+    if (entry.left !== FREE) stack.push(entry.left)
+    if (entry.right !== FREE) stack.push(entry.right)
+    if (entry.type === 1 && entry.child !== FREE) stack.push(entry.child)
+  }
+  for (let i = 1; i < entries.length; i += 1) if (entries[i] && !visited.has(i)) fail('CFB directory contains an unreachable live entry')
+
+  const root = entries[0]
+  const rootSectorCount = root.size === 0 ? 0 : Math.ceil(root.size / sectorSize)
+  const rootChain = walkChain(fat, root.start, physicalCount, 'root mini stream', rootSectorCount, claimed)
+  for (const id of rootChain) claimed.add(id)
+  const rootMiniStream = root.size ? readChainBytes(bytes, sectorSize, rootChain, root.size) : new Uint8Array(0)
+  const miniFatChain = walkChain(fat, firstMiniFatSector, physicalCount, 'MiniFAT stream', numMiniFatSectors, claimed)
+  for (const id of miniFatChain) claimed.add(id)
+  const miniFatBytes = miniFatChain.length ? readChainBytes(bytes, sectorSize, miniFatChain, miniFatChain.length * sectorSize) : new Uint8Array(0)
+  const miniFatView = viewOf(miniFatBytes)
+  const miniFat = new Uint32Array(miniFatBytes.length / 4)
+  for (let i = 0; i < miniFat.length; i += 1) miniFat[i] = u32(miniFatView, i * 4)
+  const rootMiniSectorCount = Math.ceil(root.size / 64)
+  const usedMiniSectors = new Set()
+  let workbookStream = null
+  let workbookCount = 0
+  for (const entry of entries) {
+    if (!entry || entry.type !== 2) continue
+    if (entry.size === 0) {
+      if (entry.start !== EOC && entry.start !== FREE) fail('empty CFB stream has an allocated start sector')
+      continue
+    }
+    let streamBytes
+    if (entry.size >= miniStreamCutoff) {
+      const count = Math.ceil(entry.size / sectorSize)
+      const chain = walkChain(fat, entry.start, physicalCount, 'stream ' + entry.name, count, claimed)
+      for (const id of chain) claimed.add(id)
+      streamBytes = readChainBytes(bytes, sectorSize, chain, entry.size)
+    } else {
+      if (!miniFat.length || rootMiniSectorCount === 0) fail('small CFB stream has no MiniFAT or root mini stream')
+      const count = Math.ceil(entry.size / 64)
+      const chain = []
+      const localSeen = new Set()
+      let current = entry.start
+      while (chain.length < count) {
+        if (!Number.isInteger(current) || current < 0 || current >= rootMiniSectorCount || current >= miniFat.length || localSeen.has(current) || usedMiniSectors.has(current)) fail('stream ' + entry.name + ' has a cyclic, overlapping or out-of-range mini-sector chain')
+        localSeen.add(current); usedMiniSectors.add(current); chain.push(current)
+        const next = miniFat[current]
+        if (chain.length < count) {
+          if (next >= rootMiniSectorCount || next >= miniFat.length) fail('stream ' + entry.name + ' mini-sector chain is truncated')
+          current = next
+        } else if (next !== EOC) fail('stream ' + entry.name + ' mini-sector chain exceeds its declared size')
+      }
+      streamBytes = new Uint8Array(entry.size)
+      let cursor = 0
+      for (const miniSector of chain) {
+        const start = miniSector * 64
+        const length = Math.min(64, entry.size - cursor)
+        if (start + length > rootMiniStream.length) fail('stream ' + entry.name + ' exceeds the root mini stream')
+        streamBytes.set(rootMiniStream.subarray(start, start + length), cursor)
+        cursor += length
+      }
+    }
+    if (/^(workbook|book)$/i.test(entry.name)) { workbookCount += 1; workbookStream = streamBytes }
+  }
+  if (workbookCount !== 1 || !workbookStream) fail('CFB must contain exactly one Workbook stream')
+  const biff = parseBiff8Stream(workbookStream)
+  return Object.freeze({ format: 'BIFF8', byteLength: bytes.length, workbookByteLength: workbookStream.length, ...biff })
+}
