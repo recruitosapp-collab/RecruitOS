@@ -120,3 +120,23 @@ Successor PR: [#287 — Wire tenant-locked billing reads and published plan cata
 - No business-owner approval record exists. The catalogue read is empty by default and checkout remains unavailable until a separately reviewed Platform Admin publication workflow verifies explicit approval.
 - Stable Preview shares Supabase with Production. No write-capable Preview E2E or DB-writing deployment is permitted until genuine Preview DB isolation and tenant isolation are proven.
 - No migration was applied, no Production/Preview data was modified, no deployment or secret change occurred, and no Cashfree/Gemini provider request or payment was made. All billing, Cashfree and Gemini Worker flags remain default-off.
+
+
+### Follow-up hardening and current branch head
+
+- Versioned plan display names are stored in `plan_versions.display_name`; the public catalogue and current-subscription projection read that immutable name rather than relying on a mutable plan-table name. Legacy rows fall back only for display and are not exposed as published catalogue entries without publication metadata.
+- The plan-version guard also blocks draft-to-retired transitions and assigns retirement timestamps server-side.
+- Cashfree checkout availability now requires `provider.mode === 'sandbox'` in the Worker response and again in both Billing UI load paths. A configured non-sandbox provider cannot make the checkout button available.
+- The AI ledger response preserves the existing `summary.balanceByBucket` UI contract while sourcing balances from the durable billing projection.
+- Focused route tests now cover non-sandbox checkout blocking and the existing AI ledger summary contract.
+
+Additional exact follow-up commits:
+
+- `d4a5c7ae27321ce8008f8845b3dd3e4bf4c782ec` — server-side checkout availability requires explicit sandbox mode.
+- `8549b47a779e591bc4dbb984c46dafe269a5c44d` and `fb784e2fb299c21246afe3550beb1faacb618d5b` — Billing UI requires sandbox mode on refresh and initial load.
+- `0b2c6ffd894d1f8b6b33130015488298d3a5384f` — regression test for non-sandbox provider mode.
+- `d844e5197013eca5101ad7c2ecdd1bc653092bc8`, `00b3a875618a5601af9e74a604ee073fab1e94ce`, `4bfcefeaf320e4cbcadcca1fd5efcd9640e2bc77`, `94162aec1d484a67e789a88aea563144a5cb443e`, `e17791c8b93d184a060651f048b92f68d21481ea`, and `03bf127288f51b6520e972c87b7ddd4ff03ee67c` — versioned plan display name, immutable retirement, and current billing projection hardening.
+- `518c965e022ef8b33a9e4b0ed9a7fb564d9b2062`, `8338362b162167221cc65952ed37c47c296cba71`, and `b18cefb2eb925262bd17bf653554b64f6f87350f` — regression assertions for versioned display names and legacy fallback.
+- `cb3e6198f9ff055e3ac8191bad6b561dfeb313ea` and `e2ef1cb72216393be5e9a647b9de46c8326550aa` — preserve the AI ledger balance summary contract and test it.
+
+Latest source branch head before this handoff update: `fb784e2fb299c21246afe3550beb1faacb618d5b`.
