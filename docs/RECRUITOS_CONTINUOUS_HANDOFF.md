@@ -199,6 +199,19 @@ A trusted database owner must independently verify and provision the business-ow
 5. Design voice/video interview routes only with participant consent, recording access restrictions, retention and deletion controls.
 6. Complete disposable PostgreSQL replay/rollback, real Node tests, build/lint and isolated Preview acceptance before enabling any write-capable Worker route.
 
-## Migration version collision — release blocker resolved (2026-12-01)
 
-Repository inspection found two distinct migrations sharing version `20261130100000`: `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`. Supabase migration versions must be unique. The Preview owner-setup reconcile migration has been renamed to `20261130105000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, preserving its prior lexical order after the AI entitlement migration and before `20261130110000`. Its SQL body is unchanged; no migration was applied to Production or shared Preview. Before any apply, still verify remote migration history and run the full chain only in disposable PostgreSQL. Do not deploy until replay/rollback passes.
+## Billing invoice/refund registry and Cashfree order status — PR #290 (2026-12-01)
+
+Review: https://github.com/recruitosapp-collab/RecruitOS/pull/290.  
+Branch: `codex/billing-invoice-refund-registry-worker-20261201-r1`, child of PR #289's plan-catalogue branch.  
+Backend order-status commit: `983e81307810de08bcb88f982719be0d91b49bdf`.
+
+The branch reconciles the existing invoice/payment registry and append-only refund event ledger migrations/repository onto the current billing base; no duplicate billing tables or refund RPCs were added. It adds a read-only, tenant-scoped `recruitos_cashfree_read_order_status` RPC and Owner-only Worker GET `/api/billing/cashfree/orders/{order_id}` for subscription and AI top-up orders. The status route does not call Cashfree or mutate state; only signed webhook settlement RPCs can set `paid`. The Billing return UI now reads the exact order projection and handles the default-disabled route without assuming payment success.
+
+Regression coverage was added for repository tenant/actor binding, owner revocation, cross-origin reads, disabled route reservation, malformed paths, UI return behavior, and SQL grants/read-only tenant filters. These test files are authored but have not been executed with the repository Node runner in this environment. No PostgreSQL replay, build, lint, provider request, payment, refund, deployment, secret change, or shared Preview write test occurred. PR #290 remains Draft; GitHub reported `mergeable=true` after the UI/docs commit. The UI/docs increment is commit `0392948792b19b06ef904b4c243e002a7ceae3c4`; this handoff note is committed separately. No merge or deployment occurred.
+
+Next: implement sandbox-only refund initiation and provider outcome reconciliation against the existing append-only refund RPCs; then add invoice/payment/refund read UI after disposable PostgreSQL validation. Continue Node/Ollama durable reservation, CV/matching and consented voice/video interview work after billing correctness. Stable Preview still shares Production Supabase; no DB-writing Preview deployment or route enablement until genuine isolation is proven.
+
+## Supabase migration version collision resolved (2026-12-01)
+
+The plan-catalogue base branch contained two distinct files with version `20261130100000`. The Preview owner-setup reconcile migration has been renamed to `20261130105000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`; its SQL body is unchanged and the original execution order is preserved (after the AI entitlement migration and before `20261130110000`). PR #290 includes the base correction through merge commit `20d43bf1b0f76553b3a0760daa4865c805f1b193`. The repository now has unique migration versions. No migration was applied. Remote migration history still needs read-only reconciliation before any apply, followed by disposable PostgreSQL replay/rollback.

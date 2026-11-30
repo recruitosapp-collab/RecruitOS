@@ -364,3 +364,54 @@ test('unknown signed webhook orders are acknowledged as ignored without applying
   assert.equal(body.ignored, true);
   assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
 });
+
+
+test('owner can read the exact persisted order status without Cashfree provider credentials or a provider request', async () => {
+  const h = harness();
+  h.provider.ready = false;
+  h.repository.readOrderStatus = async (input) => {
+    h.events.push(['readOrderStatus', input]);
+    return { found: true, orderId, orderKind: 'subscription', status: 'paid', amountPaise: 176900,
+      currency: 'INR', planVersionId, billingInterval: 'monthly', updatedAt: '2026-12-01T00:00:00.000Z' };
+  };
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/orders/' + orderId, undefined, 'GET', {
+    Cookie: 'recruitos_session=valid',
+  }), h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, 'paid');
+  assert.equal(body.paymentConfirmed, true);
+  assert.equal(body.paymentAuthority, 'signed_webhook_projection');
+  assert.deepEqual(h.events.find(([name]) => name === 'readOrderStatus')[1], { actorId, orderId });
+  assert.equal(h.events.some(([name]) => name === 'providerCreateOrder'), false);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+test('order status is hidden for unknown tenant orders and denied after owner revocation', async () => {
+  const missing = harness();
+  missing.repository.readOrderStatus = async (input) => { missing.events.push(['readOrderStatus', input]); return { found: false }; };
+  const notFound = await handleCashfreeBillingRoute(request('/api/billing/cashfree/orders/' + orderId, undefined, 'GET', {
+    Cookie: 'recruitos_session=valid',
+  }), missing);
+  assert.equal(notFound.status, 404);
+  const revoked = harness();
+  revoked.repository.assertOwner = async () => { throw Object.assign(new Error('owner revoked'), { status: 403 }); };
+  revoked.repository.readOrderStatus = async () => { revoked.events.push(['readOrderStatus']); return { found: false }; };
+  const denied = await handleCashfreeBillingRoute(request('/api/billing/cashfree/orders/' + orderId, undefined, 'GET', {
+    Cookie: 'recruitos_session=valid',
+  }), revoked);
+  assert.equal(denied.status, 403);
+  assert.equal(revoked.events.some(([name]) => name === 'readOrderStatus'), false);
+});
+
+test('cross-origin order-status reads are rejected when an Origin header is present', async () => {
+  const h = harness();
+  h.repository.readOrderStatus = async () => { h.events.push(['readOrderStatus']); return { found: false }; };
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/orders/' + orderId, undefined, 'GET', {
+    Cookie: 'recruitos_session=valid', Origin: 'https://attacker.example',
+  }), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.events.some(([name]) => name === 'readOrderStatus'), false);
+});
+
