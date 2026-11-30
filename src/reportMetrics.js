@@ -18,7 +18,7 @@ export function calculateAverageTimeToHire(placements, requirements) {
   for (const placement of Array.isArray(placements) ? placements : []) {
     if (placement?.status !== 'Joined' || placement.requirementId == null) continue
     const requirement = requirementById.get(String(placement.requirementId))
-    const start = utcDay(requirement?.createdAt || requirement?.createdDate)
+    const start = utcDay(requirement?.createdAt) ?? utcDay(requirement?.createdDate)
     const end = utcDay(placement.joiningDate)
     if (start === null || end === null || end < start) continue
     days.push(Math.floor((end - start) / 86_400_000))
