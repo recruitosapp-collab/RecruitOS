@@ -383,6 +383,14 @@ export function createBillingRegistryRepository({
       });
     },
 
+    async listInvoices({ limit = 100 } = {}) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+        throw new TypeError('Invoice page limit must be between 1 and 200.');
+      }
+      const result = await readRows('billing_invoices', INVOICE_COLUMNS, { order: 'issued_at.desc' }, limit);
+      return { invoices: result.rows, truncated: result.truncated };
+    },
+
     async getInvoice({ invoiceId: rawInvoiceId } = {}) {
       const invoiceId = requireUuid(rawInvoiceId, 'Invoice ID');
       const result = await readRows('billing_invoices', INVOICE_COLUMNS, { id: invoiceId }, 1);
@@ -395,6 +403,18 @@ export function createBillingRegistryRepository({
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 999) throw new TypeError('Payment page limit must be between 1 and 999.');
       const result = await readRows('billing_payments', PAYMENT_COLUMNS, { invoice_id: invoiceId, order: 'paid_at.asc' }, limit);
       return { payments: result.rows, truncated: result.truncated };
+    },
+
+    async listInvoiceRefundEvents({ invoiceId: rawInvoiceId, limit = 100 } = {}) {
+      const invoiceId = requireUuid(rawInvoiceId, 'Invoice ID');
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+        throw new TypeError('Invoice refund event page limit must be between 1 and 500.');
+      }
+      const result = await readRows('billing_refund_events', REFUND_EVENT_COLUMNS, {
+        invoice_id: invoiceId,
+        order: 'sequence_no.asc',
+      }, limit);
+      return { events: result.rows, truncated: result.truncated };
     },
 
     async listRefundEvents({ invoiceId: rawInvoiceId, paymentReference: rawPaymentReference, limit = 250 } = {}) {

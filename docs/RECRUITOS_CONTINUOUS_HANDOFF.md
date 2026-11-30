@@ -140,3 +140,40 @@ Parent: PR #292 head `428c88b400226259b1410441e3fd55788a85eb18`; PR #292 itself 
 2. Finish invoice/payment registry projection and UI against the exact Cashfree order-status endpoint.
 3. Port Node/Ollama durable reservation and verify CV analysis, candidate matching, voice/video interview consent and retention.
 4. Run actual local Node tests/build/lint and chronological disposable-PostgreSQL replay/rollback before merge or deployment. Stable Preview remains read-only until separate Supabase and tenant isolation are proven.
+
+
+## Billing invoice/payment/refund registry read UI (2026-12-01)
+
+Current branch: `codex/billing-invoice-registry-read-ui-current-data-migration-20261201-r1`
+
+Parent: PR #293 head `9a89195a7f6a0d357433ae99474c4fec6afd0a5a`; this successor is based on the canonical chain through PR #293.
+
+### Implemented
+
+- Added tenant-pinned `listInvoices` and `listInvoiceRefundEvents` repository reads. Every REST read includes the configured tenant UUID and invoice UUID; page limits are bounded and cross-tenant rows are rejected.
+- Added Owner-only `GET /api/billing/invoices` and `GET /api/billing/invoices/:invoiceId` to the existing `billing-read` Worker family.
+- Invoice detail returns the immutable invoice snapshot, verified payment summary and refund event history. The public projection omits tenant IDs, actor IDs, provider payment/order/refund references, provider idempotency keys and approval references.
+- Billing UI now displays issued invoices, payment amounts and refund history from the immutable registry. Older settings-based invoice records remain in a separate, explicitly unreconciled legacy section. Reads are skipped for non-Owners; the Worker still rechecks current database Owner membership.
+- Fixed a runtime bug in the billing entitlements route: `settings` and `billing` were declared inside the subscription branch but referenced by the entitlements branch. The entitlements branch now loads its own scoped settings snapshot.
+- Added three repository tests, five billing-route tests, route-config method/UUID tests and the read-only Billing UI path; no schema migration was needed. 18/18 focused source-contract checks passed.
+- No local RecruitOS checkout is mounted in this execution environment, so the actual Node test runner, Vite build and oxlint could not be run. Disposable PostgreSQL replay/rollback also remains pending.
+
+### Refund webhook boundary
+
+- Current Cashfree webhook continues to accept only `PAYMENT_SUCCESS`, `PAYMENT_FAILED` and `PAYMENT_USER_DROPPED`. `REFUND_SUCCESS` is rejected before order resolution and before any RPC.
+- The existing `recruitos_apply_billing_refund_event` RPC requires a current tenant Owner actor. Never call it from an asynchronous provider webhook.
+- Do not add a Cashfree refund webhook handler until the exact current provider refund event payload, status transitions, signature contract and replay key are verified from official documentation. The separate service-role-only reconciliation RPC remains pending.
+
+### Validation and safety
+
+- Added three repository tests, five billing-route tests and invoice-route method/UUID assertions. 18/18 focused source-contract checks passed.
+- No local RecruitOS checkout is mounted in this execution environment, so the Node test runner, Vite build and oxlint were not executed. Disposable PostgreSQL replay/rollback also remains pending.
+- No migration was applied; no Production or shared-Preview data was modified. No write-capable Preview E2E, deployment, secret change, Cashfree/Gemini request or payment occurred.
+- Billing, Platform Admin, Gemini, Cashfree and Data Migration Worker flags remain default-off.
+
+### Next
+
+1. Run the focused billing registry, billing route and route-config Node tests locally, then full test/build/lint if the local checkout is available.
+2. Reconcile invoice creation and verified Cashfree payment registration to the immutable invoice registry without allowing client-supplied amounts or payment claims.
+3. Verify Cashfree refund event schema from official documentation before designing a separate webhook-only refund reconciliation RPC.
+4. Continue Node/Ollama reservation, CV/matching, voice/video interview consent and DPDP retention after the billing ledger/refund contracts are validated.
