@@ -97,3 +97,12 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - The owner-bootstrap reconciliation migration now uses the already-applied ledger version `20261130084827`; its SQL body is unchanged.
 - Remaining applied/source version and basename mismatches are documented as unresolved. They are not automatically renamed because source-body equivalence has not been proven.
 - Local synthetic fixture test result: 2/2 passed. Full repository tests and PostgreSQL replay remain unrun.
+
+
+## Latest branch validation and review posture
+
+- The migration uniqueness test's regex is the intended single-backslash JavaScript digit class (`\\d` in the serialized API representation; source uses `\d`).
+- Re-ran the exact two-test logic with Node.js v22.16.0 against a synthetic directory fixture containing all 41 canonical migration filenames with the owner migration renamed: **2/2 passed**.
+- Latest review-branch test correction commit: `d15ef49bc61822e330649d372a02d9120e0f8b30`.
+- The review branch is intentionally not opened as a PR in this increment: canonical `ci.yml` and `quality.yml` both run on `pull_request`, while existing PR comments show that Cloudflare branch Preview deployments are also triggered under the `recruitos/production/previews` service. A branch-only commit avoids consuming Actions quota or creating another branch Preview before the deployment trigger is reviewed.
+- No local RecruitOS checkout or dependencies are available; this fixture run is not a full repository test. No SQL parser or disposable PostgreSQL replay was available.
