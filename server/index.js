@@ -12,7 +12,7 @@ import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAd
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 import { resolveRequestTenant } from './tenantIsolation.js'
 import { buildCandidateCvPrompt, buildCandidateMatchPrompt, AiCandidateProcessingError } from './aiCandidateProcessing.js'
-import { preserveCandidateAiConsentFields } from './candidateAiConsentAccess.js'
+import { preserveCandidateAiConsentFields, candidateAiConsentVisibleTo } from './candidateAiConsentAccess.js'
 import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhookFromConfig } from './cashfreeGateway.js'
 import { quotePaidPlan, matchVerifiedCashfreePayment } from './cashfreeSubscriptionService.js'
 import { activatePaidSubscription, createBillingInvoice } from './billingLifecycle.js'
@@ -162,7 +162,7 @@ function workspaceVisibleTo(workspace, user, planEnforcement = null) {
   return {
     clients: roleCan(user, workspaceModuleForField.clients) && planAllows(workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, workspaceModuleForField.requirements) && planAllows(workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
-    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
+    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) ? (workspace.candidates || []).map((candidate) => candidateAiConsentVisibleTo(candidate, user.isOwner)) : [],
     interviews: roleCan(user, workspaceModuleForField.interviews) && planAllows(workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
     workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) && planAllows(workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
   }
