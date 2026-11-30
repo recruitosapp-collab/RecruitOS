@@ -170,6 +170,7 @@ test('subscription and AI ledger reads require the active workspace owner and us
   assert.equal(ledgerBody.entries.length, 1);
   assert.equal(ledgerBody.totalEntries, 2);
   assert.equal(ledgerBody.summary.usedCredits, 3);
+  assert.equal(ledgerBody.summary.balanceByBucket.included, 597);
   assert.equal(h.calls.billingProjectionReads[1].limit, 1);
   assert.equal(h.calls.ledgerReads, 0);
   assert.deepEqual(h.calls.ownerAssertions, [owner.id, owner.id]);
