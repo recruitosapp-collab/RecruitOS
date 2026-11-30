@@ -59,3 +59,41 @@ The remaining source migration files are not present in the current 11-entry app
 - The remaining version/name mismatches are documented, not auto-corrected.
 - No migration, DDL, DML, RLS or grant change was executed against Supabase.
 - New spend: **$0**.
+
+
+## Automated read-only audit and legacy Cashfree hardening (2026-11-30)
+
+### Repeatable migration ledger audit
+
+- `scripts/audit-migration-ledger.mjs` compares source SQL filenames with the metadata-only snapshot at `scripts/fixtures/recruitos-applied-migration-ledger-2026-11-30.json`.
+- `npm run db:migration-audit` reports drift without connecting to Supabase or changing any file/database state.
+- `npm run db:migration-audit:strict` fails closed while any applied ledger entry is not an exact version/name source match.
+- Snapshot provenance: read-only Supabase migration listing for the RecruitOS project, observed 2026-11-30. Refresh only from a fresh read-only ledger listing; never infer or edit applied history from a similar source filename.
+
+Latest synthetic-directory audit after adding the source-only hardening migration:
+
+| Classification | Count |
+|---|---:|
+| Exact version and name | 2 |
+| Exact name, version drift | 5 |
+| Normalized recruitos_ alias, version drift | 2 |
+| Applied ledger source not found | 2 |
+| Duplicate source versions | 0 |
+| Malformed source filenames | 0 |
+| Source filenames without a ledger-name match | 33 |
+
+The two unresolved applied entries remain `recruitos_cashfree_worker_payments` and `recruitos_cashfree_worker_payment_fix`. The 40 source version prefixes absent from the ledger include the seven name-matched version drifts; they are not an instruction to apply 40 migrations. Strict mode currently exits 1 intentionally.
+
+### Legacy Cashfree SECURITY DEFINER search_path
+
+Read-only live catalog inspection found two existing service_role-only SECURITY DEFINER functions with `search_path=public`: `recruitos_add_cashfree_pending_payment(uuid,jsonb)` and `recruitos_finalize_cashfree_payment(uuid,text,text,timestamptz,jsonb,jsonb)`. `anon` and `authenticated` cannot execute them. The `public` schema denies CREATE to anon, authenticated and service_role; only postgres has CREATE.
+
+Source-only migration `20261130160000_recruitos_legacy_cashfree_search_path_hardening.sql` conditionally changes the function search path to `pg_catalog, public, pg_temp` if each exact legacy signature exists. It is skipped on clean replay when those legacy functions are absent. It changes no function body, grant, row or payment state. The migration is not applied.
+
+### Focused test evidence
+
+- Node.js v22.16.0; synthetic directory fixture with 42 verified migration filenames.
+- `node --test server/migrationLedgerAudit.test.js server/cashfreeLegacyFunctionSearchPath.test.js server/migrationVersionUniqueness.test.js`: 11/11 passed.
+- `npm run db:migration-audit`: exit 0 with the warnings above.
+- `npm run db:migration-audit:strict`: exit 1 as expected while nine applied entries remain non-exact.
+- No PostgreSQL parser/replay, full repository npm test, lint or Vite build was run.

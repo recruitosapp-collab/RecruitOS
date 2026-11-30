@@ -9,7 +9,9 @@
     "build": "vite build",
     "test": "node --test server/*.test.js worker.test.js worker-api/*.test.js",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:migration-audit": "node scripts/audit-migration-ledger.mjs",
+    "db:migration-audit:strict": "node scripts/audit-migration-ledger.mjs --strict"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",

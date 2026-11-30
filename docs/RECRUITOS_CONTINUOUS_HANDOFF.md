@@ -115,3 +115,53 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Handoff link update: `d48bc3723f554c9237dd31dca1c0b64e377186c0`.
 - Corrected migration test regex: `d15ef49bc61822e330649d372a02d9120e0f8b30`.
 - Validation evidence update: `b0a153bc8a01a9791b57b6aef1d6f8dcac89c951`.
+
+
+## Fresh Platform Foundation postflight and audit tooling — 2026-11-30 23:56 IST
+
+### Branch and review state
+- Canonical working branch remains codex/recruitos-clean-consolidation-20261129 at cd1b014badfa050fdf91e8ed2acec613d41e069b; no canonical ref update was made.
+- This review branch started at d2e0ced6ec6bd12ae7602a22d22a26f01c29c459, six commits ahead of canonical and zero behind. This increment is committed here only; no PR was opened to avoid another PR-triggered Actions/branch-Preview run.
+- PR #287 is an open Draft successor to PR #286 and is based on the billing-owner-read-draft-catalogue-guard branch, not canonical. PR #282 remains Draft for Issue #281; legacy BIFF8 .xls is explicitly unsupported. No PRs were merged or closed.
+
+### New source-only foundation work
+- Added scripts/audit-migration-ledger.mjs, a deterministic read-only comparison of migration filenames against a checked-in metadata-only snapshot from Supabase list_migrations.
+- Added scripts/fixtures/recruitos-applied-migration-ledger-2026-11-30.json with the 11 applied version/name pairs observed from the RecruitOS project. The fixture contains no rows, customer data, credentials or secrets.
+- Added npm scripts db:migration-audit and db:migration-audit:strict. The default audit reports known drift without connecting to Supabase. Strict mode exits non-zero until every applied entry has an exact source match.
+- Added server/migrationLedgerAudit.test.js for exact matches, version/name drift, the legacy recruitos_ prefix alias, unresolved history, duplicate source versions, malformed files/ledger entries and source-only filenames.
+- Read-only catalog inspection found two legacy SECURITY DEFINER Cashfree functions with search_path=public. Their exact signatures are recruitos_add_cashfree_pending_payment(uuid,jsonb) and recruitos_finalize_cashfree_payment(uuid,text,text,timestamptz,jsonb,jsonb). Only service_role can execute them; anon/authenticated cannot. The public schema denies CREATE to anon, authenticated and service_role; only postgres has CREATE.
+- Added source-only migration 20261130160000_recruitos_legacy_cashfree_search_path_hardening.sql. It conditionally sets search_path to pg_catalog, public, pg_temp for those exact functions only when present. It does not rewrite bodies, alter grants, change rows or touch payment state. It is skipped on a clean replay if the legacy functions are absent.
+- Added server/cashfreeLegacyFunctionSearchPath.test.js to pin exact signatures, conditional existence checks and the no-data/no-grant/no-body-change boundary.
+
+### Local verification actually run
+- Node.js v22.16.0 in a temporary synthetic repository fixture containing all 42 verified migration filenames (41 previous files plus the new source-only migration). No repository checkout or SQL execution was used for this fixture.
+- node --test server/migrationLedgerAudit.test.js server/cashfreeLegacyFunctionSearchPath.test.js server/migrationVersionUniqueness.test.js: 11/11 passed.
+- npm run db:migration-audit: exit 0 with warnings; 42 source SQL filenames and 11 applied ledger entries; exact=2, name/version drift=5, normalized-name/version drift=2, source_not_found=2, duplicate prefixes=0, malformed source names=0.
+- The two unresolved applied ledger names are recruitos_cashfree_worker_payments and recruitos_cashfree_worker_payment_fix. Do not rename or recreate their history until the original applied migration bodies and actual database objects are identified.
+- 40 source version prefixes are absent from the applied snapshot; this includes seven known name-matched version drifts and does not mean all 40 files should be applied. 33 source filenames have no applied-ledger name match.
+- npm run db:migration-audit:strict intentionally exited 1 because nine applied ledger entries are not exact source matches. This is a release gate, not a test failure.
+- This was a focused synthetic-fixture Node run, not the full repository npm test, lint, Vite build or PostgreSQL migration replay.
+
+### Fresh live Supabase evidence — read-only
+- RecruitOS project smabksaqfsnycavanyyv is ACTIVE_HEALTHY in ap-south-1. Applied migration ledger count=11; development branches=0.
+- Eight public tables exist and have RLS enabled. The read-only policy query returned no public policies. The table-grant query showed service_role grants only; anon/authenticated have no direct public-table grants.
+- The two legacy Cashfree SECURITY DEFINER functions above have EXECUTE denied to anon/authenticated and granted to service_role. Both currently have search_path=public; the new conditional hardening migration is source-only and unapplied.
+- No SQL, DDL, DML, migration, RLS or grant operation was executed.
+
+### Fresh Cloudflare state — read-only
+- Authenticated Cloudflare connection identity is the RecruitOS account. Worker inventory includes recruitos, recruitos-platform-preview and two preserved cutover/staging workers: recruitos-cutover-pr188-20261128-run11 and recruitos-cutover-staging-20261128-r11. None were deleted or modified.
+- Stable Preview Worker recruitos-platform-preview has deployment 8ca3ae70-cf15-4cff-895f-21ca921fd4fa, 100% traffic to version 73d019df-cc4e-4f6d-9c8c-82e3191fce39, created 2026-11-30T09:17:59Z. This is deployment metadata evidence; no live HTTP health request was made.
+- Preview RECRUITOS_PREVIEW_SUPABASE_URL and Production SUPABASE_URL resolve to the same host smabksaqfsnycavanyyv.supabase.co. Preview and Production tenant IDs differ, but this is not database isolation.
+- Preview flags currently read: auth=true, workspace=true, health=true, legacy fallback disabled=true; backup, billing, Cashfree, Gemini, AI generation, local AI compatibility and Platform Admin=false. No flag was changed. Do not perform write-capable Preview E2E while the database project is shared.
+- No secret values were read; only binding names/types and non-secret flag values were inspected.
+
+### Next actions
+1. Find and compare the historical source for the two applied Cashfree ledger entries before any further migration filename changes.
+2. Obtain an already-available isolated Preview database without creating paid resources; current Supabase development branch count is zero.
+3. Run the complete chronological migration set in disposable PostgreSQL, including the new conditional legacy Cashfree search_path migration, then prove rollback.
+4. Reconcile the PR #276–#280 dependency chain and the PR #286→#287 billing chain against canonical without blind merges.
+5. Keep all database-dependent Preview routes gated for writes; keep Production Worker, database, DNS and Render unchanged.
+
+### Safety
+- No Production or shared Supabase writes/migrations; no Cloudflare Worker/config/secret/DNS change; no Render operation; no payment or provider call; no paid resource.
+- New spend: $0.
