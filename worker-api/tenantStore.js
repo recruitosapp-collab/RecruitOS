@@ -143,10 +143,10 @@ export function createTenantStoreRepository({
       const plan = result.plan;
       const statuses = new Set(['free', 'trialing', 'active', 'past_due', 'grace_period', 'cancelled', 'expired']);
       const nullableInteger = (value) => value == null || (Number.isSafeInteger(value) && value >= 0);
-      const entitlements = isRecord(plan?.entitlements) ? plan.entitlements : {};
-      const limits = isRecord(entitlements.limits) ? entitlements.limits : {};
-      const features = isRecord(entitlements.features) ? entitlements.features : {};
-      if (!isRecord(subscription) || !isRecord(plan)
+      const entitlements = isRecord(plan?.entitlements) ? plan.entitlements : null;
+      const limits = isRecord(entitlements?.limits) ? entitlements.limits : null;
+      const features = isRecord(entitlements?.features) ? entitlements.features : null;
+      if (!isRecord(subscription) || !isRecord(plan) || !entitlements || !limits || !features
         || !statuses.has(subscription.status)
         || !UUID_PATTERN.test(String(subscription.planVersionId || ''))
         || ![null, 'monthly', 'annual'].includes(subscription.billingInterval)

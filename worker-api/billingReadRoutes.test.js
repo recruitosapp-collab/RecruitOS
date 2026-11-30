@@ -453,3 +453,21 @@ test('subscription GET fails closed when database subscription projection is una
   assert.equal(h.calls.billingProjectionReads, 1);
   assert.equal(h.calls.planCatalogueReads || 0, 0);
 });
+
+
+test('subscription GET rejects non-owners before expiry reconciliation or billing projection', async () => {
+  const h = harness();
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.calls.expiryReconciliations, 0);
+  assert.equal(h.calls.billingProjectionReads, 0);
+});
+
+test('subscription GET fails closed when database expiry reconciliation is unavailable', async () => {
+  const h = harness({ actor: owner, failExpiryReconciliation: true });
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BILLING_SUBSCRIPTION_PROJECTION_UNAVAILABLE');
+  assert.equal(h.calls.expiryReconciliations, 1);
+  assert.equal(h.calls.billingProjectionReads, 0);
+});

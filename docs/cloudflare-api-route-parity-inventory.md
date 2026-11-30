@@ -147,3 +147,6 @@ The candidate still has a subscription-source mismatch: Cashfree reconciliation 
 ## Subscription projection integration (candidate, not deployed)
 
 The billing subscription GET path now calls the tenant-bound `recruitos_subscription_reconcile_expiry` RPC and then the owner-checked `recruitos_billing_read` projection. It sources paid subscription state from `public.subscriptions`, the same table updated by Cashfree payment reconciliation, and fails closed if reconciliation/projection is unavailable. Published plan-version entitlements are used when the database projection says entitlements are active; expired/cancelled states receive Free entitlements. The Worker billing route flag remains disabled pending isolated Preview database, backup and rollback verification.
+
+
+The owner-setup reconciliation migration uses unique version prefix `20261130105000`; the previous duplicate `20261130100000` candidate filename is removed. Migration remains unapplied.

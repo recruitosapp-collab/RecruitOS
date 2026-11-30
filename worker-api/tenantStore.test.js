@@ -452,3 +452,39 @@ test('rejects invalid billing projection actors and malformed database projectio
   });
   await assert.rejects(malformed.readBillingProjection('123e4567-e89b-42d3-a456-426614174000'), /invalid subscription or plan data/);
 });
+
+
+test('billing projection rejects missing entitlement limits or feature maps instead of treating them as unlimited', async () => {
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      available: true,
+      subscriptionAvailable: true,
+      entitlementActive: true,
+      subscription: {
+        status: 'active',
+        planVersionId: '123e4567-e89b-42d3-a456-426614174002',
+        billingInterval: 'monthly',
+        trialUsed: false,
+        trialStartedAt: null,
+        trialEndsAt: null,
+        currentPeriodStart: '2026-11-01T00:00:00.000Z',
+        currentPeriodEnd: '2026-12-01T00:00:00.000Z',
+        graceEndsAt: null,
+        cancelAtPeriodEnd: false,
+        cancelledAt: null,
+        revision: 2,
+      },
+      plan: {
+        id: 'growth', name: 'Growth', status: 'active', version: 3, currency: 'INR',
+        monthlyPricePaise: 149900, annualPricePaise: 1499000,
+        includedAiCredits: 600, trialDays: 14, entitlements: {},
+      },
+      aiCredits: {}, entries: [], totalEntries: 0,
+    }),
+  });
+  await assert.rejects(
+    repository.readBillingProjection('123e4567-e89b-42d3-a456-426614174000'),
+    /invalid subscription or plan data/,
+  );
+});

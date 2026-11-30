@@ -340,7 +340,6 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
               billing: { ...billing, subscription: saved.subscription, planId: 'free' },
             };
             responseBilling = responseSettings.billing;
-            subscription = subscriptionSummary(saved.subscription, new Date(now()));
           } else {
             responseSettings = await stores.readStore('settings') ?? {};
             responseBilling = responseSettings.billing || {};
