@@ -241,6 +241,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <button className="crm-row-action" aria-label="Close" onClick={() => setFormOpen(false)}>×</button>
             </div>
             <form onSubmit={saveCandidate}>
+              {candidateError && <div className="document-error form-wide" role="alert">{candidateError}</div>}
               <div className="crm-form-grid">
                 <label>Candidate ID<input readOnly value={form.recordCode || editing?.recordCode || ''} /></label>
                 <label>Full name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
