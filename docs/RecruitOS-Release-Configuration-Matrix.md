@@ -155,7 +155,7 @@ The stable `recruitos-platform-preview` Worker has a dedicated Preview tenant UU
 The stable Preview Worker's Workers Builds configuration is attached to the canonical branch, has `previews_enabled=false`, and uses the complete test/lint/build command before deploying with `wrangler.preview.jsonc`. The separate Production Worker `recruitos` has `previews_enabled=true`; its configuration was read only and was not changed. Use the stable Preview Worker's existing build trigger with a commit-hash build when a verified candidate is ready, rather than pushing a branch that could create an unwanted Production-service branch preview.
 
 
-The owner-setup reconciliation migration is named `20261130105000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` in the verified candidate. The prior `20261130100000` prefix collided with the existing AI entitlement migration; the owner-setup file is renamed before any migration application. No migration has been applied.
+The owner-setup reconciliation migration source is restored under `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, matching the already-applied Supabase migration version/name. Read-only Supabase metadata confirms this version is present and the function exists as SECURITY DEFINER with `search_path=public, pg_temp`, executable by `service_role` but not `anon` or `authenticated`. The source file was missing from the prior repository tree and is restored for history consistency; no migration was applied.
 
 
 ## Stable Preview deployment verified on 2026-11-30
@@ -174,3 +174,8 @@ The owner-setup reconciliation migration is named `20261130105000_recruitos_prev
 The stable Preview and Production Workers use the same Supabase project URL, although their configured tenant UUIDs differ. No Preview data was written and no login/CRUD/billing E2E was run. Do not use this Preview for write-capable testing until an isolated database is available and tenant isolation, backup and rollback are proven. Direct HTTP smoke tests of the workers.dev hostname were blocked by the execution environment's DNS/egress policy; deployment/version evidence is verified, application HTTP responses are not.
 
 The Production Worker `recruitos` remained on version `825ce64e-25af-46d2-b423-0546b0b0b0b8` at 100% traffic, last deployed 2026-11-25. Its Workers Builds config still has `previews_enabled=true`; the stable Preview Worker config has `previews_enabled=false`. Neither config was modified. The candidate was built by commit hash directly against the stable Preview Worker, avoiding a branch push and any Production-service preview build.
+
+
+## Migration history reconciliation (read-only)
+
+Supabase project `smabksaqfsnycavanyyv` reports applied migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile`. A read-only catalog check confirmed `public.recruitos_bootstrap_workspace_owner_with_audit(uuid,jsonb,jsonb,jsonb)` exists, is SECURITY DEFINER with `search_path=public, pg_temp`, grants EXECUTE to `service_role`, and denies EXECUTE to `anon` and `authenticated`. The source migration is restored under that exact applied version so future migration history does not attempt to apply a second version of the same owner-setup function. No SQL was executed against the database other than read-only catalog queries.

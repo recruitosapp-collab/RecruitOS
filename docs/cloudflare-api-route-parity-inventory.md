@@ -149,7 +149,7 @@ The subscription-source mismatch is corrected in the current candidate: subscrip
 The billing subscription GET path now calls the tenant-bound `recruitos_subscription_reconcile_expiry` RPC and then the owner-checked `recruitos_billing_read` projection. It sources paid subscription state from `public.subscriptions`, the same table updated by Cashfree payment reconciliation, and fails closed if reconciliation/projection is unavailable. Published plan-version entitlements are used when the database projection says entitlements are active; expired/cancelled states receive Free entitlements. The Worker billing route flag remains disabled pending isolated Preview database, backup and rollback verification.
 
 
-The owner-setup reconciliation migration uses unique version prefix `20261130105000`; the previous duplicate `20261130100000` candidate filename is removed. Migration remains unapplied.
+The owner-setup reconciliation migration source is restored under the already-applied version `20261130084827`; the previous duplicate candidate filename is removed. The function was verified read-only in the shared database; no migration was applied.
 
 
 ## Latest verified stable Preview artifact (2026-11-30)
