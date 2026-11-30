@@ -465,3 +465,15 @@ test('billing entitlements use their own scoped settings snapshot and remain rea
   assert.equal(body.usage.seats, 2);
   assert.equal(h.calls.storeReads.includes('settings'), true);
 });
+
+
+test('invoice registry reads fail closed when a cached Owner has been revoked', async () => {
+  const h = harness({
+    actor: owner,
+    ownerAssertion: async () => { throw Object.assign(new Error('revoked'), { status: 403 }); },
+  });
+  const response = await handleBillingReadRoute(request('/api/billing/invoices'), h);
+  assert.equal(response.status, 403);
+  assert.equal(h.calls.invoiceListReads.length, 0);
+  assert.equal(h.calls.invoiceDetails.length, 0);
+});
