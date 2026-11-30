@@ -99,6 +99,7 @@ function aiGenerationMethods(path) {
 }
 
 function cashfreeMethods(path) {
+  if (/^\/api\/billing\/cashfree\/orders\/rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(path)) return ['GET'];
   const methods = {
     '/api/billing/cashfree/checkout': ['POST'],
     '/api/billing/cashfree/ai-topups': ['POST'],
@@ -257,7 +258,9 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   if (route.group === 'ai-generation' && canonicalPath === '/api/ai/gemini/generate') {
     requiredBindings.push(isPreview ? 'RECRUITOS_PREVIEW_GEMINI_API_KEY' : 'GEMINI_API_KEY');
   }
-  if (route.group === 'cashfree-billing') {
+  if (route.group === 'cashfree-billing'
+    && !(/^\/api\/billing\/cashfree\/orders\/rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(canonicalPath)
+      && String(method).toUpperCase() === 'GET')) {
     const cashfreeBindings = isPreview ? {
       mode: 'RECRUITOS_PREVIEW_CASHFREE_ENV',
       clientId: 'RECRUITOS_PREVIEW_CASHFREE_CLIENT_ID',
