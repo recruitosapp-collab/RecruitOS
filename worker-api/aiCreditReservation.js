@@ -1,6 +1,6 @@
 const TASKS = new Set(['match', 'jd', 'cv', 'email']);
 const STATUSES = new Set(['reserved', 'committed', 'released', 'expired']);
-const BUCKETS = new Set(['included', 'unmetered']);
+const BUCKETS = new Set(['included', 'purchased', 'admin', 'unmetered']);
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const AI_CREDIT_RESERVATION_TTL_SECONDS = 900;
@@ -42,6 +42,7 @@ function normalizeCheck(value) {
 }
 export function normalizeAiCreditReservationResult(data) {
   if (!plainObject(data) || typeof data.allowed !== 'boolean') throw new TypeError('AI credit reservation RPC returned an invalid result.');
+  if (data.duplicate !== undefined && typeof data.duplicate !== 'boolean') throw new TypeError('AI credit reservation duplicate flag is invalid.');
   const duplicate = data.duplicate === true;
   const status = data.status == null ? null : String(data.status);
   if (status !== null && !STATUSES.has(status)) throw new TypeError('AI credit reservation RPC returned an unknown status.');
@@ -49,7 +50,7 @@ export function normalizeAiCreditReservationResult(data) {
   if (reservationId !== null && !UUID.test(reservationId)) throw new TypeError('AI credit reservation RPC returned an invalid reservation ID.');
   const bucket = data.bucket == null ? null : String(data.bucket);
   if (bucket !== null && !BUCKETS.has(bucket)) throw new TypeError('AI credit reservation RPC returned an invalid credit bucket.');
-  if (data.allowed && (status !== 'reserved' || !reservationId || !bucket)) throw new TypeError('Allowed AI credit reservation is missing its durable reservation.');
+  if (data.allowed && (duplicate || status !== 'reserved' || !reservationId || !bucket)) throw new TypeError('Allowed AI credit reservation is missing its durable reservation.');
   if (duplicate && status === null) throw new TypeError('Duplicate AI credit reservation is missing its status.');
   return { allowed: data.allowed, duplicate, status, reservationId, bucket, reason: typeof data.reason === 'string' ? data.reason.slice(0, 200) : null, check: normalizeCheck(data.check) };
 }
