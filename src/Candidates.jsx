@@ -52,8 +52,8 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
       if (char === '"' && quoted && input[i + 1] === '"') { cell += '"'; i += 1 }
       else if (char === '"') quoted = !quoted
       else if (char === ',' && !quoted) { row.push(cell.trim()); cell = '' }
-      else if ((char === '\\n' || char === '\\r') && !quoted) {
-        if (char === '\\r' && input[i + 1] === '\\n') i += 1
+      else if ((char === '\n' || char === '\r') && !quoted) {
+        if (char === '\r' && input[i + 1] === '\n') i += 1
         row.push(cell.trim()); if (row.some(Boolean)) rows.push(row)
         row = []; cell = ''
       } else cell += char
@@ -65,7 +65,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const importCsv = async (file) => {
     setBulkError('')
     try {
-      if (!file || !/\\.csv$/i.test(file.name)) throw new Error('Please select a CSV file. Excel files are not enabled in this build yet.')
+      if (!file || !/\.csv$/i.test(file.name)) throw new Error('Please select a CSV file. Excel files are not enabled in this build yet.')
       const matrix = parseCsv(await file.text())
       if (matrix.length < 2) throw new Error('CSV must contain a header row and at least one candidate.')
       const headers = matrix[0]
@@ -77,11 +77,11 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         const name = value('name')
         const email = value('email')
         const phone = value('phone')
-        const duplicate = candidates.find((person) => (email && (person.email || '').toLowerCase() === email.toLowerCase()) || (phone && (person.phone || '').replace(/\\D/g, '') === phone.replace(/\\D/g, '')))
-        const internalDuplicate = matrix.slice(1, index + 1).some((prior) => {
+        const duplicate = candidates.find((person) => (email && (person.email || '').toLowerCase() === email.toLowerCase()) || (phone && (person.phone || '').replace(/\D/g, '') === phone.replace(/\D/g, '')))
+        const internalDuplicate = matrix.slice(1, index).some((prior) => {
           const priorEmail = indexes.email >= 0 ? prior[indexes.email] : ''
           const priorPhone = indexes.phone >= 0 ? prior[indexes.phone] : ''
-          return (email && priorEmail && priorEmail.toLowerCase() === email.toLowerCase()) || (phone && priorPhone && priorPhone.replace(/\\D/g, '') === phone.replace(/\\D/g, ''))
+          return (email && priorEmail && priorEmail.toLowerCase() === email.toLowerCase()) || (phone && priorPhone && priorPhone.replace(/\D/g, '') === phone.replace(/\D/g, ''))
         })
         return { rowNumber: index + 2, name, email, phone, role: value('role'), location: value('location'), experience: value('experience'), skills: value('skills'), source: value('source') || 'Bulk import', error: !name ? 'Name is required' : !email && !phone ? 'Email or phone is required' : duplicate ? 'Possible existing candidate: ' + duplicate.name : internalDuplicate ? 'Duplicate within this file' : '', selected: true }
       })
@@ -92,22 +92,22 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     const accepted = bulkRows.filter((row) => row.selected && !row.error)
     if (!accepted.length) return
     const at = isoNow()
-    const records = accepted.map((row, index) => ({ ...blankCandidate, ...row, id: timestampNow() + index, recordCode: nextRecordCode(candidates, 'CND'), skills: row.skills.split(',').map((item) => item.trim()).filter(Boolean), workHistory: [], education: [], activities: [{ id: 'ACT-' + (timestampNow() + index), action: 'Candidate imported from CSV', details: 'Bulk candidate intake', at }], createdAt: at, updatedAt: at }))
+    const records = accepted.reduce((all, row, index) => { const recordCode = nextRecordCode([...candidates, ...all], 'CND'); return [...all, { ...blankCandidate, ...row, id: timestampNow() + index, recordCode, skills: row.skills.split(',').map((item) => item.trim()).filter(Boolean), workHistory: [], education: [], activities: [{ id: 'ACT-' + (timestampNow() + index), action: 'Candidate imported from CSV', details: 'Bulk candidate intake', at }], createdAt: at, updatedAt: at }] }, [])
     setCandidates((items) => [...records, ...items])
     setBulkRows([]); setBulkOpen(false)
     setCvNotice(accepted.length + ' candidates imported. ' + (bulkRows.length - accepted.length) + ' invalid or skipped rows were not imported.')
   }
   const handleCvFile = async (file) => {
     if (!file) return
-    if (!/\\.txt$/i.test(file.name)) {
+    if (!/\.txt$/i.test(file.name)) {
       setCvNotice('CV file selected: ' + file.name + '. PDF/DOCX text extraction is not enabled yet; no candidate was saved. Please use the manual form until the document parser is connected.')
       return
     }
     const text = await file.text()
-    const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i)?.[0] || ''
-    const phone = text.match(/(?:\\+?91[\\s-]?)?[6-9]\\d{9}/)?.[0] || ''
-    const lines = text.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean)
-    const name = lines.find((line) => line.length > 2 && line.length < 60 && !/@|\\d{5}/.test(line)) || ''
+    const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || ''
+    const phone = text.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/)?.[0] || ''
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    const name = lines.find((line) => line.length > 2 && line.length < 60 && !/@|\d{5}/.test(line)) || ''
     setEditing(null)
     setForm({ ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND'), name, email, phone, workHistoryText: text.slice(0, 5000), source: 'CV upload' })
     setCvNotice('Text CV parsed into a draft. Review and correct every field before saving; the original file is not yet stored.')
