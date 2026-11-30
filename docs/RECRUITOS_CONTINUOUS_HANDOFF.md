@@ -14,9 +14,11 @@ The current P0 customer-data portability chain is:
 
 Current canonical parent for AI Billing follow-up is PR #279, branch `codex/cashfree-webhook-hardening-current-data-migration-20261129-r1`, head `e24519feb682ae2a7b6dae826df0daf5609c55de`.
 
-## Current child branch
+## Current child branch — PR #291
 
-Branch: `codex/billing-invoice-refund-registry-current-data-migration-20261201-r1`, based directly on PR #279.
+Review: https://github.com/recruitosapp-collab/RecruitOS/pull/291.  
+Branch: `codex/billing-invoice-refund-registry-current-data-migration-20261201-r1`, based directly on PR #279.  
+Source implementation commit: `ff81352e7a185c626a0f19a890fdfe32876283df`. PR #291 is Draft; recheck GitHub mergeability before review/merge.
 
 This child selectively ports the existing invoice/payment registry and append-only refund ledger from the separate billing stack, then adds a read-only Cashfree order-status projection:
 
