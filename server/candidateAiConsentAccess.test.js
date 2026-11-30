@@ -55,3 +55,11 @@ test('non-Owner resetting general consent clears AI consent to prevent later rea
   assert.equal(result[0].aiProcessingConsentEvidenceRef, '')
   assert.equal(result[0].aiProcessingConsentWithdrawnAt, '')
 })
+
+
+test('non-Owner candidate views expose evidence presence but not the evidence reference', async () => {
+  const { candidateAiConsentVisibleTo } = await import('./candidateAiConsentAccess.js')
+  const visible = candidateAiConsentVisibleTo(existing, false)
+  assert.equal(visible.aiProcessingConsentEvidenceRef, 'recorded')
+  assert.equal(candidateAiConsentVisibleTo(existing, true).aiProcessingConsentEvidenceRef, 'SIGNED-CONSENT-001')
+})
