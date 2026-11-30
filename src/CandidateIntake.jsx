@@ -7,6 +7,8 @@ import {
   CANDIDATE_IMPORT_FIELDS,
   buildCandidateImportPreview,
   findCandidateDuplicates,
+  normalizeCandidateEmail,
+  normalizeCandidatePhone,
   parseCandidateImportFile,
   suggestCandidateColumnMapping,
 } from './candidateBulkImport'
@@ -63,15 +65,14 @@ function createCandidateRecord(draft, existing, source, at, id = uniqueCandidate
     status: 'Sourced',
     source,
     recruiter: '',
-    recruiterId: '',
-    vendorId: '',
+    recruiterId: null,
+    vendorId: null,
     vendorName: '',
-    workHistoryText: String(draft.workHistoryText || '').trim(),
-    educationText: String(draft.educationText || '').trim(),
     workHistory: splitLines(draft.workHistoryText),
     education: splitLines(draft.educationText),
     consentStatus: 'Not captured',
     consentDate: '',
+    consentWithdrawnAt: '',
     retentionUntil: '',
     submissions: [],
     activities: [{ id: 'ACT-' + id, action: 'Candidate created from reviewed intake', details: source + ' · fields confirmed by user', at }],
@@ -199,12 +200,25 @@ export default function CandidateIntake({
       setCvError('Confirm the candidate full name and target role before saving.')
       return
     }
+    if (cvForm.email && !normalizeCandidateEmail(cvForm.email)) {
+      setCvError('Enter a valid email address or clear the field.')
+      return
+    }
+    if (cvForm.phone && !normalizeCandidatePhone(cvForm.phone)) {
+      setCvError('Phone must contain 7–15 digits or be left blank.')
+      return
+    }
     const duplicate = findCandidateDuplicates(cvForm, candidates)
     if (duplicate.ambiguous) {
       setCvError('The email and phone match different existing candidates. Resolve the identifiers manually before creating another profile.')
       return
     }
     if (duplicate.matches.length && !window.confirm('Possible existing candidate: ' + duplicate.matches.map((item) => item.name + (item.recordCode ? ' (' + item.recordCode + ')' : '')).join(', ') + '. Create a separate profile anyway?')) return
+    if (!duplicate.matches.length) {
+      const weakMatch = candidates.find((item) => String(item.name || '').normalize('NFKC').toLowerCase() === cvForm.name.trim().normalize('NFKC').toLowerCase()
+        && String(item.role || '').normalize('NFKC').toLowerCase() === cvForm.role.trim().normalize('NFKC').toLowerCase())
+      if (weakMatch && !window.confirm('Name and role resemble an existing candidate (' + (weakMatch.recordCode || weakMatch.name) + '). Create a separate profile anyway?')) return
+    }
     if (typeof persistCandidates !== 'function') {
       setCvError('Workspace persistence is unavailable. No candidate was saved.')
       return

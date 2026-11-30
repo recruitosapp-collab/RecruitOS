@@ -59,6 +59,11 @@ test('extracts Flate-compressed PDF text', async () => {
   const preview = await extractCvFilePreview(fileFromBuffer('resume.pdf', pdf, 'application/pdf'))
   assert.match(preview.text, /RecruitOS Candidate/)
 })
+test('rejects PDFs with excessive stream counts', async () => {
+  const stream = '1 0 obj\n<< /Length 1 >>\nstream\nx\nendstream\n'
+  const pdf = '%PDF-1.4\n' + stream.repeat(4097) + '%%EOF'
+  await assert.rejects(extractCvFileText(fileFromBuffer('many-streams.pdf', Buffer.from(pdf, 'latin1'), 'application/pdf')), /too many streams/)
+})
 test('rejects scanned PDFs with no extractable text and invalid PDF signatures', async () => {
   const scan = '%PDF-1.4\n1 0 obj\n<< /Length 10 >>\nstream\nq Q q Q\nendstream\nendobj\n%%EOF'
   await assert.rejects(extractCvFileText(fileFromBuffer('scan.pdf', Buffer.from(scan, 'latin1'), 'application/pdf')), /No readable text/)

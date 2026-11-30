@@ -308,9 +308,12 @@ async function extractPdfText(file, options = {}) {
   const DecompressionStreamImpl = options.DecompressionStreamImpl || globalThis.DecompressionStream
   let cursor = 0
   let expanded = 0
+  let streamCount = 0
   let skippedFilters = false
   const streams = []
   while ((cursor = source.indexOf('stream', cursor)) >= 0) {
+    streamCount += 1
+    if (streamCount > MAX_PDF_STREAMS) throw new Error('PDF contains too many streams for safe extraction.')
     const dictionaryStart = source.lastIndexOf('<<', cursor)
     const dictionaryEnd = source.lastIndexOf('>>', cursor)
     if (dictionaryStart < 0 || dictionaryEnd < dictionaryStart || !/>>\s*$/.test(source.slice(dictionaryEnd, cursor))) {
