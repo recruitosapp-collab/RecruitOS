@@ -524,3 +524,44 @@ test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
   assert.equal(ready.ready, true);
   assert.deepEqual(ready.missingBindings, []);
 });
+
+
+test('billing reads use a tenant-bound Worker family while credit adjustments remain reserved when disabled', () => {
+  const disabledGet = resolveEnabledRouteConfig({
+    pathname: '/api/billing/subscription', method: 'GET', env: COMMON,
+  });
+  assert.equal(disabledGet, null);
+
+  const disabledAdjustment = resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-ledger', method: 'POST', env: COMMON,
+  });
+  assert.equal(disabledAdjustment.group, 'billing-read');
+  assert.equal(disabledAdjustment.enabled, false);
+  assert.equal(disabledAdjustment.pathSupported, true);
+  assert.equal(disabledAdjustment.methodAllowed, true);
+  assert.equal(disabledAdjustment.ready, false);
+
+  const enabledEnv = enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED');
+  for (const [pathname, method] of [
+    ['/api/billing/entitlements', 'GET'],
+    ['/api/billing/subscription', 'GET'],
+    ['/api/billing/subscription', 'POST'],
+    ['/api/billing/ai-ledger', 'GET'],
+    ['/api/billing/ai-ledger', 'POST'],
+  ]) {
+    const config = resolveEnabledRouteConfig({ pathname, method, env: enabledEnv });
+    assert.equal(config.group, 'billing-read');
+    assert.equal(config.ready, true);
+    assert.equal(config.methodAllowed, true);
+  }
+
+  const unsupported = resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-ledger', method: 'DELETE', env: enabledEnv,
+  });
+  assert.equal(unsupported.group, 'billing-read');
+  assert.equal(unsupported.methodAllowed, false);
+  assert.deepEqual(unsupported.allowedMethods, ['GET', 'POST']);
+  assert.equal(resolveEnabledRouteConfig({
+    pathname: '/api/billing/subscription/extra', method: 'GET', env: enabledEnv,
+  }), null);
+});
