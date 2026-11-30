@@ -240,6 +240,7 @@ export default function PlatformAdmin() {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not save the plan draft.')
       setPlanCatalogueMessage('Draft saved. No plan was published and checkout remains gated.')
+      setPlanValidation(null)
       const refreshed = await loadPlanCatalogue()
       const savedId = result.result?.version?.id
       if (savedId && refreshed?.versions) {
@@ -275,6 +276,11 @@ export default function PlatformAdmin() {
     } finally {
       setPlanCatalogueBusy(false)
     }
+  }
+
+  const updatePlanDraft = (updater) => {
+    updatePlanDraft((current) => updater(current))
+    setPlanValidation(null)
   }
 
   const publishPlanDraft = async () => {
@@ -358,20 +364,20 @@ export default function PlatformAdmin() {
         <div className="platform-admin-control-grid">
           <section className="platform-admin-control">
             <h4>{selectedPlanVersion ? 'Plan version editor' : 'Create plan draft'}</h4>
-            <label>Plan ID<input value={planDraft.planId} onChange={(event) => setPlanDraft((current) => ({ ...current, planId: event.target.value }))} placeholder="e.g. agency-standard" disabled={Boolean(selectedPlanVersion)} /></label>
-            <label>Display name<input value={planDraft.displayName} onChange={(event) => setPlanDraft((current) => ({ ...current, displayName: event.target.value }))} placeholder="Plan display name" /></label>
+            <label>Plan ID<input value={planDraft.planId} onChange={(event) => updatePlanDraft((current) => ({ ...current, planId: event.target.value }))} placeholder="e.g. agency-standard" disabled={Boolean(selectedPlanVersion)} /></label>
+            <label>Display name<input value={planDraft.displayName} onChange={(event) => updatePlanDraft((current) => ({ ...current, displayName: event.target.value }))} placeholder="Plan display name" /></label>
             <div className="platform-admin-control-grid">
-              <label>Monthly price (INR)<input inputMode="decimal" value={planDraft.monthlyPriceInr} onChange={(event) => setPlanDraft((current) => ({ ...current, monthlyPriceInr: event.target.value }))} placeholder="Leave blank if unavailable" /></label>
-              <label>Annual price (INR)<input inputMode="decimal" value={planDraft.annualPriceInr} onChange={(event) => setPlanDraft((current) => ({ ...current, annualPriceInr: event.target.value }))} placeholder="Leave blank if unavailable" /></label>
-              <label>Included AI credits<input type="number" min="0" max="1000000" value={planDraft.includedAiCredits} onChange={(event) => setPlanDraft((current) => ({ ...current, includedAiCredits: event.target.value }))} /></label>
-              <label>Trial days<input type="number" min="0" max="30" value={planDraft.trialDays} onChange={(event) => setPlanDraft((current) => ({ ...current, trialDays: event.target.value }))} /></label>
+              <label>Monthly price (INR)<input inputMode="decimal" value={planDraft.monthlyPriceInr} onChange={(event) => updatePlanDraft((current) => ({ ...current, monthlyPriceInr: event.target.value }))} placeholder="Leave blank if unavailable" /></label>
+              <label>Annual price (INR)<input inputMode="decimal" value={planDraft.annualPriceInr} onChange={(event) => updatePlanDraft((current) => ({ ...current, annualPriceInr: event.target.value }))} placeholder="Leave blank if unavailable" /></label>
+              <label>Included AI credits<input type="number" min="0" max="1000000" value={planDraft.includedAiCredits} onChange={(event) => updatePlanDraft((current) => ({ ...current, includedAiCredits: event.target.value }))} /></label>
+              <label>Trial days<input type="number" min="0" max="30" value={planDraft.trialDays} onChange={(event) => updatePlanDraft((current) => ({ ...current, trialDays: event.target.value }))} /></label>
             </div>
-            <label>Effective at<input type="datetime-local" value={planDraft.effectiveAt} onChange={(event) => setPlanDraft((current) => ({ ...current, effectiveAt: event.target.value }))} /></label>
-            <label><input type="checkbox" checked={planDraft.enforcementEnabled} onChange={(event) => setPlanDraft((current) => ({ ...current, enforcementEnabled: event.target.checked }))} /> Enable server-side entitlement enforcement</label>
-            <label><input type="checkbox" checked={planDraft.isPublic} onChange={(event) => setPlanDraft((current) => ({ ...current, isPublic: event.target.checked, signupEnabled: event.target.checked ? current.signupEnabled : false }))} /> Public catalogue entry</label>
-            <label><input type="checkbox" checked={planDraft.signupEnabled} disabled={!planDraft.isPublic} onChange={(event) => setPlanDraft((current) => ({ ...current, signupEnabled: event.target.checked }))} /> Allow new signups after publication</label>
-            <label>Entitlements JSON<textarea rows="7" value={planDraft.entitlementsText} onChange={(event) => setPlanDraft((current) => ({ ...current, entitlementsText: event.target.value }))} /></label>
-            <label>Administrative reason<input value={planDraft.reason} onChange={(event) => setPlanDraft((current) => ({ ...current, reason: event.target.value }))} placeholder="Required for draft save and publication" /></label>
+            <label>Effective at<input type="datetime-local" value={planDraft.effectiveAt} onChange={(event) => updatePlanDraft((current) => ({ ...current, effectiveAt: event.target.value }))} /></label>
+            <label><input type="checkbox" checked={planDraft.enforcementEnabled} onChange={(event) => updatePlanDraft((current) => ({ ...current, enforcementEnabled: event.target.checked }))} /> Enable server-side entitlement enforcement</label>
+            <label><input type="checkbox" checked={planDraft.isPublic} onChange={(event) => updatePlanDraft((current) => ({ ...current, isPublic: event.target.checked, signupEnabled: event.target.checked ? current.signupEnabled : false }))} /> Public catalogue entry</label>
+            <label><input type="checkbox" checked={planDraft.signupEnabled} disabled={!planDraft.isPublic} onChange={(event) => updatePlanDraft((current) => ({ ...current, signupEnabled: event.target.checked }))} /> Allow new signups after publication</label>
+            <label>Entitlements JSON<textarea rows="7" value={planDraft.entitlementsText} onChange={(event) => updatePlanDraft((current) => ({ ...current, entitlementsText: event.target.value }))} /></label>
+            <label>Administrative reason<input value={planDraft.reason} onChange={(event) => updatePlanDraft((current) => ({ ...current, reason: event.target.value }))} placeholder="Required for draft save and publication" /></label>
             <div className="platform-admin-control-actions">
               <button className="primary-button" onClick={savePlanDraft} disabled={planCatalogueBusy || (selectedPlanVersion && selectedPlanVersion.status !== 'draft')}>{planCatalogueBusy ? 'Please wait…' : selectedPlanVersion ? 'Save draft revision' : 'Create draft'}</button>
               <button className="secondary-button" onClick={validatePlanDraft} disabled={planCatalogueBusy || !selectedPlanVersion?.id || selectedPlanVersion.status !== 'draft'}>Validate</button>
