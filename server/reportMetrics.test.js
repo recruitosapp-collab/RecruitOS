@@ -39,3 +39,12 @@ test('average time to hire ignores invalid dates and negative intervals', () => 
 test('average time to hire returns a placeholder-safe empty result for malformed inputs', () => {
   assert.deepEqual(calculateAverageTimeToHire(null, null), { averageDays: null, sampleSize: 0 })
 })
+
+test('average time to hire falls back when createdAt is present but invalid', () => {
+  const result = calculateAverageTimeToHire([
+    { status: 'Joined', requirementId: 'r1', joiningDate: '2026-01-31' },
+  ], [
+    { id: 'r1', createdAt: 'not-a-date', createdDate: '2026-01-01' },
+  ])
+  assert.deepEqual(result, { averageDays: 30, sampleSize: 1 })
+})
