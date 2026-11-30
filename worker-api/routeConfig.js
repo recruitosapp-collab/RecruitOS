@@ -98,6 +98,16 @@ function aiGenerationMethods(path) {
   return null;
 }
 
+const BILLING_READ_METHODS = Object.freeze({
+  '/api/billing/entitlements': ['GET'],
+  '/api/billing/subscription': ['GET', 'POST'],
+  '/api/billing/ai-ledger': ['GET', 'POST'],
+});
+
+function billingReadMethods(path) {
+  return BILLING_READ_METHODS[path] || null;
+}
+
 function cashfreeMethods(path) {
   if (/^\/api\/billing\/cashfree\/orders\/rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(path)) return ['GET'];
   const methods = {
@@ -179,6 +189,14 @@ const ROUTES = Object.freeze([
     requiredBindings: [],
   },
   {
+    group: 'billing-read',
+    flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
+    reserveWhenDisabled: (path, method) => path === '/api/billing/ai-ledger' && method === 'POST',
+    matchesPath: (path) => Object.hasOwn(BILLING_READ_METHODS, path),
+    methodsForPath: billingReadMethods,
+    requiredBindings: [],
+  },
+  {
     group: 'cashfree-billing',
     flag: 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
     // Checkout and top-up are Worker-only. The exact webhook path has an
@@ -220,7 +238,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   if (!route) return null;
   const routeEnabled = env[route.flag] === 'true';
   const reservedWhenDisabled = typeof route.reserveWhenDisabled === 'function'
-    ? candidates.some(route.reserveWhenDisabled)
+    ? candidates.some((candidate) => route.reserveWhenDisabled(candidate, String(method).toUpperCase()))
     : route.reserveWhenDisabled === true;
   if (!routeEnabled && !reservedWhenDisabled) return null;
 
