@@ -42,8 +42,9 @@ test('general candidate consent withdrawal also withdraws AI processing consent'
 test('non-Owner cannot grant AI consent while creating a candidate', () => {
   const incoming = [{ id: 'c-new', aiProcessingConsentStatus: 'Captured', aiProcessingConsentDate: '2026-11-30', aiProcessingConsentEvidenceRef: 'SIGNED-CONSENT-NEW' }]
   const result = preserveCandidateAiConsentFields(incoming, [], false, '2026-12-01T00:00:00Z')
-  assert.equal(result[0].aiProcessingConsentStatus, undefined)
-  assert.equal(result[0].aiProcessingConsentEvidenceRef, undefined)
+  assert.equal(result[0].aiProcessingConsentStatus, 'Not captured')
+  assert.equal(result[0].aiProcessingConsentDate, '')
+  assert.equal(result[0].aiProcessingConsentEvidenceRef, '')
 })
 
 
