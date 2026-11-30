@@ -56,6 +56,14 @@ Base: `codex/billing-preview-draft-catalogue-clean-20261130`
 8. Run focused local Node tests, full test/build/lint when available, and chronological disposable-PostgreSQL replay/rollback. Do not use shared stable Preview for write-capable E2E.
 9. Only after release evidence is complete, plan a separate Worker cutover/rollback review. Do not remove Render in this workstream without a verified rollback path.
 
+## Latest review evidence
+
+- Draft PR: [#286](https://github.com/recruitosapp-collab/RecruitOS/pull/286), targeting `codex/billing-preview-draft-catalogue-clean-20261130`.
+- The branch compares as 9 commits ahead and 0 behind its base. GitHub's PR creation response reported `mergeable: false`; do not merge until a fresh PR status confirms the reason is resolved.
+- Focused source-contract review: 10/10 checks passed. This is not a Node test run.
+- PR-triggered GitHub Actions runs #807 (RecruitOS CI) and #1406 (Quality checks) completed with failure. Their jobs returned `steps: null` and `logs_url: null`; no test/build/lint command execution is evidenced. No rerun was started to conserve Actions quota.
+- No local Node test runner, Vite build, oxlint, PostgreSQL replay, or deployment was executed in this run.
+
 ## Test and evidence policy
 
 - Source-contract checks are not full Node tests. Report them separately.
