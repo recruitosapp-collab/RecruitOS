@@ -224,3 +224,37 @@ Parent: PR #294 head `6ec1a1e69db53757f7242618708b67b0683ad213`. This is a selec
 User-only prerequisite before any cloud-backed Node deployment: set a distinct, verified `RECRUITOS_TENANT_ID` for that isolated process. Do not reuse a shared Preview tenant or fall back to the local fixture.
 
 Next: run the focused Node tests and full build/lint in a complete checkout; then disposable PostgreSQL replay/rollback and concurrent two-tenant reservation tests. Continue CV/matching and voice/video consent only after these ledger/refund contracts pass. Cashfree refund webhook remains blocked until the exact current official payload, status, signature and replay contract is verified.
+
+
+## Consent-gated local AI CV analysis and candidate matching (2026-12-01)
+
+Current branch: `codex/local-ai-candidate-consent-matching-20261201-r1`
+
+Parent: PR #295 head `1fc437c1241beaef879b36812bbb5f39a352e031`. This is a separate Draft successor; it does not modify the PR #295 Node reservation implementation.
+
+### Implemented
+
+- Added separate `aiProcessingConsentStatus`, `aiProcessingConsentDate`, `aiProcessingConsentEvidenceRef` and withdrawal timestamp fields on candidate records.
+- Only the workspace Owner can capture/change AI-processing consent. Authorized Candidate-module editors can withdraw. Non-Owner workspace responses expose only evidence-reference presence, not the reference itself.
+- General-consent withdrawal also withdraws AI-processing consent; resetting general consent clears the AI consent so it cannot silently reactivate.
+- Local AI matching now sends only tenant-workspace requirement/candidate IDs. The server constructs the prompt, rechecks current general and AI consent, requires an evidence reference, enforces an active requirement and a 50-candidate limit, and excludes candidate name, email, phone, compensation and CV text.
+- Contact-like patterns in candidate profile fields are redacted. The prompt treats candidate fields as untrusted and forbids automated hiring decisions.
+- CV parsing requires a selected tenant candidate with current consent and sends CV text only to local Ollama (maximum 80,000 characters). Gemini remains restricted to job-description drafts.
+- A `processing_started` audit event is persisted before local model execution. If audit persistence fails, the reservation is released and the model is not called. Audit events contain no prompt or CV text.
+- Existing PR #295 durable reservation RPCs remain in the path: reserve before Ollama, settle after successful generation, release on failure.
+- Added unit, route-contract and consent-access tests, plus `docs/RecruitOS-AI-Candidate-Processing-Consent.md`.
+
+### Validation and safety
+
+- Source-contract review covers server-side workspace resolution, consent checks, Owner-only capture, non-Owner withdrawal, evidence-reference masking, prompt minimization, local-only CV processing, audit-before-model ordering and durable reservation order.
+- The actual Node test runner, Vite build and oxlint were not run because no local RecruitOS checkout is mounted. Disposable PostgreSQL and isolated Preview E2E remain pending.
+- No SQL migration was added or applied. No Worker route or flag was changed. No Production or shared-Preview data was read, copied or mutated. No provider request, payment, deployment, secret/DNS change or paid resource was used.
+- The evidence reference is a manual owner-recorded reference; this is not a candidate self-service signed-consent portal or cryptographic signature verification.
+- The existing Interviews module only schedules Video/Phone/In-person interviews. No voice/video recording, voice analysis or transcription route was found or added.
+
+### Next
+
+1. Run the new candidate AI consent/processing tests and the existing Node durable reservation tests in a complete local checkout; then full test/build/lint.
+2. Continue invoice/payment registry reconciliation and the Cashfree refund contract review; do not implement refund webhook processing until the exact current official event, status, signature and replay contract is verified.
+3. Design separate candidate-facing voice/video recording and transcription consent before adding any recording/AI interview routes. Do not infer consent from interview type or meeting scheduling.
+4. Keep cloud-backed Node deployment blocked until a distinct, verified tenant is configured; keep shared Preview read-only until separate Supabase isolation is proven.
