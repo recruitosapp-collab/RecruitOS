@@ -11,6 +11,8 @@ export const CANDIDATE_IMPORT_FIELDS = Object.freeze([
   { key: 'skills', label: 'Skills', aliases: ['skills', 'keyskills', 'technicalskills'] },
   { key: 'workHistory', label: 'Work history', aliases: ['workhistory', 'employment', 'employmenthistory', 'workexperience'] },
   { key: 'education', label: 'Education', aliases: ['education', 'qualification', 'academics'] },
+  { key: 'recruiter', label: 'Assigned recruiter', aliases: ['recruiter', 'recruitername', 'assignedrecruiter', 'recruiteremail'] },
+  { key: 'vendor', label: 'Source vendor', aliases: ['vendor', 'vendorname', 'sourcevendor', 'agency'] },
   { key: 'source', label: 'Source', aliases: ['source', 'candidatesource'] },
 ])
 function normalizeHeader(value) { return String(value || '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '') }
@@ -42,6 +44,8 @@ export async function parseCandidateImportFile(file) {
     else throw new Error('Legacy binary .xls workbooks are not supported yet. Save the workbook as .xlsx or CSV; no rows were imported.')
   } else throw new Error('Choose a CSV, XLSX or XLS workbook.')
   if (!Array.isArray(parsed.headers) || !Array.isArray(parsed.records) || !parsed.headers.length) throw new Error('The selected file does not contain a header row and candidate records.')
+  const normalizedHeaders = parsed.headers.map((header) => normalizeHeader(header)).filter(Boolean)
+  if (new Set(normalizedHeaders).size !== normalizedHeaders.length) throw new Error('The import file contains duplicate column headings. Rename the columns before importing.')
   if (!parsed.records.length) throw new Error('The selected file contains headers but no candidate rows.')
   if (parsed.records.length > MAX_CANDIDATE_IMPORT_ROWS) throw new Error('Candidate import is limited to 5,000 rows per batch.')
   return parsed
@@ -60,7 +64,7 @@ export function findCandidateDuplicates(candidate, existingCandidates = []) {
   }]))
   return { matches: [...matches.values()], ambiguous: matches.size > 1 }
 }
-export function buildCandidateImportPreview({ records, mapping, existingCandidates = [], edits = {} }) {
+export function buildCandidateImportPreview({ records, mapping, existingCandidates = [], edits = {}, recruiters = [], vendors = [] }) {
   if (!Array.isArray(records) || records.length > MAX_CANDIDATE_IMPORT_ROWS) throw new TypeError('Candidate import rows are invalid or exceed the batch limit.')
   const seenEmails = new Map()
   const seenPhones = new Map()
@@ -74,6 +78,19 @@ export function buildCandidateImportPreview({ records, mapping, existingCandidat
     }
     const errors = []
     const warnings = []
+    const resolveActiveAssignment = (items, value) => {
+      const normalized = normalizeHeader(value)
+      if (!normalized) return []
+      return items.filter((item) => item?.status === 'Active' && (normalizeHeader(item.name) === normalized || normalizeHeader(item.email) === normalized))
+    }
+    const recruiterMatches = resolveActiveAssignment(recruiters, candidate.recruiter)
+    const vendorMatches = resolveActiveAssignment(vendors, candidate.vendor)
+    if (candidate.recruiter && recruiterMatches.length !== 1) errors.push('Assigned recruiter must match exactly one active recruiter in this workspace.')
+    if (candidate.vendor && vendorMatches.length !== 1) errors.push('Source vendor must match exactly one active vendor in this workspace.')
+    candidate.recruiterId = recruiterMatches.length === 1 ? recruiterMatches[0].id : null
+    candidate.recruiter = recruiterMatches.length === 1 ? recruiterMatches[0].name : candidate.recruiter
+    candidate.vendorId = vendorMatches.length === 1 ? vendorMatches[0].id : null
+    candidate.vendorName = vendorMatches.length === 1 ? vendorMatches[0].name : candidate.vendor
     const email = normalizeCandidateEmail(candidate.email)
     const phone = normalizeCandidatePhone(candidate.phone)
     if (!candidate.name) errors.push('Full name is required.')

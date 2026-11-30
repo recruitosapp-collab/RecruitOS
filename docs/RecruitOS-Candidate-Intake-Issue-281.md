@@ -29,7 +29,8 @@ This review-first candidate intake change adds local CV text extraction and cont
 - CSV and .xlsx are parsed through the existing bounded data-migration parser.
 - File limit: 10 MB. Batch limit: 5,000 rows.
 - A header-only CSV template is available.
-- Column mapping covers name, email, phone, role, location, experience, skills, work history, education and source.
+- Column mapping covers name, email, phone, role, location, experience, skills, work history, education, recruiter assignment, vendor assignment and source.
+- Recruiter/vendor mappings must resolve to exactly one active workspace record; unknown or ambiguous assignments are row errors, not new records.
 - The preview supports row editing, validation messages, duplicate checks against existing candidates and within the upload, weak name/role warnings, and skip controls.
 - Required fields: name, role, and at least one valid email or phone.
 - Exact duplicates are blocked; there is no automatic merge.

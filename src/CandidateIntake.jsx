@@ -16,9 +16,9 @@ import { persistCandidateBatch, persistCandidateWithPrivateCv } from './candidat
 
 const EMPTY_CV_FIELDS = Object.freeze({
   name: '', email: '', phone: '', location: '', experience: '', role: '',
-  skills: '', workHistoryText: '', educationText: '',
+  skills: '', workHistoryText: '', educationText: '', recruiterId: '', vendorId: '',
 })
-const TEMPLATE_HEADERS = ['name', 'email', 'phone', 'role', 'location', 'experience', 'skills', 'workHistory', 'education', 'source']
+const TEMPLATE_HEADERS = ['name', 'email', 'phone', 'role', 'location', 'experience', 'skills', 'workHistory', 'education', 'recruiter', 'vendor', 'source']
 const MAX_CV_FILE_BYTES = 15 * 1024 * 1024
 
 function splitList(value) {
@@ -50,8 +50,10 @@ function mimeForCv(file) {
     rtf: 'application/rtf',
   })[extension] || file.type || 'application/octet-stream'
 }
-function createCandidateRecord(draft, existing, source, at, id = uniqueCandidateId(existing)) {
+function createCandidateRecord(draft, existing, source, at, recruiters = [], vendors = [], id = uniqueCandidateId(existing)) {
   const all = existing
+  const recruiter = recruiters.find((item) => item.status === 'Active' && (String(item.id) === String(draft.recruiterId || '') || String(item.name || '').trim().toLowerCase() === String(draft.recruiter || '').trim().toLowerCase()))
+  const vendor = vendors.find((item) => item.status === 'Active' && (String(item.id) === String(draft.vendorId || '') || String(item.name || '').trim().toLowerCase() === String(draft.vendor || draft.vendorName || '').trim().toLowerCase()))
   return {
     id,
     recordCode: nextRecordCode(all, 'CND'),
@@ -64,10 +66,10 @@ function createCandidateRecord(draft, existing, source, at, id = uniqueCandidate
     skills: splitList(draft.skills),
     status: 'Sourced',
     source,
-    recruiter: '',
-    recruiterId: null,
-    vendorId: null,
-    vendorName: '',
+    recruiter: recruiter?.name || '',
+    recruiterId: recruiter?.id || null,
+    vendorId: vendor?.id || null,
+    vendorName: vendor?.name || '',
     workHistory: splitLines(draft.workHistoryText),
     education: splitLines(draft.educationText),
     consentStatus: 'Not captured',
@@ -95,6 +97,8 @@ function downloadCandidateTemplate() {
 
 export default function CandidateIntake({
   candidates = [],
+  recruiters = [],
+  vendors = [],
   setCandidates,
   persistCandidates,
   setSelectedId,
@@ -128,7 +132,9 @@ export default function CandidateIntake({
     mapping: bulkMapping,
     existingCandidates: candidates,
     edits: bulkEdits,
-  }), [bulkRecords, bulkMapping, candidates, bulkEdits])
+    recruiters,
+    vendors,
+  }), [bulkRecords, bulkMapping, candidates, bulkEdits, recruiters, vendors])
   const readyBulkRows = bulkPreviewRows.filter((row) => !row.errors.length && bulkSelected[row.index] !== false)
   const invalidBulkRows = bulkPreviewRows.filter((row) => row.errors.length > 0).length
   const skippedBulkRows = bulkPreviewRows.length - readyBulkRows.length
@@ -208,6 +214,14 @@ export default function CandidateIntake({
       setCvError('Phone must contain 7–15 digits or be left blank.')
       return
     }
+    if (cvForm.recruiterId && !recruiters.some((item) => item.status === 'Active' && String(item.id) === String(cvForm.recruiterId))) {
+      setCvError('Choose an active recruiter or leave the candidate unassigned.')
+      return
+    }
+    if (cvForm.vendorId && !vendors.some((item) => item.status === 'Active' && String(item.id) === String(cvForm.vendorId))) {
+      setCvError('Choose an active vendor or leave the candidate unassigned.')
+      return
+    }
     const duplicate = findCandidateDuplicates(cvForm, candidates)
     if (duplicate.ambiguous) {
       setCvError('The email and phone match different existing candidates. Resolve the identifiers manually before creating another profile.')
@@ -227,7 +241,7 @@ export default function CandidateIntake({
     setCvSaveBusy(true)
     setCvError('')
     const at = new Date().toISOString()
-    const candidate = createCandidateRecord(cvForm, candidates, 'CV upload', at)
+    const candidate = createCandidateRecord(cvForm, candidates, 'CV upload', at, recruiters, vendors)
     let documentRecord = null
     try {
       const fileData = await readFileAsDataUrl(cvFile)
@@ -348,7 +362,7 @@ export default function CandidateIntake({
         ...row.candidate,
         workHistoryText: row.candidate.workHistory,
         educationText: row.candidate.education,
-      }, next, row.candidate.source || 'Bulk import', at)
+      }, next, row.candidate.source || (row.candidate.vendorId ? 'Vendor' : 'Bulk import'), at, recruiters, vendors)
       next = [record, ...next]
       return record
     })
@@ -420,6 +434,20 @@ export default function CandidateIntake({
                     {cvReview?.evidence?.[field]?.quote && <small className="candidate-intake-evidence">Source: {cvReview.evidence[field].quote}</small>}
                   </label>
                 ))}
+                <label>
+                  Assigned recruiter
+                  <select value={cvForm.recruiterId || ''} disabled={Boolean(pendingCvDocument)} onChange={(event) => setCvForm((current) => ({ ...current, recruiterId: event.target.value }))}>
+                    <option value="">Unassigned</option>
+                    {recruiters.filter((item) => item.status === 'Active').map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email || 'Recruiter'}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Source vendor
+                  <select value={cvForm.vendorId || ''} disabled={Boolean(pendingCvDocument)} onChange={(event) => setCvForm((current) => ({ ...current, vendorId: event.target.value }))}>
+                    <option value="">No vendor</option>
+                    {vendors.filter((item) => item.status === 'Active').map((item) => <option key={item.id} value={item.id}>{item.name} · {item.recordCode || 'Vendor'}</option>)}
+                  </select>
+                </label>
                 <label className="form-wide">
                   Work history (source text; edit before saving)
                   {cvReview?.uncertainFields?.includes('workHistoryText') && <span className="candidate-intake-field-warning">Needs review</span>}
@@ -469,7 +497,7 @@ export default function CandidateIntake({
             </div>
             <div className="table-wrap candidate-intake-preview-wrap">
               <table className="candidates-table candidate-intake-preview-table">
-                <thead><tr><th>Import</th><th>Row</th><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Location</th><th>Experience</th><th>Skills</th><th>Validation</th></tr></thead>
+                <thead><tr><th>Import</th><th>Row</th><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Location</th><th>Experience</th><th>Skills</th><th>Recruiter</th><th>Vendor</th><th>Validation</th></tr></thead>
                 <tbody>
                   {bulkPreviewRows.map((row) => (
                     <tr key={row.index}>
@@ -478,6 +506,8 @@ export default function CandidateIntake({
                       {['name', 'email', 'phone', 'role', 'location', 'experience', 'skills'].map((field) => (
                         <td key={field}><input aria-label={'Row ' + row.rowNumber + ' ' + field} value={row.candidate[field] || ''} onChange={(event) => updateBulkEdit(row.index, field, event.target.value)} disabled={bulkBusy} /></td>
                       ))}
+                      <td><select aria-label={'Row ' + row.rowNumber + ' recruiter'} value={row.candidate.recruiterId || ''} onChange={(event) => { const item = recruiters.find((value) => String(value.id) === event.target.value); updateBulkEdit(row.index, 'recruiter', item?.name || '') }} disabled={bulkBusy}><option value="">Unassigned</option>{recruiters.filter((item) => item.status === 'Active').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></td>
+                      <td><select aria-label={'Row ' + row.rowNumber + ' vendor'} value={row.candidate.vendorId || ''} onChange={(event) => { const item = vendors.find((value) => String(value.id) === event.target.value); updateBulkEdit(row.index, 'vendor', item?.name || '') }} disabled={bulkBusy}><option value="">No vendor</option>{vendors.filter((item) => item.status === 'Active').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></td>
                       <td>
                         {row.errors.map((error, index) => <div className="candidate-intake-row-error" key={index}>{error}</div>)}
                         {row.warnings.map((warning, index) => <div className="candidate-intake-row-warning" key={index}>{warning}</div>)}

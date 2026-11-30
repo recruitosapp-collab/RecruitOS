@@ -163,7 +163,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
           <div className="candidate-heading">
             <div><h2>Candidate directory</h2><p>Profiles and progress across your talent pipeline.</p></div>
             <div className="candidate-intake-actions">
-              <CandidateIntake candidates={candidates} setCandidates={setCandidates} persistCandidates={persistCandidates} setSelectedId={setSelectedId} setDocuments={setDocuments} user={user} />
+              <CandidateIntake candidates={candidates} recruiters={recruiters} vendors={vendors} setCandidates={setCandidates} persistCandidates={persistCandidates} setSelectedId={setSelectedId} setDocuments={setDocuments} user={user} />
               <button className="primary-button" onClick={() => openForm()}>＋ Add candidate</button>
             </div>
           </div>

@@ -93,7 +93,7 @@ test('does not invent missing profile values', () => {
 test('suggests mappings for common CSV and Excel headings', () => {
   assert.deepEqual(suggestCandidateColumnMapping(['Full Name', 'Work Email', 'Mobile Number', 'Job Title', 'City']), {
     name: 'Full Name', email: 'Work Email', phone: 'Mobile Number', role: 'Job Title', location: 'City',
-    experience: '', skills: '', workHistory: '', education: '', source: '',
+    experience: '', skills: '', workHistory: '', education: '', recruiter: '', vendor: '', source: '',
   })
 })
 test('parses quoted CSV values and preserves row numbers', async () => {
@@ -177,4 +177,25 @@ test('candidate persistence failure prevents CV upload', async () => {
     async writePrivateCv() { uploadCalled = true }, async rollbackCandidates() {},
   })
   assert.equal(result.ok, false); assert.equal(result.candidateSaved, false); assert.equal(uploadCalled, false)
+})
+
+test('maps active recruiter and vendor assignments without inventing workspace records', () => {
+  const mapping = suggestCandidateColumnMapping(['Name', 'Email', 'Role', 'Recruiter', 'Vendor'])
+  const recruiters = [{ id: 'rec-1', name: 'Asha Recruiter', email: 'asha@example.com', status: 'Active' }]
+  const vendors = [{ id: 'ven-1', name: 'North Agency', status: 'Active' }]
+  const rows = buildCandidateImportPreview({
+    mapping, recruiters, vendors,
+    records: [{ rowNumber: 2, record: { Name: 'Riya Sharma', Email: 'riya@example.com', Role: 'Recruiter', Recruiter: 'asha@example.com', Vendor: 'North Agency' } }],
+  })
+  assert.equal(rows[0].errors.length, 0)
+  assert.equal(rows[0].candidate.recruiterId, 'rec-1')
+  assert.equal(rows[0].candidate.vendorId, 'ven-1')
+  const invalid = buildCandidateImportPreview({ mapping, records: [{ rowNumber: 2, record: { Name: 'Riya Sharma', Email: 'riya@example.com', Role: 'Recruiter', Recruiter: 'Unknown', Vendor: 'Unknown' } }] })
+  assert.ok(invalid[0].errors.some((item) => /active recruiter/.test(item)))
+  assert.ok(invalid[0].errors.some((item) => /active vendor/.test(item)))
+})
+
+test('rejects duplicate import headings before mapping can overwrite a column', async () => {
+  const file = { name: 'duplicate.csv', size: 60, async text() { return 'Name,Email,email\nRiya,riya@example.com,other@example.com\n' }, async arrayBuffer() { return new ArrayBuffer(0) } }
+  await assert.rejects(parseCandidateImportFile(file), /duplicate column headings/)
 })
