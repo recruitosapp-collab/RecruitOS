@@ -278,11 +278,21 @@ export default function Billing({ user }) {
         <h4>Refund history</h4>
         {invoiceDetails.refunds.length === 0 && <p className="muted-text">No refund events are registered for this invoice.</p>}
         {invoiceDetails.refunds.map((refund, index) => <div className="billing-invoice-row" key={index}>
-          <span>{refund.eventType.replaceAll('_', ' ')} · {refund.createdAt ? new Date(refund.createdAt).toLocaleString('en-IN') : 'Date unavailable'}{refund.reason ? ' · ' + refund.reason : ''}</span>
+          <span>{refund.eventType.replace(/_/g, ' ')} · {refund.createdAt ? new Date(refund.createdAt).toLocaleString('en-IN') : 'Date unavailable'}{refund.reason ? ' · ' + refund.reason : ''}</span>
           <strong>{moneyPaise(refund.amountPaise)}</strong>
         </div>)}
         {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}
       </div>}
     </section>
+    {(!data?.invoiceRegistry?.invoices?.length) && data?.billingInvoices?.length > 0 && <section className="panel">
+      <h2>Legacy billing history</h2>
+      <p className="muted-text">These older workspace-setting records have not been reconciled to the immutable invoice/payment registry. They are shown for historical reference only and are not verified payment evidence.</p>
+      <div className="billing-invoice-list">
+        {[...data.billingInvoices].reverse().map((invoice) => <div className="billing-invoice-row" key={invoice.id}>
+          <div><strong>{invoice.invoiceNumber || `Legacy-${String(invoice.id).slice(0, 8)}`}</strong><small>{invoice.planName || invoice.planId || 'Legacy plan'} · {invoice.billingInterval || ''}</small><small>{invoice.paidAt ? new Date(invoice.paidAt).toLocaleDateString('en-IN') : invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleDateString('en-IN') : ''}</small></div>
+          <div><strong>{money(invoice.totalInr)}</strong><small className="invoice-status">Unreconciled legacy record</small></div>
+        </div>)}
+      </div>
+    </section>}
   </div>
 }
