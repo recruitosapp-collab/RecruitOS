@@ -128,7 +128,7 @@ Parent: PR #292 head `428c88b400226259b1410441e3fd55788a85eb18`; PR #292 itself 
 
 ### Validation and safety
 
-- Added the migration, repository, route and UI regression tests from PR #289.
+- Added the migration, repository, route and UI regression tests from PR #289, plus the existing Platform Admin workspace repository and route suites that were present on the source branch but absent from the canonical PR #292 chain.
 - Static integration checks confirmed the route registry, Worker dispatch, default-off flag, independent approval gate and migration ordering.
 - Actual Node tests, Vite build, oxlint and disposable-PostgreSQL replay/rollback have not been executed in this run.
 - No approver or approval rows were seeded or provisioned. No plan prices, limits or AI credit quantities were published.
