@@ -119,3 +119,32 @@ test('rejects BIFF streams with a missing EOF and mismatched worksheet offsets',
   wrongOffset.writeUInt32LE(0, 2048 + 20 + 4)
   assert.throws(() => preflightBiff8Workbook(wrongOffset), /worksheet offsets do not match/)
 })
+
+
+import {
+  validBiff8Workbook,
+  malformedCfbMiniFatLoop,
+  malformedBiffBofLength,
+} from './fixtures/candidate-intake-biff8-fixtures.js'
+
+test('preflights the existing LibreOffice-generated BIFF8 fixture', () => {
+  const result = preflightBiff8Workbook(validBiff8Workbook)
+  assert.equal(result.format, 'BIFF8')
+  assert.equal(result.sheetCount, 1)
+  assert.equal(result.recordCount, 113)
+  assert.equal(result.workbookByteLength, 2165)
+})
+
+test('rejects the existing malformed CFB MiniFAT-loop fixture', () => {
+  assert.throws(
+    () => preflightBiff8Workbook(malformedCfbMiniFatLoop),
+    /mini-sector chain/,
+  )
+})
+
+test('rejects the existing malformed BIFF BOF-length fixture', () => {
+  assert.throws(
+    () => preflightBiff8Workbook(malformedBiffBofLength),
+    /BIFF record length/,
+  )
+})
