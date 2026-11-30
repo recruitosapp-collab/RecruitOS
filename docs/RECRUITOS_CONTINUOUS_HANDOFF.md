@@ -89,3 +89,11 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - No secrets or customer data in commits.
 - No paid resources created.
 - New spend: **$0**.
+
+
+## Migration drift inventory added
+
+- Read-only source-versus-ledger matrix: [`docs/RECRUITOS_MIGRATION_LEDGER_RECONCILIATION.md`](RECRUITOS_MIGRATION_LEDGER_RECONCILIATION.md).
+- The owner-bootstrap reconciliation migration now uses the already-applied ledger version `20261130084827`; its SQL body is unchanged.
+- Remaining applied/source version and basename mismatches are documented as unresolved. They are not automatically renamed because source-body equivalence has not been proven.
+- Local synthetic fixture test result: 2/2 passed. Full repository tests and PostgreSQL replay remain unrun.
