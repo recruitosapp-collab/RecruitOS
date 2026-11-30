@@ -147,3 +147,21 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 3. Keep binary `.xls` rejected until a pinned, source-reviewed parser yields exactly two preview rows and malformed CFB/BIFF fixtures reject before staging.
 4. Then resume the remaining Candidate Intake acceptance checks (explicit review/confirmation, duplicate detection, private CV linking, recruiter/vendor ownership, tenant boundaries and partial-failure reporting). PR #282 stays Draft.
 5. Continue PR #288 document-route tests and PR #285 reporting regression verification only in local/mocked environments; do not write to shared Supabase or run write-capable Preview E2E.
+
+
+## Independent core-module work — document encryption readiness regression (2026-12-01 03:19 IST)
+
+- Re-inspected Draft PR #288 and its exact route registry/test files on `codex/document-save-encryption-preflight-20261201` (at start: 1 commit ahead / 0 behind `codex/recruitos-clean-consolidation-20261129`).
+- Found an existing Preview document-route test still supplied the placeholder `preview-document-key` while asserting `ready === true`. The new route validator correctly rejects that non-Base64 placeholder, so the test expectation was stale and would fail under the stricter configuration contract.
+- Replaced the placeholder with a canonical 32-byte Base64 test key (`Buffer.alloc(32, 7).toString('base64')`).
+- Added a regression case proving noncanonical Base64 pad bits are rejected for both Production and Preview document encryption bindings.
+- Commit: `1a748696cfe5f012fc202a3af242798540db2a7a` — `[skip ci] Fix Preview document key regression fixture`.
+- Focused local Node predicate smoke test actually run: **3/3 passed** — canonical 32-byte Base64 accepted; noncanonical pad bits rejected; old placeholder rejected. This is not the full `worker-api/routeConfig.test.js` suite.
+- The full route-config test file, repository `npm test`, Vite build and oxlint remain unexecuted because the local environment cannot resolve `github.com` and has no repository checkout. No Actions rerun was triggered.
+- PR #288 remains open/Draft. This corrects a stale test fixture and adds coverage; it does not prove document upload/save E2E. No shared Supabase write, migration, Preview/Production write test, deployment or secret change was performed.
+
+## Next task after this batch
+
+1. Obtain a local repository checkout/test runner and execute `node --test worker-api/routeConfig.test.js` against the updated PR #288 head.
+2. Continue Candidate Intake P0: execute the newly added existing-fixture preflight tests, complete SST/CONTINUE validation and bounded worksheet row/column/cell checks, then evaluate a source-reviewed value parser. Keep `.xls` unsupported and PR #282 Draft.
+3. Continue the remaining document-save mocked rollback tests and the independent Collections/Interview/Reporting/Vendors regression checks without writing to shared Supabase.
