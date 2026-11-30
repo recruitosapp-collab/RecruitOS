@@ -7,7 +7,7 @@ Working branch: `codex/candidate-intake-cv-bulk-281`
 PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
 PR head at start of this run: `41c9a595ff0a56481dfa99281d6e93249ec5b715`
-Latest head after this run: `6487330e229287195d4f14afcabbcc3d365d267d`
+Latest head after this run: `866ed05af94a2d786088254cb8876e09e94d1dd8`
 
 ## Verified state
 
@@ -52,7 +52,7 @@ Latest head after this run: `6487330e229287195d4f14afcabbcc3d365d267d`
 - Updated this handoff with exact PR head, Preview deployment evidence, parser findings, tests and remaining gates.
 - Created independent PR #285 for reporting/dashboard regression coverage; extracted and tested average time-to-hire date arithmetic, excluded undated scheduled interviews, and added duplicate activity tests. Local focused Node harness passed 10/10 tests.
 - No parser dependency, application import path, Worker entrypoint, database migration, RLS, or deployment configuration was changed.
-- GitHub Actions were not manually rerun to conserve quota. On PR #282 head `0bf61d2`, runs #803 (RecruitOS CI) and #1402 (Quality checks) failed before job steps (`steps=null`, `logs_url=null`). On PR #285 head `0fdf388`, runs #804 and #1403 failed the same way. These runs provide no source-test result. Full `npm test`, `npm run build` and `npm run lint` remain unverified on both latest heads.
+- GitHub Actions were not manually rerun to conserve quota. On PR #282 head `866ed05`, runs #805 (RecruitOS CI) and #1404 (Quality checks) failed before job steps (`steps=null`, `logs_url=null`); earlier #803/#1402 did the same. On PR #285 head `0fdf388`, runs #804 and #1403 failed the same way. These runs provide no source-test result. Full `npm test`, `npm run build` and `npm run lint` remain unverified on both latest heads.
 
 ## Next concrete actions
 
