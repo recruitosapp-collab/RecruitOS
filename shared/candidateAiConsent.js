@@ -4,7 +4,11 @@ export function isValidCandidateConsentDate(value, today = new Date().toISOStrin
   const date = String(value || '').trim()
   if (!ISO_DATE.test(date)) return false
   const parsed = new Date(date + 'T00:00:00.000Z')
-  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date && date <= today
+  if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== date) return false
+  const maximum = new Date(String(today) + 'T00:00:00.000Z')
+  if (Number.isNaN(maximum.valueOf())) return false
+  maximum.setUTCDate(maximum.getUTCDate() + 1)
+  return date <= maximum.toISOString().slice(0, 10)
 }
 
 export function hasCandidateAiProcessingConsent(candidate, today = new Date().toISOString().slice(0, 10)) {
