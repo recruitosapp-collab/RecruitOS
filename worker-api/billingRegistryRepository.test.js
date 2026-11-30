@@ -158,6 +158,29 @@ test('registry reads reject rows outside the configured tenant', async () => {
   await assert.rejects(() => repo.listRefundEvents({ invoiceId, paymentReference }), /outside the requested tenant/);
 });
 
+test('billing registry maps SQL authorization and conflict states without exposing database messages', async () => {
+  const repo = repository(async () => Response.json({ code: '23514', message: 'private database detail' }, { status: 400 }));
+  await assert.rejects(
+    () => repo.registerRefundAccount({
+      invoiceId, paymentReference, registeredBy: actorId,
+      currency: 'INR', paidAmountPaise: 11800, gstAmountPaise: 1800,
+    }),
+    (error) => error.status === 409 && error.code === '23514' && !error.message.includes('private database detail'),
+  );
+});
+
+test('registry text inputs reject control characters before network access', async () => {
+  let called = false;
+  const repo = repository(async () => { called = true; return Response.json({}); });
+  await assert.rejects(() => repo.registerVerifiedPayment({
+    invoiceId, verifiedBy: actorId, paymentReference,
+    providerCode: 'cashfree', providerOrderReference: 'order\\nreference',
+    currency: 'INR', paidAmountPaise: 11800, gstAmountPaise: 1800,
+    paidAt: '2026-12-01T10:05:00.000Z', verificationReference: 'sandbox-status-001',
+  }), /Provider order reference is invalid/);
+  assert.equal(called, false);
+});
+
 test('invoice reads are constrained by the tenant-pinned UUID filter', async () => {
   let captured;
   const row = { tenant_id: tenantId, id: invoiceId, invoice_number: 'INV-2026-001' };
