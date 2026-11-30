@@ -15,6 +15,7 @@ import { resolveRequestTenant } from './worker-api/requestTenant.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
 import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
 import { createAiCreditReservationRepository } from './worker-api/aiCreditRepository.js'
+import { createBillingRegistryRepository } from './worker-api/billingRegistryRepository.js'
 import { handleAiGenerationRoute } from './worker-api/aiGenerationRoutes.js'
 import { createGeminiProvider } from './worker-api/geminiProvider.js'
 import { createCashfreeBillingRepository } from './worker-api/cashfreeBillingRepository.js'
@@ -358,6 +359,7 @@ export default {
           }
           case 'billing-read': {
             const aiCredits = createAiCreditReservationRepository(repositoryConfig);
+            const billingRegistry = createBillingRegistryRepository(repositoryConfig);
             const provider = createCashfreeSandboxProvider({
               mode: runtimeBindings.cashfreeMode,
               clientId: runtimeBindings.cashfreeClientId,
@@ -369,6 +371,7 @@ export default {
               sessions,
               stores,
               aiCredits,
+              billingRegistry,
               provider,
               cryptoImpl: globalThis.crypto,
               now: () => Date.now(),
