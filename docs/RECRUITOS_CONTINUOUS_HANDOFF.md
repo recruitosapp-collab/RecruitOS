@@ -258,3 +258,17 @@ Parent: PR #295 head `1fc437c1241beaef879b36812bbb5f39a352e031`. This is a separ
 2. Continue invoice/payment registry reconciliation and the Cashfree refund contract review; do not implement refund webhook processing until the exact current official event, status, signature and replay contract is verified.
 3. Design separate candidate-facing voice/video recording and transcription consent before adding any recording/AI interview routes. Do not infer consent from interview type or meeting scheduling.
 4. Keep cloud-backed Node deployment blocked until a distinct, verified tenant is configured; keep shared Preview read-only until separate Supabase isolation is proven.
+
+
+### Final verification — candidate AI consent batch (2026-12-01)
+
+- Code branch head before this handoff-only commit: `92d5bada`; base PR #295 remains `1fc437c1241beaef879b36812bbb5f39a352e031`.
+- Pure helper execution in the available V8 harness: 20/20 checks passed against the fetched shared consent, candidate-processing and access-control source. This is not the Node test runner.
+- Route/UI/Worker configuration source-contract review: 13/13 checks passed. Match and CV branches send IDs/text rather than client-built prompts; the server rebuilds prompts from the tenant workspace, rejects client prompts, persists consent audit before Ollama, and retains the durable reservation/release path.
+- The added Node tests are authored but not executed: `server/aiCandidateProcessing.test.js`, `server/aiCandidateProcessingRoute.test.js`, `server/candidateAiConsentAccess.test.js`. Existing Node reservation tests also remain unexecuted. No local repository checkout is mounted; full Node tests, Vite build and oxlint remain pending.
+- No Worker files changed. The existing Data Migration, Gemini, Platform Admin, Billing Read and Cashfree Worker flags were checked and remain `false` in `wrangler.jsonc`.
+- No Preview deployment, Worker smoke test, database write or write-capable E2E was performed. No SQL migration was added/applied and no provider request/payment was made.
+- PR #295 is still `open`, Draft=true, mergeable=true. This candidate-consent batch is a separate successor branch and should remain Draft pending local test/build/lint.
+
+User-only action: the workspace Owner must record candidate AI consent only after explicit candidate agreement and retain the referenced evidence. RecruitOS stores the reference but does not verify a digital signature. Before cloud-backed Node deployment, configure a distinct verified `RECRUITOS_TENANT_ID`; do not enable shared Preview writes.
+
