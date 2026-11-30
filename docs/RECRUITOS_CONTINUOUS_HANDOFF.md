@@ -1,12 +1,12 @@
 # RecruitOS Continuous Execution Handoff
 
-Last verified: 2026-11-30 21:26 IST (Asia/Kolkata)
+Last verified: 2026-12-01 00:15 IST (Asia/Kolkata)
 Scope: RecruitOS only
 Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
 PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
-PR head at start of this run: `982bc8fb1680f34a09163ca3f307b0b8445dd812`
+PR head at start of this run: `5cabc6f5e06a31926ddd347f2142d3c5102c6ae2`
 Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33187248713fb13dac979`
 
 ## Verified state
@@ -86,3 +86,23 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 - Do not change DNS, credentials, Render, paid resources or Production data.
 - Preserve all existing branches and PRs; no blind merges or deletions.
 - Keep all changes within `recruitosapp-collab/RecruitOS`.
+
+
+## Work performed in automation run 11 (2026-12-01 00:15 IST)
+
+- Re-inspected Issue #281, PR #282, PR #285 and this durable handoff before changing files. PR #282 was open/Draft/mergeable at start, head \`5cabc6f5e06a31926ddd347f2142d3c5102c6ae2\`, base \`codex/recruitos-clean-consolidation-20261129\`.
+- Added \`src/candidateBiff8Preflight.js\` as a dependency-free, bounded structural CFB/BIFF8 preflight prototype. It checks CFB v3/v4 geometry, physical sectors, FAT/DIFAT/MiniFAT counts and chains, directory graph cycles/duplicates/unreachable entries, stream chain sizes/overlaps, BIFF record framing, BOF/EOF balance and BOUNDSHEET worksheet offsets.
+- Added \`server/candidateBiff8Preflight.test.js\` with a synthetic valid BIFF8/CFB workbook and malformed variants covering partial CFB sector, directory self-reference, FAT cycle, MiniFAT cycle, oversized BIFF record, file-size limit, multi-node directory cycle, invalid DIFAT reference, missing EOF and incorrect BOUNDSHEET offset.
+- Updated \`docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md\` with the exact prototype scope and remaining gaps.
+- Code commit: \`ad6b494c919752d0da9b9f989796284425832514\` — “Add bounded BIFF8 structural preflight prototype”.
+- Focused local checks actually run against the exact source snapshot in a temporary \`/tmp/recruitos-core\` harness: \`node --check src/candidateBiff8Preflight.js\` and \`node --test server/candidateBiff8Preflight.test.js\`; **10/10 passed**.
+- This is not the full RecruitOS repository checkout or full \`npm test\`; Vite build and oxlint were not run. The environment still cannot resolve \`github.com\` for a local clone.
+- Important limitation: this is structural preflight only. It does not decode cell values, validate SST/CONTINUE payload semantics, or enforce row/column/cell-count bounds. It has not yet been run against the existing LibreOffice-generated positive fixture and is not wired into \`src/candidateBulkImport.js\`. Binary BIFF8 \`.xls\` remains unsupported; do not change the import path or claim support until the real positive and malformed repository fixtures pass this helper and a complete value parser is validated.
+- No new GitHub Actions run was manually triggered. No shared Supabase writes, migrations, write-capable E2E, deployment, secrets, paid resources, Production or Render changes were made.
+
+## Next highest-priority task
+
+1. Run \`preflightBiff8Workbook\` against the existing positive BIFF8 fixture and both existing malformed CFB/BIFF fixtures using the actual repository test runner. Resolve any incompatibility without weakening fail-closed checks.
+2. Add complete SST/CONTINUE validation and bounded worksheet dimensions/row/column/cell counts.
+3. Only then evaluate a value parser and integrate a preflight-plus-parser path; keep \`.xls\` unsupported until it produces exactly the expected two preview rows and preserves explicit confirmation, private CV linking, duplicate checks, recruiter/vendor ownership, tenant boundaries and partial-failure reporting.
+4. Keep PR #282 Draft. PR #285 remains a separate open Draft reporting-regression batch; do not merge either PR or deploy while CI/database isolation gates remain unproven.
