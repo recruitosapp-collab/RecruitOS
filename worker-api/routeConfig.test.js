@@ -532,6 +532,13 @@ test('billing reads use a tenant-bound Worker family while credit adjustments re
   });
   assert.equal(disabledGet, null);
 
+  const disabledInvoiceList = resolveEnabledRouteConfig({
+    pathname: '/api/billing/invoices', method: 'GET', env: COMMON,
+  });
+  assert.equal(disabledInvoiceList.group, 'billing-read');
+  assert.equal(disabledInvoiceList.enabled, false);
+  assert.equal(disabledInvoiceList.ready, false);
+
   const disabledAdjustment = resolveEnabledRouteConfig({
     pathname: '/api/billing/ai-ledger', method: 'POST', env: COMMON,
   });
