@@ -12,7 +12,7 @@ Latest head after this run: `6487330e229287195d4f14afcabbcc3d365d267d`
 ## Verified state
 
 - PR #282 remains open and Draft. GitHub currently reports `mergeable: true`, but do not mark ready until every acceptance gate passes. Issue #281 remains open.
-- Follow-on core-module regression PR [#285](https://github.com/recruzantapp-collab/RecruitOS/pull/285) is open and Draft on `codex/core-reporting-regressions-20261130`, based on the same canonical base; head `b70aa3c124225fb8fc7de0d468a0fcf6274fd56d`.
+- Follow-on core-module regression PR [#285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) is open and Draft on `codex/core-reporting-regressions-20261130`, based on the same canonical base; head `b70aa3c124225fb8fc7de0d468a0fcf6274fd56d`.
 - Existing intake supports PDF, DOCX, RTF and UTF-8 TXT CV extraction; CSV and XLSX bulk import; editable review/mapping; row validation; duplicate checks; active recruiter/vendor assignment checks; explicit confirmation; private CV linking; and partial-failure reporting.
 - `src/candidateBulkImport.js` still explicitly rejects legacy binary BIFF8 `.xls` with a conversion message. Do not describe `.xls` as supported.
 - `package.json` still has no Excel/BIFF parser dependency. `worker-api/dataMigrationFormats.js` handles XLSX ZIP/XML, not BIFF8.
