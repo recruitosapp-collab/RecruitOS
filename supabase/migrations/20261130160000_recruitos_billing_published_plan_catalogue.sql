@@ -13,6 +13,7 @@ end;
 $migration$;
 
 alter table public.plan_versions
+  add column if not exists display_name text,
   add column if not exists is_public boolean not null default false,
   add column if not exists signup_enabled boolean not null default false,
   add column if not exists published_at timestamptz,
@@ -65,7 +66,8 @@ begin
   end if;
 
   if new.status = 'published' and (
-    new.published_at is null
+    new.display_name is null or length(pg_catalog.btrim(new.display_name)) not between 2 and 120
+    or new.published_at is null
     or new.published_by is null
     or length(pg_catalog.btrim(new.published_by)) not between 3 and 320
     or new.publication_reason is null
@@ -117,7 +119,7 @@ begin
   with current_public_versions as (
     select distinct on (pv.plan_id)
       p.id as plan_id,
-      p.name,
+      pv.display_name as name,
       pv.id as version_id,
       pv.version,
       pv.currency,
@@ -133,7 +135,9 @@ begin
     where p.status = 'active'
       and pv.status = 'published'
       and pv.is_public = true
+      and length(pg_catalog.btrim(pv.display_name)) between 2 and 120
       and pv.published_at is not null
+      and length(pg_catalog.btrim(pv.display_name)) between 2 and 120
       and length(pg_catalog.btrim(pv.published_by)) between 3 and 320
       and length(pg_catalog.btrim(pv.publication_reason)) between 3 and 500
       and pv.published_at <= v_now
@@ -172,6 +176,8 @@ $function$;
 revoke all on function public.recruitos_billing_plan_catalogue_read(uuid, text) from public, anon, authenticated;
 grant execute on function public.recruitos_billing_plan_catalogue_read(uuid, text) to service_role;
 
+comment on column public.plan_versions.display_name is
+  'Versioned public plan display name; captured with the immutable commercial plan version.';
 comment on column public.plan_versions.is_public is
   'Whether this immutable plan version may be displayed in the tenant-owner billing catalogue; defaults false.';
 comment on column public.plan_versions.signup_enabled is
