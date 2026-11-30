@@ -108,3 +108,35 @@ Parent: PR #291 head `b37bdc01140b44876ad6fb7f690e7ad535f2d995` (canonical child
 2. Add the Cashfree refund webhook reconciliation RPC separately; never call the Owner-only refund RPC from an asynchronous provider webhook.
 3. Reconcile invoice/payment registry UI with the new exact order-status projection.
 4. Run actual Node tests/build/lint and chronological disposable-PostgreSQL replay/rollback before any merge or deployment.
+
+
+## Canonical Platform Admin plan catalogue workflow port (2026-12-01)
+
+Current branch: `codex/platform-admin-plan-catalogue-current-data-migration-20261201-r2`
+
+Parent: PR #292 head `428c88b400226259b1410441e3fd55788a85eb18`; PR #292 itself is based on the canonical invoice/refund chain in PR #291. This selectively ports PR #289's Platform Admin plan catalogue workflow without importing its divergent preview-migration rename.
+
+### Implemented
+
+- Added the global Platform Admin plan draft/list/validate/publish API and repository to the canonical Worker branch.
+- Added the Admin plan catalogue UI with integer-paise pricing, immutable version selection, optimistic `draft_revision`, validation feedback, and explicit approval-record reference at publish time.
+- Added migration `20261130170000_recruitos_platform_admin_plan_catalogue_workflow.sql` after the published-plan catalogue migration `20261130160000` and before PR #291's refund/invoice migrations `20261130180000` and `20261130181000`.
+- Added server-only idempotency records, active platform-admin checks, exact commercial-terms snapshots and one-use business-owner approval records.
+- No HTTP endpoint creates approvers or approval records. Publication requires an active allowlisted business owner distinct from the publishing platform admin, a fresh approval (maximum 90 days), exact terms match, evidence digest, and one-use consumption in the same transaction.
+- Added the Platform Admin Worker route group and dispatch. Only `/api/platform-admin/plan-catalogue` paths are reserved while the route flag is disabled; existing workspace-admin paths retain the explicit legacy rollback route. The Worker flag is default false.
+- Omitted PR #289's rename of `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`: that file is absent from this canonical PR #292 base, so the rename is unnecessary and would add unrelated migration churn.
+
+### Validation and safety
+
+- Added the migration, repository, route and UI regression tests from PR #289.
+- Static integration checks confirmed the route registry, Worker dispatch, default-off flag, independent approval gate and migration ordering.
+- Actual Node tests, Vite build, oxlint and disposable-PostgreSQL replay/rollback have not been executed in this run.
+- No approver or approval rows were seeded or provisioned. No plan prices, limits or AI credit quantities were published.
+- No migration was applied. No Production or shared-Preview data was modified. No write-capable Preview E2E or deployment occurred. No secrets, payments, DNS or paid resources were touched.
+
+### Next work
+
+1. Review Cashfree refund webhook settlement: asynchronous provider events must use a server-authorized webhook RPC, never the Owner-only refund RPC.
+2. Finish invoice/payment registry projection and UI against the exact Cashfree order-status endpoint.
+3. Port Node/Ollama durable reservation and verify CV analysis, candidate matching, voice/video interview consent and retention.
+4. Run actual local Node tests/build/lint and chronological disposable-PostgreSQL replay/rollback before merge or deployment. Stable Preview remains read-only until separate Supabase and tenant isolation are proven.
