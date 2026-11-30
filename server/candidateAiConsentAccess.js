@@ -47,3 +47,12 @@ export function preserveCandidateAiConsentFields(incomingCandidates, existingCan
     return safe
   })
 }
+
+
+export function candidateAiConsentVisibleTo(candidate, isOwner) {
+  if (!candidate || typeof candidate !== 'object' || isOwner) return candidate
+  return {
+    ...candidate,
+    aiProcessingConsentEvidenceRef: candidate.aiProcessingConsentEvidenceRef ? 'recorded' : '',
+  }
+}
