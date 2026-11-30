@@ -34,7 +34,16 @@ export default function Billing({ user }) {
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
   const [checkoutAttemptKey, setCheckoutAttemptKey] = useState(newCheckoutAttemptKey)
 
-  const plans = data?.publicPlans || []
+  // The current catalogue is a proposal only. Show it transparently when no
+  // published plan versions are available, but never treat it as checkout-ready.
+  const draftPlans = [
+    { id: 'starter', name: 'Starter', monthlyPriceInr: 799, annualPriceInr: 7990, limits: { seats: 2, activeJobs: 10 }, includedAiCredits: 200 },
+    { id: 'growth', name: 'Growth', monthlyPriceInr: 1499, annualPriceInr: 14990, limits: { seats: 5, activeJobs: 30 }, includedAiCredits: 600 },
+    { id: 'professional', name: 'Professional', monthlyPriceInr: 2999, annualPriceInr: 29990, limits: { seats: 10, activeJobs: 100 }, includedAiCredits: 1500 },
+  ]
+  const publishedPlans = data?.publicPlans || []
+  const showingDraftPlans = publishedPlans.length === 0
+  const plans = showingDraftPlans ? draftPlans : publishedPlans
   const selectedPlan = plans.find((plan) => plan.id === planId)
   const planVersionId = typeof selectedPlan?.planVersionId === 'string' && PLAN_VERSION_ID.test(selectedPlan.planVersionId) ? selectedPlan.planVersionId : ''
   const selectedPrice = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
@@ -143,6 +152,9 @@ export default function Billing({ user }) {
     </section>
     <section className="panel">
       <h2>Choose a plan</h2>
+      {showingDraftPlans && <div className="billing-message" role="status">
+        Proposed pricing preview only — these plan prices and limits are not yet published. Checkout remains disabled until the commercial catalogue is approved, published and Cashfree sandbox is configured.
+      </div>}
       <div className="billing-interval-switch">
         <button className={interval === 'monthly' ? 'primary-button' : 'secondary-button'} onClick={() => { setIntervalValue('monthly'); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>Monthly</button>
         <button className={interval === 'annual' ? 'primary-button' : 'secondary-button'} onClick={() => { setIntervalValue('annual'); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>Annual</button>
