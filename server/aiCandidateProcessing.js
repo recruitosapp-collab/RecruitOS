@@ -16,6 +16,12 @@ function boundedText(value, maximum) {
   return String(value ?? '').trim().slice(0, maximum)
 }
 
+function redactedProfileText(value, maximum) {
+  return boundedText(value, maximum)
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[redacted]')
+    .replace(/(?:\\+?\\d[\\d\\s().-]{6,}\\d)/g, '[redacted]')
+}
+
 function candidateConsentError(candidate, today) {
   if (candidate?.consentStatus === 'Withdrawn'
     || candidate?.consentWithdrawnAt
@@ -38,8 +44,9 @@ function candidateConsentError(candidate, today) {
 }
 
 function candidateForId(workspace, candidateId) {
-  return (Array.isArray(workspace?.candidates) ? workspace.candidates : [])
-    .find((candidate) => String(candidate?.id ?? '') === candidateId)
+  const matches = (Array.isArray(workspace?.candidates) ? workspace.candidates : [])
+    .filter((candidate) => String(candidate?.id ?? '') === candidateId)
+  return matches.length === 1 ? matches[0] : null
 }
 
 function candidateCode(candidate, candidateId) {
@@ -63,11 +70,16 @@ export function buildCandidateMatchPrompt({ workspace, requirementId, candidateI
     throw new AiCandidateProcessingError('Candidate selection contains an invalid or duplicate record ID.')
   }
 
-  const requirement = (Array.isArray(workspace.requirements) ? workspace.requirements : [])
-    .find((item) => String(item?.id ?? '') === selectedRequirementId)
-  if (!requirement) {
-    throw new AiCandidateProcessingError('The selected requirement was not found in this workspace.', 'AI_MATCH_REQUIREMENT_NOT_FOUND', 404)
+  const requirementMatches = (Array.isArray(workspace.requirements) ? workspace.requirements : [])
+    .filter((item) => String(item?.id ?? '') === selectedRequirementId)
+  if (requirementMatches.length !== 1) {
+    throw new AiCandidateProcessingError(
+      requirementMatches.length ? 'The selected requirement ID is ambiguous in this workspace.' : 'The selected requirement was not found in this workspace.',
+      requirementMatches.length ? 'AI_MATCH_REQUIREMENT_AMBIGUOUS' : 'AI_MATCH_REQUIREMENT_NOT_FOUND',
+      requirementMatches.length ? 409 : 404,
+    )
   }
+  const requirement = requirementMatches[0]
   if (!ACTIVE_REQUIREMENT_STATUSES.has(requirement.status)) {
     throw new AiCandidateProcessingError('Candidate matching is available only for an active requirement.', 'AI_MATCH_REQUIREMENT_UNAVAILABLE', 409)
   }
@@ -85,16 +97,20 @@ export function buildCandidateMatchPrompt({ workspace, requirementId, candidateI
     const rawSkills = Array.isArray(candidate.skills)
       ? candidate.skills
       : String(candidate.skills || '').split(',')
-    const skills = rawSkills.map((skill) => boundedText(skill, 80)).filter(Boolean).slice(0, 40)
+    const skills = rawSkills.map((skill) => redactedProfileText(skill, 80)).filter(Boolean).slice(0, 40)
     return {
       id: candidateCode(candidate, normalizedIds[index]),
       skills,
-      experience: boundedText(candidate.experience, 120),
-      currentRole: boundedText(candidate.role, 120),
-      location: boundedText(candidate.location, 100),
-      noticePeriod: boundedText(candidate.noticePeriod, 80),
+      experience: redactedProfileText(candidate.experience, 120),
+      currentRole: redactedProfileText(candidate.role, 120),
+      location: redactedProfileText(candidate.location, 100),
+      noticePeriod: redactedProfileText(candidate.noticePeriod, 80),
     }
   })
+  const candidateCodes = profiles.map((profile) => profile.id)
+  if (new Set(candidateCodes).size !== candidateCodes.length) {
+    throw new AiCandidateProcessingError('Candidate record codes are ambiguous; resolve duplicate IDs before matching.', 'AI_MATCH_CANDIDATE_CODE_AMBIGUOUS', 409)
+  }
   const role = {
     title: boundedText(requirement.role, 160),
     skills: boundedText(requirement.skills, 1200),
