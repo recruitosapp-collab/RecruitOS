@@ -548,12 +548,21 @@ test('billing reads use a tenant-bound Worker family while credit adjustments re
     ['/api/billing/subscription', 'POST'],
     ['/api/billing/ai-ledger', 'GET'],
     ['/api/billing/ai-ledger', 'POST'],
+    ['/api/billing/invoices', 'GET'],
+    ['/api/billing/invoices/66666666-6666-4666-8666-666666666666', 'GET'],
   ]) {
     const config = resolveEnabledRouteConfig({ pathname, method, env: enabledEnv });
     assert.equal(config.group, 'billing-read');
     assert.equal(config.ready, true);
     assert.equal(config.methodAllowed, true);
   }
+
+  const malformedInvoice = resolveEnabledRouteConfig({
+    pathname: '/api/billing/invoices/not-a-uuid', method: 'GET', env: enabledEnv,
+  });
+  assert.equal(malformedInvoice.group, 'billing-read');
+  assert.equal(malformedInvoice.pathSupported, false);
+  assert.equal(malformedInvoice.ready, false);
 
   const unsupported = resolveEnabledRouteConfig({
     pathname: '/api/billing/ai-ledger', method: 'DELETE', env: enabledEnv,
