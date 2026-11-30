@@ -1,17 +1,18 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: Node route baseline at pre-change HEAD `3a3959f103f217425a809dfa465b90b74d75da14`. Worker implementation snapshot is candidate commit `f5f25e4611281e7b6e78787d95640b1a74cda8bc` (five commits ahead of canonical HEAD; not yet integrated or deployed).
+Source snapshot: Node route baseline at pre-change HEAD `3a3959f103f217425a809dfa465b90b74d75da14`. Worker implementation snapshot is candidate commit `b946a13fb15d3240808882cd7b4e3fb777989458` (nine commits ahead of canonical HEAD; not yet integrated or deployed).
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
 - Worker registry: `worker-api/routeConfig.js` blob `e510ba334476aa09bb467371fd892c27699e9ab6`
 - Worker dispatcher: `worker.js` blob `c4ccca742098bc42e97cf6610b67432475d2c832`
-- Billing read routes: `worker-api/billingReadRoutes.js` blob `ac20ec34a41d30f0d6a381c554de7fd66c6c4136`
-- Tenant store: `worker-api/tenantStore.js` blob `a9c1eabe4c3883cafa71b98330313e8232e77adf`
+- Billing read routes: `worker-api/billingReadRoutes.js` blob `b7d78e79b6211e72e899d9ff060b265f58b108a0`
+- Tenant store: `worker-api/tenantStore.js` blob `33990bf0fd71bbd883c3c9d1e84e3d6a1326babf`
 - Cashfree billing/verification handler: `worker-api/cashfreeBillingRoutes.js` blob `2a422a3db40780f2a0b604cc63d406da2e6fc176`
 - Cashfree billing/verification tests: `worker-api/cashfreeBillingRoutes.test.js` blob `4d1ecf0503820316d2cc47c66df3a8081a98835e`
 - Cashfree sandbox provider: `worker-api/cashfreeSandboxProvider.js` blob `c94524683d47ef64b69d8eeccc0af13fc6dca011`
 - Cashfree sandbox provider tests: `worker-api/cashfreeSandboxProvider.test.js` blob `9cd92a8ae3548e857904b70f11400ba928a4df30`
-- Billing UI: `src/Billing.jsx` blob `32e1985d4f51dd0b4747585be771932100859620`
+- Billing UI: `src/Billing.jsx` blob `31e60d5402696a2f3c868b713d87410695ca0bf2`
+- Published plan catalogue migration: `supabase/migrations/20261129196500_recruitos_published_plan_catalog.sql` blob `523ef1dd92a28df05b9c85bb25ddbfb9a62e550f`
 - Owner subscription atomic migration: `supabase/migrations/20261130140000_recruitos_owner_subscription_atomic.sql` blob `fa9c4ac92e00b3082c9b45b4db50677941654842`
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
@@ -134,3 +135,10 @@ Do not disable the legacy fallback or remove the Render upstream while partial s
 ## Backup restore source implementation
 
 The native POST /api/backup/restore handler accepts signed, tenant-bound v2 backups only. It verifies the active owner identity and HMAC before encrypted attachment uploads, then calls one tenant-locked compare-and-swap RPC to replace workspace stores, merge AI-credit history idempotently and append the restore audit event. It preserves current billing settings, user accounts, sessions and existing audit history. The restore migration is source-only and has not been applied; the existing backup feature flag remains off. See `docs/RecruitOS-Backup-Restore-Contract.md`.
+
+
+## Published plan catalogue candidate (not counted as a Node route)
+
+Candidate commit `b946a13fb15d3240808882cd7b4e3fb777989458` adds `public.recruitos_published_plan_catalog(integer)`, a service-role-only RPC that returns the latest currently effective published version for each active plan. It does not seed prices or change RLS. The Worker tenant repository validates the response, and both `GET /api/billing/subscription` and `GET /api/billing/entitlements` now expose only published catalogue rows rather than draft price data. The Billing UI requires a positive price for the selected interval and a valid published plan version before checkout. This is an internal RPC/read-path improvement, not an additional Node method/path, so the 43-route count is unchanged.
+
+The candidate still has a subscription-source mismatch: Cashfree reconciliation updates `public.subscriptions`, while the current subscription GET path still relies on the workspace settings snapshot. Wire the owner-checked `recruitos_billing_read` projection into subscription GET before accepting a paid-checkout E2E result. Do not enable Cashfree until that read path and disposable Preview PostgreSQL tests pass.

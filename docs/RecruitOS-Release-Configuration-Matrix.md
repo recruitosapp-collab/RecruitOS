@@ -2,7 +2,7 @@
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129` at `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d` (194 commits ahead of main, 0 behind at last branch read).  
 Production base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.  
-Unintegrated candidate chain: `ec8d05bac027041dcc6dc2c74d9cdd663c8bf3cd` → `6ca0b7e3a677d936d5047864cd674fc20a1a94e9` → `c716b7a28a139d9643c94bef5cf998eb04fc8689` → `6478863335037c9c8028fe0377c7d063cbc9d501` → `f5f25e4611281e7b6e78787d95640b1a74cda8bc`; these five commits are not on the canonical branch and have not been deployed. `main` remains the sole Production branch.
+Unintegrated candidate chain (9 commits): `ec8d05bac027041dcc6dc2c74d9cdd663c8bf3cd` → `6ca0b7e3a677d936d5047864cd674fc20a1a94e9` → `c716b7a28a139d9643c94bef5cf998eb04fc8689` → `6478863335037c9c8028fe0377c7d063cbc9d501` → `f5f25e4611281e7b6e78787d95640b1a74cda8bc` → `75bd01cfefe3674cab085fe27af923516e7bc7ff` → `08cc8be170baddbf4c4ff65784d4f4e5cd83aa88` → `05a412e8af5038dce6c6e90c1c43a1f65d6fb182` → `b946a13fb15d3240808882cd7b4e3fb777989458`; these nine commits are not on the canonical branch and have not been deployed. `main` remains the sole Production branch.
 
 ## Production vs Preview
 
@@ -22,7 +22,7 @@ Unintegrated candidate chain: `ec8d05bac027041dcc6dc2c74d9cdd663c8bf3cd` → `6c
 | Supabase / authentication | Production environment; untouched | Connected Supabase account exposes one RecruitOS project and zero development branches; no isolated Preview project/branch was found, so it was not used. No Preview URL or service-role secret configured; login and tenant-backed CRUD are not ready |
 | Documents / encryption | Production environment; untouched | Preview document encryption key and private-storage credentials absent |
 | Backup / restore | Existing Node path retained | Backup export/restore flags disabled; restore handler is source-implemented but its SQL correction is only in the unintegrated candidate chain. No PostgreSQL replay or rollback has passed. |
-| Billing / Cashfree | Existing Production path untouched | Billing and Cashfree flags disabled; no sandbox credentials configured. Candidate adds owner-only Cashfree sandbox payment verification and updates Billing UI, but no published `planVersionId` is exposed yet, so checkout remains disabled. The payment response handler tolerates Cashfree's documented omission of `order_currency` while still requiring `payment_currency=INR` and exact stored amount matching. |
+| Billing / Cashfree | Existing Production path untouched | Billing and Cashfree flags disabled; no sandbox credentials configured. Candidate adds owner-only Cashfree sandbox payment verification and a service-role-only published-plan catalogue RPC. Worker billing reads now expose only active plans with currently effective published versions; draft prices are not returned. The UI requires a valid published `planVersionId` and a positive price for the selected interval; custom-price Enterprise is not self-service. The new catalogue migration is source-only and has not been applied. Payment verification still needs the database subscription projection wired into the billing GET response, so a confirmed payment may not yet be reflected in the current settings-based plan display. |
 | Gemini / local AI | Existing Production path untouched | Gemini and local-Ollama compatibility flags disabled |
 | Production DB / RLS | No change | No connection, migration, RLS change or data copy |
 
@@ -42,7 +42,7 @@ The existing Cloudflare Workers Builds trigger is attached to the existing Previ
 - Documentation-only paths are excluded from build triggers.
 - Existing build trigger and account were reused; no new Worker, trigger, token or paid plan was created.
 
-Last recorded successful build: `893a12c9-5def-44d1-8e19-370ea30b8e88`, source commit `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d`, version `de8f171b-b8b4-40ea-9da5-54a8da236e6f`. This deployment record was not freshly verified in the current run. The candidate chain ending at `f5f25e4` has not been built or deployed.
+Last recorded successful build: `893a12c9-5def-44d1-8e19-370ea30b8e88`, source commit `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d`, version `de8f171b-b8b4-40ea-9da5-54a8da236e6f`. This deployment record was not freshly verified in the current run. The candidate chain ending at `b946a13` has not been built or deployed.
 
 | Build stage | Verified result |
 |---|---|
@@ -130,3 +130,19 @@ Not yet verified:
 - No real payment/webhook, no paid plan, no new spend.
 
 Do not enable feature flags, cut Production traffic, disable rollback fallback, or remove Render until Preview secrets are configured, two-tenant isolation and all core workflows pass, and a tested rollback is proven.
+
+
+## Published plan catalogue candidate (not deployed)
+
+Candidate commit: `b946a13fb15d3240808882cd7b4e3fb777989458` (nine commits ahead of the canonical branch; no branch ref update).
+
+- New source-only migration: `supabase/migrations/20261129196500_recruitos_published_plan_catalog.sql`.
+- New RPC: `public.recruitos_published_plan_catalog(integer)`; returns only active plans with the latest currently effective published plan version, bounded to 50 rows.
+- RPC execution is revoked from public, anon, authenticated and service_role, then granted only to service_role.
+- No plan prices are seeded. No RLS/table changes are included.
+- `worker-api/tenantStore.js` validates plan IDs, version UUIDs, INR currency, prices, trial days, duplicate plan IDs and published status.
+- `worker-api/billingReadRoutes.js` uses published plans for both subscription and entitlements reads; catalogue failures fail closed and checkout requires a paid published plan plus an explicitly sandbox-ready provider.
+- `src/Billing.jsx` hides draft prices, refuses free/custom-price/zero-price checkout, and only offers a plan when the selected monthly/annual interval has a positive published price.
+- A published plan catalogue does not complete billing cutover: subscription GET still needs to read the database subscription projection updated by Cashfree reconciliation, rather than relying only on workspace settings.
+
+Local isolated validation: 4 migration contract tests and 4 repository-method harness tests passed. These are not the full repository Node test suite or PostgreSQL execution. Full `npm test`, lint, build, PostgreSQL replay and Preview E2E remain pending.
