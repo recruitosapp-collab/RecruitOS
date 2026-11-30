@@ -84,3 +84,24 @@ test('CV parsing requires a consented workspace candidate and bounded text', () 
   assert.throws(() => buildCandidateCvPrompt({ workspace: { candidates: [{ ...candidate, aiProcessingConsentStatus: 'Withdrawn' }] }, candidateId: 'c-1', cvText: 'Candidate CV body', today }), (error) => error.code === 'AI_CANDIDATE_CONSENT_WITHDRAWN')
   assert.throws(() => buildCandidateCvPrompt({ workspace, candidateId: 'c-1', cvText: 'x'.repeat(80_001), today }), (error) => error.code === 'AI_CV_TEXT_INVALID')
 })
+
+
+test('candidate record codes must be unambiguous before matching', () => {
+  const duplicateCodeWorkspace = {
+    candidates: [candidate, { ...candidate, id: 'c-2' }],
+    requirements: [requirement],
+  }
+  assert.throws(
+    () => buildCandidateMatchPrompt({ workspace: duplicateCodeWorkspace, requirementId: 'r-1', candidateIds: ['c-1', 'c-2'], today }),
+    (error) => error.code === 'AI_MATCH_CANDIDATE_CODE_AMBIGUOUS',
+  )
+})
+
+test('matching redacts contact patterns from candidate evidence fields', () => {
+  const contactWorkspace = {
+    candidates: [{ ...candidate, skills: 'Node.js, private@example.test, 9999999999', role: 'Engineer 888-888-8888' }],
+    requirements: [requirement],
+  }
+  const result = buildCandidateMatchPrompt({ workspace: contactWorkspace, requirementId: 'r-1', candidateIds: ['c-1'], today })
+  assert.doesNotMatch(result.prompt, /private@example\.test|9999999999|888-888-8888/)
+})
