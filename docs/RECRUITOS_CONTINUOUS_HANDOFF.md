@@ -198,3 +198,16 @@ A trusted database owner must independently verify and provision the business-ow
 4. Continue AI CV analysis/matching only after consent, server-side candidate/requirement binding, redaction and retention controls are complete.
 5. Design voice/video interview routes only with participant consent, recording access restrictions, retention and deletion controls.
 6. Complete disposable PostgreSQL replay/rollback, real Node tests, build/lint and isolated Preview acceptance before enabling any write-capable Worker route.
+
+
+## Billing invoice/refund registry and Cashfree order status — PR #290 (2026-12-01)
+
+Review: https://github.com/recruitosapp-collab/RecruitOS/pull/290.  
+Branch: `codex/billing-invoice-refund-registry-worker-20261201-r1`, child of PR #289's plan-catalogue branch.  
+Backend order-status commit: `983e81307810de08bcb88f982719be0d91b49bdf`.
+
+The branch reconciles the existing invoice/payment registry and append-only refund event ledger migrations/repository onto the current billing base; no duplicate billing tables or refund RPCs were added. It adds a read-only, tenant-scoped `recruitos_cashfree_read_order_status` RPC and Owner-only Worker GET `/api/billing/cashfree/orders/{order_id}` for subscription and AI top-up orders. The status route does not call Cashfree or mutate state; only signed webhook settlement RPCs can set `paid`. The Billing return UI now reads the exact order projection and handles the default-disabled route without assuming payment success.
+
+Regression coverage was added for repository tenant/actor binding, owner revocation, cross-origin reads, disabled route reservation, malformed paths, UI return behavior, and SQL grants/read-only tenant filters. These test files are authored but have not been executed with the repository Node runner in this environment. No PostgreSQL replay, build, lint, provider request, payment, refund, deployment, secret change, or shared Preview write test occurred. PR #290 was created Draft; its initial mergeability response was false and must be rechecked after the UI/docs commit.
+
+Next: implement sandbox-only refund initiation and provider outcome reconciliation against the existing append-only refund RPCs; then add invoice/payment/refund read UI after disposable PostgreSQL validation. Continue Node/Ollama durable reservation, CV/matching and consented voice/video interview work after billing correctness. Stable Preview still shares Production Supabase; no DB-writing Preview deployment or route enablement until genuine isolation is proven.

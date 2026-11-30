@@ -30,6 +30,7 @@ export default function Billing({ user }) {
   const [busy, setBusy] = useState(Boolean(returnOrderId))
   const [message, setMessage] = useState(returnOrderId ? 'Refreshing subscription status after Cashfree return…' : '')
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
+  const [orderStatus, setOrderStatus] = useState(null)
 
   // Missing publication metadata is treated as draft. A checkout must never
   // be enabled from the legacy/static proposal catalogue.
@@ -54,6 +55,25 @@ export default function Billing({ user }) {
     return result
   }
 
+  const loadOrderStatus = async (orderId) => {
+    if (typeof orderId !== 'string'
+      || !/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderId)) {
+      throw new Error('Cashfree order reference is invalid.')
+    }
+    const response = await fetch('/api/billing/cashfree/orders/' + orderId, { credentials: 'same-origin' })
+    const result = await response.json()
+    if (!response.ok) {
+      if (response.status === 501 && result.code === 'CASHFREE_ROUTES_DISABLED') {
+        const unavailable = { orderId, status: 'unavailable' }
+        setOrderStatus(unavailable)
+        return unavailable
+      }
+      throw new Error(result.error || 'Could not read Cashfree order status.')
+    }
+    setOrderStatus(result)
+    return result
+  }
+
   useEffect(() => {
     const fetchBillingData = async () => {
       try {
@@ -72,11 +92,17 @@ export default function Billing({ user }) {
   useEffect(() => {
     const orderId = returnOrderId
     if (!orderId) return
-    loadData().then((result) => {
-      if (result.subscription?.status === 'active') {
-        setMessage('Your workspace subscription is active. Payment state is reflected only after server-side webhook reconciliation.')
+    Promise.all([loadData(), loadOrderStatus(orderId)]).then(([, status]) => {
+      if (status.status === 'unavailable') {
+        setMessage('Cashfree order-status readback is not enabled in this environment. No payment state has been assumed.')
+      } else if (status.status === 'paid') {
+        setMessage(status.orderKind === 'subscription'
+          ? 'Payment is confirmed by the signed server webhook. The workspace subscription projection has been refreshed.'
+          : 'AI credit top-up payment is confirmed by the signed server webhook.')
+      } else if (status.status === 'failed' || status.status === 'expired') {
+        setMessage('Cashfree order status: ' + status.status + '. No payment or credit grant has been assumed.')
       } else {
-        setMessage('Cashfree returned to RecruitOS. The signed server-side payment webhook is still pending; no paid subscription has been assumed.')
+        setMessage('Cashfree order is pending. Only the signed server-side payment webhook can confirm payment; no paid state has been assumed.')
       }
     }).catch((error) => setMessage(error.message)).finally(() => setBusy(false))
   }, [returnOrderId])
@@ -128,10 +154,19 @@ export default function Billing({ user }) {
     if (!orderId) return
     setBusy(true)
     try {
-      const result = await loadData()
-      setMessage(result.subscription?.status === 'active'
-        ? 'Your workspace subscription is active. Server-side payment reconciliation is reflected in the current subscription.'
-        : 'Cashfree payment confirmation is still pending the signed server-side webhook. No paid subscription has been assumed.')
+      await loadData()
+      const status = await loadOrderStatus(orderId)
+      if (status.status === 'unavailable') {
+        setMessage('Cashfree order-status readback is not enabled in this environment. No payment state has been assumed.')
+      } else if (status.status === 'paid') {
+        setMessage(status.orderKind === 'subscription'
+          ? 'Payment is confirmed by the signed server webhook. The workspace subscription projection has been refreshed.'
+          : 'AI credit top-up payment is confirmed by the signed server webhook.')
+      } else if (status.status === 'failed' || status.status === 'expired') {
+        setMessage('Cashfree order status: ' + status.status + '. No payment or credit grant has been assumed.')
+      } else {
+        setMessage('Cashfree order is pending. Only the signed server-side payment webhook can confirm payment; no paid state has been assumed.')
+      }
     } catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
 
@@ -147,6 +182,9 @@ export default function Billing({ user }) {
         {data.subscription?.status === 'trialing' && <div><small>Trial remaining</small><strong>{data.subscription.daysRemaining} days</strong></div>}
       </div>}
       {message && <div className="billing-message" role="status">{message}</div>}
+      {orderStatus && <div className="billing-message" role="status">
+        Cashfree order {orderStatus.orderId}: {orderStatus.status}. Status is read from the tenant billing ledger and changes only after signed webhook reconciliation.
+      </div>}
     </section>
     <section className="panel">
       <h2>Choose a plan</h2>
@@ -182,7 +220,7 @@ export default function Billing({ user }) {
       <p className="muted-text">{showingDraftPlans
         ? 'Prices shown are proposals only. No payment can be initiated until an approved immutable plan version is published.'
         : 'Published plan terms come from immutable plan versions. Checkout is available only for signup-enabled plans when Cashfree sandbox is configured.'}</p>
-      {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Refresh subscription status</button>}
+      {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Refresh payment status</button>}
     </section>
     {data?.billingInvoices?.length > 0 && <section className="panel">
       <h2>Payment invoices</h2>

@@ -93,3 +93,14 @@ The refund-account invoice/payment foreign keys are intentionally `NOT VALID` fo
 - No invoice, payment, refund or credit note is created.
 - No tax defaults or commercial values are seeded.
 - Do not enable write-capable Preview routes until genuine Preview DB isolation and tenant isolation are proven.
+
+
+## Cashfree order-status readback
+
+Worker route: `GET /api/billing/cashfree/orders/{order_id}`.
+
+The route requires the current active workspace Owner and uses a tenant-pinned, service-role-only `recruitos_cashfree_read_order_status` RPC. The RPC reads the exact order from either the subscription order-intent table or the AI top-up order-intent table, rejects ambiguous cross-kind identities, and returns only a bounded status/amount/version projection. It does not return provider payment IDs or customer details.
+
+The route does not call Cashfree and does not mutate payment state. `intent` and `provider_created` are displayed as `pending`; `paid`, `failed`, and `expired` are read from the persisted order row. Those rows change only in the existing signed-webhook settlement RPCs. The Billing return page now reads this exact projection instead of inferring payment success from the current subscription alone.
+
+The read route is Worker-reserved while disabled. When enabled it requires the normal tenant Supabase bindings but does not require Cashfree provider credentials; checkout and webhook paths still require explicit sandbox credentials. The route flag remains default-off and must not be enabled against shared stable Preview.

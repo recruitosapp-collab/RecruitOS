@@ -25,9 +25,12 @@ test('published checkout uses the tenant-scoped Cashfree sandbox contract', () =
   assert.doesNotMatch(billingSource, /verify_checkout/);
 });
 
-test('payment return refreshes subscription state without a client-side payment mutation', () => {
-  assert.match(billingSource, /loadData\(\)\.then\(\(result\) =>/);
-  assert.match(billingSource, /signed server-side payment webhook is still pending/);
-  assert.match(billingSource, /Refresh subscription status/);
+test('payment return reads the exact tenant-scoped order projection and never verifies payment client-side', () => {
+  assert.match(billingSource, /loadOrderStatus\(orderId\)/);
+  assert.match(billingSource, /\/api\/billing\/cashfree\/orders\//);
+  assert.match(billingSource, /signed server-side payment webhook can confirm payment/);
+  assert.match(billingSource, /Refresh payment status/);
+  assert.match(billingSource, /CASHFREE_ROUTES_DISABLED/);
   assert.doesNotMatch(billingSource, /action: 'verify_checkout'/);
+  assert.doesNotMatch(billingSource, /cashfree\.orders\.get/);
 });
