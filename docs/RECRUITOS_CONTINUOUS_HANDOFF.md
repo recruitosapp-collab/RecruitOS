@@ -139,4 +139,4 @@ Additional exact follow-up commits:
 - `518c965e022ef8b33a9e4b0ed9a7fb564d9b2062`, `8338362b162167221cc65952ed37c47c296cba71`, and `b18cefb2eb925262bd17bf653554b64f6f87350f` — regression assertions for versioned display names and legacy fallback.
 - `cb3e6198f9ff055e3ac8191bad6b561dfeb313ea` and `e2ef1cb72216393be5e9a647b9de46c8326550aa` — preserve the AI ledger balance summary contract and test it.
 
-Latest source branch head before this handoff update: `fb784e2fb299c21246afe3550beb1faacb618d5b`.
+Latest source branch head before this handoff update: `b23933523b67c4c2c3950670b48683fab6dec007`.
