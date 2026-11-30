@@ -1,7 +1,8 @@
-import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
+import { countActiveJobs, getFeatureAccess, getLimitStatus, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
 import { getAiUsageMonth } from '../server/aiCreditUsage.js';
 import { startTrial, subscriptionSummary } from '../server/subscriptionLifecycle.js';
+import { resolveEntitlements } from '../server/billingPlans.js';
 import { readJsonObject } from './readJsonBody.js';
 
 const ENTITLEMENTS_PATH = '/api/billing/entitlements';
@@ -33,6 +34,51 @@ function monthlyAiUsageFromLedger(ledger, month) {
     return result;
   }, {});
   return { month, creditsUsed, byTask, updatedAt: entries.at(-1)?.createdAt || null };
+}
+
+
+function projectionSubscriptionSummary(projection, now) {
+  const current = projection.subscription;
+  const summary = subscriptionSummary({
+    status: current.status,
+    planId: projection.plan.id,
+    billingInterval: current.billingInterval,
+    trialUsed: current.trialUsed,
+    trialStartedAt: current.trialStartedAt,
+    trialEndsAt: current.trialEndsAt,
+    currentPeriodStart: current.currentPeriodStart,
+    currentPeriodEnd: current.currentPeriodEnd,
+    cancelledAt: current.cancelledAt,
+  }, new Date(now));
+  return {
+    ...summary,
+    planId: ['free', 'expired', 'cancelled'].includes(summary.status) ? 'free' : projection.plan.id,
+    planVersionId: current.planVersionId,
+    billingInterval: current.billingInterval,
+    currentPeriodStart: current.currentPeriodStart,
+    currentPeriodEnd: current.currentPeriodEnd,
+    graceEndsAt: current.graceEndsAt,
+    cancelAtPeriodEnd: current.cancelAtPeriodEnd,
+    cancelledAt: current.cancelledAt,
+    revision: current.revision,
+  };
+}
+
+function projectionEntitlements(settings, plan) {
+  const billing = settings.billing || {};
+  const baseOverrides = billing.entitlementOverrides || settings.entitlementOverrides || {};
+  const platformOverrides = billing.platformEntitlementOverrides || {};
+  const overrides = {
+    ...baseOverrides,
+    ...platformOverrides,
+    features: { ...(baseOverrides.features || {}), ...(platformOverrides.features || {}) },
+  };
+  return resolveEntitlements({
+    id: plan.id,
+    limits: plan.entitlements?.limits || {},
+    features: plan.entitlements?.features || {},
+    includedAiCredits: plan.includedAiCredits,
+  }, overrides);
 }
 
 async function authenticate(request, { sessions, stores, now, ownerOnly = false }) {
@@ -189,85 +235,173 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
     const settings = await stores.readStore('settings') ?? {};
     const billing = settings.billing || {};
     if (url.pathname === SUBSCRIPTION_PATH) {
-      const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false };
-      let subscription = subscriptionSummary(current, new Date(now()));
+      let subscription;
+      let plan;
+      let entitlements;
       let responseSettings = settings;
       let responseBilling = billing;
+      let databaseProjection = null;
 
-      if (subscription.trialExpired && billing.subscription) {
-        if (typeof cryptoImpl?.randomUUID !== 'function' || typeof stores.updateSubscriptionWithAudit !== 'function') {
-          return json({
-            error: 'Expired trial could not be persisted safely.',
-            code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
-          }, 503);
-        }
-        const auditEvent = {
-          id: cryptoImpl.randomUUID(),
-          actorId: auth.actor.id,
-          actorName: String(auth.actor.name || auth.actor.email || 'Workspace owner').slice(0, 100),
-          action: 'expired',
-          entityType: 'Subscription',
-          entityId: 'workspace',
-          changedFields: ['status', 'planId'],
-          at: new Date(now()).toISOString(),
-        };
-        let saved;
+      if (typeof stores.readBillingProjection === 'function') {
         try {
-          saved = await stores.updateSubscriptionWithAudit('expire_trial', null, auditEvent);
+          if (typeof stores.reconcileSubscriptionExpiry !== 'function') {
+            throw new Error('Subscription expiry reconciliation is not configured.');
+          }
+          const reconciliation = await stores.reconcileSubscriptionExpiry();
+          if (!reconciliation || typeof reconciliation.changed !== 'boolean') {
+            throw new Error('Subscription expiry reconciliation returned an invalid result.');
+          }
+          databaseProjection = await stores.readBillingProjection(auth.actor.id, 50);
+          if (!databaseProjection || databaseProjection.available !== true
+            || typeof databaseProjection.subscriptionAvailable !== 'boolean'
+            || typeof databaseProjection.entitlementActive !== 'boolean') {
+            throw new Error('Database billing projection is invalid.');
+          }
         } catch {
           return json({
-            error: 'Expired trial could not be persisted safely.',
-            code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
+            error: 'Subscription state could not be verified from the billing database.',
+            code: 'BILLING_SUBSCRIPTION_PROJECTION_UNAVAILABLE',
           }, 503);
-        }
-        if (saved?.saved === true) {
-          if (!saved.subscription || saved.subscription.status !== 'expired' || saved.subscription.planId !== 'free'
-            || saved.subscription.currentPeriodEnd !== saved.subscription.trialEndsAt) {
-            return json({
-              error: 'Expired trial persistence returned an unexpected result.',
-              code: 'SUBSCRIPTION_EXPIRY_RESULT_INVALID',
-            }, 503);
-          }
-          responseSettings = {
-            ...settings,
-            billing: { ...billing, subscription: saved.subscription, planId: 'free' },
-          };
-          responseBilling = responseSettings.billing;
-        } else {
-          // Another request may have won the expiry race. Re-read the committed
-          // tenant snapshot rather than reporting an unpersisted expiry as done.
-          responseSettings = await stores.readStore('settings') ?? {};
-          responseBilling = responseSettings.billing || {};
-          const latest = responseBilling.subscription || {
-            status: 'free',
-            planId: responseBilling.planId || 'free',
-            trialUsed: false,
-          };
-          subscription = subscriptionSummary(latest, new Date(now()));
-          if (subscription.trialExpired) {
-            return json({
-              error: 'Expired trial persistence conflicted with a newer workspace update.',
-              code: 'SUBSCRIPTION_EXPIRY_CONFLICT',
-            }, 409);
-          }
         }
       }
 
-      const { plan, entitlements } = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
+      if (databaseProjection?.subscriptionAvailable) {
+        if (!databaseProjection.subscription || !databaseProjection.plan) {
+          return json({
+            error: 'Subscription state could not be verified from the billing database.',
+            code: 'BILLING_SUBSCRIPTION_PROJECTION_INVALID',
+          }, 503);
+        }
+        subscription = projectionSubscriptionSummary(databaseProjection, now());
+        responseSettings = {
+          ...settings,
+          billing: { ...billing, subscription, planId: subscription.planId },
+        };
+        responseBilling = responseSettings.billing;
+        if (databaseProjection.entitlementActive) {
+          plan = {
+            id: databaseProjection.plan.id,
+            name: databaseProjection.plan.name,
+            status: databaseProjection.plan.status,
+          };
+          entitlements = projectionEntitlements(responseSettings, databaseProjection.plan);
+        } else {
+          const free = resolveWorkspaceEntitlements({
+            ...responseSettings,
+            billing: {
+              ...responseBilling,
+              planId: 'free',
+              subscription: { status: 'free', planId: 'free', trialUsed: subscription.trialUsed },
+            },
+          }, new Date(now()));
+          plan = free.plan;
+          entitlements = free.entitlements;
+        }
+      } else {
+        const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false };
+        subscription = subscriptionSummary(current, new Date(now()));
+
+        if (subscription.trialExpired && billing.subscription) {
+          if (typeof cryptoImpl?.randomUUID !== 'function' || typeof stores.updateSubscriptionWithAudit !== 'function') {
+            return json({
+              error: 'Expired trial could not be persisted safely.',
+              code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
+            }, 503);
+          }
+          const auditEvent = {
+            id: cryptoImpl.randomUUID(),
+            actorId: auth.actor.id,
+            actorName: String(auth.actor.name || auth.actor.email || 'Workspace owner').slice(0, 100),
+            action: 'expired',
+            entityType: 'Subscription',
+            entityId: 'workspace',
+            changedFields: ['status', 'planId'],
+            at: new Date(now()).toISOString(),
+          };
+          let saved;
+          try {
+            saved = await stores.updateSubscriptionWithAudit('expire_trial', null, auditEvent);
+          } catch {
+            return json({
+              error: 'Expired trial could not be persisted safely.',
+              code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
+            }, 503);
+          }
+          if (saved?.saved === true) {
+            if (!saved.subscription || saved.subscription.status !== 'expired' || saved.subscription.planId !== 'free'
+              || saved.subscription.currentPeriodEnd !== saved.subscription.trialEndsAt) {
+              return json({
+                error: 'Expired trial persistence returned an unexpected result.',
+                code: 'SUBSCRIPTION_EXPIRY_RESULT_INVALID',
+              }, 503);
+            }
+            responseSettings = {
+              ...settings,
+              billing: { ...billing, subscription: saved.subscription, planId: 'free' },
+            };
+            responseBilling = responseSettings.billing;
+            subscription = subscriptionSummary(saved.subscription, new Date(now()));
+          } else {
+            responseSettings = await stores.readStore('settings') ?? {};
+            responseBilling = responseSettings.billing || {};
+            const latest = responseBilling.subscription || {
+              status: 'free',
+              planId: responseBilling.planId || 'free',
+              trialUsed: false,
+            };
+            subscription = subscriptionSummary(latest, new Date(now()));
+            if (subscription.trialExpired) {
+              return json({
+                error: 'Expired trial persistence conflicted with a newer workspace update.',
+                code: 'SUBSCRIPTION_EXPIRY_CONFLICT',
+              }, 409);
+            }
+          }
+        }
+        const resolved = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
+        plan = resolved.plan;
+        entitlements = resolved.entitlements;
+      }
+
+      let publicPlans = [];
+      let planCatalogueStatus = 'unavailable';
+      if (typeof stores.readPublishedPlanCatalog === 'function') {
+        try {
+          publicPlans = await stores.readPublishedPlanCatalog(50);
+          if (!Array.isArray(publicPlans)) throw new Error('Published plan catalogue is invalid.');
+          planCatalogueStatus = publicPlans.length ? 'published' : 'empty';
+        } catch {
+          return json({
+            error: 'Published billing catalogue is unavailable.',
+            code: 'BILLING_CATALOGUE_UNAVAILABLE',
+          }, 503);
+        }
+      }
+      const hasPurchasablePlan = publicPlans.some((item) =>
+        (Number.isFinite(Number(item.monthlyPriceInr)) && Number(item.monthlyPriceInr) > 0)
+        || (Number.isFinite(Number(item.annualPriceInr)) && Number(item.annualPriceInr) > 0));
+      const checkoutAvailable = provider?.ready === true && provider?.mode === 'sandbox' && hasPurchasablePlan;
       return json({
         subscription,
         plan: { id: plan.id, name: plan.name },
         entitlements,
-        publicPlans: getPublicDraftPlans(),
-        checkoutAvailable: provider?.ready === true,
-        checkoutMode: provider?.mode || null,
+        publicPlans,
+        planCatalogueStatus,
+        checkoutAvailable,
+        checkoutMode: checkoutAvailable ? 'sandbox' : null,
+        checkoutUnavailableReason: !hasPurchasablePlan ? 'NO_PUBLISHED_PAID_PLAN'
+          : !checkoutAvailable ? 'CASHFREE_NOT_CONFIGURED' : null,
         billingInvoices: Array.isArray(responseBilling.invoices) ? responseBilling.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
       });
     }
 
     const workspace = await stores.readStore('workspace') ?? {};
-    const { plan, entitlements, planCatalogueVersion, isDraftCatalogue, subscription } = resolveWorkspaceEntitlements(settings, new Date(now()));
+    const { plan, entitlements, subscription } = resolveWorkspaceEntitlements(settings, new Date(now()));
+    const publishedPlans = typeof stores.readPublishedPlanCatalog === 'function'
+      ? await stores.readPublishedPlanCatalog(50)
+      : [];
+    if (!Array.isArray(publishedPlans)) throw new Error('Published plan catalogue is invalid.');
     const month = getAiUsageMonth(new Date(now()));
     const ledger = normalizeAiCreditLedger(await aiCredits.readLedger({ limit: 10_000 }));
     const aiUsage = monthlyAiUsageFromLedger(ledger, month);
@@ -289,7 +423,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       limitStatus: getLimitStatus(entitlements, usage),
       usage,
       aiCredits: { month, used: aiUsage.creditsUsed, limit: aiCreditLimit, remaining: aiCreditsRemaining, byTask: aiUsage.byTask, updatedAt: aiUsage.updatedAt, unit: 'successful_generation', ledger: aiLedgerSummary },
-      catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
+      catalogue: { version: 2, draft: false, publicPlans: publishedPlans },
       enforcement: { enabled: enforcementEnabled, activeJobs: enforcementEnabled, reason: enforcementEnabled ? 'Workspace SaaS enforcement is enabled.' : 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
     });
   } catch {

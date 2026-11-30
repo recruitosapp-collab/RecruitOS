@@ -40,15 +40,23 @@ function harness(overrides = {}) {
     async attachAiTopupProviderOrder(input) { events.push(['attachAiTopupProviderOrder', input]); return { ok: true }; },
     async resolveWebhookOrder(input) {
       events.push(['resolveWebhookOrder', input]);
-      return overrides.resolved || { found: true, tenantId, orderId, orderKind: 'subscription', amountPaise: 176900, currency: 'INR', providerOrderId: '987654' };
+      return overrides.resolved || { found: true, tenantId, orderId, orderKind: 'subscription', amountPaise: 176900, currency: 'INR', providerOrderId: '987654', status: 'provider_created' };
     },
-    async applyPaymentEvent(input) { events.push(['applyPaymentEvent', input]); return { ok: true, duplicate: false, outcome: 'applied' }; },
+    async applyPaymentEvent(input) { events.push(['applyPaymentEvent', input]); return { ok: true, duplicate: false, outcome: 'applied', orderStatus: 'paid', subscriptionStatus: 'active' }; },
     async applyAiTopupPaymentEvent(input) { events.push(['applyAiTopupPaymentEvent', input]); return { ok: true, duplicate: false, outcome: 'ai_credits_granted' }; },
   };
   const provider = {
     ready: true,
     mode: 'sandbox',
     async createOrder(input) { events.push(['providerCreateOrder', input]); return { paymentSessionId: 'session-safe', providerOrderId: '987654' }; },
+    async getPaymentsForOrder(input) {
+      events.push(['providerGetPaymentsForOrder', input]);
+      return overrides.payments || [{
+        entity: 'payment', order_id: orderId, cf_payment_id: 'payment-verify-1',
+        order_amount: 1769, payment_amount: 1769,
+        payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true,
+      }];
+    },
     async verifyWebhook() { return overrides.signatureValid !== false; },
     async sha256Hex() { return 'a'.repeat(64); },
   };
@@ -363,4 +371,168 @@ test('unknown signed webhook orders are acknowledged as ignored without applying
   assert.equal(response.status, 200);
   assert.equal(body.ignored, true);
   assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+
+test('verification requires a valid owner session before resolving the order or contacting Cashfree', async () => {
+  const h = harness();
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=invalid',
+  }), h);
+  assert.equal(response.status, 401);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+  assert.equal(h.events.some(([name]) => name === 'providerGetPaymentsForOrder'), false);
+});
+
+test('verification rejects an order belonging to another tenant before Cashfree lookup', async () => {
+  const h = harness({ resolved: {
+    found: true, tenantId: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    orderId, orderKind: 'subscription', amountPaise: 176900, currency: 'INR', status: 'provider_created',
+  } });
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), h);
+  assert.equal(response.status, 404);
+  assert.equal(h.events.some(([name]) => name === 'providerGetPaymentsForOrder'), false);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+test('verification applies only a captured SUCCESS payment matching the stored INR intent', async () => {
+  const h = harness();
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.paid, true);
+  assert.equal(body.paymentStatus, 'SUCCESS');
+  const applied = h.events.find(([name]) => name === 'applyPaymentEvent')[1];
+  assert.equal(applied.tenantId, tenantId);
+  assert.equal(applied.orderId, orderId);
+  assert.equal(applied.eventType, 'PAYMENT_SUCCESS');
+  assert.equal(applied.paymentId, 'payment-verify-1');
+  assert.equal(applied.amountPaise, 176900);
+  assert.match(applied.providerEventKey, /^cashfree-verify:/);
+});
+
+test('verification returns pending for failed or pending attempts without mutating subscription state', async () => {
+  const h = harness({ payments: [{
+    entity: 'payment', order_id: orderId, cf_payment_id: 'payment-pending',
+    order_amount: 1769, order_currency: 'INR', payment_amount: 1769,
+    payment_currency: 'INR', payment_status: 'PENDING', is_captured: false,
+  }] });
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.paid, false);
+  assert.equal(body.paymentStatus, 'PENDING');
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+test('verification rejects amount mismatch and multiple successful payments before the apply RPC', async () => {
+  const mismatched = harness({ payments: [{
+    entity: 'payment', order_id: orderId, cf_payment_id: 'payment-wrong-amount',
+    order_amount: 1, order_currency: 'INR', payment_amount: 1,
+    payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true,
+  }] });
+  const mismatchResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), mismatched);
+  assert.equal(mismatchResponse.status, 409);
+  assert.equal(mismatched.events.some(([name]) => name === 'applyPaymentEvent'), false);
+
+  const duplicateSuccess = harness({ payments: [
+    { entity: 'payment', order_id: orderId, cf_payment_id: 'payment-a', order_amount: 1769, order_currency: 'INR', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true },
+    { entity: 'payment', order_id: orderId, cf_payment_id: 'payment-b', order_amount: 1769, order_currency: 'INR', payment_amount: 1769, payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true },
+  ] });
+  const duplicateResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), duplicateSuccess);
+  assert.equal(duplicateResponse.status, 409);
+  assert.equal(duplicateSuccess.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
+
+test('verification refuses client-supplied amounts and cross-tenant overrides', async () => {
+  const h = harness();
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', {
+    orderId, amountPaise: 1, tenantId,
+  }, 'POST', { Cookie: 'recruitos_session=valid' }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.events.some(([name]) => name === 'resolveWebhookOrder'), false);
+});
+
+test('verification treats an already-paid persisted order as idempotently complete', async () => {
+  const h = harness({ resolved: {
+    found: true, tenantId, orderId, orderKind: 'subscription',
+    amountPaise: 176900, currency: 'INR', providerOrderId: '987654', status: 'paid',
+  } });
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.paid, true);
+  assert.equal(body.alreadyPaid, true);
+  assert.equal(h.events.some(([name]) => name === 'providerGetPaymentsForOrder'), false);
+});
+
+test('verification fails closed when Cashfree lookup or database reconciliation is unavailable', async () => {
+  const providerFailure = harness();
+  providerFailure.provider.getPaymentsForOrder = async () => { throw new Error('sandbox unavailable'); };
+  const providerResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), providerFailure);
+  assert.equal(providerResponse.status, 502);
+  assert.equal(providerFailure.events.some(([name]) => name === 'applyPaymentEvent'), false);
+
+  const persistenceFailure = harness();
+  persistenceFailure.repository.applyPaymentEvent = async () => { throw new Error('RPC unavailable'); };
+  const persistenceResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), persistenceFailure);
+  assert.equal(persistenceResponse.status, 503);
+});
+
+
+test('persisted paid status remains readable when Cashfree sandbox credentials are unavailable', async () => {
+  const h = harness({ resolved: {
+    found: true, tenantId, orderId, orderKind: 'subscription',
+    amountPaise: 176900, currency: 'INR', providerOrderId: '987654', status: 'paid',
+  } });
+  h.provider.ready = false;
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.paid, true);
+  assert.equal(body.alreadyPaid, true);
+  assert.equal(h.events.some(([name]) => name === 'providerGetPaymentsForOrder'), false);
+});
+
+
+test('verification accepts Cashfree payment responses that omit order_currency but rejects an explicit non-INR value', async () => {
+  const omitted = harness({ payments: [{
+    entity: 'payment', order_id: orderId, cf_payment_id: 'payment-no-order-currency',
+    order_amount: 1769, payment_amount: 1769, payment_currency: 'INR',
+    payment_status: 'SUCCESS', is_captured: true,
+  }] });
+  const omittedResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), omitted);
+  assert.equal(omittedResponse.status, 200);
+  assert.equal((await omittedResponse.json()).paid, true);
+
+  const wrongCurrency = harness({ payments: [{
+    entity: 'payment', order_id: orderId, cf_payment_id: 'payment-wrong-currency',
+    order_amount: 1769, order_currency: 'USD', payment_amount: 1769,
+    payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true,
+  }] });
+  const wrongCurrencyResponse = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), wrongCurrency);
+  assert.equal(wrongCurrencyResponse.status, 409);
+  assert.equal(wrongCurrency.events.some(([name]) => name === 'applyPaymentEvent'), false);
 });

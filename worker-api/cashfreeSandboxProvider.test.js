@@ -101,3 +101,45 @@ test('webhook verification signs the exact timestamp plus raw body and rejects t
   assert.equal(await provider.verifyWebhook(headers, rawBody + ' '), false);
   assert.equal(await provider.verifyWebhook(new Headers(), rawBody), false);
 });
+
+
+test('payment lookup uses the fixed sandbox origin and validates the internal order ID', async () => {
+  let called;
+  const provider = sandbox({
+    fetchImpl: async (url, init) => {
+      called = { url, init };
+      return { ok: true, status: 200, json: async () => [{
+        entity: 'payment',
+        order_id: 'rco_123e4567-e89b-42d3-a456-426614174000',
+        cf_payment_id: 'payment-lookup-1',
+        payment_status: 'PENDING',
+      }] };
+    },
+  });
+  const payments = await provider.getPaymentsForOrder({
+    orderId: 'rco_123e4567-e89b-42d3-a456-426614174000',
+  });
+  assert.equal(called.url, 'https://sandbox.cashfree.com/pg/orders/rco_123e4567-e89b-42d3-a456-426614174000/payments');
+  assert.equal(called.init.method, 'GET');
+  assert.equal(payments.length, 1);
+});
+
+test('payment lookup rejects invalid order IDs before network access', async () => {
+  let calls = 0;
+  const provider = sandbox({ fetchImpl: async () => { calls += 1; return { ok: true, json: async () => [] }; } });
+  await assert.rejects(provider.getPaymentsForOrder({ orderId: 'other-tenant-order' }), {
+    code: 'INVALID_CASHFREE_ORDER_ID',
+  });
+  assert.equal(calls, 0);
+});
+
+test('payment lookup rejects malformed or oversized provider responses', async () => {
+  const malformed = sandbox({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ payments: [] }) }) });
+  await assert.rejects(malformed.getPaymentsForOrder({
+    orderId: 'rco_123e4567-e89b-42d3-a456-426614174000',
+  }), { code: 'CASHFREE_PAYMENTS_RESPONSE_INVALID' });
+  const oversized = sandbox({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => Array.from({ length: 101 }, () => ({})) }) });
+  await assert.rejects(oversized.getPaymentsForOrder({
+    orderId: 'rco_123e4567-e89b-42d3-a456-426614174000',
+  }), { code: 'CASHFREE_PAYMENTS_RESPONSE_INVALID' });
+});

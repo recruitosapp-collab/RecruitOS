@@ -1,14 +1,18 @@
 # RecruitOS Node-to-Worker Route Parity
 
-Source snapshot: canonical branch `codex/recruitos-clean-consolidation-20261129`, Node route baseline at pre-change HEAD `3a3959f103f217425a809dfa465b90b74d75da14`.
+Source snapshot: Node route baseline at pre-change HEAD `3a3959f103f217425a809dfa465b90b74d75da14`. Worker implementation snapshot is candidate commit `b946a13fb15d3240808882cd7b4e3fb777989458` (nine commits ahead of canonical HEAD; not yet integrated or deployed).
 
 - Node route source: `server/index.js` blob `f02fc15699186e14f8df7c0209d71d5ca4e33348`
-- Worker registry: `worker-api/routeConfig.js` blob `6ebbc7c7eda13d307ff5cced46d9dca89a2855dd`
+- Worker registry: `worker-api/routeConfig.js` blob `e510ba334476aa09bb467371fd892c27699e9ab6`
 - Worker dispatcher: `worker.js` blob `c4ccca742098bc42e97cf6610b67432475d2c832`
-- Billing read routes: `worker-api/billingReadRoutes.js` blob `ac20ec34a41d30f0d6a381c554de7fd66c6c4136`
-- Tenant store: `worker-api/tenantStore.js` blob `a9c1eabe4c3883cafa71b98330313e8232e77adf`
-- Cashfree webhook handler: `worker-api/cashfreeBillingRoutes.js` blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`
-- Cashfree webhook tests: `worker-api/cashfreeBillingRoutes.test.js` blob `04f92325a3003d231b0e16c3b4a47aee37c014a2`
+- Billing read routes: `worker-api/billingReadRoutes.js` blob `b7d78e79b6211e72e899d9ff060b265f58b108a0`
+- Tenant store: `worker-api/tenantStore.js` blob `33990bf0fd71bbd883c3c9d1e84e3d6a1326babf`
+- Cashfree billing/verification handler: `worker-api/cashfreeBillingRoutes.js` blob `2a422a3db40780f2a0b604cc63d406da2e6fc176`
+- Cashfree billing/verification tests: `worker-api/cashfreeBillingRoutes.test.js` blob `4d1ecf0503820316d2cc47c66df3a8081a98835e`
+- Cashfree sandbox provider: `worker-api/cashfreeSandboxProvider.js` blob `c94524683d47ef64b69d8eeccc0af13fc6dca011`
+- Cashfree sandbox provider tests: `worker-api/cashfreeSandboxProvider.test.js` blob `9cd92a8ae3548e857904b70f11400ba928a4df30`
+- Billing UI: `src/Billing.jsx` blob `31e60d5402696a2f3c868b713d87410695ca0bf2`
+- Published plan catalogue migration: `supabase/migrations/20261129196500_recruitos_published_plan_catalog.sql` blob `523ef1dd92a28df05b9c85bb25ddbfb9a62e550f`
 - Owner subscription atomic migration: `supabase/migrations/20261130140000_recruitos_owner_subscription_atomic.sql` blob `fa9c4ac92e00b3082c9b45b4db50677941654842`
 
 The dispatcher now imports a shared API-origin policy. Legacy fallback has no default Render origin and requires an explicit HTTPS origin plus exact host allowlist. Preview rejects Render-hosted API origins and continues to disable legacy fallback.
@@ -25,7 +29,7 @@ The dispatcher now imports a shared API-origin policy. Legacy fallback has no de
 | Remaining functional Node parity gaps | 0 |
 | Canonical Worker route groups | 14 |
 
-The 33 native registrations are the health, platform-admin status/workspace listing/controls/audit/details reads, auth/session, audit/team, roles, users, workspace, documents, settings, billing-read routes and signed workspace backup export. Platform-admin routes remain disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, checks the global `platform_admins` registry with the server-only service role, and requires an active platform-admin record before listing workspace metadata or reading controls/audit/details. Workspace-list, controls and details views record platform-admin audit events; audit reads are filtered by the target tenant and bounded to 500 events. Details return aggregate workspace, membership, usage and AI-credit summaries, not raw candidate records. Billing reads are opt-in: entitlements is available to authenticated members, subscription and AI-ledger reads require the active workspace owner. Expired-trial GET persistence now uses the owner-checked atomic subscription RPC and appends its audit event in the same transaction; the migration remains source-only and unapplied, and the billing Worker flag remains off. `POST /api/billing/ai-ledger` now has a source implementation using a new owner-checked atomic RPC with a tenant advisory lock, immutable idempotency matching and a non-negative admin-balance guard. The POST is reserved with HTTP 501 while the shared billing Worker flag is off; GET continues to use the legacy rollback path while that flag is off. Its migration is source-only and has not been applied, so the POST is not counted as accepted native parity. Platform-admin plan and trial mutations now have source handlers and a dedicated atomic SQL RPC migration; they remain disabled until disposable PostgreSQL replay/rollback and isolated Preview tests pass. The platform-admin plan, trial and credits mutations are source-implemented but remain disabled until disposable PostgreSQL replay/rollback and isolated Preview tests pass. The Cashfree webhook is also source-implemented and registered, but remains gated until disposable PostgreSQL replay/rollback and signed Cashfree sandbox E2E pass. Its handler now fails closed when signature verification throws, requires a literal boolean verification result, validates a 64-character SHA-256 fingerprint, and returns 503 instead of acknowledging a failed idempotent apply. Six additional failure-path tests were added to `cashfreeBillingRoutes.test.js`; execution is pending. A registration is not proof that its feature flag or required bindings are enabled in Preview.
+The 33 native registrations are the health, platform-admin status/workspace listing/controls/audit/details reads, auth/session, audit/team, roles, users, workspace, documents, settings, billing-read routes and signed workspace backup export. Platform-admin routes remain disabled in both checked-in configs until isolated tenant bindings and live authentication are verified. The native handler authenticates the current tenant session, checks the global `platform_admins` registry with the server-only service role, and requires an active platform-admin record before listing workspace metadata or reading controls/audit/details. Workspace-list, controls and details views record platform-admin audit events; audit reads are filtered by the target tenant and bounded to 500 events. Details return aggregate workspace, membership, usage and AI-credit summaries, not raw candidate records. Billing reads are opt-in: entitlements is available to authenticated members, subscription and AI-ledger reads require the active workspace owner. Expired-trial GET persistence now uses the owner-checked atomic subscription RPC and appends its audit event in the same transaction; the migration remains source-only and unapplied, and the billing Worker flag remains off. `POST /api/billing/ai-ledger` now has a source implementation using a new owner-checked atomic RPC with a tenant advisory lock, immutable idempotency matching and a non-negative admin-balance guard. The POST is reserved with HTTP 501 while the shared billing Worker flag is off; GET continues to use the legacy rollback path while that flag is off. Its migration is source-only and has not been applied, so the POST is not counted as accepted native parity. Platform-admin plan and trial mutations now have source handlers and a dedicated atomic SQL RPC migration; they remain disabled until disposable PostgreSQL replay/rollback and isolated Preview tests pass. The platform-admin plan, trial and credits mutations are source-implemented but remain disabled until disposable PostgreSQL replay/rollback and isolated Preview tests pass. The Cashfree webhook is source-implemented and registered, but remains gated until disposable PostgreSQL replay/rollback and signed Cashfree sandbox E2E pass. Its handler fails closed on signature-verification exceptions, requires a literal boolean result, validates a 64-character SHA-256 fingerprint and returns 503 when idempotent database apply fails. Candidate commit `f5f25e4` adds an owner-only `POST /api/billing/cashfree/verify` Worker endpoint: it resolves the stored order, binds it to the authenticated workspace, calls the fixed Cashfree sandbox Get Payments for an Order API, requires one captured SUCCESS payment with exact stored INR order/payment amounts, fingerprints a stable payment projection and applies the success event through the existing idempotent RPC. Cashfree's documented payment response can omit `order_currency`; the handler requires `payment_currency=INR` and rejects a non-INR `order_currency` when that optional field is present ([Cashfree payment response](https://github.com/cashfree/cashfree-pg/blob/main/docs/Payments.md)). The Billing UI now targets the Worker checkout/verify paths, retains an idempotency key across retries, rotates it after confirmed payment and refuses to charge draft plans without a published `planVersionId`. The UI therefore remains disabled while the API exposes only draft prices. Ten verification regression tests and three provider tests were added but have not run under the repository Node test runner. An isolated V8 harness executed 13 route scenarios, three provider lookup cases and three route-configuration cases. A route registration is not proof that the feature flag or credentials are enabled in Preview.
 
 ## Native Worker parity (33)
 
@@ -92,11 +96,11 @@ The AI-ledger source calls `recruitos_ai_credit_adjust_as_owner`, which verifies
 
 ## Partially implemented native Node method/path (1)
 
-`POST /api/billing/subscription` remains partially implemented: owner-authorized trial start and Free-plan downgrade use the tenant-locked settings+audit RPC, while paid checkout and verification are not native. The subscription GET expiry behavior is documented in the native route inventory; its migration remains source-only until disposable PostgreSQL replay/rollback and isolated Preview tests pass.
+`POST /api/billing/subscription` remains partially implemented: owner-authorized trial start and Free-plan downgrade use the tenant-locked settings+audit RPC, while paid checkout and verification are not native. The subscription GET expiry behavior is documented in the native route inventory; its migration remains source-only until disposable PostgreSQL replay/rollback and isolated Preview tests pass. Paid checkout/verification are now separate Worker-only Cashfree endpoints in the candidate source; the legacy Node POST remains partially implemented for Node method/path parity.
 
 | Node method/path | Current native behavior | Remaining limitation |
 |---|---|---|
-| `POST /api/billing/subscription` | Owner-authorized `start_trial`, `switch_to_free` and `change_plan: free` use a tenant-locked settings+audit RPC. Route flag remains off so the existing Node fallback is preserved. | Paid `start_checkout` and `verify_checkout` are not native; they return a clear Cashfree-required conflict when the Worker route is enabled. |
+| `POST /api/billing/subscription` | Owner-authorized `start_trial`, `switch_to_free` and `change_plan: free` use a tenant-locked settings+audit RPC. Route flag remains off so the existing Node fallback is preserved. | The Node-compatible POST still does not implement paid checkout/verification. The Billing UI uses separate Worker-only Cashfree endpoints; those are candidate-only and remain gated. |
 
 ## Remaining functional Node parity gaps (0)
 
@@ -117,7 +121,7 @@ The webhook has a source implementation and is listed under gated routes above; 
 - Public API v1 and integration management/webhooks.
 - Data Migration jobs, chunks, preview, commit, download and cancellation.
 - Gemini generation and consent.
-- Cashfree checkout and AI top-ups.
+- Cashfree checkout, payment verification and AI top-ups. The verification endpoint is owner-only, same-origin and tenant-bound; it reads only from the fixed sandbox API and applies only a captured, amount-matched INR SUCCESS payment through the idempotent database RPC. It is feature-gated and candidate-only.
 
 ## Cutover rule
 
@@ -125,8 +129,21 @@ Do not disable the legacy fallback or remove the Render upstream while partial s
 
 - Backup export handler: `worker-api/backupRoutes.js` blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`
 - Backup restore handler: `worker-api/backupRestoreRoutes.js` blob `379f0ae533d4688e4c31fa60b6f96a1e237b4f78`
-- Backup restore atomic migration: `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` blob `2e6f692a29a40898e353e6806f6fb4fea2508118` (source-only; not applied)
+- Backup restore atomic migration: `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` blob `443af6d0bb9c677ea5b330638dc50f22f12300b6` (candidate syntax correction; source-only; not applied)
+- Backup restore migration tests: `worker-api/backupRestoreMigration.test.js` blob `533c4e7c5e67110eac08d1c41f3721f68c49b76c` (candidate-only; PostgreSQL validation pending)
 
 ## Backup restore source implementation
 
 The native POST /api/backup/restore handler accepts signed, tenant-bound v2 backups only. It verifies the active owner identity and HMAC before encrypted attachment uploads, then calls one tenant-locked compare-and-swap RPC to replace workspace stores, merge AI-credit history idempotently and append the restore audit event. It preserves current billing settings, user accounts, sessions and existing audit history. The restore migration is source-only and has not been applied; the existing backup feature flag remains off. See `docs/RecruitOS-Backup-Restore-Contract.md`.
+
+
+## Published plan catalogue candidate (not counted as a Node route)
+
+Candidate commit `b946a13fb15d3240808882cd7b4e3fb777989458` adds `public.recruitos_published_plan_catalog(integer)`, a service-role-only RPC that returns the latest currently effective published version for each active plan. It does not seed prices or change RLS. The Worker tenant repository validates the response, and both `GET /api/billing/subscription` and `GET /api/billing/entitlements` now expose only published catalogue rows rather than draft price data. The Billing UI requires a positive price for the selected interval and a valid published plan version before checkout. This is an internal RPC/read-path improvement, not an additional Node method/path, so the 43-route count is unchanged.
+
+The candidate still has a subscription-source mismatch: Cashfree reconciliation updates `public.subscriptions`, while the current subscription GET path still relies on the workspace settings snapshot. Wire the owner-checked `recruitos_billing_read` projection into subscription GET before accepting a paid-checkout E2E result. Do not enable Cashfree until that read path and disposable Preview PostgreSQL tests pass.
+
+
+## Subscription projection integration (candidate, not deployed)
+
+The billing subscription GET path now calls the tenant-bound `recruitos_subscription_reconcile_expiry` RPC and then the owner-checked `recruitos_billing_read` projection. It sources paid subscription state from `public.subscriptions`, the same table updated by Cashfree payment reconciliation, and fails closed if reconciliation/projection is unavailable. Published plan-version entitlements are used when the database projection says entitlements are active; expired/cancelled states receive Free entitlements. The Worker billing route flag remains disabled pending isolated Preview database, backup and rollback verification.

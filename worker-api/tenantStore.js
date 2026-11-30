@@ -84,6 +84,144 @@ export function createTenantStoreRepository({
     },
 
 
+    async reconcileSubscriptionExpiry() {
+      const response = await request('/rest/v1/rpc/recruitos_subscription_reconcile_expiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId }),
+      });
+      let result;
+      try { result = await response.json(); }
+      catch { throw new Error('RecruitOS subscription expiry reconciliation returned invalid JSON.'); }
+      const statuses = new Set(['free', 'trialing', 'active', 'past_due', 'grace_period', 'cancelled', 'expired']);
+      if (!result || typeof result !== 'object' || Array.isArray(result) || result.ok !== true
+        || typeof result.changed !== 'boolean'
+        || (result.status != null && !statuses.has(result.status))
+        || (result.revision != null && (!Number.isSafeInteger(result.revision) || result.revision < 1))) {
+        throw new Error('RecruitOS subscription expiry reconciliation returned an unexpected result.');
+      }
+      return {
+        changed: result.changed,
+        status: result.status || null,
+        revision: result.revision ?? null,
+        reason: result.reason || null,
+      };
+    },
+
+    async readBillingProjection(actorId, limit = 50) {
+      const actor = String(actorId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actor)) throw new TypeError('RecruitOS billing projection actor ID is invalid.');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new TypeError('RecruitOS billing projection limit is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_billing_read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenantId, p_actor_id: actor, p_limit: limit }),
+      });
+      let result;
+      try { result = await response.json(); }
+      catch { throw new Error('RecruitOS billing projection returned invalid JSON.'); }
+      const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+      const validDate = (value) => value == null || (typeof value === 'string' && Number.isFinite(Date.parse(value)));
+      if (!isRecord(result) || result.available !== true
+        || typeof result.subscriptionAvailable !== 'boolean'
+        || typeof result.entitlementActive !== 'boolean'
+        || !isRecord(result.aiCredits)
+        || !Array.isArray(result.entries) || result.entries.length > limit
+        || !Number.isSafeInteger(result.totalEntries) || result.totalEntries < result.entries.length) {
+        throw new Error('RecruitOS billing projection returned an unexpected result.');
+      }
+      if (!result.subscriptionAvailable) {
+        if (result.subscription != null || result.plan != null) {
+          throw new Error('RecruitOS billing projection returned inconsistent empty subscription data.');
+        }
+        return result;
+      }
+
+      const subscription = result.subscription;
+      const plan = result.plan;
+      const statuses = new Set(['free', 'trialing', 'active', 'past_due', 'grace_period', 'cancelled', 'expired']);
+      const nullableInteger = (value) => value == null || (Number.isSafeInteger(value) && value >= 0);
+      const entitlements = isRecord(plan?.entitlements) ? plan.entitlements : {};
+      const limits = isRecord(entitlements.limits) ? entitlements.limits : {};
+      const features = isRecord(entitlements.features) ? entitlements.features : {};
+      if (!isRecord(subscription) || !isRecord(plan)
+        || !statuses.has(subscription.status)
+        || !UUID_PATTERN.test(String(subscription.planVersionId || ''))
+        || ![null, 'monthly', 'annual'].includes(subscription.billingInterval)
+        || typeof subscription.trialUsed !== 'boolean'
+        || typeof subscription.cancelAtPeriodEnd !== 'boolean'
+        || !Number.isSafeInteger(subscription.revision) || subscription.revision < 1
+        || !['trialStartedAt', 'trialEndsAt', 'currentPeriodStart', 'currentPeriodEnd', 'graceEndsAt', 'cancelledAt'].every((key) => validDate(subscription[key]))
+        || !/^[a-z][a-z0-9_-]{0,63}$/.test(String(plan.id || ''))
+        || typeof plan.name !== 'string' || !plan.name.trim() || plan.name.length > 100
+        || plan.currency !== 'INR' || typeof plan.status !== 'string' || !plan.status.trim()
+        || !Number.isSafeInteger(plan.version) || plan.version < 1
+        || !nullableInteger(plan.monthlyPricePaise) || !nullableInteger(plan.annualPricePaise)
+        || !nullableInteger(plan.includedAiCredits)
+        || !Number.isSafeInteger(plan.trialDays) || plan.trialDays < 0 || plan.trialDays > 30) {
+        throw new Error('RecruitOS billing projection contains invalid subscription or plan data.');
+      }
+      return {
+        ...result,
+        subscription: { ...subscription, planVersionId: subscription.planVersionId.toLowerCase() },
+        plan: { ...plan, entitlements: { ...entitlements, limits, features } },
+      };
+    },
+
+    async readPublishedPlanCatalog(limit = 50) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+        throw new TypeError('RecruitOS published plan catalogue limit is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_published_plan_catalog', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_limit: limit }),
+      });
+      let rows;
+      try { rows = await response.json(); }
+      catch { throw new Error('RecruitOS published plan catalogue returned invalid JSON.'); }
+      if (!Array.isArray(rows) || rows.length > limit) {
+        throw new Error('RecruitOS published plan catalogue returned an unexpected result.');
+      }
+      const seen = new Set();
+      return rows.map((row) => {
+        const id = typeof row?.id === 'string' ? row.id.trim() : '';
+        const planVersionId = typeof row?.planVersionId === 'string' ? row.planVersionId.trim().toLowerCase() : '';
+        const name = typeof row?.name === 'string' ? row.name.trim() : '';
+        const monthlyPriceInr = row?.monthlyPriceInr == null ? null : Number(row.monthlyPriceInr);
+        const annualPriceInr = row?.annualPriceInr == null ? null : Number(row.annualPriceInr);
+        const includedAiCredits = row?.includedAiCredits == null ? null : Number(row.includedAiCredits);
+        const trialDays = Number(row?.trialDays);
+        const limits = row?.limits && typeof row.limits === 'object' && !Array.isArray(row.limits) ? row.limits : {};
+        const features = row?.features && typeof row.features === 'object' && !Array.isArray(row.features) ? row.features : {};
+        if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id) || !UUID_PATTERN.test(planVersionId)
+          || !name || name.length > 100 || row?.currency !== 'INR'
+          || (monthlyPriceInr !== null && (!Number.isFinite(monthlyPriceInr) || monthlyPriceInr < 0 || monthlyPriceInr > 10_000_000))
+          || (annualPriceInr !== null && (!Number.isFinite(annualPriceInr) || annualPriceInr < 0 || annualPriceInr > 10_000_000))
+          || (includedAiCredits !== null && (!Number.isSafeInteger(includedAiCredits) || includedAiCredits < 0 || includedAiCredits > 1_000_000))
+          || !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 30
+          || row?.status !== 'published' || seen.has(id)) {
+          throw new Error('RecruitOS published plan catalogue contains an invalid or duplicate plan version.');
+        }
+        seen.add(id);
+        return {
+          id,
+          planVersionId,
+          name,
+          currency: 'INR',
+          monthlyPriceInr,
+          annualPriceInr,
+          limits,
+          includedAiCredits,
+          features,
+          trialDays,
+          status: 'published',
+        };
+      });
+    },
+
     async bootstrapOwner(user, auditEvent, session) {
       if (!user || typeof user !== 'object' || Array.isArray(user)) throw new Error('RecruitOS owner account is invalid.');
       if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent)) throw new Error('RecruitOS owner audit event is invalid.');

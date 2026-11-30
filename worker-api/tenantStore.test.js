@@ -298,3 +298,157 @@ test('restores backup stores and AI ledger through one tenant-bound atomic owner
   assert.deepEqual(body.p_ai_credit_ledger, ledger);
   assert.deepEqual(body.p_audit_event, event);
 });
+
+
+test('reads the active published plan catalogue through the server-only RPC', async () => {
+  let captured;
+  const plan = {
+    id: 'growth',
+    planVersionId: '123e4567-e89b-42d3-a456-426614174002',
+    name: 'Growth',
+    currency: 'INR',
+    monthlyPriceInr: 1499,
+    annualPriceInr: 14990,
+    includedAiCredits: 600,
+    trialDays: 14,
+    limits: { seats: 5, activeJobs: 30 },
+    features: { crm: 'full' },
+    status: 'published',
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json([plan]);
+    },
+  });
+  assert.deepEqual(await repository.readPublishedPlanCatalog(), [plan]);
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_published_plan_catalog');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, 'Bearer ' + config.serviceRoleKey);
+  assert.deepEqual(JSON.parse(captured.init.body), { p_limit: 50 });
+});
+
+test('rejects malformed, duplicate, non-INR and non-published plan catalogue rows', async () => {
+  const invalidRows = [
+    [{ id: 'growth', planVersionId: 'bad', name: 'Growth', currency: 'INR', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'published' }],
+    [
+      { id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174002', name: 'Growth', currency: 'INR', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'published' },
+      { id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174003', name: 'Growth v2', currency: 'INR', monthlyPriceInr: 2, annualPriceInr: 2, trialDays: 14, status: 'published' },
+    ],
+    [{ id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174002', name: 'Growth', currency: 'USD', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'published' }],
+    [{ id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174002', name: 'Growth', currency: 'INR', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'draft' }],
+  ];
+  for (const rows of invalidRows) {
+    const repository = createTenantStoreRepository({
+      ...config,
+      fetchImpl: async () => Response.json(rows),
+    });
+    await assert.rejects(repository.readPublishedPlanCatalog(), /invalid or duplicate plan version/);
+  }
+});
+
+
+test('keeps published custom-price enterprise plans visible without making them self-serve checkout options', async () => {
+  const enterprise = {
+    id: 'enterprise',
+    planVersionId: '123e4567-e89b-42d3-a456-426614174004',
+    name: 'Enterprise',
+    currency: 'INR',
+    monthlyPriceInr: null,
+    annualPriceInr: null,
+    includedAiCredits: null,
+    trialDays: 0,
+    limits: {},
+    features: {},
+    status: 'published',
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json([enterprise]),
+  });
+  assert.deepEqual(await repository.readPublishedPlanCatalog(), [enterprise]);
+});
+
+
+test('reconciles subscription expiry through a tenant-bound service RPC', async () => {
+  let captured;
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ ok: true, changed: true, status: 'expired', revision: 4 });
+    },
+  });
+  assert.deepEqual(await repository.reconcileSubscriptionExpiry(), {
+    changed: true, status: 'expired', revision: 4, reason: null,
+  });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_subscription_reconcile_expiry');
+  assert.equal(captured.init.method, 'POST');
+  assert.deepEqual(JSON.parse(captured.init.body), { p_tenant_id: config.tenantId });
+});
+
+test('reads the owner-checked billing projection using the configured tenant and actor', async () => {
+  let captured;
+  const actorId = '123e4567-e89b-42d3-a456-426614174000';
+  const projection = {
+    available: true,
+    subscriptionAvailable: true,
+    entitlementActive: true,
+    subscription: {
+      status: 'active',
+      planVersionId: '123e4567-e89b-42d3-a456-426614174002',
+      billingInterval: 'monthly',
+      trialUsed: false,
+      trialStartedAt: null,
+      trialEndsAt: null,
+      currentPeriodStart: '2026-11-01T00:00:00.000Z',
+      currentPeriodEnd: '2026-12-01T00:00:00.000Z',
+      graceEndsAt: null,
+      cancelAtPeriodEnd: false,
+      cancelledAt: null,
+      revision: 2,
+    },
+    plan: {
+      id: 'growth', name: 'Growth', status: 'active', version: 3, currency: 'INR',
+      monthlyPricePaise: 149900, annualPricePaise: 1499000,
+      includedAiCredits: 600, trialDays: 14,
+      entitlements: { limits: { seats: 5 }, features: { crm: 'full' } },
+    },
+    aiCredits: { month: '2026-11', includedCredits: 600, usedCredits: 10 },
+    entries: [],
+    totalEntries: 0,
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json(projection);
+    },
+  });
+  assert.deepEqual(await repository.readBillingProjection(actorId, 25), projection);
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_billing_read');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, 'Bearer ' + config.serviceRoleKey);
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    p_tenant_id: config.tenantId, p_actor_id: actorId, p_limit: 25,
+  });
+});
+
+test('rejects invalid billing projection actors and malformed database projections', async () => {
+  let called = false;
+  const fetchImpl = async () => { called = true; return Response.json({}); };
+  const repository = createTenantStoreRepository({ ...config, fetchImpl });
+  await assert.rejects(repository.readBillingProjection('not-a-uuid'), /actor ID is invalid/);
+  assert.equal(called, false);
+
+  const malformed = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json({
+      available: true, subscriptionAvailable: true, entitlementActive: true,
+      subscription: { status: 'active', planVersionId: 'bad' },
+      plan: { id: 'growth' }, aiCredits: {}, entries: [], totalEntries: 0,
+    }),
+  });
+  await assert.rejects(malformed.readBillingProjection('123e4567-e89b-42d3-a456-426614174000'), /invalid subscription or plan data/);
+});

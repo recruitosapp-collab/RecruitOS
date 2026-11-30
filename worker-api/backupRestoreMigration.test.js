@@ -37,3 +37,26 @@ test('migration adds no table, policy or RLS changes', () => {
   assert.doesNotMatch(migration, /^\s*create\s+policy/im);
   assert.doesNotMatch(migration, /^\s*drop\s+policy/im);
 });
+
+test('migration dollar-quoted blocks are balanced and no duplicate SQL follows the final comment', () => {
+  assert.equal(migration.split('$migration$').length - 1, 2);
+  assert.equal(migration.split('$function$').length - 1, 2);
+  const finalComment = migration.slice(migration.indexOf('comment on function public.recruitos_restore_workspace_backup_atomic'));
+  assert.ok(finalComment.trimEnd().endsWith(';'));
+  assert.ok(finalComment.length < 500);
+});
+
+test('ledger credit deltas are integral and range-checked before integer conversion', () => {
+  assert.ok(migration.includes("or coalesce(v_entry ->> 'creditsDelta', '') !~ '^-?[0-9]+$'"));
+  assert.ok(migration.includes("v_delta_numeric := (v_entry ->> 'creditsDelta')::numeric;"));
+  assert.ok(migration.includes('v_delta := v_delta_numeric::integer;'));
+  assert.ok(migration.includes('if v_delta = 0'));
+  assert.ok(migration.includes("pg_catalog.btrim(coalesce(v_entry ->> 'idempotencyKey', '')) = ''"));
+  assert.ok(migration.indexOf('v_delta_numeric < -1000000') < migration.indexOf('v_delta := v_delta_numeric::integer;'));
+});
+
+test('database restore preserves the currently locked billing settings, not backup billing', () => {
+  assert.ok(migration.includes("v_restored_settings := p_settings || pg_catalog.jsonb_build_object("));
+  assert.ok(migration.includes("when pg_catalog.jsonb_typeof(v_settings -> 'billing') = 'object' then v_settings -> 'billing'"));
+  assert.ok(migration.includes("'settings', v_restored_settings"));
+});
