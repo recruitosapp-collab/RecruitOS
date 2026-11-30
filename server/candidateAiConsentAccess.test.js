@@ -45,3 +45,13 @@ test('non-Owner cannot grant AI consent while creating a candidate', () => {
   assert.equal(result[0].aiProcessingConsentStatus, undefined)
   assert.equal(result[0].aiProcessingConsentEvidenceRef, undefined)
 })
+
+
+test('non-Owner resetting general consent clears AI consent to prevent later reactivation', () => {
+  const incoming = [{ ...existing, consentStatus: 'Not captured', consentDate: '' }]
+  const result = preserveCandidateAiConsentFields(incoming, [existing], false, '2026-12-01T03:00:00Z')
+  assert.equal(result[0].aiProcessingConsentStatus, 'Not captured')
+  assert.equal(result[0].aiProcessingConsentDate, '')
+  assert.equal(result[0].aiProcessingConsentEvidenceRef, '')
+  assert.equal(result[0].aiProcessingConsentWithdrawnAt, '')
+})
