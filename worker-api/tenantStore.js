@@ -272,6 +272,56 @@ export function createTenantStoreRepository({
       return { saved: true, reason: null, subscription };
     },
 
+    async restoreWorkspaceBackupWithAudit(input) {
+      const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+      const actorId = String(input?.auditEvent?.actorId || '').trim().toLowerCase();
+      const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+      if (!input
+        || !(input.expectedWorkspace === null || isRecord(input.expectedWorkspace))
+        || !isRecord(input.workspace)
+        || !(input.expectedDocuments === null || Array.isArray(input.expectedDocuments))
+        || !Array.isArray(input.documents)
+        || !(input.expectedRoles === null || Array.isArray(input.expectedRoles))
+        || !Array.isArray(input.roles)
+        || !(input.expectedSettings === null || isRecord(input.expectedSettings))
+        || !isRecord(input.settings)
+        || !Array.isArray(input.aiCreditLedger) || input.aiCreditLedger.length > 10000
+        || !validUuid.test(actorId)
+        || !isRecord(input.auditEvent)
+        || String(input.auditEvent.actorId || '').trim().toLowerCase() !== actorId
+        || !validUuid.test(String(input.auditEvent.id || '').toLowerCase())
+        || input.auditEvent.action !== 'restored'
+        || input.auditEvent.entityType !== 'Workspace'
+        || input.auditEvent.entityId !== 'main') {
+        throw new Error('RecruitOS atomic backup restore payload is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_restore_workspace_backup_atomic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: actorId,
+          p_expected_workspace: input.expectedWorkspace,
+          p_workspace: input.workspace,
+          p_expected_documents: input.expectedDocuments,
+          p_documents: input.documents,
+          p_expected_roles: input.expectedRoles,
+          p_roles: input.roles,
+          p_expected_settings: input.expectedSettings,
+          p_settings: input.settings,
+          p_ai_credit_ledger: input.aiCreditLedger,
+          p_audit_event: input.auditEvent,
+        }),
+      });
+      let result;
+      try { result = await response.json(); }
+      catch { throw new Error('RecruitOS atomic backup restore returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') {
+        throw new Error('RecruitOS atomic backup restore returned an unexpected result.');
+      }
+      return { saved: result.saved, reason: result.reason || null, restoredAt: result.restored_at || null };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);

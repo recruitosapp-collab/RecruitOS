@@ -743,6 +743,29 @@ test('backup export is opt-in and requires distinct valid encryption and signing
   assert.equal(ready.methodAllowed, true);
   assert.equal(ready.ready, true);
 
+  const restoreReady = resolveEnabledRouteConfig({
+    pathname: '/api/backup/restore',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: encryption,
+      RECRUITOS_BACKUP_SIGNING_KEY: signing,
+    }),
+  });
+  assert.equal(restoreReady.group, 'backup-read');
+  assert.equal(restoreReady.pathSupported, true);
+  assert.equal(restoreReady.methodAllowed, true);
+  assert.equal(restoreReady.ready, true);
+  const restoreWrongMethod = resolveEnabledRouteConfig({
+    pathname: '/api/backup/restore',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED', {
+      RECRUITOS_DOCUMENT_ENCRYPTION_KEY: encryption,
+      RECRUITOS_BACKUP_SIGNING_KEY: signing,
+    }),
+  });
+  assert.equal(restoreWrongMethod.methodAllowed, false);
+
+
   const sameKey = resolveEnabledRouteConfig({
     pathname,
     method: 'GET',

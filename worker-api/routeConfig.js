@@ -144,6 +144,7 @@ function billingReadMethods(path) {
 
 const BACKUP_READ_METHODS = Object.freeze({
   '/api/backup': ['GET'],
+  '/api/backup/restore': ['POST'],
 });
 
 function backupReadMethods(path) {

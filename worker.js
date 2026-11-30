@@ -4,6 +4,7 @@ import { handleAuthSessionRoute } from './worker-api/authSessionRoutes.js'
 import { createPrivateDocumentRepository } from './worker-api/privateFileStorage.js'
 import { createBackupIntegrityService } from './worker-api/backupIntegrity.js'
 import { handleBackupRoute } from './worker-api/backupRoutes.js'
+import { handleBackupRestoreRoute } from './worker-api/backupRestoreRoutes.js'
 import { handleDataMigrationRoute } from './worker-api/dataMigrationRoutes.js'
 import { createDataMigrationRepository } from './worker-api/dataMigrationRepository.js'
 import { handleDocumentRoute } from './worker-api/documentRoutes.js'
@@ -425,26 +426,30 @@ export default {
             break;
           }
           case 'backup-read': {
-              const files = createPrivateDocumentRepository({
-                ...repositoryConfig,
-                bucket: runtimeBindings.privateDocumentsBucket,
-                encryptionKey: runtimeBindings.documentEncryptionKey,
-              });
-              const aiCredits = createAiCreditReservationRepository(repositoryConfig);
-              const backupIntegrity = createBackupIntegrityService({
-                signingKey: runtimeBindings.backupSigningKey,
-              });
-              nativeResponse = await handleBackupRoute(request, {
-                sessions,
-                stores,
-                files,
-                aiCredits,
-                backupIntegrity,
+            const files = createPrivateDocumentRepository({
+              ...repositoryConfig,
+              bucket: runtimeBindings.privateDocumentsBucket,
+              encryptionKey: runtimeBindings.documentEncryptionKey,
+            });
+            const backupIntegrity = createBackupIntegrityService({
+              signingKey: runtimeBindings.backupSigningKey,
+            });
+            if (new URL(request.url).pathname === '/api/backup/restore') {
+              nativeResponse = await handleBackupRestoreRoute(request, {
+                sessions, stores, files, backupIntegrity,
                 tenantId: tenantResolution.tenantId,
                 now: () => Date.now(),
               });
-              break;
+            } else {
+              const aiCredits = createAiCreditReservationRepository(repositoryConfig);
+              nativeResponse = await handleBackupRoute(request, {
+                sessions, stores, files, aiCredits, backupIntegrity,
+                tenantId: tenantResolution.tenantId,
+                now: () => Date.now(),
+              });
             }
+            break;
+          }
             case 'data-migration': {
             const repository = createDataMigrationRepository({
               ...repositoryConfig,

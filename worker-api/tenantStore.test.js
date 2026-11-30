@@ -253,3 +253,48 @@ test('rejects an expired-trial RPC result that does not preserve the trial end b
   };
   await assert.rejects(repository.updateSubscriptionWithAudit('expire_trial', null, auditEvent), /unexpected subscription/);
 });
+
+
+test('restores backup stores and AI ledger through one tenant-bound atomic owner RPC', async () => {
+  let captured;
+  const actorId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
+  const event = {
+    id: 'a2c5e3d0-5b2a-4d4e-8f10-112233445566',
+    actorId,
+    actorName: 'Owner',
+    action: 'restored',
+    entityType: 'Workspace',
+    entityId: 'main',
+    changedFields: ['workspace', 'documents', 'role_definitions', 'settings', 'ai_credit_ledger'],
+    at: '2026-11-30T00:00:00.000Z',
+  };
+  const expectedWorkspace = { clients: [] };
+  const workspace = { clients: [{ id: 'restored' }] };
+  const documents = [{ id: 'doc-1', title: 'Agreement' }];
+  const roles = [{ id: 'owner', name: 'Owner', modules: [], canEdit: true, canManageTeam: true }];
+  const settings = { timezone: 'UTC', billing: {} };
+  const ledger = [];
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json({ saved: true, restored_at: event.at });
+    },
+  });
+  const result = await repository.restoreWorkspaceBackupWithAudit({
+    expectedWorkspace, workspace, expectedDocuments: null, documents,
+    expectedRoles: roles, roles, expectedSettings: settings, settings,
+    aiCreditLedger: ledger, auditEvent: event,
+  });
+  assert.deepEqual(result, { saved: true, reason: null, restoredAt: event.at });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_restore_workspace_backup_atomic');
+  assert.equal(captured.init.method, 'POST');
+  const body = JSON.parse(captured.init.body);
+  assert.equal(body.p_tenant_id, config.tenantId);
+  assert.equal(body.p_actor_id, actorId);
+  assert.deepEqual(body.p_expected_workspace, expectedWorkspace);
+  assert.deepEqual(body.p_workspace, workspace);
+  assert.deepEqual(body.p_documents, documents);
+  assert.deepEqual(body.p_ai_credit_ledger, ledger);
+  assert.deepEqual(body.p_audit_event, event);
+});

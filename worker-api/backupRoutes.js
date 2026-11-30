@@ -49,7 +49,7 @@ function auditEvent(actor, now) {
   };
 }
 
-async function authenticate(request, { sessions, stores, now }) {
+export async function authenticateBackupOwner(request, { sessions, stores, now }) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
   const session = await sessions.get(token);
@@ -72,7 +72,7 @@ async function authenticate(request, { sessions, stores, now }) {
 /**
  * Signed, tenant-bound backup export. It never migrates inline document files
  * or mutates workspace/settings/documents; only the export audit event is added.
- * Restore is deliberately a separate, not-yet-enabled route.
+ * Restore is implemented separately in backupRestoreRoutes.js and remains feature-flagged until disposable PostgreSQL and Preview rollback validation pass.
  */
 export async function handleBackupRoute(request, {
   sessions,
@@ -97,7 +97,7 @@ export async function handleBackupRoute(request, {
   if (!UUID_PATTERN.test(String(tenantId || ''))) return json({ error: 'Preview tenant is not configured.' }, 503);
 
   try {
-    const auth = await authenticate(request, { sessions, stores, now });
+    const auth = await authenticateBackupOwner(request, { sessions, stores, now });
     if (auth.response) return auth.response;
     const [workspaceValue, documentsValue, rolesValue, settingsValue, auditValue] = await Promise.all([
       stores.readStore('workspace'),
@@ -107,6 +107,21 @@ export async function handleBackupRoute(request, {
       stores.readStore('audit-events'),
     ]);
     const workspace = workspaceValue || { clients: [], requirements: [], candidates: [], interviews: [], workspaceData: {} };
+    if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+      return json({ error: 'Workspace backup store is invalid.' }, 503);
+    }
+    const workspaceData = workspace.workspaceData == null ? {} : workspace.workspaceData;
+    if (!workspaceData || typeof workspaceData !== 'object' || Array.isArray(workspaceData)) {
+      return json({ error: 'Workspace backup collections are invalid.' }, 503);
+    }
+    const normalizedWorkspaceData = { ...workspaceData };
+    for (const key of ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors']) {
+      if (normalizedWorkspaceData[key] == null) normalizedWorkspaceData[key] = [];
+      if (!Array.isArray(normalizedWorkspaceData[key])) {
+        return json({ error: 'Workspace backup collections are invalid.' }, 503);
+      }
+    }
+    const backupWorkspace = { ...workspace, workspaceData: normalizedWorkspaceData };
     const documents = documentsValue || [];
     const roles = rolesValue || [];
     const settings = settingsValue || {};
@@ -125,7 +140,7 @@ export async function handleBackupRoute(request, {
       schemaVersion: 'recruitos-backup-v2',
       tenantId,
       exportedAt: new Date(now()).toISOString(),
-      workspace,
+      workspace: backupWorkspace,
       documents: savedDocuments,
       roles,
       settings,

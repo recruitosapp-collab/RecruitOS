@@ -42,6 +42,7 @@ test('backup export is owner-only, tenant-bound, signed and includes hydrated pr
   assert.equal(backup.userDirectory.length, 2);
   assert.equal(backup.userDirectory[0].permissions.canManageTeam, true);
   assert.equal(backup.integrity.algorithm, 'HMAC-SHA-256');
+  assert.deepEqual(backup.workspace.workspaceData, { Agreements: [], Placements: [], Invoices: [], Collections: [], Recruiters: [], Vendors: [] });
   assert.equal(h.writes.length, 1);
   assert.equal(h.writes[0].key, 'audit-events');
   assert.equal(backup.auditEvents[0].action, 'exported');
