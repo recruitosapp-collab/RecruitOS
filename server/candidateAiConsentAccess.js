@@ -1,3 +1,5 @@
+import { isValidCandidateConsentDate } from '../shared/candidateAiConsent.js'
+
 const AI_CONSENT_FIELDS = [
   'aiProcessingConsentStatus',
   'aiProcessingConsentDate',
@@ -27,6 +29,14 @@ export function preserveCandidateAiConsentFields(incomingCandidates, existingCan
       safe.aiProcessingConsentWithdrawnAt = existing?.aiProcessingConsentStatus === 'Withdrawn'
         ? existing.aiProcessingConsentWithdrawnAt || now
         : now
+      return safe
+    }
+
+    if (candidate.consentStatus !== 'Captured' || !isValidCandidateConsentDate(candidate.consentDate, String(now).slice(0, 10))) {
+      safe.aiProcessingConsentStatus = 'Not captured'
+      safe.aiProcessingConsentDate = ''
+      safe.aiProcessingConsentEvidenceRef = ''
+      safe.aiProcessingConsentWithdrawnAt = ''
       return safe
     }
 
