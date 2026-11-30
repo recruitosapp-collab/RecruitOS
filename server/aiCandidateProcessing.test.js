@@ -70,6 +70,7 @@ test('invalid and future consent dates fail closed', () => {
 
 test('candidate selection rejects duplicates, unknown IDs and inactive requirements', () => {
   assert.throws(() => buildCandidateMatchPrompt({ workspace, requirementId: 'r-1', candidateIds: ['c-1', 'c-1'], today }), /invalid or duplicate/)
+  assert.throws(() => buildCandidateMatchPrompt({ workspace: { candidates: [candidate, { ...candidate, id: 'c-2' }], requirements: [requirement, { ...requirement, id: 'r-1' }] }, requirementId: 'r-1', candidateIds: ['c-1'], today }), (error) => error.code === 'AI_MATCH_REQUIREMENT_AMBIGUOUS')
   assert.throws(() => buildCandidateMatchPrompt({ workspace, requirementId: 'r-1', candidateIds: ['missing'], today }), (error) => error.code === 'AI_MATCH_CANDIDATE_NOT_FOUND')
   assert.throws(() => buildCandidateMatchPrompt({ workspace: { candidates: [candidate], requirements: [{ ...requirement, status: 'Filled' }] }, requirementId: 'r-1', candidateIds: ['c-1'], today }), (error) => error.code === 'AI_MATCH_REQUIREMENT_UNAVAILABLE')
 })
