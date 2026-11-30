@@ -7,6 +7,9 @@ import { readJsonObject } from './readJsonBody.js';
 const ENTITLEMENTS_PATH = '/api/billing/entitlements';
 const SUBSCRIPTION_PATH = '/api/billing/subscription';
 const AI_LEDGER_PATH = '/api/billing/ai-ledger';
+const INVOICES_PATH = '/api/billing/invoices';
+const INVOICE_DETAIL_PATH = /^\/api\/billing\/invoices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const REFUND_EVENT_TYPES = new Set(['refund_requested', 'refund_approved', 'refund_submitted', 'refund_succeeded', 'refund_failed', 'refund_tax_reviewed']);
 const MAX_ADJUSTMENT_BODY_BYTES = 16_000;
 
 function json(body, status = 200, headers = {}) {
@@ -72,11 +75,74 @@ async function authenticate(request, { sessions, stores, aiCredits, now, ownerOn
   return { actor, users };
 }
 
+function projectInvoice(row) {
+  if (!row || typeof row !== 'object' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(row.id || ''))
+    || row.currency !== 'INR' || !row.invoice_snapshot || typeof row.invoice_snapshot !== 'object' || Array.isArray(row.invoice_snapshot)) {
+    throw new Error('Billing invoice projection is invalid.');
+  }
+  const subtotalPaise = Number(row.subtotal_paise);
+  const gstAmountPaise = Number(row.gst_amount_paise);
+  const totalAmountPaise = Number(row.total_amount_paise);
+  if (![subtotalPaise, gstAmountPaise, totalAmountPaise].every(Number.isSafeInteger)
+    || subtotalPaise < 0 || gstAmountPaise < 0 || totalAmountPaise !== subtotalPaise + gstAmountPaise) {
+    throw new Error('Billing invoice amounts are invalid.');
+  }
+  return {
+    id: row.id,
+    invoiceNumber: row.invoice_number,
+    planCode: row.plan_code,
+    planVersion: Number(row.plan_version),
+    billingPeriodStart: row.billing_period_start,
+    billingPeriodEnd: row.billing_period_end,
+    currency: row.currency,
+    subtotalPaise,
+    gstAmountPaise,
+    totalAmountPaise,
+    issuedAt: row.issued_at,
+    dueAt: row.due_at,
+    invoiceSnapshot: row.invoice_snapshot,
+    registeredAt: row.registered_at,
+  };
+}
+
+function projectPayment(row) {
+  const paidAmountPaise = Number(row?.paid_amount_paise);
+  const gstAmountPaise = Number(row?.gst_amount_paise);
+  if (row?.currency !== 'INR' || !Number.isSafeInteger(paidAmountPaise) || paidAmountPaise < 1
+    || !Number.isSafeInteger(gstAmountPaise) || gstAmountPaise < 0 || gstAmountPaise > paidAmountPaise) {
+    throw new Error('Billing payment projection is invalid.');
+  }
+  return {
+    providerCode: row.provider_code,
+    currency: row.currency,
+    paidAmountPaise,
+    gstAmountPaise,
+    paidAt: row.paid_at,
+    registeredAt: row.registered_at,
+  };
+}
+
+function projectRefundEvent(row) {
+  const amountPaise = Number(row?.amount_paise);
+  if (!REFUND_EVENT_TYPES.has(row?.event_type) || row.currency !== 'INR'
+    || !Number.isSafeInteger(amountPaise) || amountPaise < 1) {
+    throw new Error('Billing refund projection is invalid.');
+  }
+  return {
+    eventType: row.event_type,
+    amountPaise,
+    currency: row.currency,
+    reason: row.reason || null,
+    createdAt: row.created_at,
+    creditNoteReference: row.credit_note_reference || null,
+  };
+}
+
 /**
  * Worker billing parity. Expired trials are persisted through the tenant-locked
  * owner RPC so the settings snapshot and audit event commit atomically.
  */
-export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, provider, now = () => Date.now() } = {}) {
+export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, billingRegistry, provider, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
   const origin = request.headers.get('origin');
   if (origin) {
@@ -87,7 +153,10 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
     }
   }
 
-  const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH].includes(url.pathname);
+  const invoiceDetailMatch = INVOICE_DETAIL_PATH.exec(url.pathname);
+  const invoiceListRequest = url.pathname === INVOICES_PATH;
+  const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH, INVOICES_PATH].includes(url.pathname)
+    || Boolean(invoiceDetailMatch);
   if (!knownPath) return json({ error: 'Not found.' }, 404);
   const adjustmentRequest = url.pathname === AI_LEDGER_PATH && request.method === 'POST';
   const subscriptionMutationRequest = url.pathname === SUBSCRIPTION_PATH && request.method === 'POST';
@@ -101,6 +170,41 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
   try {
     const auth = await authenticate(request, { sessions, stores, aiCredits, now, ownerOnly });
     if (auth.response) return auth.response;
+
+    if (invoiceListRequest || invoiceDetailMatch) {
+      if (typeof billingRegistry?.listInvoices !== 'function'
+        || typeof billingRegistry?.getInvoice !== 'function'
+        || typeof billingRegistry?.listInvoicePayments !== 'function'
+        || typeof billingRegistry?.listInvoiceRefundEvents !== 'function') {
+        return json({ error: 'Issued invoice and payment registry is unavailable.', code: 'BILLING_REGISTRY_UNAVAILABLE' }, 503);
+      }
+      if (invoiceListRequest) {
+        const requestedLimit = Number(url.searchParams.get('limit'));
+        const limit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(100, requestedLimit)) : 50;
+        const result = await billingRegistry.listInvoices({ limit });
+        if (!Array.isArray(result?.invoices)) throw new Error('Billing invoice list is invalid.');
+        return json({ invoices: result.invoices.map(projectInvoice), truncated: result.truncated === true });
+      }
+      const invoiceId = invoiceDetailMatch[1].toLowerCase();
+      const invoice = await billingRegistry.getInvoice({ invoiceId });
+      if (!invoice) return json({ error: 'Issued invoice was not found.' }, 404);
+      const [paymentResult, refundResult] = await Promise.all([
+        billingRegistry.listInvoicePayments({ invoiceId, limit: 100 }),
+        billingRegistry.listInvoiceRefundEvents({ invoiceId, limit: 200 }),
+      ]);
+      if (!Array.isArray(paymentResult?.payments) || !Array.isArray(refundResult?.events)) {
+        throw new Error('Billing invoice detail projection is invalid.');
+      }
+      return json({
+        invoice: projectInvoice(invoice),
+        payments: paymentResult.payments.map(projectPayment),
+        refunds: refundResult.events.map(projectRefundEvent),
+        truncated: {
+          payments: paymentResult.truncated === true,
+          refunds: refundResult.truncated === true,
+        },
+      });
+    }
 
     if (subscriptionMutationRequest) {
       const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
@@ -227,8 +331,8 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       const plan = subscriptionPlanId === 'free'
         ? { id: 'free', name: 'Free', status: 'active' }
         : { id: projection.plan.id, name: projection.plan.name, status: projection.plan.status };
-      // Invoices remain a read-only compatibility projection until the existing
-      // invoice/payment registry branch is reconciled onto this billing base.
+      // Keep the legacy invoice array for older clients; the Billing screen uses
+      // the tenant-scoped immutable invoice registry endpoints below.
       const settings = await stores.readStore('settings') ?? {};
       const billing = settings.billing || {};
       const publicPlans = catalogue.publicPlans;
@@ -252,6 +356,9 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       });
     }
 
+    if (url.pathname !== ENTITLEMENTS_PATH) return json({ error: 'Not found.' }, 404);
+    const settings = await stores.readStore('settings') ?? {};
+    const billing = settings.billing || {};
     const workspace = await stores.readStore('workspace') ?? {};
     const { plan, entitlements, planCatalogueVersion, isDraftCatalogue, subscription } = resolveWorkspaceEntitlements(settings, new Date(now()));
     const month = getAiUsageMonth(new Date(now()));
