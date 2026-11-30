@@ -34,11 +34,14 @@ export default function Billing({ user }) {
   // Missing publication metadata is treated as draft. A checkout must never
   // be enabled from the legacy/static proposal catalogue.
   const showingDraftPlans = data?.catalogue?.draft !== false
-  const plans = Array.isArray(data?.catalogue?.publicPlans)
-    ? data.catalogue.publicPlans
+  const publishedPlans = Array.isArray(data?.catalogue?.publicPlans) ? data.catalogue.publicPlans : []
+  const proposedPlans = Array.isArray(data?.catalogue?.proposedPlans)
+    ? data.catalogue.proposedPlans
     : Array.isArray(data?.publicPlans) ? data.publicPlans : []
+  const plans = showingDraftPlans ? proposedPlans : publishedPlans
   const selectedPlan = plans.find((plan) => plan.id === planId)
   const subtotal = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
+  const selectedPlanCanCheckout = selectedPlan?.signupEnabled === true && Number.isFinite(subtotal) && subtotal > 0
   const gst = Math.round(subtotal * 0.18)
   const total = subtotal + gst
 
@@ -79,8 +82,8 @@ export default function Billing({ user }) {
   }, [returnOrderId])
 
   const startCheckout = async () => {
-    if (data?.catalogue?.draft !== false || !checkoutAvailable) {
-      setMessage('Paid checkout is unavailable until an approved plan version is published and Cashfree sandbox is configured.')
+    if (data?.catalogue?.draft !== false || !checkoutAvailable || !selectedPlanCanCheckout) {
+      setMessage('Paid checkout is unavailable until this plan version is published for signup and Cashfree sandbox is configured.')
       return
     }
     const planVersionId = selectedPlan?.versionId || selectedPlan?.planVersionId
@@ -173,7 +176,7 @@ export default function Billing({ user }) {
       {!showingDraftPlans && <label className="billing-phone-label">Mobile number for payment
         <input inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="10-digit mobile number" />
       </label>}
-      <button className="primary-button" disabled={busy || showingDraftPlans || !checkoutAvailable} onClick={startCheckout}>{busy ? 'Please wait…' : showingDraftPlans ? 'Plan catalogue not published' : checkoutAvailable ? 'Proceed to secure payment' : 'Payments not configured yet'}</button>
+      <button className="primary-button" disabled={busy || showingDraftPlans || !checkoutAvailable || !selectedPlanCanCheckout} onClick={startCheckout}>{busy ? 'Please wait…' : showingDraftPlans ? 'Plan catalogue not published' : checkoutAvailable ? 'Proceed to secure payment' : 'Payments not configured yet'}</button>
       {!checkoutAvailable && <p className="muted-text">Checkout requires an approved published plan version and configured Cashfree sandbox credentials.</p>}
       <p className="muted-text">Prices shown are proposals only. No payment can be initiated until an approved plan version is published and Cashfree sandbox is configured.</p>
       {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Refresh subscription status</button>}
