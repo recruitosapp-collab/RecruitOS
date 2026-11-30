@@ -288,7 +288,11 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
     }
 
     const workspace = await stores.readStore('workspace') ?? {};
-    const { plan, entitlements, planCatalogueVersion, isDraftCatalogue, subscription } = resolveWorkspaceEntitlements(settings, new Date(now()));
+    const { plan, entitlements, subscription } = resolveWorkspaceEntitlements(settings, new Date(now()));
+    const publishedPlans = typeof stores.readPublishedPlanCatalog === 'function'
+      ? await stores.readPublishedPlanCatalog(50)
+      : [];
+    if (!Array.isArray(publishedPlans)) throw new Error('Published plan catalogue is invalid.');
     const month = getAiUsageMonth(new Date(now()));
     const ledger = normalizeAiCreditLedger(await aiCredits.readLedger({ limit: 10_000 }));
     const aiUsage = monthlyAiUsageFromLedger(ledger, month);
@@ -310,7 +314,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       limitStatus: getLimitStatus(entitlements, usage),
       usage,
       aiCredits: { month, used: aiUsage.creditsUsed, limit: aiCreditLimit, remaining: aiCreditsRemaining, byTask: aiUsage.byTask, updatedAt: aiUsage.updatedAt, unit: 'successful_generation', ledger: aiLedgerSummary },
-      catalogue: { version: planCatalogueVersion, draft: isDraftCatalogue, publicPlans: getPublicDraftPlans() },
+      catalogue: { version: 2, draft: false, publicPlans: publishedPlans },
       enforcement: { enabled: enforcementEnabled, activeJobs: enforcementEnabled, reason: enforcementEnabled ? 'Workspace SaaS enforcement is enabled.' : 'Draft SaaS entitlements are informational; current workspace features are not blocked.' },
     });
   } catch {

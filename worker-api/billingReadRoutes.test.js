@@ -84,6 +84,9 @@ test('billing entitlements are available to authenticated members and never writ
   assert.equal(body.aiCredits.used, 3);
   assert.equal(body.aiCredits.remaining, Number(body.aiCredits.limit) - 3);
   assert.equal(body.enforcement.enabled, true);
+  assert.equal(body.catalogue.draft, false);
+  assert.equal(body.catalogue.publicPlans[0].planVersionId, publishedPlan.planVersionId);
+  assert.equal(h.calls.planCatalogueReads, 1);
   assert.equal(h.writes.length, 0);
 });
 
