@@ -18,7 +18,9 @@ function actorId(value) {
 
 function orderId(value) {
   const order = String(value || '').trim();
-  if (!/^rco_[0-9a-f-]{36}$/i.test(order)) throw new TypeError('Cashfree order ID is invalid.');
+  if (!/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(order)) {
+    throw new TypeError('Cashfree order ID is invalid.');
+  }
   return order;
 }
 
@@ -139,6 +141,45 @@ export function createCashfreeBillingRepository({
         providerOrderId: data.providerOrderId == null ? null : String(data.providerOrderId),
         status: String(data.status || ''),
       };
+    },
+
+    async readOrderStatus({ actorId: actor, orderId: order } = {}) {
+      const normalizedOrderId = orderId(order);
+      const data = await rpc('recruitos_cashfree_read_order_status', {
+        p_tenant_id: tenant,
+        p_actor_id: actorId(actor),
+        p_order_id: normalizedOrderId,
+      });
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Cashfree order status projection is invalid.');
+      if (data.found === false) return { found: false };
+      const status = String(data.status || '');
+      const orderKind = String(data.orderKind || '');
+      const amountPaise = Number(data.amountPaise);
+      const updatedAt = String(data.updatedAt || '');
+      if (data.found !== true || data.orderId !== normalizedOrderId
+        || !['subscription', 'ai_credit_topup'].includes(orderKind)
+        || !['intent', 'provider_created', 'paid', 'failed', 'expired'].includes(status)
+        || !Number.isSafeInteger(amountPaise) || amountPaise <= 0
+        || data.currency !== 'INR' || !Number.isFinite(Date.parse(updatedAt))) {
+        throw new Error('Cashfree order status projection is invalid.');
+      }
+      const result = { found: true, orderId: normalizedOrderId, orderKind, status, amountPaise, currency: 'INR', updatedAt };
+      if (orderKind === 'subscription') {
+        if (!UUID.test(String(data.planVersionId || '')) || !['monthly', 'annual'].includes(data.billingInterval)) {
+          throw new Error('Cashfree subscription order projection is invalid.');
+        }
+        result.planVersionId = String(data.planVersionId).toLowerCase();
+        result.billingInterval = data.billingInterval;
+      } else {
+        const credits = Number(data.credits);
+        const validityDays = Number(data.validityDays);
+        if (!Number.isSafeInteger(credits) || credits < 1 || !Number.isSafeInteger(validityDays) || validityDays < 1) {
+          throw new Error('Cashfree AI top-up order projection is invalid.');
+        }
+        result.credits = credits;
+        result.validityDays = validityDays;
+      }
+      return result;
     },
 
     async applyPaymentEvent({ tenantId, orderId: order, providerEventKey, eventType, paymentId, amountPaise, currency, payloadSha256 }) {

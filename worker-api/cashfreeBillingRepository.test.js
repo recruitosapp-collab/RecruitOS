@@ -70,3 +70,46 @@ test('webhook apply uses only the persisted order tenant supplied by the resolve
     payloadSha256: 'b'.repeat(64),
   }));
 });
+
+
+test('order-status read is tenant-pinned and bound to the authenticated owner actor', async () => {
+  let call;
+  const repository = createCashfreeBillingRepository({
+    supabaseUrl: 'https://recruitos-test.supabase.co', serviceRoleKey: 'service-role-test', tenantId,
+    fetchImpl: async (url, init) => {
+      call = { url: String(url), payload: JSON.parse(init.body) };
+      return { ok: true, status: 200, json: async () => ({
+        found: true, orderId, orderKind: 'subscription', status: 'paid', amountPaise: 176900,
+        currency: 'INR', planVersionId: actorId, billingInterval: 'monthly', updatedAt: '2026-12-01T00:00:00.000Z',
+      }) };
+    },
+  });
+  const result = await repository.readOrderStatus({ actorId, orderId });
+  assert.equal(call.url.endsWith('/recruitos_cashfree_read_order_status'), true);
+  assert.deepEqual(call.payload, { p_tenant_id: tenantId, p_actor_id: actorId, p_order_id: orderId });
+  assert.equal(result.found, true);
+  assert.equal(result.status, 'paid');
+  assert.equal(result.orderKind, 'subscription');
+  assert.equal(result.amountPaise, 176900);
+});
+
+test('order-status read returns not-found without leaking another tenant order', async () => {
+  const repository = createCashfreeBillingRepository({
+    supabaseUrl: 'https://recruitos-test.supabase.co', serviceRoleKey: 'service-role-test', tenantId,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ found: false }) }),
+  });
+  assert.deepEqual(await repository.readOrderStatus({ actorId, orderId }), { found: false });
+});
+
+test('order-status read rejects a malformed or mismatched projection', async () => {
+  const repository = createCashfreeBillingRepository({
+    supabaseUrl: 'https://recruitos-test.supabase.co', serviceRoleKey: 'service-role-test', tenantId,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({
+      found: true, orderId: 'rco_123e4567-e89b-42d3-a456-426614174099', orderKind: 'subscription',
+      status: 'paid', amountPaise: 176900, currency: 'INR', planVersionId: actorId,
+      billingInterval: 'monthly', updatedAt: '2026-12-01T00:00:00.000Z',
+    }) }),
+  });
+  await assert.rejects(repository.readOrderStatus({ actorId, orderId }));
+});
+
