@@ -190,3 +190,48 @@ test('invoice reads are constrained by the tenant-pinned UUID filter', async () 
   assert.equal(captured.searchParams.get('tenant_id'), 'eq.' + tenantId);
   assert.equal(captured.searchParams.get('id'), 'eq.' + invoiceId);
 });
+
+
+test('invoice list is tenant-pinned, newest-first, bounded and read-only', async () => {
+  let captured;
+  const row = { tenant_id: tenantId, id: invoiceId, invoice_number: 'INV-2026-001' };
+  const repo = repository(async (url, init) => {
+    captured = { url, init };
+    return Response.json([row]);
+  });
+  const result = await repo.listInvoices({ limit: 20 });
+  assert.equal(result.invoices.length, 1);
+  assert.equal(result.invoices[0].id, invoiceId);
+  assert.equal(captured.url.pathname, '/rest/v1/billing_invoices');
+  assert.equal(captured.url.searchParams.get('tenant_id'), 'eq.' + tenantId);
+  assert.equal(captured.url.searchParams.get('order'), 'issued_at.desc');
+  assert.equal(captured.url.searchParams.get('limit'), '21');
+  assert.equal(captured.init.method, 'GET');
+});
+
+test('invoice list rejects out-of-tenant rows and invalid limits before network access', async () => {
+  let called = false;
+  const repo = repository(async () => {
+    called = true;
+    return Response.json([{ tenant_id: '99999999-9999-4999-8999-999999999999', id: invoiceId }]);
+  });
+  await assert.rejects(() => repo.listInvoices({ limit: 201 }), /between 1 and 200/);
+  assert.equal(called, false);
+  await assert.rejects(() => repo.listInvoices(), /outside the requested tenant/);
+});
+
+test('invoice refund-event list is tenant- and invoice-pinned without exposing a payment selector', async () => {
+  let captured;
+  const row = { tenant_id: tenantId, invoice_id: invoiceId, payment_reference: paymentReference, sequence_no: 1 };
+  const repo = repository(async (url, init) => {
+    captured = { url, init };
+    return Response.json([row]);
+  });
+  const result = await repo.listInvoiceRefundEvents({ invoiceId, limit: 25 });
+  assert.equal(result.events.length, 1);
+  assert.equal(captured.url.searchParams.get('tenant_id'), 'eq.' + tenantId);
+  assert.equal(captured.url.searchParams.get('invoice_id'), 'eq.' + invoiceId);
+  assert.equal(captured.url.searchParams.has('payment_reference'), false);
+  assert.equal(captured.url.searchParams.get('limit'), '26');
+  assert.equal(captured.init.method, 'GET');
+});
