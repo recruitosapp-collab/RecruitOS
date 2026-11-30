@@ -31,5 +31,12 @@ test('browser sends workspace candidate IDs, not candidate prompts, for match an
   assert.match(assistant, /candidateIds: eligibleAiCandidates\.slice\(0, 50\)\.map/)
   assert.match(assistant, /candidateId: String\(selectedCvCandidate\.id\)/)
   assert.match(assistant, /cvText: resumeText\.slice\(0, 80_000\)/)
-  assert.doesNotMatch(assistant, /payload = \{ model, prompt, task, idempotencyKey \}/)
+  const generateStart = assistant.indexOf('const generate =')
+  const matchStart = assistant.indexOf("if (task === 'match') {", generateStart)
+  const cvStart = assistant.indexOf("} else if (task === 'cv') {", matchStart)
+  const otherStart = assistant.indexOf('} else {', cvStart + 1)
+  const matchBranch = matchStart >= 0 && cvStart > matchStart ? assistant.slice(matchStart, cvStart) : ''
+  const cvBranch = cvStart >= 0 && otherStart > cvStart ? assistant.slice(cvStart, otherStart) : ''
+  assert.doesNotMatch(matchBranch, /prompt/)
+  assert.doesNotMatch(cvBranch, /prompt/)
 })
