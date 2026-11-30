@@ -244,6 +244,24 @@ test('subscription reads fail closed if durable expiry reconciliation is unavail
   assert.equal(h.calls.billingProjectionReads.length, 0);
 });
 
+test('published catalogue still cannot enable checkout outside explicit Cashfree sandbox mode', async () => {
+  const h = harness({ actor: owner, catalogue: {
+    available: true, draft: false, version: 2,
+    publicPlans: [{
+      id: 'growth', name: 'Growth', versionId: planVersionId, version: 2, currency: 'INR',
+      monthlyPricePaise: 149900, annualPricePaise: 1499000, includedAiCredits: 600,
+      trialDays: 14, limits: {}, features: {}, signupEnabled: true,
+      status: 'published', effectiveAt: '2026-11-30T00:00:00Z',
+    }],
+  } });
+  h.provider.mode = 'production';
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.checkoutAvailable, false);
+  assert.equal(body.checkoutMode, null);
+});
+
 test('trial start uses a published signup-enabled immutable plan version and stable idempotency key', async () => {
   const published = {
     available: true, draft: false, version: 2,
