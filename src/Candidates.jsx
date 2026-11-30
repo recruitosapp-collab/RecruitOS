@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 import { updateDocumentRetention } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
+import { hasCandidateAiProcessingConsent } from '../shared/candidateAiConsent.js'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
+const localDateInput = () => { const date = new Date(); return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0') }
 
 const blankCandidate = {
   name: '',
@@ -21,6 +23,10 @@ const blankCandidate = {
   educationText: '',
   consentStatus: 'Not captured',
   consentDate: '',
+  aiProcessingConsentStatus: 'Not captured',
+  aiProcessingConsentDate: '',
+  aiProcessingConsentEvidenceRef: '',
+  aiProcessingConsentWithdrawnAt: '',
   retentionUntil: '',
   vendorId: '',
   vendorName: '',
@@ -30,7 +36,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [page, setPage] = useState(1)
-  const [retentionToday] = useState(() => new Date().toISOString().slice(0, 10))
+  const [retentionToday] = useState(() => localDateInput())
 
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blankCandidate)
@@ -38,6 +44,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [submissionOpen, setSubmissionOpen] = useState(false)
   const [submissionForm, setSubmissionForm] = useState({ requirementId: '', notes: '' })
   const [retentionError, setRetentionError] = useState('')
+  const [candidateError, setCandidateError] = useState('')
 
   const counts = useMemo(() => ({
     total: candidates.length,
@@ -61,6 +68,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const selected = candidates.find((person) => person.id === selectedId) || null
+  const canManageAiConsent = user?.isOwner === true || user?.isOwner === 'true'
   const normalizedEmail = (form.email || '').trim().toLowerCase()
   const normalizedPhone = (form.phone || '').replace(/\D/g, '')
   const potentialDuplicates = candidates.filter((person) => person.id !== editing?.id && ((normalizedEmail && (person.email || '').trim().toLowerCase() === normalizedEmail) || (normalizedPhone.length >= 7 && (person.phone || '').replace(/\D/g, '') === normalizedPhone)))
@@ -91,7 +99,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   }
   const recordConsentWithdrawal = (person) => {
     const at = isoNow()
-    setCandidates((items) => items.map((candidate) => candidate.id === person.id ? { ...candidate, consentStatus: 'Withdrawn', consentWithdrawnAt: at, activities: [{ id: 'ACT-' + timestampNow(), action: 'Candidate withdrew consent', details: 'New role submissions are now blocked. Review linked documents and retention obligations.', at }, ...(candidate.activities || [])] } : candidate))
+    setCandidates((items) => items.map((candidate) => candidate.id === person.id ? { ...candidate, consentStatus: 'Withdrawn', consentWithdrawnAt: at, aiProcessingConsentStatus: 'Withdrawn', aiProcessingConsentWithdrawnAt: at, activities: [{ id: 'ACT-' + timestampNow(), action: 'Candidate withdrew consent', details: 'New role submissions and local AI-assisted processing are blocked. Review linked documents and retention obligations.', at }, ...(candidate.activities || [])] } : candidate))
     reviewWithdrawnCandidateDocuments(person, at)
   }
 
@@ -110,20 +118,33 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const openForm = (person = null) => {
     setEditing(person)
+    setCandidateError('')
     setForm(person ? { ...blankCandidate, ...person, recruiterId: person.recruiterId || recruiters.find((item) => item.name === person.recruiter)?.id || '', workHistoryText: (person.workHistory || []).join('\n'), educationText: (person.education || []).join('\n') } : { ...blankCandidate, recordCode: nextRecordCode(candidates, 'CND') })
     setFormOpen(true)
   }
 
   const saveCandidate = (event) => {
     event.preventDefault()
+    setCandidateError('')
     if (potentialDuplicates.length && !window.confirm('Possible existing candidate: ' + potentialDuplicates.map((person) => person.name + ' (' + (person.recordCode || person.email || person.phone) + ')').join(', ') + '. Save as a separate profile anyway?')) return
     const at = isoNow()
+    if (canManageAiConsent && form.aiProcessingConsentStatus === 'Captured' && !hasCandidateAiProcessingConsent(form)) {
+      setCandidateError('Capture the candidate’s general consent, AI-processing consent date and a signed-form or consent-record evidence reference before enabling local AI processing.')
+      return
+    }
+    const aiConsentStatus = form.consentStatus === 'Withdrawn' ? 'Withdrawn' : form.consentStatus !== 'Captured' ? 'Not captured' : (form.aiProcessingConsentStatus || 'Not captured')
+    const aiConsentWithdrawnAt = aiConsentStatus === 'Withdrawn'
+      ? editing?.aiProcessingConsentStatus === 'Withdrawn' ? editing.aiProcessingConsentWithdrawnAt || at : at
+      : ''
+    const aiConsentDate = aiConsentStatus === 'Captured' ? form.aiProcessingConsentDate || '' : aiConsentStatus === 'Withdrawn' ? editing?.aiProcessingConsentDate || form.aiProcessingConsentDate || '' : ''
+    const aiConsentEvidenceRef = aiConsentStatus === 'Captured' ? String(form.aiProcessingConsentEvidenceRef || '').trim() : aiConsentStatus === 'Withdrawn' ? editing?.aiProcessingConsentEvidenceRef || form.aiProcessingConsentEvidenceRef || '' : ''
+    const aiConsentChanged = editing && (editing.aiProcessingConsentStatus !== aiConsentStatus || editing.aiProcessingConsentDate !== aiConsentDate || editing.aiProcessingConsentEvidenceRef !== aiConsentEvidenceRef || editing.aiProcessingConsentWithdrawnAt !== aiConsentWithdrawnAt)
     const consentChanged = editing && (editing.consentStatus !== form.consentStatus || editing.consentDate !== form.consentDate || editing.retentionUntil !== form.retentionUntil)
     const recruiter = recruiters.find((item) => String(item.id) === String(form.recruiterId) || item.name === form.recruiter)
     const ownerChanged = editing && String(editing.recruiterId || '') !== String(recruiter?.id || '')
-    const activity = { id: 'ACT-' + timestampNow(), action: consentChanged && form.consentStatus === 'Withdrawn' && editing?.consentStatus !== 'Withdrawn' ? 'Candidate withdrew consent' : consentChanged ? 'Candidate consent or retention updated' : ownerChanged ? 'Candidate recruiter assigned' : editing ? 'Candidate profile updated' : 'Candidate profile created', details: ownerChanged ? recruiter?.name || 'Unassigned' : form.consentStatus === 'Withdrawn' ? 'Review linked documents and retention obligations.' : '', at }
+    const activity = { id: 'ACT-' + timestampNow(), action: (consentChanged && form.consentStatus === 'Withdrawn' && editing?.consentStatus !== 'Withdrawn') ? 'Candidate withdrew consent' : aiConsentChanged ? 'Candidate AI-processing consent updated' : consentChanged ? 'Candidate consent or retention updated' : ownerChanged ? 'Candidate recruiter assigned' : editing ? 'Candidate profile updated' : 'Candidate profile created', details: ownerChanged ? recruiter?.name || 'Unassigned' : form.consentStatus === 'Withdrawn' ? 'Review linked documents and retention obligations.' : aiConsentChanged ? 'AI consent status, date or evidence reference updated.' : '', at }
     const vendor = vendors.find((item) => String(item.id) === String(form.vendorId))
-    const record = { ...form, recruiterId: recruiter?.id || null, recruiter: recruiter?.name || '', consentWithdrawnAt: form.consentStatus === 'Withdrawn' ? editing?.consentWithdrawnAt || at : '', vendorId: vendor?.id || null, vendorName: vendor?.name || '', skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), workHistory: form.workHistoryText.split('\n').map((line) => line.trim()).filter(Boolean), education: form.educationText.split('\n').map((line) => line.trim()).filter(Boolean), activities: [activity, ...(editing?.activities || [])], updatedAt: activity.at }
+    const record = { ...form, aiProcessingConsentStatus: aiConsentStatus, aiProcessingConsentDate: aiConsentDate, aiProcessingConsentEvidenceRef: aiConsentEvidenceRef, aiProcessingConsentWithdrawnAt: aiConsentWithdrawnAt, recruiterId: recruiter?.id || null, recruiter: recruiter?.name || '', consentWithdrawnAt: form.consentStatus === 'Withdrawn' ? editing?.consentWithdrawnAt || at : '', vendorId: vendor?.id || null, vendorName: vendor?.name || '', skills: (typeof form.skills === 'string' ? form.skills : (form.skills || []).join(',')).split(',').map((skill) => skill.trim()).filter(Boolean), workHistory: form.workHistoryText.split('\n').map((line) => line.trim()).filter(Boolean), education: form.educationText.split('\n').map((line) => line.trim()).filter(Boolean), activities: [activity, ...(editing?.activities || [])], updatedAt: activity.at }
     delete record.workHistoryText
     delete record.educationText
     if (editing) {
@@ -141,6 +162,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   return (
     <section className="candidates-module">
       {retentionError && <div className="document-error" role="alert">{retentionError}</div>}
+      {candidateError && <div className="document-error" role="alert">{candidateError}</div>}
       <div className="candidates-summary">
         {[
           ['Total candidates', counts.total, 'Profiles in your directory', 'blue'],
@@ -207,7 +229,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <div className="candidate-detail"><span>Source</span><strong>{selected.source || '—'}</strong></div>
               <div className="candidate-submissions"><div className="candidate-submissions-heading"><span>Requirement submissions</span><strong>{(selected.submissions || []).length}</strong><button className="text-button" onClick={() => setSubmissionOpen((value) => !value)} disabled={!availableRequirements.length || selected.consentStatus === 'Withdrawn'}>{submissionOpen ? 'Cancel' : '+ Submit to role'}</button></div>{selected.consentStatus === 'Withdrawn' && <small role="status">Consent withdrawn{selected.consentWithdrawnAt ? ' · ' + new Date(selected.consentWithdrawnAt).toLocaleDateString('en-IN') : ''}. New submissions are blocked; review linked documents and retention obligations.</small>}{submissionOpen && <form className="candidate-submission-form" onSubmit={submitCandidate}><select aria-label="Requirement" value={submissionForm.requirementId} onChange={(event) => setSubmissionForm({ ...submissionForm, requirementId: event.target.value })} required><option value="">Select active requirement</option>{availableRequirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.recordCode || ''} · {requirement.role} · {requirement.client || 'Client not set'}</option>)}</select><textarea aria-label="Submission notes" rows="2" placeholder="Optional recruiter notes" value={submissionForm.notes} onChange={(event) => setSubmissionForm({ ...submissionForm, notes: event.target.value })} /><button className="secondary-button" type="submit">Save submission</button></form>}{(selected.submissions || []).length ? <div className="candidate-submission-list">{selected.submissions.map((submission) => <article key={submission.id}><div><strong>{submission.requirement}</strong><small>{[submission.requirementCode, submission.client].filter(Boolean).join(' · ')}</small></div><select aria-label={'Stage for ' + submission.requirement} value={submission.stage} onChange={(event) => updateSubmissionStage(submission.id, event.target.value)}>{submissionStages.map((stage) => <option key={stage}>{stage}</option>)}</select>{submission.notes && <p>{submission.notes}</p>}<details><summary>Stage history · {(submission.stageHistory || []).length}</summary><div>{(submission.stageHistory || []).map((entry, index) => <small key={index}>{entry.stage} · {entry.at ? new Date(entry.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Date not recorded'}{entry.by ? ' · ' + entry.by : ''}</small>)}</div></details></article>)}</div> : <small className="candidate-submissions-empty">No roles submitted yet.</small>}</div>
               <div className="candidate-skills"><span>Skills</span><div>{(Array.isArray(selected.skills) ? selected.skills : []).length ? (Array.isArray(selected.skills) ? selected.skills : []).map((skill) => <i key={skill}>{skill}</i>) : <small>No skills added</small>}</div></div>
-<div className="candidate-detail"><span>Consent</span><strong>{selected.consentStatus || 'Not captured'}{selected.consentDate ? ' · ' + selected.consentDate : ''}</strong></div>{selected.retentionUntil && <div className="candidate-detail"><span>Data retention review</span><strong>{selected.retentionUntil}</strong></div>}{(selected.workHistory?.length > 0 || selected.education?.length > 0) && <details className="candidate-activity"><summary>Work & education history</summary>{(selected.workHistory || []).map((item, index) => <small key={'work' + index}>Work · {item}</small>)}{(selected.education || []).map((item, index) => <small key={'edu' + index}>Education · {item}</small>)}</details>}{selected.activities?.length > 0 && <div className="candidate-activity"><span>Recent activity</span>{selected.activities.slice(0, 4).map((activity) => <small key={activity.id}>{activity.action} · {activity.at ? new Date(activity.at).toLocaleDateString('en-IN') : ''}</small>)}</div>}
+<div className="candidate-detail"><span>Consent</span><strong>{selected.consentStatus || 'Not captured'}{selected.consentDate ? ' · ' + selected.consentDate : ''}</strong></div><div className="candidate-detail"><span>AI processing consent</span><strong>{selected.aiProcessingConsentStatus || 'Not captured'}{selected.aiProcessingConsentDate ? ' · ' + selected.aiProcessingConsentDate : ''}</strong>{canManageAiConsent && selected.aiProcessingConsentEvidenceRef && <small>Evidence reference: {selected.aiProcessingConsentEvidenceRef}</small>}</div>{selected.retentionUntil && <div className="candidate-detail"><span>Data retention review</span><strong>{selected.retentionUntil}</strong></div>}{(selected.workHistory?.length > 0 || selected.education?.length > 0) && <details className="candidate-activity"><summary>Work & education history</summary>{(selected.workHistory || []).map((item, index) => <small key={'work' + index}>Work · {item}</small>)}{(selected.education || []).map((item, index) => <small key={'edu' + index}>Education · {item}</small>)}</details>}{selected.activities?.length > 0 && <div className="candidate-activity"><span>Recent activity</span>{selected.activities.slice(0, 4).map((activity) => <small key={activity.id}>{activity.action} · {activity.at ? new Date(activity.at).toLocaleDateString('en-IN') : ''}</small>)}</div>}
             </>
           ) : <div className="candidate-profile-empty"><div className="candidate-profile-icon">♙</div><strong>Select a candidate</strong><span>Choose a profile to see their details.</span></div>}
         </aside>
@@ -221,6 +243,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <button className="crm-row-action" aria-label="Close" onClick={() => setFormOpen(false)}>×</button>
             </div>
             <form onSubmit={saveCandidate}>
+              {candidateError && <div className="document-error form-wide" role="alert">{candidateError}</div>}
               <div className="crm-form-grid">
                 <label>Candidate ID<input readOnly value={form.recordCode || editing?.recordCode || ''} /></label>
                 <label>Full name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
@@ -233,7 +256,9 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
                 <label>Candidate source<select value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}><option>Referral</option><option>LinkedIn</option><option>Job board</option><option>Careers page</option><option>Direct</option><option>Vendor</option><option>Other</option></select></label>
                 <label>Assigned recruiter<select value={form.recruiterId || ''} onChange={(event) => { const recruiter = recruiters.find((item) => String(item.id) === event.target.value); setForm({ ...form, recruiterId: recruiter?.id || '', recruiter: recruiter?.name || '' }) }}><option value="">Unassigned</option>{recruiters.filter((item) => item.status === 'Active' || String(item.id) === String(form.recruiterId)).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email || item.specialty || 'Recruiter'}</option>)}</select></label>
                 <label>Source vendor<select value={form.vendorId || ''} onChange={(event) => { const vendor = vendors.find((item) => String(item.id) === event.target.value); setForm({ ...form, vendorId: vendor?.id || '', vendorName: vendor?.name || '', source: vendor ? 'Vendor' : form.source }) }}><option value="">No vendor</option>{vendors.filter((vendor) => vendor.status === 'Active' || String(vendor.id) === String(form.vendorId)).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name} · {vendor.recordCode || 'Vendor'}</option>)}</select></label>
-                <label>Consent status<select value={form.consentStatus || 'Not captured'} onChange={(event) => setForm({ ...form, consentStatus: event.target.value, consentDate: event.target.value === 'Captured' ? (form.consentDate || new Date().toISOString().slice(0, 10)) : form.consentDate })}><option>Not captured</option><option>Captured</option><option>Withdrawn</option></select></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} onChange={(event) => setForm({ ...form, consentDate: event.target.value })} /></label>}<label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label><label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>
+                <label>Consent status<select value={form.consentStatus || 'Not captured'} onChange={(event) => { const status = event.target.value; setForm({ ...form, consentStatus: status, consentDate: status === 'Captured' ? (['Not captured', 'Withdrawn'].includes(form.consentStatus) ? localDateInput() : form.consentDate || localDateInput()) : status === 'Not captured' ? '' : form.consentDate, aiProcessingConsentStatus: status === 'Withdrawn' ? 'Withdrawn' : status !== 'Captured' ? 'Not captured' : form.aiProcessingConsentStatus, aiProcessingConsentDate: status === 'Captured' ? form.aiProcessingConsentDate : status === 'Withdrawn' ? form.aiProcessingConsentDate : '', aiProcessingConsentEvidenceRef: status === 'Captured' ? form.aiProcessingConsentEvidenceRef : status === 'Withdrawn' ? form.aiProcessingConsentEvidenceRef : '', aiProcessingConsentWithdrawnAt: status === 'Withdrawn' ? isoNow() : '' }) }}><option>Not captured</option><option>Captured</option><option>Withdrawn</option></select></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} onChange={(event) => setForm({ ...form, consentDate: event.target.value })} /></label>}
+                <label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label>
+                {canManageAiConsent ? <><label>AI-assisted processing consent<select value={form.aiProcessingConsentStatus || 'Not captured'} onChange={(event) => { const status = event.target.value; setForm({ ...form, aiProcessingConsentStatus: status, aiProcessingConsentDate: status === 'Captured' ? (form.aiProcessingConsentDate || localDateInput()) : status === 'Withdrawn' ? form.aiProcessingConsentDate : '', aiProcessingConsentEvidenceRef: status === 'Captured' ? form.aiProcessingConsentEvidenceRef || '' : status === 'Withdrawn' ? form.aiProcessingConsentEvidenceRef || '' : '', aiProcessingConsentWithdrawnAt: status === 'Withdrawn' ? isoNow() : '' }) }}><option>Not captured</option><option>Captured</option><option>Withdrawn</option></select></label>{form.aiProcessingConsentStatus === 'Captured' && <><label>AI consent date<input type="date" value={form.aiProcessingConsentDate || ''} onChange={(event) => setForm({ ...form, aiProcessingConsentDate: event.target.value })} /></label><label>Consent evidence reference<input maxLength={128} required value={form.aiProcessingConsentEvidenceRef || ''} onChange={(event) => setForm({ ...form, aiProcessingConsentEvidenceRef: event.target.value })} placeholder="Signed form ID or consent record reference" /></label><small className="form-wide">Capture only after the candidate explicitly agrees to local AI-assisted CV analysis and matching. RecruitOS stores this reference but does not digitally verify a signature.</small></>}</> : <div className="candidate-detail form-wide"><span>AI-assisted processing consent</span><strong>{form.aiProcessingConsentStatus || 'Not captured'}{form.aiProcessingConsentDate ? ' · ' + form.aiProcessingConsentDate : ''}</strong><small>Only the workspace Owner can record or change AI-processing consent. Any authorized user may record withdrawal.</small></div>}<label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>
               </div>
               <div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>Cancel</button><button type="submit" className="primary-button">{editing ? 'Save changes' : 'Save candidate'}</button></div>
             </form>

@@ -11,6 +11,8 @@ import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluate
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
 import { startTrial, switchToFree, subscriptionSummary } from './subscriptionLifecycle.js'
 import { resolveRequestTenant } from './tenantIsolation.js'
+import { buildCandidateCvPrompt, buildCandidateMatchPrompt, AiCandidateProcessingError } from './aiCandidateProcessing.js'
+import { preserveCandidateAiConsentFields, candidateAiConsentVisibleTo } from './candidateAiConsentAccess.js'
 import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhookFromConfig } from './cashfreeGateway.js'
 import { quotePaidPlan, matchVerifiedCashfreePayment } from './cashfreeSubscriptionService.js'
 import { activatePaidSubscription, createBillingInvoice } from './billingLifecycle.js'
@@ -160,7 +162,7 @@ function workspaceVisibleTo(workspace, user, planEnforcement = null) {
   return {
     clients: roleCan(user, workspaceModuleForField.clients) && planAllows(workspaceModuleForField.clients) ? workspace.clients || [] : [],
     requirements: roleCan(user, workspaceModuleForField.requirements) && planAllows(workspaceModuleForField.requirements) ? workspace.requirements || [] : [],
-    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) ? workspace.candidates || [] : [],
+    candidates: roleCan(user, workspaceModuleForField.candidates) && planAllows(workspaceModuleForField.candidates) ? (workspace.candidates || []).map((candidate) => candidateAiConsentVisibleTo(candidate, user.isOwner)) : [],
     interviews: roleCan(user, workspaceModuleForField.interviews) && planAllows(workspaceModuleForField.interviews) ? workspace.interviews || [] : [],
     workspaceData: Object.fromEntries(workspaceDataFields.map((key) => [key, roleCan(user, workspaceModuleForRecord[key]) && planAllows(workspaceModuleForRecord[key]) ? workspace.workspaceData?.[key] || [] : []])),
   }
@@ -189,7 +191,11 @@ function mergeWorkspaceForRole(input, current, user, planEnforcement = null) {
   }
   const merged = { ...current }
   for (const [key, module] of Object.entries(workspaceModuleForField)) {
-    if (roleCan(user, module, 'write') && planAllows(module) && Array.isArray(input[key])) merged[key] = input[key]
+    if (roleCan(user, module, 'write') && planAllows(module) && Array.isArray(input[key])) {
+      merged[key] = key === 'candidates'
+        ? preserveCandidateAiConsentFields(input[key], current.candidates || [], user.isOwner)
+        : input[key]
+    }
   }
   merged.workspaceData = { ...(current.workspaceData || {}) }
   for (const [key, module] of Object.entries(workspaceModuleForRecord)) {
@@ -1159,7 +1165,25 @@ const server = createServer(async (request, response) => {
         const input = await bodyOf(request, 300_000)
         const model = typeof input.model === 'string' ? input.model : ''
         const task = ['match', 'jd', 'cv', 'email'].includes(input.task) ? input.task : ''
-        const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+        let prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+        let candidateProcessing = null
+        if (task === 'match' || task === 'cv') {
+          if (Object.hasOwn(input, 'prompt')) {
+            return send(response, 400, { error: 'Candidate matching and CV analysis prompts are built server-side from consent-checked workspace records.', code: 'AI_CANDIDATE_PROMPT_NOT_ACCEPTED' })
+          }
+          try {
+            const workspace = await readStore(workspaceFile)
+            candidateProcessing = task === 'match'
+              ? buildCandidateMatchPrompt({ workspace, requirementId: input.requirementId, candidateIds: input.candidateIds })
+              : buildCandidateCvPrompt({ workspace, candidateId: input.candidateId, cvText: input.cvText })
+            prompt = candidateProcessing.prompt
+          } catch (error) {
+            if (error instanceof AiCandidateProcessingError) {
+              return send(response, error.statusCode, { error: error.message, code: error.code })
+            }
+            return send(response, 503, { error: 'Candidate consent and workspace data could not be verified; local AI processing was not started.', code: 'AI_CANDIDATE_CONSENT_CHECK_UNAVAILABLE' })
+          }
+        }
         const headerKey = request.headers['idempotency-key']
         const bodyKey = input.idempotencyKey
         if ((headerKey !== undefined && typeof headerKey !== 'string')
@@ -1171,7 +1195,7 @@ const server = createServer(async (request, response) => {
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000
           || !generationId || generationId !== generationId.trim() || generationId.length > 128
           || /[\u0000-\u001f\u007f]/.test(generationId)) {
-          return send(response, 400, { error: 'Choose a model and task, provide a prompt within the size limit, and use a valid generation idempotency key.' })
+          return send(response, 400, { error: 'Choose a model and task, provide valid task input within the size limit, and use a valid generation idempotency key.' })
         }
         const usageMonth = getAiUsageMonth()
         let reservation
@@ -1189,8 +1213,24 @@ const server = createServer(async (request, response) => {
           }
           return send(response, 503, { error: 'AI credit reservation was not accepted; generation was not started.', code: 'AI_CREDIT_RESERVATION_REJECTED' })
         }
+        const auditEntityType = task === 'match' ? 'AI candidate matching' : task === 'cv' ? 'AI candidate CV analysis' : 'AI draft'
+        const auditEntityId = task === 'match'
+          ? candidateProcessing?.requirementCode || candidateProcessing?.requirementId || task
+          : task === 'cv'
+            ? candidateProcessing?.candidateCode || candidateProcessing?.candidateId || task
+            : task
+        const auditFields = ['task', 'model', 'local_only', 'ai_credit']
+        if (candidateProcessing?.candidateCount) auditFields.push('candidate_count:' + candidateProcessing.candidateCount)
+        if (candidateProcessing) auditFields.push('candidate_ai_consent_verified')
         let creditCommitted = false
         try {
+          if (candidateProcessing) {
+            try {
+              await persistAuditEvents([auditEvent(actor, 'processing_started', auditEntityType, auditEntityId, auditFields)])
+            } catch {
+              return send(response, 503, { error: 'Candidate AI processing audit could not be recorded; the local model was not called.', code: 'AI_PROCESSING_AUDIT_UNAVAILABLE' })
+            }
+          }
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
           if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
           const modelList = await modelListResponse.json()
@@ -1206,7 +1246,7 @@ const server = createServer(async (request, response) => {
           creditCommitted = true
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
-          await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])]).catch(() => {})
+          await persistAuditEvents([auditEvent(actor, 'generated', auditEntityType, auditEntityId, auditFields)]).catch(() => {})
           return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
         } catch (error) {
           return send(response, error.name === 'TimeoutError' ? 504 : 503, { error: error.name === 'TimeoutError' ? 'The local model took too long. Try a smaller model or shorter prompt.' : 'Local Ollama is unavailable. No remote AI service was contacted.' })
