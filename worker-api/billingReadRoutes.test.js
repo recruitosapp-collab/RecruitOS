@@ -104,7 +104,7 @@ function harness({
       return { duplicate: false, entry: { id: '55555555-5555-4555-8555-555555555555', ...input } };
     },
   };
-  const billingRegistry = billingRegistryOverride || {
+  const billingRegistry = billingRegistryOverride === undefined ? {
     async listInvoices({ limit }) {
       calls.invoiceListReads.push(limit);
       return { invoices: [{
@@ -150,7 +150,7 @@ function harness({
         created_at: '2026-12-01T10:06:00.000Z',
       }], truncated: false };
     },
-  };
+  } : billingRegistryOverride;
   const provider = { ready: true, mode: 'sandbox' };
   return { stores, sessions, aiCredits, billingRegistry, provider, writes, calls };
 }
