@@ -174,7 +174,7 @@ test('registry text inputs reject control characters before network access', asy
   const repo = repository(async () => { called = true; return Response.json({}); });
   await assert.rejects(() => repo.registerVerifiedPayment({
     invoiceId, verifiedBy: actorId, paymentReference,
-    providerCode: 'cashfree', providerOrderReference: 'order\\nreference',
+    providerCode: 'cashfree', providerOrderReference: 'order\nreference',
     currency: 'INR', paidAmountPaise: 11800, gstAmountPaise: 1800,
     paidAt: '2026-12-01T10:05:00.000Z', verificationReference: 'sandbox-status-001',
   }), /Provider order reference is invalid/);
