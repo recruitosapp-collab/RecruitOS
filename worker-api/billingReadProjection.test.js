@@ -158,6 +158,16 @@ test('subscription mutation rejects invalid actor, plan version or idempotency k
   assert.equal(called, false);
 });
 
+test('a duplicate trial start replays its original status even after the live subscription changes', async () => {
+  const repo = repository(async () => Response.json({
+    ok: true, duplicate: true, status: 'trialing', trialEndsAt: '2026-12-14T00:00:00Z', revision: 4,
+  }));
+  const result = await repo.startTrial({ actorId: actor, planVersionId, idempotencyKey: 'trial:12345678' });
+  assert.equal(result.duplicate, true);
+  assert.equal(result.status, 'trialing');
+  assert.equal(result.trialEndsAt, '2026-12-14T00:00:00Z');
+});
+
 test('billing catalogue migration requires owner authorization, published metadata and immutable versions', () => {
   const migrationUrl = new URL('../supabase/migrations/20261130160000_recruitos_billing_published_plan_catalogue.sql', import.meta.url);
   const sql = readFileSync(fileURLToPath(migrationUrl), 'utf8');
