@@ -428,7 +428,7 @@ begin
       raise exception 'Subscription plan version is missing' using errcode = '23503';
     end if;
 
-    select coalesce(v_plan.display_name, p.name), p.status into v_plan_name, v_plan_status
+    select coalesce(nullif(pg_catalog.btrim(v_plan.display_name), ''), p.name), p.status into v_plan_name, v_plan_status
     from public.plans p
     where p.id = v_plan.plan_id;
     if not found then
