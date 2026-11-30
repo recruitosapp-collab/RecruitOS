@@ -156,7 +156,8 @@ function normalizePublishedPlanCatalogue(data) {
 }
 function normalizeSubscriptionMutation(data, expectedStatus) {
   const value = rpcObject(data, 'RecruitOS subscription mutation RPC');
-  if (value.ok !== true || typeof value.duplicate !== 'boolean' || value.status !== expectedStatus
+  if (value.ok !== true || typeof value.duplicate !== 'boolean' || !BILLING_SUBSCRIPTION_STATUSES.has(value.status)
+    || (!value.duplicate && value.status !== expectedStatus)
     || !Number.isSafeInteger(value.revision) || value.revision < 1) {
     const error = new Error('RecruitOS subscription mutation returned an invalid result.');
     error.status = 503;
