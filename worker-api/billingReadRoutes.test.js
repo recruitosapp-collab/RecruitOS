@@ -8,14 +8,14 @@ const ledger = [
   { id: '33333333-3333-4333-8333-333333333333', type: 'included_grant', bucket: 'included', creditsDelta: 50, month: '2026-11', idempotencyKey: 'grant:2026-11', createdAt: '2026-11-01T00:00:00Z', expiresAt: '2026-12-01T00:00:00Z' },
   { id: '44444444-4444-4444-8444-444444444444', type: 'usage', bucket: 'included', creditsDelta: -3, month: '2026-11', task: 'cv', idempotencyKey: 'usage:1', createdAt: '2026-11-29T00:00:00Z' },
 ];
-function harness({ actor = member, failLedger = false, session: sessionOverride, settings: settingsOverride, subscriptionMutation } = {}) {
+function harness({ actor = member, failLedger = false, session: sessionOverride, settings: settingsOverride, subscriptionMutation, ownerAssertion = async () => ({ allowed: true }), omitOwnerAssertion = false } = {}) {
   const writes = [];
-  const calls = { storeReads: 0, sessionReads: 0 };
+  const calls = { storeReads: 0, sessionReads: 0, settingsReads: 0, ledgerReads: 0, ownerAssertions: [] };
   const stores = {
     async readStore(key) {
       calls.storeReads += 1;
       if (key === 'users') return [owner, member];
-      if (key === 'settings') return settingsOverride ?? { billing: { planId: 'growth', enforcementEnabled: true, invoices: [{ id: 'INV-1' }] } };
+      if (key === 'settings') { calls.settingsReads += 1; return settingsOverride ?? { billing: { planId: 'growth', enforcementEnabled: true, invoices: [{ id: 'INV-1' }] } }; }
       if (key === 'workspace') return { requirements: [{ status: 'Open' }, { status: 'Closed' }], candidates: [{ id: 'c1' }] };
       return {};
     },
@@ -29,7 +29,8 @@ function harness({ actor = member, failLedger = false, session: sessionOverride,
   };
   const sessions = { async get() { calls.sessionReads += 1; return sessionOverride === undefined ? { userId: actor.id, expiresAt: Date.parse('2030-01-01T00:00:00.000Z') } : sessionOverride; }, async revoke() {} };
   const aiCredits = {
-    async readLedger({ limit }) { if (failLedger) throw new Error('ledger unavailable'); assert.equal(limit, 10_000); return ledger; },
+    ...(!omitOwnerAssertion ? { async assertOwner({ actorId }) { calls.ownerAssertions.push(actorId); return ownerAssertion({ actorId }); } } : {}),
+    async readLedger({ limit }) { calls.ledgerReads += 1; if (failLedger) throw new Error('ledger unavailable'); assert.equal(limit, 10_000); return ledger; },
     async adjustLedger(input) { calls.adjustments ||= []; calls.adjustments.push(input); return { duplicate: false, entry: { id: '55555555-5555-4555-8555-555555555555', ...input } }; },
   };
   const provider = { ready: true, mode: 'sandbox' };
@@ -66,6 +67,7 @@ test('billing entitlements are available to authenticated members and never writ
   assert.equal(body.aiCredits.remaining, Number(body.aiCredits.limit) - 3);
   assert.equal(body.enforcement.enabled, true);
   assert.equal(h.writes.length, 0);
+  assert.equal(h.calls.ownerAssertions.length, 0);
 });
 
 test('subscription and AI ledger reads require the active workspace owner', async () => {
@@ -77,12 +79,49 @@ test('subscription and AI ledger reads require the active workspace owner', asyn
   assert.equal(subscription.status, 200);
   const subscriptionBody = await subscription.json();
   assert.equal(subscriptionBody.checkoutMode, 'sandbox');
+  assert.equal(subscriptionBody.catalogue.draft, true);
+  assert.equal(subscriptionBody.catalogue.version, 1);
+  assert.equal(subscriptionBody.checkoutAvailable, false);
+  assert.ok(subscriptionBody.catalogue.publicPlans.some((plan) => plan.id === 'growth'));
   assert.equal(subscriptionBody.billingInvoices.length, 1);
   const aiLedger = await handleBillingReadRoute(request('/api/billing/ai-ledger?limit=1'), ownerHarness);
   assert.equal(aiLedger.status, 200);
   const ledgerBody = await aiLedger.json();
   assert.equal(ledgerBody.entries.length, 1);
   assert.equal(ledgerBody.totalEntries, 2);
+  assert.deepEqual(ownerHarness.calls.ownerAssertions, [owner.id, owner.id]);
+});
+
+test('a stale owner snapshot cannot read billing after the database owner membership is revoked', async () => {
+  const h = harness({
+    actor: owner,
+    ownerAssertion: async () => { throw Object.assign(new Error('membership revoked'), { status: 403 }); },
+  });
+  const subscription = await handleBillingReadRoute(request('/api/billing/subscription'), h);
+  const ledgerResponse = await handleBillingReadRoute(request('/api/billing/ai-ledger'), h);
+  assert.equal(subscription.status, 403);
+  assert.equal(ledgerResponse.status, 403);
+  assert.deepEqual(h.calls.ownerAssertions, [owner.id, owner.id]);
+  assert.equal(h.calls.settingsReads, 0);
+  assert.equal(h.calls.ledgerReads, 0);
+});
+
+test('owner-only billing reads reject an assertion result that does not explicitly allow access', async () => {
+  const h = harness({ actor: owner, ownerAssertion: async () => ({ allowed: false }) });
+  const response = await handleBillingReadRoute(request('/api/billing/ai-ledger'), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'BILLING_OWNER_REQUIRED');
+  assert.equal(h.calls.settingsReads, 0);
+  assert.equal(h.calls.ledgerReads, 0);
+});
+
+test('owner-only billing reads fail closed when the atomic owner assertion is unavailable', async () => {
+  const h = harness({ actor: owner, omitOwnerAssertion: true });
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BILLING_OWNER_ASSERTION_UNAVAILABLE');
+  assert.equal(h.calls.settingsReads, 0);
+  assert.equal(h.calls.ledgerReads, 0);
 });
 
 test('billing read routes reject cross-origin requests and fail closed on ledger outage', async () => {
@@ -251,6 +290,7 @@ test('AI credit adjustment is owner-only, same-origin and sends the session acto
   const body = await response.json();
   assert.equal(body.ok, true);
   assert.equal(body.duplicate, false);
+  assert.deepEqual(h.calls.ownerAssertions, [owner.id]);
   assert.deepEqual(h.calls.adjustments, [{
     creditsDelta: 25,
     reason: 'Verified billing correction',
