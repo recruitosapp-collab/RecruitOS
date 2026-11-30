@@ -114,7 +114,6 @@ export function createTenantStoreRepository({
           || !name || name.length > 100 || row?.currency !== 'INR'
           || (monthlyPriceInr !== null && (!Number.isFinite(monthlyPriceInr) || monthlyPriceInr < 0 || monthlyPriceInr > 10_000_000))
           || (annualPriceInr !== null && (!Number.isFinite(annualPriceInr) || annualPriceInr < 0 || annualPriceInr > 10_000_000))
-          || (monthlyPriceInr === null && annualPriceInr === null)
           || (includedAiCredits !== null && (!Number.isSafeInteger(includedAiCredits) || includedAiCredits < 0 || includedAiCredits > 1_000_000))
           || !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 30
           || row?.status !== 'published' || seen.has(id)) {

@@ -347,3 +347,25 @@ test('rejects malformed, duplicate, non-INR and non-published plan catalogue row
     await assert.rejects(repository.readPublishedPlanCatalog(), /invalid or duplicate plan version/);
   }
 });
+
+
+test('keeps published custom-price enterprise plans visible without making them self-serve checkout options', async () => {
+  const enterprise = {
+    id: 'enterprise',
+    planVersionId: '123e4567-e89b-42d3-a456-426614174004',
+    name: 'Enterprise',
+    currency: 'INR',
+    monthlyPriceInr: null,
+    annualPriceInr: null,
+    includedAiCredits: null,
+    trialDays: 0,
+    limits: {},
+    features: {},
+    status: 'published',
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async () => Response.json([enterprise]),
+  });
+  assert.deepEqual(await repository.readPublishedPlanCatalog(), [enterprise]);
+});

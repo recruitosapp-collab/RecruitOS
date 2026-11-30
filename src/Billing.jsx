@@ -148,9 +148,13 @@ export default function Billing({ user }) {
         <button className={interval === 'annual' ? 'primary-button' : 'secondary-button'} onClick={() => { setIntervalValue('annual'); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>Annual</button>
       </div>
       <div className="billing-plans-grid">
-        {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise').length === 0
-          && <p className="muted-text">No active published paid plans are available. Checkout remains disabled until a platform administrator publishes a plan.</p>}
-        {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise').map((plan) => {
+        {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise'
+          && Number.isFinite(Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr))
+          && Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr) > 0).length === 0
+          && <p className="muted-text">No active published paid plan has a price for this billing interval. Checkout remains disabled.</p>}
+        {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise'
+          && Number.isFinite(Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr))
+          && Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr) > 0).map((plan) => {
           const price = Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr)
           return <button type="button" className={`billing-plan-card ${plan.id === planId ? 'selected' : ''}`} key={plan.id} onClick={() => { setPlanId(plan.id); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>
             <strong>{plan.name}</strong><span className="billing-plan-price">{money(price)} <small>/ {interval === 'annual' ? 'year' : 'month'}</small></span>
