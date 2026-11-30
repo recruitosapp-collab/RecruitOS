@@ -222,7 +222,7 @@ const ROUTES = Object.freeze([
   {
     group: 'billing-read',
     flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
-    reserveWhenDisabled: (path, method) => path === '/api/billing/ai-ledger' && method === 'POST',
+    reserveWhenDisabled: (path, method) => (path === '/api/billing/ai-ledger' && method === 'POST') || isFamilyPath(path, '/api/billing/invoices'),
     matchesPath: (path) => Object.hasOwn(BILLING_READ_METHODS, path) || isFamilyPath(path, '/api/billing/invoices'),
     methodsForPath: billingReadMethods,
     requiredBindings: [],
