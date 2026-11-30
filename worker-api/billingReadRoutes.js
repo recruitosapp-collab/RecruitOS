@@ -192,7 +192,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       const projection = await aiCredits.readBillingProjection({ actorId: auth.actor.id, limit });
       return json({
         entries: projection.entries,
-        summary: projection.aiCredits,
+        summary: { ...projection.aiCredits, balanceByBucket: projection.aiCredits.bucketBalances },
         totalEntries: projection.totalEntries,
       });
     }
