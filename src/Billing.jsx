@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0))
+const moneyPaise = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0) / 100)
 
 function loadCashfreeSdk() {
   if (window.Cashfree) return Promise.resolve()
@@ -30,6 +31,8 @@ export default function Billing({ user }) {
   const [busy, setBusy] = useState(Boolean(returnOrderId))
   const [message, setMessage] = useState(returnOrderId ? 'Refreshing subscription status after Cashfree return…' : '')
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
+  const [invoiceDetails, setInvoiceDetails] = useState(null)
+  const [invoiceBusyId, setInvoiceBusyId] = useState('')
 
   // Missing publication metadata is treated as draft. A checkout must never
   // be enabled from the legacy/static proposal catalogue.
@@ -49,24 +52,25 @@ export default function Billing({ user }) {
     const response = await fetch('/api/billing/subscription', { credentials: 'same-origin' })
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
-    setData(result)
+    let invoiceRegistry = { invoices: [], truncated: false, error: '' }
+    try {
+      const invoiceResponse = await fetch('/api/billing/invoices', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      const invoiceResult = await invoiceResponse.json()
+      if (!invoiceResponse.ok) throw new Error(invoiceResult.error || 'Issued invoice registry is unavailable.')
+      if (!Array.isArray(invoiceResult.invoices)) throw new Error('Issued invoice registry returned an invalid response.')
+      invoiceRegistry = invoiceResult
+    } catch (error) {
+      invoiceRegistry = { invoices: [], truncated: false, error: error.message || 'Issued invoice registry is unavailable.' }
+    }
+    const combined = { ...result, invoiceRegistry }
+    setData(combined)
     setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false && result.checkoutMode === 'sandbox')
-    return result
+    return combined
   }
 
   useEffect(() => {
-    const fetchBillingData = async () => {
-      try {
-        const response = await fetch('/api/billing/subscription', { credentials: 'same-origin' })
-        const result = await response.json()
-        if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
-        setData(result)
-        setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false && result.checkoutMode === 'sandbox')
-      } catch (error) {
-        setMessage(error.message)
-      }
-    }
-    fetchBillingData()
+    if (returnOrderId) return
+    loadData().catch((error) => setMessage(error.message))
   }, [])
 
   const loadOrderStatus = async () => {
@@ -162,6 +166,30 @@ export default function Billing({ user }) {
     } catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
 
+  const openInvoice = async (invoiceId) => {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(invoiceId || ''))) {
+      setMessage('Invoice reference is invalid.')
+      return
+    }
+    setInvoiceBusyId(invoiceId)
+    try {
+      const response = await fetch('/api/billing/invoices/' + invoiceId, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Invoice details could not be loaded.')
+      if (result.invoice?.id !== invoiceId || !Array.isArray(result.payments) || !Array.isArray(result.refunds)) {
+        throw new Error('Invoice details could not be verified.')
+      }
+      setInvoiceDetails(result)
+    } catch (error) {
+      setMessage(error.message || 'Invoice details could not be loaded.')
+    } finally {
+      setInvoiceBusyId('')
+    }
+  }
+
   if (!user?.isOwner) return <section className="panel"><h2>Billing</h2><p>Only the workspace owner can manage billing.</p></section>
 
   return <div className="billing-page">
@@ -211,14 +239,49 @@ export default function Billing({ user }) {
         : 'Published plan terms come from immutable plan versions. Checkout is available only for signup-enabled plans when Cashfree sandbox is configured.'}</p>
       {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Refresh subscription status</button>}
     </section>
-    {data?.billingInvoices?.length > 0 && <section className="panel">
-      <h2>Payment invoices</h2>
-      <div className="billing-invoice-list">
-        {[...data.billingInvoices].reverse().map((invoice) => <div className="billing-invoice-row" key={invoice.id}>
-          <div><strong>{invoice.invoiceNumber || `INV-${String(invoice.id).slice(0, 8)}`}</strong><small>{invoice.planName} · {invoice.billingInterval}</small><small>{invoice.paidAt ? new Date(invoice.paidAt).toLocaleDateString('en-IN') : invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleDateString('en-IN') : ''}</small></div>
-          <div><strong>{money(invoice.totalInr)}</strong><small className="invoice-status">{invoice.status}</small></div>
+    <section className="panel">
+      <h2>Issued invoices</h2>
+      <p className="muted-text">Read-only invoice, verified payment and refund history for this workspace.</p>
+      {data?.invoiceRegistry?.error && <p className="muted-text">Invoice registry is unavailable: {data.invoiceRegistry.error}</p>}
+      {!data?.invoiceRegistry?.error && data?.invoiceRegistry?.invoices?.length === 0 && <p className="muted-text">No issued invoices are registered yet.</p>}
+      {data?.invoiceRegistry?.invoices?.length > 0 && <div className="billing-invoice-list">
+        {data.invoiceRegistry.invoices.map((invoice) => <div className="billing-invoice-row" key={invoice.id}>
+          <div>
+            <strong>{invoice.invoiceNumber}</strong>
+            <small>{invoice.planCode} · {invoice.billingPeriodStart} to {invoice.billingPeriodEnd}</small>
+            <small>Issued {invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleDateString('en-IN') : '—'} · Due {invoice.dueAt ? new Date(invoice.dueAt).toLocaleDateString('en-IN') : '—'}</small>
+          </div>
+          <div>
+            <strong>{moneyPaise(invoice.totalAmountPaise)}</strong>
+            <button type="button" className="secondary-button" disabled={invoiceBusyId === invoice.id} onClick={() => openInvoice(invoice.id)}>
+              {invoiceBusyId === invoice.id ? 'Loading…' : 'View payments & refunds'}
+            </button>
+          </div>
         </div>)}
-      </div>
-    </section>}
+        {data.invoiceRegistry.truncated && <p className="muted-text">Showing the most recent invoices. Refine the list from the billing records export.</p>}
+      </div>}
+      {invoiceDetails && <div className="billing-invoice-details">
+        <h3>{invoiceDetails.invoice.invoiceNumber}</h3>
+        <p>{invoiceDetails.invoice.invoiceSnapshot?.billTo?.legalName || invoiceDetails.invoice.invoiceSnapshot?.billTo?.name || 'Billing customer'}</p>
+        <div className="billing-invoice-list">
+          {(invoiceDetails.invoice.invoiceSnapshot?.lineItems || []).map((item, index) => <div className="billing-invoice-row" key={index}>
+            <span>{item.description}</span><strong>{moneyPaise(item.totalPaise)}</strong>
+          </div>)}
+        </div>
+        <h4>Verified payments</h4>
+        {invoiceDetails.payments.length === 0 && <p className="muted-text">No verified payments are registered for this invoice.</p>}
+        {invoiceDetails.payments.map((payment, index) => <div className="billing-invoice-row" key={index}>
+          <span>{payment.providerCode} · {payment.paidAt ? new Date(payment.paidAt).toLocaleString('en-IN') : 'Date unavailable'}</span>
+          <strong>{moneyPaise(payment.paidAmountPaise)}</strong>
+        </div>)}
+        <h4>Refund history</h4>
+        {invoiceDetails.refunds.length === 0 && <p className="muted-text">No refund events are registered for this invoice.</p>}
+        {invoiceDetails.refunds.map((refund, index) => <div className="billing-invoice-row" key={index}>
+          <span>{refund.eventType.replaceAll('_', ' ')} · {refund.createdAt ? new Date(refund.createdAt).toLocaleString('en-IN') : 'Date unavailable'}{refund.reason ? ' · ' + refund.reason : ''}</span>
+          <strong>{moneyPaise(refund.amountPaise)}</strong>
+        </div>)}
+        {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}
+      </div>}
+    </section>
   </div>
 }
