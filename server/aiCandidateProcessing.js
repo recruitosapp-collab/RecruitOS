@@ -124,6 +124,9 @@ export function buildCandidateMatchPrompt({ workspace, requirementId, candidateI
 }
 
 export function buildCandidateCvPrompt({ workspace, candidateId, cvText, today = new Date().toISOString().slice(0, 10) }) {
+  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
+    throw new AiCandidateProcessingError('Workspace data is unavailable for candidate CV analysis.', 'AI_CV_WORKSPACE_UNAVAILABLE', 503)
+  }
   const selectedCandidateId = String(candidateId ?? '').trim()
   if (!selectedCandidateId || selectedCandidateId.length > 128 || CONTROL_CHARACTERS.test(selectedCandidateId)) {
     throw new AiCandidateProcessingError('Select a valid candidate before parsing CV text.')
