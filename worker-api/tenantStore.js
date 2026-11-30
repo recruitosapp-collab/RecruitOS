@@ -84,6 +84,59 @@ export function createTenantStoreRepository({
     },
 
 
+    async readPublishedPlanCatalog(limit = 50) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+        throw new TypeError('RecruitOS published plan catalogue limit is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_published_plan_catalog', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_limit: limit }),
+      });
+      let rows;
+      try { rows = await response.json(); }
+      catch { throw new Error('RecruitOS published plan catalogue returned invalid JSON.'); }
+      if (!Array.isArray(rows) || rows.length > limit) {
+        throw new Error('RecruitOS published plan catalogue returned an unexpected result.');
+      }
+      const seen = new Set();
+      return rows.map((row) => {
+        const id = typeof row?.id === 'string' ? row.id.trim() : '';
+        const planVersionId = typeof row?.planVersionId === 'string' ? row.planVersionId.trim().toLowerCase() : '';
+        const name = typeof row?.name === 'string' ? row.name.trim() : '';
+        const monthlyPriceInr = row?.monthlyPriceInr == null ? null : Number(row.monthlyPriceInr);
+        const annualPriceInr = row?.annualPriceInr == null ? null : Number(row.annualPriceInr);
+        const includedAiCredits = row?.includedAiCredits == null ? null : Number(row.includedAiCredits);
+        const trialDays = Number(row?.trialDays);
+        const limits = row?.limits && typeof row.limits === 'object' && !Array.isArray(row.limits) ? row.limits : {};
+        const features = row?.features && typeof row.features === 'object' && !Array.isArray(row.features) ? row.features : {};
+        if (!/^[a-z][a-z0-9_-]{0,63}$/.test(id) || !UUID_PATTERN.test(planVersionId)
+          || !name || name.length > 100 || row?.currency !== 'INR'
+          || (monthlyPriceInr !== null && (!Number.isFinite(monthlyPriceInr) || monthlyPriceInr < 0 || monthlyPriceInr > 10_000_000))
+          || (annualPriceInr !== null && (!Number.isFinite(annualPriceInr) || annualPriceInr < 0 || annualPriceInr > 10_000_000))
+          || (monthlyPriceInr === null && annualPriceInr === null)
+          || (includedAiCredits !== null && (!Number.isSafeInteger(includedAiCredits) || includedAiCredits < 0 || includedAiCredits > 1_000_000))
+          || !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 30
+          || row?.status !== 'published' || seen.has(id)) {
+          throw new Error('RecruitOS published plan catalogue contains an invalid or duplicate plan version.');
+        }
+        seen.add(id);
+        return {
+          id,
+          planVersionId,
+          name,
+          currency: 'INR',
+          monthlyPriceInr,
+          annualPriceInr,
+          limits,
+          includedAiCredits,
+          features,
+          trialDays,
+          status: 'published',
+        };
+      });
+    },
+
     async bootstrapOwner(user, auditEvent, session) {
       if (!user || typeof user !== 'object' || Array.isArray(user)) throw new Error('RecruitOS owner account is invalid.');
       if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent)) throw new Error('RecruitOS owner audit event is invalid.');

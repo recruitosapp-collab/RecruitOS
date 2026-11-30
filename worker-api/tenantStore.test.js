@@ -298,3 +298,52 @@ test('restores backup stores and AI ledger through one tenant-bound atomic owner
   assert.deepEqual(body.p_ai_credit_ledger, ledger);
   assert.deepEqual(body.p_audit_event, event);
 });
+
+
+test('reads the active published plan catalogue through the server-only RPC', async () => {
+  let captured;
+  const plan = {
+    id: 'growth',
+    planVersionId: '123e4567-e89b-42d3-a456-426614174002',
+    name: 'Growth',
+    currency: 'INR',
+    monthlyPriceInr: 1499,
+    annualPriceInr: 14990,
+    includedAiCredits: 600,
+    trialDays: 14,
+    limits: { seats: 5, activeJobs: 30 },
+    features: { crm: 'full' },
+    status: 'published',
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url, init) => {
+      captured = { url: new URL(url), init };
+      return Response.json([plan]);
+    },
+  });
+  assert.deepEqual(await repository.readPublishedPlanCatalog(), [plan]);
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_published_plan_catalog');
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.headers.Authorization, 'Bearer ' + config.serviceRoleKey);
+  assert.deepEqual(JSON.parse(captured.init.body), { p_limit: 50 });
+});
+
+test('rejects malformed, duplicate, non-INR and non-published plan catalogue rows', async () => {
+  const invalidRows = [
+    [{ id: 'growth', planVersionId: 'bad', name: 'Growth', currency: 'INR', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'published' }],
+    [
+      { id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174002', name: 'Growth', currency: 'INR', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'published' },
+      { id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174003', name: 'Growth v2', currency: 'INR', monthlyPriceInr: 2, annualPriceInr: 2, trialDays: 14, status: 'published' },
+    ],
+    [{ id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174002', name: 'Growth', currency: 'USD', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'published' }],
+    [{ id: 'growth', planVersionId: '123e4567-e89b-42d3-a456-426614174002', name: 'Growth', currency: 'INR', monthlyPriceInr: 1, annualPriceInr: 1, trialDays: 14, status: 'draft' }],
+  ];
+  for (const rows of invalidRows) {
+    const repository = createTenantStoreRepository({
+      ...config,
+      fetchImpl: async () => Response.json(rows),
+    });
+    await assert.rejects(repository.readPublishedPlanCatalog(), /invalid or duplicate plan version/);
+  }
+});

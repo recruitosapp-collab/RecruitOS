@@ -1,4 +1,4 @@
-import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
+import { countActiveJobs, getFeatureAccess, getLimitStatus, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
 import { getAiUsageMonth } from '../server/aiCreditUsage.js';
 import { startTrial, subscriptionSummary } from '../server/subscriptionLifecycle.js';
@@ -254,13 +254,34 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       }
 
       const { plan, entitlements } = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
+      let publicPlans = [];
+      let planCatalogueStatus = 'unavailable';
+      if (typeof stores.readPublishedPlanCatalog === 'function') {
+        try {
+          publicPlans = await stores.readPublishedPlanCatalog(50);
+          if (!Array.isArray(publicPlans)) throw new Error('Published plan catalogue is invalid.');
+          planCatalogueStatus = publicPlans.length ? 'published' : 'empty';
+        } catch {
+          return json({
+            error: 'Published billing catalogue is unavailable.',
+            code: 'BILLING_CATALOGUE_UNAVAILABLE',
+          }, 503);
+        }
+      }
+      const hasPurchasablePlan = publicPlans.some((item) =>
+        (Number.isFinite(Number(item.monthlyPriceInr)) && Number(item.monthlyPriceInr) > 0)
+        || (Number.isFinite(Number(item.annualPriceInr)) && Number(item.annualPriceInr) > 0));
+      const checkoutAvailable = provider?.ready === true && provider?.mode === 'sandbox' && hasPurchasablePlan;
       return json({
         subscription,
         plan: { id: plan.id, name: plan.name },
         entitlements,
-        publicPlans: getPublicDraftPlans(),
-        checkoutAvailable: provider?.ready === true,
-        checkoutMode: provider?.mode || null,
+        publicPlans,
+        planCatalogueStatus,
+        checkoutAvailable,
+        checkoutMode: checkoutAvailable ? 'sandbox' : null,
+        checkoutUnavailableReason: !hasPurchasablePlan ? 'NO_PUBLISHED_PAID_PLAN'
+          : !checkoutAvailable ? 'CASHFREE_NOT_CONFIGURED' : null,
         billingInvoices: Array.isArray(responseBilling.invoices) ? responseBilling.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
       });

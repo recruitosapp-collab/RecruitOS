@@ -8,7 +8,20 @@ const ledger = [
   { id: '33333333-3333-4333-8333-333333333333', type: 'included_grant', bucket: 'included', creditsDelta: 50, month: '2026-11', idempotencyKey: 'grant:2026-11', createdAt: '2026-11-01T00:00:00Z', expiresAt: '2026-12-01T00:00:00Z' },
   { id: '44444444-4444-4444-8444-444444444444', type: 'usage', bucket: 'included', creditsDelta: -3, month: '2026-11', task: 'cv', idempotencyKey: 'usage:1', createdAt: '2026-11-29T00:00:00Z' },
 ];
-function harness({ actor = member, failLedger = false, session: sessionOverride, settings: settingsOverride, subscriptionMutation } = {}) {
+const publishedPlan = {
+  id: 'growth',
+  planVersionId: '123e4567-e89b-42d3-a456-426614174002',
+  name: 'Growth',
+  currency: 'INR',
+  monthlyPriceInr: 1499,
+  annualPriceInr: 14990,
+  limits: { seats: 5, activeJobs: 30 },
+  includedAiCredits: 600,
+  features: { crm: 'full' },
+  trialDays: 14,
+  status: 'published',
+};
+function harness({ actor = member, failLedger = false, session: sessionOverride, settings: settingsOverride, subscriptionMutation, planCatalogue = [publishedPlan], failPlanCatalogue = false } = {}) {
   const writes = [];
   const calls = { storeReads: 0, sessionReads: 0 };
   const stores = {
@@ -18,6 +31,12 @@ function harness({ actor = member, failLedger = false, session: sessionOverride,
       if (key === 'settings') return settingsOverride ?? { billing: { planId: 'growth', enforcementEnabled: true, invoices: [{ id: 'INV-1' }] } };
       if (key === 'workspace') return { requirements: [{ status: 'Open' }, { status: 'Closed' }], candidates: [{ id: 'c1' }] };
       return {};
+    },
+    async readPublishedPlanCatalog(limit) {
+      calls.planCatalogueReads = (calls.planCatalogueReads || 0) + 1;
+      assert.equal(limit, 50);
+      if (failPlanCatalogue) throw new Error('catalogue unavailable');
+      return planCatalogue;
     },
     async writeStore(...args) { writes.push(args); },
     async updateSubscriptionWithAudit(...args) {
@@ -83,6 +102,26 @@ test('subscription and AI ledger reads require the active workspace owner', asyn
   const ledgerBody = await aiLedger.json();
   assert.equal(ledgerBody.entries.length, 1);
   assert.equal(ledgerBody.totalEntries, 2);
+});
+
+test('subscription exposes only published plan versions and disables checkout without a paid version', async () => {
+  const h = harness({ actor: owner, planCatalogue: [] });
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.publicPlans, []);
+  assert.equal(body.planCatalogueStatus, 'empty');
+  assert.equal(body.checkoutAvailable, false);
+  assert.equal(body.checkoutMode, null);
+  assert.equal(body.checkoutUnavailableReason, 'NO_PUBLISHED_PAID_PLAN');
+  assert.equal(h.calls.planCatalogueReads, 1);
+});
+
+test('published plan catalogue outage fails closed without returning draft prices', async () => {
+  const h = harness({ actor: owner, failPlanCatalogue: true });
+  const response = await handleBillingReadRoute(request('/api/billing/subscription'), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'BILLING_CATALOGUE_UNAVAILABLE');
 });
 
 test('billing read routes reject cross-origin requests and fail closed on ledger outage', async () => {

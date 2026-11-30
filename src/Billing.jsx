@@ -37,8 +37,9 @@ export default function Billing({ user }) {
   const plans = data?.publicPlans || []
   const selectedPlan = plans.find((plan) => plan.id === planId)
   const planVersionId = typeof selectedPlan?.planVersionId === 'string' && PLAN_VERSION_ID.test(selectedPlan.planVersionId) ? selectedPlan.planVersionId : ''
-  const checkoutReady = checkoutAvailable && Boolean(planVersionId) && Boolean(checkoutAttemptKey)
-  const subtotal = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
+  const selectedPrice = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
+  const checkoutReady = checkoutAvailable && Boolean(planVersionId) && Number.isFinite(selectedPrice) && selectedPrice > 0 && Boolean(checkoutAttemptKey)
+  const subtotal = Number.isFinite(selectedPrice) && selectedPrice > 0 ? selectedPrice : 0
   const gst = Math.round(subtotal * 0.18)
   const total = subtotal + gst
 
@@ -147,6 +148,8 @@ export default function Billing({ user }) {
         <button className={interval === 'annual' ? 'primary-button' : 'secondary-button'} onClick={() => { setIntervalValue('annual'); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>Annual</button>
       </div>
       <div className="billing-plans-grid">
+        {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise').length === 0
+          && <p className="muted-text">No active published paid plans are available. Checkout remains disabled until a platform administrator publishes a plan.</p>}
         {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise').map((plan) => {
           const price = Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr)
           return <button type="button" className={`billing-plan-card ${plan.id === planId ? 'selected' : ''}`} key={plan.id} onClick={() => { setPlanId(plan.id); setCheckoutAttemptKey(newCheckoutAttemptKey()) }}>
@@ -164,9 +167,9 @@ export default function Billing({ user }) {
       <label className="billing-phone-label">Mobile number for payment
         <input inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="10-digit mobile number" />
       </label>
-      <button className="primary-button" disabled={busy || !checkoutReady} onClick={startCheckout}>{busy ? 'Please wait…' : checkoutReady ? 'Proceed to secure payment' : 'Published plan required'}</button>
-      {!checkoutReady && <p className="muted-text">{!checkoutAvailable ? 'Cashfree sandbox credentials are not configured on the API server.' : !planVersionId ? 'These are draft prices only. Checkout remains disabled until the billing API provides an active published plan version.' : 'Secure checkout is unavailable in this browser.'}</p>}
-      <p className="muted-text">Prices shown are draft plan prices. GST is calculated at 18%. Payment is verified server-side before the subscription activates.</p>
+      <button className="primary-button" disabled={busy || !checkoutReady} onClick={startCheckout}>{busy ? 'Please wait…' : checkoutReady ? 'Proceed to secure payment' : selectedPrice <= 0 ? 'Published paid price required' : 'Checkout unavailable'}</button>
+      {!checkoutReady && <p className="muted-text">{data?.checkoutUnavailableReason === 'NO_PUBLISHED_PAID_PLAN' ? 'No published paid plan is available for checkout.' : !checkoutAvailable ? 'Cashfree sandbox checkout is not configured on the API server.' : !planVersionId || selectedPrice <= 0 ? 'Select a published paid plan and billing interval with a valid price.' : 'Secure checkout is unavailable in this browser.'}</p>}
+      <p className="muted-text">Prices shown are active published INR plan versions. GST is calculated at 18%. Payment is verified server-side before the subscription activates.</p>
       {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Verify payment again</button>}
     </section>
     {data?.billingInvoices?.length > 0 && <section className="panel">
