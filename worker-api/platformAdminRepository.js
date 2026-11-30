@@ -538,6 +538,172 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     return true;
   }
 
+
+  async function callPlatformAdminRpc(functionName, payload) {
+    const response = await fetchImpl(new URL('/rest/v1/rpc/' + functionName, origin), {
+      method: 'POST',
+      headers: {
+        apikey: secret,
+        Authorization: 'Bearer ' + secret,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    let result = null;
+    try { result = await response.json(); } catch {}
+    if (!response?.ok) {
+      const code = String(result?.code || '');
+      const error = new Error('RecruitOS platform plan catalogue RPC failed.');
+      error.code = code || null;
+      error.status = [401, 403, 404, 409].includes(Number(response?.status))
+        ? Number(response.status)
+        : code === '42501' ? 403
+          : code === 'P0002' ? 404
+            : ['23505', '23514', '40001', 'P0001'].includes(code) ? 409
+              : code === '22023' ? 400
+                : Number(response?.status) >= 500 ? 503 : 400;
+      throw error;
+    }
+    if (!result || typeof result !== 'object' || Array.isArray(result)) {
+      throw new Error('RecruitOS platform plan catalogue RPC returned an unexpected result.');
+    }
+    return result;
+  }
+
+  function normalizePlanCatalogueReason(value) {
+    const reason = typeof value === 'string' ? value.trim() : '';
+    if (reason.length < 3 || reason.length > 300
+      || Array.from(reason).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+      throw new TypeError('A plan catalogue reason between 3 and 300 characters is required.');
+    }
+    return reason;
+  }
+
+  async function listPlanCatalogue({ actorEmail } = {}) {
+    const actor = String(actorEmail || '').trim().toLowerCase();
+    if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
+    const result = await callPlatformAdminRpc('recruitos_platform_admin_list_plan_catalogue', {
+      p_actor_email: actor,
+    });
+    if (!Array.isArray(result.plans) || !Array.isArray(result.versions)
+      || typeof result.businessOwnerApprovalProvisioned !== 'boolean') {
+      throw new Error('RecruitOS plan catalogue read returned an unexpected result.');
+    }
+    return result;
+  }
+
+  async function savePlanVersionDraft(input = {}) {
+    const actor = String(input.actorEmail || '').trim().toLowerCase();
+    const planId = String(input.planId || '').trim().toLowerCase();
+    const displayName = String(input.displayName || '').trim();
+    if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
+    if (!/^[a-z][a-z0-9_-]{0,63}$/.test(planId)) throw new TypeError('Invalid plan ID.');
+    if (displayName.length < 2 || displayName.length > 120) throw new TypeError('Plan display name must contain 2 to 120 characters.');
+
+    const optionalPrice = (value, label) => {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      if (!Number.isSafeInteger(number) || number < 0 || number > 100000000000) {
+        throw new TypeError('Invalid ' + label + ' price in paise.');
+      }
+      return number;
+    };
+    const monthlyPricePaise = optionalPrice(input.monthlyPricePaise, 'monthly');
+    const annualPricePaise = optionalPrice(input.annualPricePaise, 'annual');
+    if (monthlyPricePaise === null && annualPricePaise === null) throw new TypeError('At least one billing interval price is required.');
+    const includedAiCredits = Number(input.includedAiCredits);
+    const trialDays = Number(input.trialDays);
+    if (!Number.isSafeInteger(includedAiCredits) || includedAiCredits < 0 || includedAiCredits > 1000000) {
+      throw new TypeError('Included AI credits must be between 0 and 1,000,000.');
+    }
+    if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 30) throw new TypeError('Trial days must be between 0 and 30.');
+    if (typeof input.enforcementEnabled !== 'boolean' || typeof input.isPublic !== 'boolean'
+      || typeof input.signupEnabled !== 'boolean' || (input.signupEnabled && !input.isPublic)) {
+      throw new TypeError('Plan enforcement, public and signup settings are invalid.');
+    }
+    if (!input.entitlements || typeof input.entitlements !== 'object' || Array.isArray(input.entitlements)
+      || JSON.stringify(input.entitlements).length > 16000
+      || (Object.hasOwn(input.entitlements, 'features') && (!input.entitlements.features || typeof input.entitlements.features !== 'object' || Array.isArray(input.entitlements.features)))
+      || (Object.hasOwn(input.entitlements, 'limits') && (!input.entitlements.limits || typeof input.entitlements.limits !== 'object' || Array.isArray(input.entitlements.limits)))) {
+      throw new TypeError('Plan entitlements must be a bounded JSON object with optional object features and limits.');
+    }
+    const reason = normalizePlanCatalogueReason(input.reason);
+    const idempotencyKey = String(input.idempotencyKey || '').trim();
+    if (!UUID_PATTERN.test(idempotencyKey)) throw new TypeError('A UUID idempotency key is required.');
+    const planVersionId = input.planVersionId == null ? null : String(input.planVersionId).trim();
+    if (planVersionId !== null && !UUID_PATTERN.test(planVersionId)) throw new TypeError('Invalid plan version ID.');
+    const expectedRevision = input.expectedRevision == null ? null : Number(input.expectedRevision);
+    if ((planVersionId === null && expectedRevision !== null)
+      || (planVersionId !== null && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1))) {
+      throw new TypeError('The expected draft revision is required when editing an existing version.');
+    }
+    let effectiveAt = null;
+    if (input.effectiveAt !== null && input.effectiveAt !== undefined && input.effectiveAt !== '') {
+      const timestamp = Date.parse(input.effectiveAt);
+      if (!Number.isFinite(timestamp)) throw new TypeError('Invalid plan effective date.');
+      effectiveAt = new Date(timestamp).toISOString();
+    }
+
+    return callPlatformAdminRpc('recruitos_platform_admin_save_plan_version_draft', {
+      p_actor_email: actor,
+      p_plan_id: planId,
+      p_display_name: displayName,
+      p_plan_version_id: planVersionId,
+      p_expected_revision: expectedRevision,
+      p_monthly_price_paise: monthlyPricePaise,
+      p_annual_price_paise: annualPricePaise,
+      p_included_ai_credits: includedAiCredits,
+      p_enforcement_enabled: input.enforcementEnabled,
+      p_trial_days: trialDays,
+      p_entitlements: input.entitlements,
+      p_effective_at: effectiveAt,
+      p_is_public: input.isPublic,
+      p_signup_enabled: input.signupEnabled,
+      p_reason: reason,
+      p_idempotency_key: idempotencyKey,
+    });
+  }
+
+  async function validatePlanVersion({ actorEmail, planVersionId } = {}) {
+    const actor = String(actorEmail || '').trim().toLowerCase();
+    const id = String(planVersionId || '').trim();
+    if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
+    if (!UUID_PATTERN.test(id)) throw new TypeError('Invalid plan version ID.');
+    const result = await callPlatformAdminRpc('recruitos_platform_admin_validate_plan_version', {
+      p_actor_email: actor,
+      p_plan_version_id: id,
+    });
+    if (String(result.versionId || '').toLowerCase() !== id.toLowerCase()
+      || typeof result.valid !== 'boolean'
+      || !Array.isArray(result.issues)
+      || typeof result.approvalRequired !== 'boolean'
+      || typeof result.approvalAvailable !== 'boolean') {
+      throw new Error('RecruitOS plan validation returned an unexpected result.');
+    }
+    return result;
+  }
+
+  async function publishPlanVersion({ actorEmail, planVersionId, approvalRecordId, reason, idempotencyKey } = {}) {
+    const actor = String(actorEmail || '').trim().toLowerCase();
+    const versionId = String(planVersionId || '').trim();
+    const approvalId = String(approvalRecordId || '').trim();
+    if (!actor || actor.length > 254 || !EMAIL_PATTERN.test(actor)) throw new TypeError('Invalid platform-admin actor email.');
+    if (!UUID_PATTERN.test(versionId) || !UUID_PATTERN.test(approvalId)) {
+      throw new TypeError('A valid plan version and business-owner approval record ID are required.');
+    }
+    const cleanReason = normalizePlanCatalogueReason(reason);
+    const key = String(idempotencyKey || '').trim();
+    if (!UUID_PATTERN.test(key)) throw new TypeError('A UUID idempotency key is required.');
+    return callPlatformAdminRpc('recruitos_platform_admin_publish_plan_version', {
+      p_actor_email: actor,
+      p_plan_version_id: versionId,
+      p_approval_record_id: approvalId,
+      p_reason: cleanReason,
+      p_idempotency_key: key,
+    });
+  }
+
   return Object.freeze({
     async isPlatformAdmin(email) {
       const normalized = String(email || '').trim().toLowerCase();
@@ -573,5 +739,9 @@ export function createPlatformAdminRepository({ supabaseUrl, serviceRoleKey, ten
     listWorkspaceAudit,
     getWorkspaceDetails,
     recordWorkspaceDetailsAudit,
+    listPlanCatalogue,
+    savePlanVersionDraft,
+    validatePlanVersion,
+    publishPlanVersion,
   });
 }
