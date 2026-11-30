@@ -94,3 +94,26 @@ test('Cashfree route family exposes only its explicit methods and rejects nested
     assert.equal(result.methodAllowed, allowed);
   }
 });
+
+
+test('tenant-scoped Cashfree order status is reserved while disabled and needs only database bindings', () => {
+  const orderId = 'rco_123e4567-e89b-42d3-a456-426614174001';
+  const pathname = '/api/billing/cashfree/orders/' + orderId;
+  const disabled = resolveEnabledRouteConfig({ pathname, method: 'GET', env: prod });
+  assert.equal(disabled.group, 'cashfree-billing');
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.pathSupported, true);
+  assert.equal(disabled.ready, false);
+  const enabled = resolveEnabledRouteConfig({ pathname, method: 'GET', env: { ...prod, [flag]: 'true' } });
+  assert.equal(enabled.group, 'cashfree-billing');
+  assert.equal(enabled.ready, true);
+  assert.deepEqual(enabled.missingBindings, []);
+  const wrongMethod = resolveEnabledRouteConfig({ pathname, method: 'POST', env: { ...prod, [flag]: 'true' } });
+  assert.equal(wrongMethod.pathSupported, true);
+  assert.equal(wrongMethod.methodAllowed, false);
+  const malformed = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree/orders/not-an-order', method: 'GET', env: { ...prod, [flag]: 'true' },
+  });
+  assert.equal(malformed.pathSupported, false);
+});
+

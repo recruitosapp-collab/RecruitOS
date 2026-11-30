@@ -1,6 +1,8 @@
 const CHECKOUT_PATH = '/api/billing/cashfree/checkout';
 const TOPUP_PATH = '/api/billing/cashfree/ai-topups';
 const WEBHOOK_PATH = '/api/billing/cashfree/webhook';
+const ORDER_STATUS_PREFIX = '/api/billing/cashfree/orders/';
+const ORDER_STATUS_PATH = /^\/api\/billing\/cashfree\/orders\/(rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_CHECKOUT_BODY = 16_000;
 const MAX_WEBHOOK_BODY = 128_000;
@@ -20,6 +22,13 @@ function cookieValue(request, name) {
 function sameOrigin(request, url) {
   const origin = request.headers.get('origin');
   if (!origin) return false;
+  try { return new URL(origin).origin === url.origin; }
+  catch { return false; }
+}
+
+function readOriginAllowed(request, url) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
   try { return new URL(origin).origin === url.origin; }
   catch { return false; }
 }
@@ -229,6 +238,42 @@ function normalizeEventType(event) {
   return fromStatus;
 }
 
+async function readOrderStatus(request, { sessions, stores, repository, now }) {
+  const url = new URL(request.url);
+  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+  const match = ORDER_STATUS_PATH.exec(url.pathname);
+  if (!match) return json({ error: 'Cashfree order was not found.' }, 404);
+  if (!readOriginAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+  const auth = await authenticateOwner(request, { sessions, stores, repository, now });
+  if (auth.response) return auth.response;
+  if (typeof repository?.readOrderStatus !== 'function') {
+    return json({ error: 'Cashfree order status projection is not configured.', code: 'CASHFREE_ORDER_STATUS_UNAVAILABLE' }, 503);
+  }
+  try {
+    const projection = await repository.readOrderStatus({ actorId: auth.actor.id, orderId: match[1] });
+    if (!projection || projection.found !== true) return json({ error: 'Cashfree order was not found.' }, 404);
+    const status = projection.status === 'intent' || projection.status === 'provider_created'
+      ? 'pending' : ['paid', 'failed', 'expired'].includes(projection.status) ? projection.status : '';
+    if (!status || projection.orderId !== match[1] || !['subscription', 'ai_credit_topup'].includes(projection.orderKind)
+      || !Number.isSafeInteger(projection.amountPaise) || projection.amountPaise <= 0 || projection.currency !== 'INR') {
+      return json({ error: 'Cashfree order status projection is invalid.', code: 'CASHFREE_ORDER_STATUS_INVALID' }, 503);
+    }
+    return json({
+      orderId: projection.orderId, orderKind: projection.orderKind, status,
+      amountPaise: projection.amountPaise, currency: 'INR',
+      ...(projection.orderKind === 'ai_credit_topup'
+        ? { credits: projection.credits, validityDays: projection.validityDays }
+        : { planVersionId: projection.planVersionId, billingInterval: projection.billingInterval }),
+      updatedAt: projection.updatedAt,
+      paymentAuthority: 'signed_webhook_projection',
+      paymentConfirmed: status === 'paid',
+    });
+  } catch (error) {
+    const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+    return json({ error: 'Cashfree order status could not be verified.', code: 'CASHFREE_ORDER_STATUS_UNAVAILABLE' }, status);
+  }
+}
+
 async function handleWebhook(request, { repository, provider }) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!provider?.ready || provider.mode !== 'sandbox') {
@@ -312,6 +357,7 @@ export async function handleCashfreeBillingRoute(request, {
   now = () => Date.now(),
 } = {}) {
   const path = new URL(request.url).pathname;
+  if (path.startsWith(ORDER_STATUS_PREFIX)) return readOrderStatus(request, { sessions, stores, repository, now });
   if (path === WEBHOOK_PATH) return handleWebhook(request, { repository, provider });
   if (path === CHECKOUT_PATH) {
     return createCheckout(request, { sessions, stores, repository, provider, tenantId, now });
