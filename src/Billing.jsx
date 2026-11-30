@@ -28,7 +28,7 @@ export default function Billing({ user }) {
   const [phone, setPhone] = useState('')
   const returnOrderId = new URLSearchParams(window.location.search).get('order_id')
   const [busy, setBusy] = useState(Boolean(returnOrderId))
-  const [message, setMessage] = useState(returnOrderId ? 'Verifying your payment with Cashfree…' : '')
+  const [message, setMessage] = useState(returnOrderId ? 'Refreshing subscription status after Cashfree return…' : '')
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
 
   // Missing publication metadata is treated as draft. A checkout must never
@@ -48,6 +48,7 @@ export default function Billing({ user }) {
     if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
     setData(result)
     setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false)
+    return result
   }
 
   useEffect(() => {
@@ -68,15 +69,12 @@ export default function Billing({ user }) {
   useEffect(() => {
     const orderId = returnOrderId
     if (!orderId) return
-    fetch('/api/billing/subscription', {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'verify_checkout', orderId }),
-    }).then(async (response) => {
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Payment verification failed.')
-      if (result.paid) setMessage(result.alreadyPaid ? 'Payment was already confirmed. Your subscription is active.' : 'Payment verified successfully. Your paid subscription is now active.')
-      else setMessage(`Payment is not yet confirmed (status: ${result.paymentStatus || 'pending'}). Please wait a moment and verify again.`)
-      await loadData()
+    loadData().then((result) => {
+      if (result.subscription?.status === 'active') {
+        setMessage('Your workspace subscription is active. Payment state is reflected only after server-side webhook reconciliation.')
+      } else {
+        setMessage('Cashfree returned to RecruitOS. The signed server-side payment webhook is still pending; no paid subscription has been assumed.')
+      }
     }).catch((error) => setMessage(error.message)).finally(() => setBusy(false))
   }, [returnOrderId])
 
@@ -85,21 +83,35 @@ export default function Billing({ user }) {
       setMessage('Paid checkout is unavailable until an approved plan version is published and Cashfree sandbox is configured.')
       return
     }
-    if (!/^\+?[6-9]\d{9,12}$/.test(phone.trim().replace(/[\s-]/g, ''))) {
+    const planVersionId = selectedPlan?.versionId || selectedPlan?.planVersionId
+    if (typeof planVersionId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(planVersionId)) {
+      setMessage('The selected plan has no published version. Checkout remains unavailable.')
+      return
+    }
+    const customerPhone = phone.trim().replace(/\D/g, '')
+    if (!/^\d{10,15}$/.test(customerPhone)) {
       setMessage('Enter a valid mobile number for Cashfree checkout.')
       return
     }
     setBusy(true)
     setMessage('')
     try {
-      const response = await fetch('/api/billing/subscription', {
+      const response = await fetch('/api/billing/cashfree/checkout', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'start_checkout', planId, billingInterval: interval, customerPhone: phone.trim() }),
+        body: JSON.stringify({
+          planVersionId,
+          billingInterval: interval,
+          customerPhone,
+          idempotencyKey: crypto.randomUUID(),
+        }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not start checkout.')
-        await loadCashfreeSdk()
-      const cashfree = window.Cashfree({ mode: result.mode === 'production' ? 'production' : 'sandbox' })
+      if (result.mode !== 'sandbox' || typeof result.paymentSessionId !== 'string' || !result.paymentSessionId.trim()) {
+        throw new Error('Cashfree sandbox did not return a valid payment session.')
+      }
+      await loadCashfreeSdk()
+      const cashfree = window.Cashfree({ mode: 'sandbox' })
       await cashfree.checkout({ paymentSessionId: result.paymentSessionId, redirectTarget: '_self' })
     } catch (error) {
       setMessage(error.message || 'Checkout could not be started.')
@@ -113,11 +125,10 @@ export default function Billing({ user }) {
     if (!orderId) return
     setBusy(true)
     try {
-      const response = await fetch('/api/billing/subscription', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'verify_checkout', orderId }) })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Verification failed.')
-      setMessage(result.paid ? 'Payment verified. Subscription active.' : `Still awaiting confirmation: ${result.paymentStatus || 'pending'}.`)
-      await loadData()
+      const result = await loadData()
+      setMessage(result.subscription?.status === 'active'
+        ? 'Your workspace subscription is active. Server-side payment reconciliation is reflected in the current subscription.'
+        : 'Cashfree payment confirmation is still pending the signed server-side webhook. No paid subscription has been assumed.')
     } catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
 
@@ -165,7 +176,7 @@ export default function Billing({ user }) {
       <button className="primary-button" disabled={busy || showingDraftPlans || !checkoutAvailable} onClick={startCheckout}>{busy ? 'Please wait…' : showingDraftPlans ? 'Plan catalogue not published' : checkoutAvailable ? 'Proceed to secure payment' : 'Payments not configured yet'}</button>
       {!checkoutAvailable && <p className="muted-text">Checkout requires an approved published plan version and configured Cashfree sandbox credentials.</p>}
       <p className="muted-text">Prices shown are proposals only. No payment can be initiated until an approved plan version is published and Cashfree sandbox is configured.</p>
-      {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Verify payment again</button>}
+      {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Refresh subscription status</button>}
     </section>
     {data?.billingInvoices?.length > 0 && <section className="panel">
       <h2>Payment invoices</h2>
