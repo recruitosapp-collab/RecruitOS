@@ -229,10 +229,6 @@ async function verifyCheckout(request, {
   const url = new URL(request.url);
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!sameOrigin(request, url)) return json({ error: 'A same-origin request is required.' }, 403);
-  if (!provider?.ready || provider.mode !== 'sandbox' || typeof provider.getPaymentsForOrder !== 'function') {
-    return json({ error: 'Cashfree sandbox payment verification is not configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
-  }
-
   const auth = await authenticateOwner(request, { sessions, stores, repository, now });
   if (auth.response) return auth.response;
   const parsed = await readJson(request, MAX_CHECKOUT_BODY);
@@ -266,6 +262,9 @@ async function verifyCheckout(request, {
   }
   if (resolved.status === 'paid') {
     return json({ ok: true, paid: true, alreadyPaid: true, paymentStatus: 'SUCCESS' });
+  }
+  if (!provider?.ready || provider.mode !== 'sandbox' || typeof provider.getPaymentsForOrder !== 'function') {
+    return json({ error: 'Cashfree sandbox payment verification is not configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
   }
 
   let payments;

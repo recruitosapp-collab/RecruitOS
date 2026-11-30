@@ -494,3 +494,20 @@ test('verification fails closed when Cashfree lookup or database reconciliation 
   }), persistenceFailure);
   assert.equal(persistenceResponse.status, 503);
 });
+
+
+test('persisted paid status remains readable when Cashfree sandbox credentials are unavailable', async () => {
+  const h = harness({ resolved: {
+    found: true, tenantId, orderId, orderKind: 'subscription',
+    amountPaise: 176900, currency: 'INR', providerOrderId: '987654', status: 'paid',
+  } });
+  h.provider.ready = false;
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/verify', { orderId }, 'POST', {
+    Cookie: 'recruitos_session=valid',
+  }), h);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.paid, true);
+  assert.equal(body.alreadyPaid, true);
+  assert.equal(h.events.some(([name]) => name === 'providerGetPaymentsForOrder'), false);
+});

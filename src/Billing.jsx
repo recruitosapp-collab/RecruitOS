@@ -74,8 +74,10 @@ export default function Billing({ user }) {
     }).then(async (response) => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Payment verification failed.')
-      if (result.paid) setMessage(result.alreadyPaid ? 'Payment was already confirmed. Your subscription is active.' : 'Payment verified successfully. Your paid subscription is now active.')
-      else setMessage(`Payment is not yet confirmed (status: ${result.paymentStatus || 'pending'}). Please wait a moment and verify again.`)
+      if (result.paid) {
+        setMessage(result.alreadyPaid ? 'Payment was already confirmed. Your subscription is active.' : 'Payment verified successfully. Your paid subscription is now active.')
+        setCheckoutAttemptKey(newCheckoutAttemptKey())
+      } else setMessage(`Payment is not yet confirmed (status: ${result.paymentStatus || 'pending'}). Please wait a moment and verify again.`)
       await loadData()
     }).catch((error) => setMessage(error.message)).finally(() => setBusy(false))
   }, [returnOrderId])
@@ -117,7 +119,10 @@ export default function Billing({ user }) {
       const response = await fetch('/api/billing/cashfree/verify', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId }) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Verification failed.')
-      setMessage(result.paid ? 'Payment verified. Subscription active.' : `Still awaiting confirmation: ${result.paymentStatus || 'pending'}.`)
+      if (result.paid) {
+        setMessage('Payment verified. Subscription active.')
+        setCheckoutAttemptKey(newCheckoutAttemptKey())
+      } else setMessage(`Still awaiting confirmation: ${result.paymentStatus || 'pending'}.`)
       await loadData()
     } catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
