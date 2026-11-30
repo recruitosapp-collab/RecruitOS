@@ -1,9 +1,8 @@
 # RecruitOS Release / Configuration Matrix
 
-Canonical source branch: `codex/recruitos-clean-consolidation-20261129`  
-Preview source commit: `79355a9a7f57fce052edfee05803bafc600b1846` (complete frontend and Worker build).  
+Canonical source branch: `codex/recruitos-clean-consolidation-20261129` at `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d` (194 commits ahead of main, 0 behind at last branch read).  
 Production base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.  
-The later canonical-branch commits update release documentation only; they do not change the deployed application code. `main` remains the sole Production branch.
+Unintegrated candidate chain: `ec8d05bac027041dcc6dc2c74d9cdd663c8bf3cd` → `6ca0b7e3a677d936d5047864cd674fc20a1a94e9` → `c716b7a28a139d9643c94bef5cf998eb04fc8689`; these commits are not on the canonical branch and have not been deployed. `main` remains the sole Production branch.
 
 ## Production vs Preview
 
@@ -13,8 +12,8 @@ The later canonical-branch commits update release documentation only; they do no
 | URL | Production hostname | https://recruitos-platform-preview.recruitos-app.workers.dev/ |
 | Source | `main` only | Canonical consolidation branch |
 | Wrangler config | `wrangler.jsonc` | `wrangler.preview.jsonc` |
-| Active version | Not changed or deployed in this run | Version **5**, ID `8fcc7ac7-71fb-4319-8e19-370ea30b8e88` |
-| Active deployment | Not changed | `aae6c968-569c-45d1-bdcd-6d8ce3e4090a` (100%) |
+| Last recorded version | Not changed or deployed in this run | `de8f171b-b8b4-40ea-9da5-54a8da236e6f` (not freshly revalidated in this run) |
+| Last recorded deployment | Not changed | `aae6c968-569c-45d1-bdcd-6d8ce3e4090a` (previously reported 100%; not freshly revalidated) |
 | Frontend assets | Existing Production assets; unchanged | `ASSETS` binding present; `dist/index.html`, CSS, JS, icons and favicon uploaded |
 | Legacy API fallback | Guarded for remaining Node routes; requires explicit HTTPS origin and exact host allowlist | Disabled |
 | Tenant references | Production tenant remains on Production | Preview tenant UUID is valid and distinct from the non-secret Production tenant reference |
@@ -22,8 +21,8 @@ The later canonical-branch commits update release documentation only; they do no
 | Health route | Existing Production configuration; unchanged | Enabled in Preview configuration |
 | Supabase / authentication | Production environment; untouched | Connected Supabase account exposes one RecruitOS project and zero development branches; no isolated Preview project/branch was found, so it was not used. No Preview URL or service-role secret configured; login and tenant-backed CRUD are not ready |
 | Documents / encryption | Production environment; untouched | Preview document encryption key and private-storage credentials absent |
-| Backup / restore | Existing Node path retained | Backup export flag disabled; restore not implemented natively |
-| Billing / Cashfree | Existing Production path untouched | Billing and Cashfree flags disabled; no sandbox credentials configured |
+| Backup / restore | Existing Node path retained | Backup export/restore flags disabled; restore handler is source-implemented but its SQL correction is only in the unintegrated candidate chain. No PostgreSQL replay or rollback has passed. |
+| Billing / Cashfree | Existing Production path untouched | Billing and Cashfree flags disabled; no sandbox credentials configured. Candidate adds owner-only Cashfree sandbox payment verification and updates Billing UI, but no published `planVersionId` is exposed yet, so checkout remains disabled. |
 | Gemini / local AI | Existing Production path untouched | Gemini and local-Ollama compatibility flags disabled |
 | Production DB / RLS | No change | No connection, migration, RLS change or data copy |
 
@@ -35,7 +34,7 @@ The existing Cloudflare Workers Builds trigger is attached to the existing Previ
 
 - Repository: `recruitosapp-collab/RecruitOS`.
 - Watched branch: `codex/recruitos-clean-consolidation-20261129`.
-- `previews_enabled=false`; no branch-specific Worker is created.
+- Production-service branch-preview setting is not freshly verified. A previous run observed an extra non-production branch-preview build under the existing `recruitos` service. Do not push the candidate chain until the owner confirms that service's Preview Builds are disabled; keep the existing `recruitos-platform-preview` as the only approved Preview target.
 - Build command: `npm ci && npm test && npm run lint && npm run build`.
 - Build image: Node.js `22.23.4`, npm `10.9.2`.
 - Deploy command: `npx --yes wrangler@4.169.0 deploy --config wrangler.preview.jsonc`.
@@ -43,7 +42,7 @@ The existing Cloudflare Workers Builds trigger is attached to the existing Previ
 - Documentation-only paths are excluded from build triggers.
 - Existing build trigger and account were reused; no new Worker, trigger, token or paid plan was created.
 
-Successful build: `8a698ef2-36ed-4bcb-96f5-af7a85ce1594`, source commit `79355a9a7f57fce052edfee05803bafc600b1846`.
+Last recorded successful build: `893a12c9-5def-44d1-8e19-370ea30b8e88`, source commit `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d`, version `de8f171b-b8b4-40ea-9da5-54a8da236e6f`. This deployment record was not freshly verified in the current run. The candidate chain ending at `c716b7a` has not been built or deployed.
 
 | Build stage | Verified result |
 |---|---|
@@ -87,40 +86,46 @@ The binding inventory was inspected before identifying these missing values. Do 
 
 ## Worker parity and safety gates
 
-Current route inventory: 43 Node method/path combinations, classified as:
+Current Node route inventory remains 43 method/path combinations, classified as:
 - 33 fully functional native Worker parity registrations.
 - 2 edge-only local-Ollama compatibility handlers that fail closed because local Ollama cannot run in Cloudflare.
-- 6 source-implemented but feature-gated routes/mutations, including the Cashfree webhook.
-- 1 partially implemented route.
-- 1 missing native implementation: `POST /api/backup/restore`.
+- 7 source-implemented but feature-gated routes/mutations, including the Cashfree webhook and backup restore.
+- 1 partially implemented Node route: `POST /api/billing/subscription`.
+- 0 missing source implementations. The backup restore and Cashfree verify handlers are present in the unintegrated candidate chain, but their database/Preview acceptance gates remain open.
 
-The signed owner-only `GET /api/backup` export is native and opt-in. Native restore remains withheld: the legacy Node restore performs multiple store writes with best-effort compensation, while Worker exports use a tenant-bound signed v2 envelope. A safe restore needs a single tenant-locked database transaction, AI-ledger idempotent merge, private-file upload compensation and ambiguous-write recovery. Do not enable restore or apply its migration until disposable Preview backup/restore and rollback tests pass.
+The signed owner-only `GET /api/backup` export is native and opt-in. The `POST /api/backup/restore` handler is source-implemented in the canonical branch, and the SQL syntax/billing-preservation correction is in the unintegrated candidate chain. Restore remains disabled: a safe restore needs a single tenant-locked transaction, AI-ledger idempotent merge, private-file upload compensation and ambiguous-write recovery. Do not apply the migration or enable restore until disposable Preview backup/restore and rollback tests pass.
 
-Cashfree webhook source handling is signed, tenant-resolved from the persisted order, amount/provider-order bound and idempotent. It remains disabled until disposable PostgreSQL validation and signed Cashfree sandbox E2E pass. Never send real payment/webhook activity.
+Cashfree webhook source handling is signed, tenant-resolved from the persisted order, amount/provider-order bound and idempotent. Candidate `c716b7a` adds a separate owner-only `POST /api/billing/cashfree/verify` endpoint using the official sandbox Get Payments for an Order API; it validates tenant, INR amount/currency, captured SUCCESS, and idempotently persists the result. Both routes remain disabled until disposable PostgreSQL validation and signed Cashfree sandbox E2E pass. The UI refuses checkout while plans are draft-only and no published `planVersionId` is returned. Never send real payment/webhook activity.
 
 Demo fixes already present in source: report `NaN` formatting, scheduled-interview date/status normalization, dashboard activity deduplication, interview requirement association, Draft invoice empty-state handling and vendor-count consistency. Document writes have private-file compensation and ambiguous-write recovery; live Preview Storage acceptance remains pending.
 
 ## What is and is not verified
 
-Verified:
-- Canonical Cloudflare Workers Build and complete frontend/Worker deployment to the existing Preview Worker.
-- Active Preview version 5 and 100% deployment allocation via Cloudflare API.
+Previously verified (not freshly revalidated in this run):
+- Cloudflare Workers Build and complete frontend/Worker deployment to the existing stable Preview Worker.
+- Last recorded Preview version `de8f171b-b8b4-40ea-9da5-54a8da236e6f` and deployment ID `aae6c968-569c-45d1-bdcd-6d8ce3e4090a`.
 - ASSETS binding and uploaded frontend files.
-- Preview/Production tenant references are valid and distinct.
-- Full repository test command: 870/870 passed.
-- Lint and Vite build completed.
+- Preview/Production tenant references were valid and distinct.
+- Full repository test command: 870/870 passed on deployed source commit `79355a9a7f57fce052edfee05803bafc600b1846`, not on the candidate chain.
+- Lint and Vite build completed for that earlier deployed source.
+
+Verified in the current run against unintegrated candidate source (no deployment):
+- Cashfree verification handler executed in an isolated V8 harness: success, cross-tenant denial, pending, amount mismatch, multiple-success conflict, already-paid recovery without provider credentials, provider failure, database failure, invalid client fields, unauthenticated and cross-origin cases.
+- Provider lookup used the fixed `https://sandbox.cashfree.com/pg/orders/{order_id}/payments` endpoint with a mocked fetch; invalid order ID and malformed response rejected before any payment state mutation.
+- Route registry recognized POST verify, rejected GET and kept the route disabled unless the explicit sandbox flag/bindings were supplied.
 
 Not yet verified:
 - External HTTP response for homepage, `/api/health`, `/api/edge-health` or `/api/edge-config-health`. The execution environment's web and container egress could not resolve/access the Preview hostname; no HTTP response was obtained.
 - Login, two-tenant data isolation, CRM CRUD, document Storage, imports/exports, Cashfree sandbox, or frontend E2E. Preview Supabase and encryption credentials are not configured.
 - PostgreSQL migration replay, RLS, backup restore or rollback. No migration was applied and no shared database was modified.
+- Candidate Billing.jsx Vite/JSX build and the full repository test/lint/build suite. The candidate chain has not been built or deployed.
 
 ## Production and Render safeguards
 
 - Production Worker `recruitos`: untouched.
 - Production database and RLS: untouched; no migrations or customer-data copies.
 - DNS and traffic: untouched.
-- Render standby `recruitos-api` (`srv-dbuut5jl550s73bocf9g`): freshly verified active/not suspended, Free plan, `main`, one instance, auto-deploy off, maintenance off; latest deployment `dep-dc09s6l6e07s73c4e5pg` remains Live. No service settings or deployments were changed.
+- Render standby `recruitos-api` (`srv-dbuut5jl550s73bocf9g`): last reported active/not suspended, Free plan, `main`, one instance, auto-deploy off, maintenance off; not freshly reverified in this run. No service settings or deployments were changed.
 - GitHub Actions: no dispatch, retry or rerun.
 - No real payment/webhook, no paid plan, no new spend.
 
