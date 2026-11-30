@@ -39,7 +39,7 @@ function_state as (
     case when p.oid is null then false else has_function_privilege('service_role', p.oid, 'EXECUTE') end as service_execute,
     case when p.oid is null then false else has_function_privilege('anon', p.oid, 'EXECUTE') end as anon_execute,
     case when p.oid is null then false else has_function_privilege('authenticated', p.oid, 'EXECUTE') end as auth_execute,
-    case when p.oid is null then false else pg_catalog.position('recruitos_assert_subscription_owner' in pg_catalog.pg_get_functiondef(p.oid)) > 0 end as owner_guarded
+    case when p.oid is null then false else pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'recruitos_assert_subscription_owner') > 0 end as owner_guarded
   from expected_functions e
   left join pg_catalog.pg_namespace n on n.nspname = 'public'
   left join pg_catalog.pg_proc p on p.proname = e.object_name and p.pronamespace = n.oid
