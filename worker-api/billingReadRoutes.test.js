@@ -5,6 +5,7 @@ import { handleBillingReadRoute } from './billingReadRoutes.js';
 const owner = { id: '11111111-1111-4111-8111-111111111111', email: 'owner@example.test', active: true, isOwner: true };
 const member = { id: '22222222-2222-4222-8222-222222222222', email: 'member@example.test', active: true, isOwner: false };
 const planVersionId = '323e4567-e89b-42d3-a456-426614174000';
+const invoiceId = '66666666-6666-4666-8666-666666666666';
 const ledger = [
   { id: '33333333-3333-4333-8333-333333333333', type: 'included_grant', bucket: 'included', creditsDelta: 50, month: '2026-11', idempotencyKey: 'grant:2026-11', createdAt: '2026-11-01T00:00:00Z', expiresAt: '2026-12-01T00:00:00Z' },
   { id: '44444444-4444-4444-8444-444444444444', type: 'usage', bucket: 'included', creditsDelta: -3, month: '2026-11', idempotencyKey: 'usage:1', task: 'cv', createdAt: '2026-11-29T00:00:00Z' },
@@ -36,7 +37,7 @@ const defaultProjection = () => ({
 const draftCatalogue = () => ({ available: true, draft: true, version: 0, publicPlans: [] });
 
 function harness({
-  actor = member, session: sessionOverride, settings: settingsOverride,
+  actor = member, session: sessionOverride, settings: settingsOverride, billingRegistry: billingRegistryOverride,
   billingProjection = defaultProjection(), catalogue = draftCatalogue(),
   ownerAssertion = async () => ({ allowed: true }), omitOwnerAssertion = false,
   failProjection = false, failCatalogue = false, failExpiry = false,
@@ -48,7 +49,7 @@ function harness({
   const calls = {
     storeReads: [], sessionReads: 0, ledgerReads: 0, ownerAssertions: [],
     billingProjectionReads: [], catalogueReads: [], expiryReconciliations: 0,
-    trialStarts: [], freeSwitches: [], adjustments: [],
+    trialStarts: [], freeSwitches: [], adjustments: [], invoiceListReads: [], invoiceDetails: [], paymentReads: [], refundReads: [],
   };
   const stores = {
     async readStore(key) {
@@ -103,8 +104,55 @@ function harness({
       return { duplicate: false, entry: { id: '55555555-5555-4555-8555-555555555555', ...input } };
     },
   };
+  const billingRegistry = billingRegistryOverride || {
+    async listInvoices({ limit }) {
+      calls.invoiceListReads.push(limit);
+      return { invoices: [{
+        tenant_id: '99999999-9999-4999-8999-999999999999',
+        id: invoiceId, invoice_number: 'INV-2026-001', plan_code: 'agency', plan_version: 1,
+        billing_period_start: '2026-12-01', billing_period_end: '2026-12-31', currency: 'INR',
+        subtotal_paise: 10000, gst_amount_paise: 1800, total_amount_paise: 11800,
+        issued_at: '2026-12-01T10:00:00.000Z', due_at: '2026-12-15T10:00:00.000Z',
+        invoice_snapshot: { billTo: { legalName: 'Example Customer' }, lineItems: [{ description: 'Agency plan' }] },
+        registered_by: owner.id, registered_at: '2026-12-01T10:00:00.000Z',
+      }], truncated: false };
+    },
+    async getInvoice({ invoiceId: requested }) {
+      calls.invoiceDetails.push(requested);
+      return {
+        tenant_id: '99999999-9999-4999-8999-999999999999',
+        id: requested, invoice_number: 'INV-2026-001', plan_code: 'agency', plan_version: 1,
+        billing_period_start: '2026-12-01', billing_period_end: '2026-12-31', currency: 'INR',
+        subtotal_paise: 10000, gst_amount_paise: 1800, total_amount_paise: 11800,
+        issued_at: '2026-12-01T10:00:00.000Z', due_at: '2026-12-15T10:00:00.000Z',
+        invoice_snapshot: { billTo: { legalName: 'Example Customer' }, lineItems: [{ description: 'Agency plan' }] },
+        registered_by: owner.id, registered_at: '2026-12-01T10:00:00.000Z',
+      };
+    },
+    async listInvoicePayments({ invoiceId: requested, limit }) {
+      calls.paymentReads.push({ invoiceId: requested, limit });
+      return { payments: [{
+        tenant_id: '99999999-9999-4999-8999-999999999999', invoice_id: requested,
+        payment_reference: 'cf-payment-private', provider_order_reference: 'cf-order-private',
+        provider_code: 'cashfree', currency: 'INR', paid_amount_paise: 11800,
+        gst_amount_paise: 1800, paid_at: '2026-12-01T10:05:00.000Z',
+        verified_by: owner.id, verification_reference: 'private-verification', registered_at: '2026-12-01T10:05:00.000Z',
+      }], truncated: false };
+    },
+    async listInvoiceRefundEvents({ invoiceId: requested, limit }) {
+      calls.refundReads.push({ invoiceId: requested, limit });
+      return { events: [{
+        tenant_id: '99999999-9999-4999-8999-999999999999', invoice_id: requested,
+        payment_reference: 'cf-payment-private', refund_id: '77777777-7777-4777-8777-777777777777',
+        sequence_no: 1, event_type: 'refund_requested', amount_paise: 11800, currency: 'INR',
+        actor_id: owner.id, idempotency_key: 'private-key', provider_refund_id: null,
+        provider_idempotency_key: null, reason: 'Customer request', credit_note_reference: null,
+        created_at: '2026-12-01T10:06:00.000Z',
+      }], truncated: false };
+    },
+  };
   const provider = { ready: true, mode: 'sandbox' };
-  return { stores, sessions, aiCredits, provider, writes, calls };
+  return { stores, sessions, aiCredits, billingRegistry, provider, writes, calls };
 }
 
 function request(path, method = 'GET', origin = 'https://recruitos.example') {
@@ -361,4 +409,59 @@ test('AI credit adjustment returns a retry-safe conflict when the atomic reposit
   }), h);
   assert.equal(response.status, 409);
   assert.equal((await response.json()).code, 'AI_CREDIT_ADJUSTMENT_UNAVAILABLE');
+});
+
+
+test('issued invoice list is owner-only, bounded and omits tenant and registrar identifiers', async () => {
+  const memberHarness = harness();
+  const denied = await handleBillingReadRoute(request('/api/billing/invoices'), memberHarness);
+  assert.equal(denied.status, 403);
+  assert.equal(memberHarness.calls.invoiceListReads.length, 0);
+
+  const h = harness({ actor: owner });
+  const response = await handleBillingReadRoute(request('/api/billing/invoices?limit=20'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.invoices[0].invoiceNumber, 'INV-2026-001');
+  assert.equal(body.invoices[0].totalAmountPaise, 11800);
+  assert.equal(Object.hasOwn(body.invoices[0], 'tenant_id'), false);
+  assert.equal(Object.hasOwn(body.invoices[0], 'registered_by'), false);
+  assert.deepEqual(h.calls.invoiceListReads, [20]);
+});
+
+test('invoice detail returns safe payment and refund projections without provider references or actor IDs', async () => {
+  const h = harness({ actor: owner });
+  const response = await handleBillingReadRoute(request('/api/billing/invoices/' + invoiceId), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.invoice.id, invoiceId);
+  assert.equal(body.payments[0].providerCode, 'cashfree');
+  assert.equal(body.payments[0].paidAmountPaise, 11800);
+  assert.equal(Object.hasOwn(body.payments[0], 'payment_reference'), false);
+  assert.equal(Object.hasOwn(body.payments[0], 'verified_by'), false);
+  assert.equal(body.refunds[0].eventType, 'refund_requested');
+  assert.equal(body.refunds[0].amountPaise, 11800);
+  assert.equal(Object.hasOwn(body.refunds[0], 'actor_id'), false);
+  assert.equal(Object.hasOwn(body.refunds[0], 'provider_refund_id'), false);
+  assert.deepEqual(h.calls.invoiceDetails, [invoiceId]);
+  assert.deepEqual(h.calls.paymentReads, [{ invoiceId, limit: 100 }]);
+  assert.deepEqual(h.calls.refundReads, [{ invoiceId, limit: 200 }]);
+});
+
+test('invoice details fail closed when the registry is unavailable or the path is malformed', async () => {
+  const h = harness({ actor: owner, billingRegistry: null });
+  const unavailable = await handleBillingReadRoute(request('/api/billing/invoices'), h);
+  assert.equal(unavailable.status, 503);
+  const malformed = await handleBillingReadRoute(request('/api/billing/invoices/not-a-uuid'), h);
+  assert.equal(malformed.status, 404);
+});
+
+test('billing entitlements use their own scoped settings snapshot and remain readable', async () => {
+  const h = harness();
+  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.plan.id, 'free');
+  assert.equal(body.usage.seats, 2);
+  assert.equal(h.calls.storeReads.includes('settings'), true);
 });
