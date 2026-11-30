@@ -1,66 +1,76 @@
 # RecruitOS Continuous Execution Handoff
 
-Last verified: 2026-11-30 18:24 IST (Asia/Kolkata)
+Last verified: 2026-11-30 21:20 IST (Asia/Kolkata)
 Scope: RecruitOS only
 Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
 PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
-PR head at start of this run: `41c9a595ff0a56481dfa99281d6e93249ec5b715`
-Latest head after this run: `866ed05af94a2d786088254cb8876e09e94d1dd8`
+PR head at start of this run: `982bc8fb1680f34a09163ca3f307b0b8445dd812`
+Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33187248713fb13dac979`
 
 ## Verified state
 
-- PR #282 remains open and Draft. GitHub currently reports `mergeable: true`, but do not mark ready until every acceptance gate passes. Issue #281 remains open.
-- Follow-on core-module regression PR [#285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) is open and Draft on `codex/core-reporting-regressions-20261130`, based on the same canonical base; head `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`.
-- Existing intake supports PDF, DOCX, RTF and UTF-8 TXT CV extraction; CSV and XLSX bulk import; editable review/mapping; row validation; duplicate checks; active recruiter/vendor assignment checks; explicit confirmation; private CV linking; and partial-failure reporting.
-- `src/candidateBulkImport.js` still explicitly rejects legacy binary BIFF8 `.xls` with a conversion message. Do not describe `.xls` as supported.
+- PR #282 remains open. Keep it Draft; do not mark ready or close Issue #281 until every parser, test, build, lint and isolated Preview acceptance gate passes.
+- Follow-on core-module regression PR [#285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) remains open and Draft on `codex/core-reporting-regressions-20261130`; last verified head `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`.
+- Existing intake supports PDF, DOCX, RTF and UTF-8 TXT CV extraction; CSV and XLSX bulk import; editable review/mapping; row validation; existing/in-upload duplicate checks; active recruiter/vendor assignment checks; explicit confirmation; private CV linking; and partial-failure reporting.
+- `src/candidateBulkImport.js` still explicitly rejects legacy binary BIFF8 `.xls` with a conversion message. Do not describe binary `.xls` as supported.
 - `package.json` still has no Excel/BIFF parser dependency. `worker-api/dataMigrationFormats.js` handles XLSX ZIP/XML, not BIFF8.
-- `server/candidateIntake.test.js` still contains the regression test expecting legacy binary XLS rejection.
-- Branch-scoped Cloudflare Preview build and deployment succeeded for commit `41c9a595` on 2026-11-30 at 12:10 UTC. Preview URL: `https://codex-candidate-intake-cv-bulk-281-recruitos.recruitos-app.workers.dev`. This does not establish database isolation: Preview and Production share Supabase, so no write-capable E2E or data mutation was performed.
+- Candidate Intake keeps consent at Not captured and retains the existing review/confirmation, tenant, ownership, private-file and partial-failure behavior.
+- Branch-scoped Cloudflare Preview build/deployment succeeded for commit `41c9a595` on 2026-11-30 at 12:10 UTC. Preview URL: `https://codex-candidate-intake-cv-bulk-281-recruitos.recruitos-app.workers.dev`. This does not establish database isolation: Preview and Production share Supabase, so no write-capable E2E or data mutation was performed.
 - No isolated Preview Supabase database has been proven. No migrations, RLS changes, shared Supabase writes, Production changes, DNS, credentials, Render or paid resources were touched.
 
-## BIFF8 parser evaluation
+## BIFF8 parser evaluation and source/security decision
 
-- `tabularjs@2.2.0` is a plausible candidate: MIT license, release dated 2026-10-29, advertised BIFF8 `.xls` support, 540 automated tests, and documented CFB allocation/sector-chain protections. Its documentation also says truncated `.xls` input may return the portion that was readable. RecruitOS must independently reject incomplete/partial workbooks. The exact parser source/artifact could not be downloaded and audited in this environment, so it is not approved or installed.
-- SheetJS Community Edition `0.20.3` is Apache-2.0; its official docs identify the CDN tarball as authoritative and recommend vendoring. The public npm `xlsx` package is stale at `0.18.5`. The exact official tarball/source could not be fetched and integrity-pinned here, so it is not approved or installed. Do not use `xlsx@0.18.5`, republished forks, or runtime CDN imports.
-- Source-level audit remains a hard gate: inspect CFB FAT/DIFAT/MiniFAT chain bounds and cycle detection, BIFF record lengths/EOF handling, allocation behavior, and partial/truncated-file behavior before integration.
+- Exact upstream source revision inspected: [TabularJS commit `9df4cda6933f8f98f28ac471246e127577a6d5d9`](https://github.com/jspreadsheet/tabularjs/commit/9df4cda6933f8f98f28ac471246e127577a6d5d9). Its package metadata declares `tabularjs@2.2.0`, MIT, with runtime dependencies `@lemonadejs/html-to-json` and `jszip`; optional `chardet` and `iconv-lite`.
+- **Decision: NO-GO for direct TabularJS 2.2.0 use on untrusted candidate uploads.** The package advertises BIFF8 support and 540 tests, but source inspection found concrete fail-open and denial-of-service behaviors incompatible with RecruitOS's all-or-nothing import contract.
+- `src/utils/cfb.js` `buildMiniFAT` follows an untrusted header-declared MiniFAT sector count without a visited-sector set or physical-sector bound. A cyclic chain can repeat reads for a very large declared count.
+- `src/utils/cfb.js` `buildPaths` recursively follows child/left/right directory links without a visited-node set. Multi-node directory cycles can recurse until stack exhaustion.
+- `readSector` zero-pads a partial final sector and `readChain` returns a readable prefix when a later sector is missing. Upstream `test/cfb-limits.test.js` explicitly expects a truncated Workbook chain to return partial bytes without throwing.
+- `src/parser/xls.js` `parseBIFFRecords` stops at a record whose declared length exceeds remaining bytes and returns the parsed prefix. It does not require exact stream consumption or balanced BOF/EOF substreams. `parseSST` catches truncation and returns strings parsed before the failure.
+- Full findings and exact source links: [Candidate BIFF8 parser security review](https://github.com/recruitosapp-collab/RecruitOS/blob/codex/candidate-intake-cv-bulk-281/docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md).
+- No parser dependency was installed and no runtime import was added. Do not use stale public npm `xlsx@0.18.5`, republished forks or runtime CDN imports. SheetJS CE remains unevaluated at exact source/artifact level.
+- The no-go decision is deliberate: a strict RecruitOS preflight or a different fully audited parser is required before any binary `.xls` input can be accepted.
 
-## Fixtures added
+## Fixtures and guarded behavior
 
-- `server/fixtures/candidate-intake-biff8-fixtures.js`: compressed synthetic valid BIFF8 workbook plus malformed CFB MiniFAT self-loop and malformed BIFF BOF length fixtures.
-- `server/candidateBiff8Fixtures.test.js`: three fixture-integrity tests; they validate the fixture structure only and do not claim a production parser has passed the files.
-- `server/fixtures/CANDIDATE_INTAKE_BIFF8.md`: generation provenance, hashes, parser evaluation and acceptance gates.
-- Positive workbook was generated with LibreOffice 25.2.3.2, round-tripped to XLSX, and read back with openpyxl as two synthetic candidate rows.
-- Malformed CFB fixture points MiniFAT entry 0 back to itself. LibreOffice recovered it as an empty sheet; the importer must reject it rather than accept an empty/partial result. Malformed BIFF fixture sets the first BOF record length to `0xffff`, beyond the 2,165-byte Workbook stream.
-- Focused isolated Node fixture-integrity harness: 3/3 passed. This was not a full repository `npm test`, build or lint run.
+- `server/fixtures/candidate-intake-biff8-fixtures.js`: compressed synthetic valid BIFF8 workbook plus malformed CFB MiniFAT self-loop and malformed BIFF BOF-length fixtures.
+- `server/candidateBiff8Fixtures.test.js`: three fixture-integrity tests. These validate fixture structure only; they do not claim a production parser passed the files.
+- `server/fixtures/CANDIDATE_INTAKE_BIFF8.md`: fixture generation provenance, hashes and acceptance gates.
+- Positive workbook was generated with LibreOffice 25.2.3.2, round-tripped to XLSX and read back with openpyxl as two synthetic candidate rows.
+- Malformed CFB fixture points MiniFAT entry 0 back to itself. LibreOffice recovered it as an empty sheet; RecruitOS must reject it rather than accept an empty/partial result. Malformed BIFF fixture sets the first BOF record length to `0xffff`, beyond the 2,165-byte Workbook stream.
+- New `server/candidateBiff8Unsupported.test.js` keeps the valid BIFF8 fixture and both malformed binary fixtures explicitly rejected by the current unsupported-`.xls` path until a hardened parser is approved. These are guard tests, not parser-success tests.
+- Earlier focused isolated Node fixture-integrity harness: 3/3 passed. This run did not execute the new test file or full repository test runner.
 
 ## Known core-module defect audit
 
 - Document saving: the client uses `POST /api/documents`; Worker route configuration allows POST and `worker-api/documentRoutes.js` persists private metadata with rollback. `worker-api/documentRoutes.test.js` already covers encrypted upload, failed persistence cleanup and lost-response commit. Runtime verification remains pending; no code change was justified from source inspection alone.
-- Collections invoice selection: `WorkspaceModules.jsx` already renders an invoice dropdown and only offers `Sent`, `Partially Paid` or `Overdue` invoices. Draft invoices are intentionally not collectible until approved and sent. The earlier demo invoice was Draft, so its absence was expected; verify with an issued invoice rather than weakening the billing rule.
+- Collections invoice selection: `WorkspaceModules.jsx` already renders an invoice dropdown and only offers `Sent`, `Partially Paid` or `Overdue` invoices. Draft invoices are intentionally not collectible until approved and sent. The earlier demo invoice was Draft, so its absence was expected; do not weaken this billing rule.
 - Interview-to-requirement linking: `Interviews.jsx` already has a Requirement selector bound to `requirementId`, populated from active requirements. Runtime verification remains pending.
-- Reporting: follow-on PR #285 extracts `calculateAverageTimeToHire` into `src/reportMetrics.js`, uses validated UTC calendar-day arithmetic, and returns a null average for missing/unlinked/invalid/negative dates. `scheduledInterviewsInPeriod` now excludes undated scheduled rows. The existing `dedupeRecentActivities` helper is covered by a dedicated regression suite in PR #285. Focused Node tests: 11/11 passed across interview filtering, dashboard activity de-duplication and average time-to-hire, including invalid-createdAt fallback.
+- Reporting: follow-on PR #285 extracts `calculateAverageTimeToHire` into `src/reportMetrics.js`, uses validated UTC calendar-day arithmetic, and returns a null average for missing/unlinked/invalid/negative dates. `scheduledInterviewsInPeriod` excludes undated scheduled rows. The existing `dedupeRecentActivities` helper is covered by a dedicated regression suite in PR #285. Previous focused Node tests: 11/11 passed across interview filtering, dashboard activity de-duplication and average time-to-hire, including invalid-createdAt fallback.
 - Duplicate dashboard activity: `App.jsx` applies `dedupeRecentActivities` before rendering; PR #285 adds tests for exact duplicate removal, invalid timestamps, ordering and limits.
-- Vendors sidebar badge: `App.jsx` already derives the badge from `(workspaceData.Vendors || []).length`, not a stale hard-coded count.
+- Vendors sidebar badge: `App.jsx` derives the badge from `(workspaceData.Vendors || []).length`, not a stale hard-coded count.
 
-## Work performed this run
+## Work performed in this run
 
-- Re-inspected Issue #281, PR #282, its head/base, current parser, package manifest, intake tests and existing core-module implementations.
-- Reviewed current parser candidates from their published documentation/changelog and license metadata. No parser was selected because the exact source/artifact could not be audited and run locally.
-- Generated one positive BIFF8/CFB fixture and two malformed fixtures; added their integrity tests and provenance documentation.
-- Updated this handoff with exact PR head, Preview deployment evidence, parser findings, tests and remaining gates.
-- Created independent PR #285 for reporting/dashboard regression coverage; extracted and tested average time-to-hire date arithmetic, excluded undated scheduled interviews, and added duplicate activity tests. Local focused Node harness passed 10/10 tests.
-- No parser dependency, application import path, Worker entrypoint, database migration, RLS, or deployment configuration was changed.
-- GitHub Actions were not manually rerun to conserve quota. On PR #282 head `866ed05`, runs #805 (RecruitOS CI) and #1404 (Quality checks) failed before job steps (`steps=null`, `logs_url=null`); earlier #803/#1402 did the same. On PR #285 head `0fdf388`, runs #804 and #1403 failed the same way. These runs provide no source-test result. Full `npm test`, `npm run build` and `npm run lint` remain unverified on both latest heads.
+- Re-inspected Issue #281, PR #282, PR #285, the current handoff, Candidate Intake source/tests, parser package metadata and fixture source.
+- Audited exact TabularJS 2.2.0 source at commit `9df4cda6933f8f98f28ac471246e127577a6d5d9`, including CFB traversal, BIFF record framing, SST truncation handling and upstream truncated-chain tests. Recorded the no-go decision in `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md`.
+- Added `server/candidateBiff8Unsupported.test.js` to assert that the positive BIFF8 fixture and both malformed binary fixtures remain rejected until a hardened parser is approved.
+- Commits on the Candidate Intake branch in this run:
+  - `62a88d3845fee720bbbaa4b658fa108f82742a67` — document BIFF8 parser source/security review and no-go decision.
+  - `ed2de0f7cd061a5be2d33187248713fb13dac979` — add binary XLS unsupported guard tests for all three fixtures.
+- Attempted `git ls-remote` for the RecruitOS branch; the local environment could not resolve `github.com`. No local repository checkout or dependencies were available, so the new test file, full `npm test`, build and lint were not executed in this run.
+- No GitHub Actions were manually rerun to conserve quota. The latest previously observed PR #282 runs #806 (RecruitOS CI) and #1405 (Quality checks) failed before job steps (`steps=null`, `logs_url=null`); they provide no source-test result. PR #285 runs #804 and #1403 had the same pre-step failure. Full `npm test`, `npm run build` and `npm run lint` remain unverified on the current heads.
+- No parser dependency, application import path, Worker entrypoint, database migration, RLS or deployment configuration was changed.
 
 ## Next concrete actions
 
-1. Obtain the exact TabularJS 2.2.0 source/artifact and complete the CFB/BIFF security review; if source access or completeness guarantees are inadequate, evaluate a vendored SheetJS CE 0.20.3 artifact with verified SHA-512 instead.
-2. Integrate only after source review. Keep 10 MiB file limit and add bounded sheet/row/column/cell/record counts, reject CFB cycles, out-of-range sectors, malformed record lengths and missing EOF, and reject partial/truncated workbooks.
-3. Add parser tests using all three fixtures: valid fixture yields exactly two preview rows; both malformed fixtures reject before staging. Preserve review/confirmation, duplicate checks, ownership, tenant boundaries, private CV linking and partial-failure reporting. Keep `.xls` rejection until these tests pass.
-4. Run focused Candidate Intake tests and full `npm test`, build and lint locally if the repository can be obtained; do not spend Actions quota on blind retries.
-5. Review PR #285 after CI infrastructure is available; it remains Draft until full checks complete. Keep Collections limited to issued invoices; verify document/interview workflows only in an isolated test environment.
+1. Implement or evaluate a strict CFB/BIFF preflight inside RecruitOS before any third-party parser is invoked. It must reject cycles, out-of-range sectors, malformed directory graphs, truncated chains, incomplete BIFF records/SST and missing or unbalanced EOF markers.
+2. Bound workbook size (10 MiB), physical sectors, sheet count, rows, columns, cells and BIFF record count before untrusted coordinates can drive allocations.
+3. Only after source review and preflight tests, run the positive fixture through the actual parser and require exactly two preview rows; malformed CFB and BIFF fixtures must reject before staging. Add truncated-chain and directory-cycle fixtures.
+4. Preserve explicit review/confirmation, duplicate detection, recruiter/vendor ownership, tenant boundaries, private CV linking and partial-failure reporting. Keep `.xls` rejection until all parser gates pass.
+5. Run focused Candidate Intake tests, then full `npm test`, `npm run build` and `npm run lint` locally when a checkout is available. Do not spend Actions quota on blind retries.
+6. Keep PR #285 Draft until full checks complete. Verify document/interview workflows only in an isolated environment; keep Collections limited to issued invoices.
 
 ## Safety gates
 
