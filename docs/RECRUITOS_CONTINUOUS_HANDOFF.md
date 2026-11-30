@@ -177,3 +177,35 @@ Parent: PR #293 head `9a89195a7f6a0d357433ae99474c4fec6afd0a5a`; this successor 
 2. Reconcile invoice creation and verified Cashfree payment registration to the immutable invoice registry without allowing client-supplied amounts or payment claims.
 3. Verify Cashfree refund event schema from official documentation before designing a separate webhook-only refund reconciliation RPC.
 4. Continue Node/Ollama reservation, CV/matching, voice/video interview consent and DPDP retention after the billing ledger/refund contracts are validated.
+
+
+## Node/Ollama durable AI credit reservations — current billing chain (2026-12-01)
+
+Current branch: `codex/node-ai-credit-reservations-current-billing-registry-20261201-r1`
+
+Parent: PR #294 head `6ec1a1e69db53757f7242618708b67b0683ad213`. This is a selective port of PR #257's Node reservation work; the older PR's migrations were not copied because the canonical billing chain already contains the later reservation and FIFO migrations.
+
+### Implemented
+
+- Node cloud-backed AI generation now uses the existing `recruitos_ai_credit_reserve` and `recruitos_ai_credit_settle_reservation` RPC pair through a tenant-pinned reservation client.
+- The configured tenant is captured once from `RECRUITOS_TENANT_ID`; every cloud-backed process, including non-production Preview/staging, must provide an explicit valid UUID. Only local-file development may use the fixture tenant.
+- The authenticated actor must be a UUID before the reservation RPC is called.
+- Matching `Idempotency-Key` header and body keys are enforced. Conflicting values reject before model execution; duplicate in-flight or terminal generations return HTTP 409 before a second Ollama call.
+- Reservation is created before the local Ollama provider call, successful output is returned only after durable settlement, and provider/generation failure releases the same reservation.
+- Explicit unlimited entitlement `null` is preserved. Current FIFO reservation buckets `included`, `purchased`, `admin` and `unmetered` are accepted.
+- The retired post-generation-only `recruitos_ai_credit_record_usage` cloud path is removed from the Node flow.
+- Added focused reservation-client, cloud-tenant-binding, tenant-configuration and route-order regression tests plus the Node reservation lifecycle guide.
+
+### Validation and safety
+
+- The existing canonical migrations `20261129190000` (reservation RPCs), `20261129191000` (ledger semantics) and `20261129197000` (FIFO allocations) are reused; no duplicate migration was added.
+- Source-contract checks are performed after the branch is written. No local RecruitOS checkout is mounted here, so actual Node tests, Vite build and oxlint cannot be executed in this run.
+- No migration was applied. No Production or shared-Preview data was read, copied or mutated. No Ollama/Gemini request, Cashfree request/payment, deployment, secret change, DNS change or paid resource was used.
+- Cloud-backed Node startup now fails closed when `RECRUITOS_TENANT_ID` is missing or invalid. Configure a distinct, verified tenant UUID for each isolated Node process before any deployment.
+
+### Next
+
+1. Execute `node --test server/aiCreditReservationClient.test.js server/aiCreditCloudIntegration.test.js server/tenantIsolation.test.js server/cloudStoreTenantBinding.test.js` in a complete local checkout.
+2. Run the full Node test suite, Vite build and oxlint, then replay the existing reservation/FIFO migrations in disposable PostgreSQL with concurrent-generation and two-tenant checks.
+3. Continue AI CV analysis/matching and voice/video interview consent/retention only after the billing reservation and refund contracts are validated. Cashfree refund webhook remains blocked pending the exact official provider payload, status, signature and replay contract.
+4. Keep all Node, Worker and billing flags disabled until isolated database and release gates are evidenced.
