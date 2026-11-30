@@ -35,7 +35,7 @@ function monthlyAiUsageFromLedger(ledger, month) {
   return { month, creditsUsed, byTask, updatedAt: entries.at(-1)?.createdAt || null };
 }
 
-async function authenticate(request, { sessions, stores, now, ownerOnly = false }) {
+async function authenticate(request, { sessions, stores, aiCredits, now, ownerOnly = false }) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
   const session = await sessions.get(token);
@@ -51,6 +51,20 @@ async function authenticate(request, { sessions, stores, now, ownerOnly = false 
   }
   if (ownerOnly && !(actor.isOwner === true || actor.isOwner === 'true')) {
     return { response: json({ error: 'Only the workspace owner can manage billing.' }, 403) };
+  }
+  if (ownerOnly) {
+    if (typeof aiCredits?.assertOwner !== 'function') {
+      return { response: json({ error: 'Current workspace owner membership could not be verified.', code: 'BILLING_OWNER_ASSERTION_UNAVAILABLE' }, 503) };
+    }
+    try {
+      await aiCredits.assertOwner({ actorId: actor.id });
+    } catch (error) {
+      const status = [401, 403].includes(Number(error?.status)) ? 403 : 503;
+      return { response: json({
+        error: status === 403 ? 'Current workspace owner membership is required.' : 'Current workspace owner membership could not be verified.',
+        code: status === 403 ? 'BILLING_OWNER_REQUIRED' : 'BILLING_OWNER_ASSERTION_UNAVAILABLE',
+      }, status) };
+    }
   }
   return { actor, users };
 }
@@ -82,7 +96,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
 
   const ownerOnly = url.pathname !== ENTITLEMENTS_PATH;
   try {
-    const auth = await authenticate(request, { sessions, stores, now, ownerOnly });
+    const auth = await authenticate(request, { sessions, stores, aiCredits, now, ownerOnly });
     if (auth.response) return auth.response;
 
     if (subscriptionMutationRequest) {
@@ -254,12 +268,19 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       }
 
       const { plan, entitlements } = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
+      const catalogueState = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
+      const publicPlans = getPublicDraftPlans();
       return json({
         subscription,
         plan: { id: plan.id, name: plan.name },
         entitlements,
-        publicPlans: getPublicDraftPlans(),
-        checkoutAvailable: provider?.ready === true,
+        publicPlans,
+        catalogue: {
+          version: catalogueState.planCatalogueVersion,
+          draft: catalogueState.isDraftCatalogue,
+          publicPlans,
+        },
+        checkoutAvailable: provider?.ready === true && catalogueState.isDraftCatalogue === false,
         checkoutMode: provider?.mode || null,
         billingInvoices: Array.isArray(responseBilling.invoices) ? responseBilling.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
