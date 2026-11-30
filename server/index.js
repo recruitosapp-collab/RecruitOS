@@ -1213,8 +1213,24 @@ const server = createServer(async (request, response) => {
           }
           return send(response, 503, { error: 'AI credit reservation was not accepted; generation was not started.', code: 'AI_CREDIT_RESERVATION_REJECTED' })
         }
+        const auditEntityType = task === 'match' ? 'AI candidate matching' : task === 'cv' ? 'AI candidate CV analysis' : 'AI draft'
+        const auditEntityId = task === 'match'
+          ? candidateProcessing?.requirementCode || candidateProcessing?.requirementId || task
+          : task === 'cv'
+            ? candidateProcessing?.candidateCode || candidateProcessing?.candidateId || task
+            : task
+        const auditFields = ['task', 'model', 'local_only', 'ai_credit']
+        if (candidateProcessing?.candidateCount) auditFields.push('candidate_count:' + candidateProcessing.candidateCount)
+        if (candidateProcessing) auditFields.push('candidate_ai_consent_verified')
         let creditCommitted = false
         try {
+          if (candidateProcessing) {
+            try {
+              await persistAuditEvents([auditEvent(actor, 'processing_started', auditEntityType, auditEntityId, auditFields)])
+            } catch {
+              return send(response, 503, { error: 'Candidate AI processing audit could not be recorded; the local model was not called.', code: 'AI_PROCESSING_AUDIT_UNAVAILABLE' })
+            }
+          }
           const modelListResponse = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
           if (!modelListResponse.ok) return send(response, 503, { error: 'Local AI service is not responding. Start Ollama on this device.' })
           const modelList = await modelListResponse.json()
@@ -1230,15 +1246,6 @@ const server = createServer(async (request, response) => {
           creditCommitted = true
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
-          const auditEntityType = task === 'match' ? 'AI candidate matching' : task === 'cv' ? 'AI candidate CV analysis' : 'AI draft'
-          const auditEntityId = task === 'match'
-            ? candidateProcessing?.requirementCode || candidateProcessing?.requirementId || task
-            : task === 'cv'
-              ? candidateProcessing?.candidateCode || candidateProcessing?.candidateId || task
-              : task
-          const auditFields = ['task', 'model', 'local_only', 'ai_credit']
-          if (candidateProcessing?.candidateCount) auditFields.push('candidate_count:' + candidateProcessing.candidateCount)
-          if (candidateProcessing) auditFields.push('candidate_ai_consent_verified')
           await persistAuditEvents([auditEvent(actor, 'generated', auditEntityType, auditEntityId, auditFields)]).catch(() => {})
           return send(response, 200, { content: String(result.message?.content || ''), model, task, generatedAt, aiCredit: { charged: usageCommit.duplicate ? 0 : 1, duplicate: usageCommit.duplicate, month: usageMonth } })
         } catch (error) {
