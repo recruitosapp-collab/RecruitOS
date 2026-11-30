@@ -198,3 +198,7 @@ A trusted database owner must independently verify and provision the business-ow
 4. Continue AI CV analysis/matching only after consent, server-side candidate/requirement binding, redaction and retention controls are complete.
 5. Design voice/video interview routes only with participant consent, recording access restrictions, retention and deletion controls.
 6. Complete disposable PostgreSQL replay/rollback, real Node tests, build/lint and isolated Preview acceptance before enabling any write-capable Worker route.
+
+## Migration version collision — release blocker resolved (2026-12-01)
+
+Repository inspection found two distinct migrations sharing version `20261130100000`: `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`. Supabase migration versions must be unique. The Preview owner-setup reconcile migration has been renamed to `20261130105000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, preserving its prior lexical order after the AI entitlement migration and before `20261130110000`. Its SQL body is unchanged; no migration was applied to Production or shared Preview. Before any apply, still verify remote migration history and run the full chain only in disposable PostgreSQL. Do not deploy until replay/rollback passes.
