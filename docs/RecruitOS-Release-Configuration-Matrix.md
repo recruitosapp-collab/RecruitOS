@@ -2,7 +2,7 @@
 
 Canonical source branch: `codex/recruitos-clean-consolidation-20261129` at `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d` (194 commits ahead of main, 0 behind at last branch read).  
 Production base: `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`.  
-Unintegrated candidate chain: `ec8d05bac027041dcc6dc2c74d9cdd663c8bf3cd` → `6ca0b7e3a677d936d5047864cd674fc20a1a94e9` → `c716b7a28a139d9643c94bef5cf998eb04fc8689`; these commits are not on the canonical branch and have not been deployed. `main` remains the sole Production branch.
+Unintegrated candidate chain: `ec8d05bac027041dcc6dc2c74d9cdd663c8bf3cd` → `6ca0b7e3a677d936d5047864cd674fc20a1a94e9` → `c716b7a28a139d9643c94bef5cf998eb04fc8689` → `6478863335037c9c8028fe0377c7d063cbc9d501` → `f5f25e4611281e7b6e78787d95640b1a74cda8bc`; these five commits are not on the canonical branch and have not been deployed. `main` remains the sole Production branch.
 
 ## Production vs Preview
 
@@ -22,7 +22,7 @@ Unintegrated candidate chain: `ec8d05bac027041dcc6dc2c74d9cdd663c8bf3cd` → `6c
 | Supabase / authentication | Production environment; untouched | Connected Supabase account exposes one RecruitOS project and zero development branches; no isolated Preview project/branch was found, so it was not used. No Preview URL or service-role secret configured; login and tenant-backed CRUD are not ready |
 | Documents / encryption | Production environment; untouched | Preview document encryption key and private-storage credentials absent |
 | Backup / restore | Existing Node path retained | Backup export/restore flags disabled; restore handler is source-implemented but its SQL correction is only in the unintegrated candidate chain. No PostgreSQL replay or rollback has passed. |
-| Billing / Cashfree | Existing Production path untouched | Billing and Cashfree flags disabled; no sandbox credentials configured. Candidate adds owner-only Cashfree sandbox payment verification and updates Billing UI, but no published `planVersionId` is exposed yet, so checkout remains disabled. |
+| Billing / Cashfree | Existing Production path untouched | Billing and Cashfree flags disabled; no sandbox credentials configured. Candidate adds owner-only Cashfree sandbox payment verification and updates Billing UI, but no published `planVersionId` is exposed yet, so checkout remains disabled. The payment response handler tolerates Cashfree's documented omission of `order_currency` while still requiring `payment_currency=INR` and exact stored amount matching. |
 | Gemini / local AI | Existing Production path untouched | Gemini and local-Ollama compatibility flags disabled |
 | Production DB / RLS | No change | No connection, migration, RLS change or data copy |
 
@@ -42,7 +42,7 @@ The existing Cloudflare Workers Builds trigger is attached to the existing Previ
 - Documentation-only paths are excluded from build triggers.
 - Existing build trigger and account were reused; no new Worker, trigger, token or paid plan was created.
 
-Last recorded successful build: `893a12c9-5def-44d1-8e19-370ea30b8e88`, source commit `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d`, version `de8f171b-b8b4-40ea-9da5-54a8da236e6f`. This deployment record was not freshly verified in the current run. The candidate chain ending at `c716b7a` has not been built or deployed.
+Last recorded successful build: `893a12c9-5def-44d1-8e19-370ea30b8e88`, source commit `c2d6260e7b4736c1b42d70c3b83d7dce49f33c1d`, version `de8f171b-b8b4-40ea-9da5-54a8da236e6f`. This deployment record was not freshly verified in the current run. The candidate chain ending at `f5f25e4` has not been built or deployed.
 
 | Build stage | Verified result |
 |---|---|
@@ -95,7 +95,7 @@ Current Node route inventory remains 43 method/path combinations, classified as:
 
 The signed owner-only `GET /api/backup` export is native and opt-in. The `POST /api/backup/restore` handler is source-implemented in the canonical branch, and the SQL syntax/billing-preservation correction is in the unintegrated candidate chain. Restore remains disabled: a safe restore needs a single tenant-locked transaction, AI-ledger idempotent merge, private-file upload compensation and ambiguous-write recovery. Do not apply the migration or enable restore until disposable Preview backup/restore and rollback tests pass.
 
-Cashfree webhook source handling is signed, tenant-resolved from the persisted order, amount/provider-order bound and idempotent. Candidate `c716b7a` adds a separate owner-only `POST /api/billing/cashfree/verify` endpoint using the official sandbox Get Payments for an Order API; it validates tenant, INR amount/currency, captured SUCCESS, and idempotently persists the result. Both routes remain disabled until disposable PostgreSQL validation and signed Cashfree sandbox E2E pass. The UI refuses checkout while plans are draft-only and no published `planVersionId` is returned. Never send real payment/webhook activity.
+Cashfree webhook source handling is signed, tenant-resolved from the persisted order, amount/provider-order bound and idempotent. Candidate `f5f25e4` adds a separate owner-only `POST /api/billing/cashfree/verify` endpoint using the official sandbox Get Payments for an Order API; it validates tenant, captured SUCCESS, payment currency, exact amount and any reported order currency, then idempotently persists the result. Both routes remain disabled until disposable PostgreSQL validation and signed Cashfree sandbox E2E pass. The UI refuses checkout while plans are draft-only and no published `planVersionId` is returned. Never send real payment/webhook activity.
 
 Demo fixes already present in source: report `NaN` formatting, scheduled-interview date/status normalization, dashboard activity deduplication, interview requirement association, Draft invoice empty-state handling and vendor-count consistency. Document writes have private-file compensation and ambiguous-write recovery; live Preview Storage acceptance remains pending.
 
@@ -110,9 +110,9 @@ Previously verified (not freshly revalidated in this run):
 - Lint and Vite build completed for that earlier deployed source.
 
 Verified in the current run against unintegrated candidate source (no deployment):
-- Cashfree verification handler executed in an isolated V8 harness: success, cross-tenant denial, pending, amount mismatch, multiple-success conflict, already-paid recovery without provider credentials, provider failure, database failure, invalid client fields, unauthenticated and cross-origin cases.
-- Provider lookup used the fixed `https://sandbox.cashfree.com/pg/orders/{order_id}/payments` endpoint with a mocked fetch; invalid order ID and malformed response rejected before any payment state mutation.
-- Route registry recognized POST verify, rejected GET and kept the route disabled unless the explicit sandbox flag/bindings were supplied.
+- Cashfree verification handler executed in an isolated V8 harness across 13 scenarios: captured success with the documented response shape (no `order_currency`), cross-tenant denial, pending, amount mismatch, multiple-success conflict, already-paid recovery without provider credentials, provider failure, database failure, invalid client fields, unauthenticated, cross-origin and explicit non-INR order-currency rejection.
+- Provider lookup used the fixed `https://sandbox.cashfree.com/pg/orders/{order_id}/payments` endpoint with mocked fetch; success, invalid order ID and malformed response cases were exercised without a real Cashfree request.
+- Route registry recognized POST verify, rejected GET and kept the route disabled unless the explicit Preview sandbox flag/bindings were supplied.
 
 Not yet verified:
 - External HTTP response for homepage, `/api/health`, `/api/edge-health` or `/api/edge-config-health`. The execution environment's web and container egress could not resolve/access the Preview hostname; no HTTP response was obtained.
