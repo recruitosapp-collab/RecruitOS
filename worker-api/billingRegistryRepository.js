@@ -224,8 +224,10 @@ export function createBillingRegistryRepository({
       throw error;
     }
     if (response.status === 204) return null;
-    if (Array.isArray(data) && data.length === 1) return data[0];
-    if (!data || typeof data !== 'object') throw new Error('RecruitOS billing registry RPC returned an invalid response.');
+    if (Array.isArray(data) && data.length === 1) data = data[0];
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('RecruitOS billing registry RPC returned an invalid response.');
+    }
     return data;
   }
 
@@ -234,7 +236,9 @@ export function createBillingRegistryRepository({
     url.searchParams.set('select', columns);
     url.searchParams.set('tenant_id', 'eq.' + tenant);
     for (const [key, value] of Object.entries(filters || {})) {
-      if (value !== null && value !== undefined) url.searchParams.set(key, 'eq.' + value);
+      if (value === null || value === undefined) continue;
+      if (key === 'order') url.searchParams.set('order', value);
+      else url.searchParams.set(key, 'eq.' + value);
     }
     url.searchParams.set('limit', String(limit + 1));
     const response = await fetchImpl(url, {
@@ -251,8 +255,11 @@ export function createBillingRegistryRepository({
     catch { throw new Error('RecruitOS billing registry read returned invalid JSON.'); }
     if (!Array.isArray(rows)) throw new Error('RecruitOS billing registry read returned an invalid row list.');
     for (const row of rows) {
-      if (String(row.tenant_id || '').toLowerCase() !== tenant) {
-        throw new Error('Billing registry returned a row outside the configured tenant.');
+      if (String(row.tenant_id || '').toLowerCase() !== tenant
+        || (filters?.id && String(row.id || '').toLowerCase() !== String(filters.id).toLowerCase())
+        || (filters?.invoice_id && String(row.invoice_id || '').toLowerCase() !== String(filters.invoice_id).toLowerCase())
+        || (filters?.payment_reference && row.payment_reference !== filters.payment_reference)) {
+        throw new Error('Billing registry returned a row outside the requested tenant or invoice/payment scope.');
       }
     }
     return { rows: rows.slice(0, limit), truncated: rows.length > limit };
