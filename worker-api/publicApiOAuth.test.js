@@ -89,7 +89,10 @@ test('OAuth client credentials exchange returns a short-lived hashed opaque bear
   assert.match(context.calls.issue.clientSecretHash, /^[0-9a-f]{64}$/);
   assert.equal(context.calls.issue.clientSecretHash.includes(clientSecret), false);
   assert.match(context.calls.issue.tokenSecretHash, /^[0-9a-f]{64}$/);
-  assert.equal(context.calls.issue.tokenSecretHash.includes(body.access_token.split('_').at(-1)), false);
+  // Base64url secrets may contain underscores; extract the complete secret after the fixed UUID segment.
+  const tokenSecret = body.access_token.match(/^ros_oauth_[0-9a-f-]{36}_([A-Za-z0-9_-]{43})$/)?.[1];
+  assert.ok(tokenSecret);
+  assert.equal(context.calls.issue.tokenSecretHash.includes(tokenSecret), false);
   assert.equal(context.calls.issue.environment, 'production');
   assert.equal(context.calls.issue.scopes[0], 'requirements:read');
 });

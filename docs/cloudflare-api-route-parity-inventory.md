@@ -141,7 +141,7 @@ The native POST /api/backup/restore handler accepts signed, tenant-bound v2 back
 
 Candidate commit `b946a13fb15d3240808882cd7b4e3fb777989458` adds `public.recruitos_published_plan_catalog(integer)`, a service-role-only RPC that returns the latest currently effective published version for each active plan. It does not seed prices or change RLS. The Worker tenant repository validates the response, and both `GET /api/billing/subscription` and `GET /api/billing/entitlements` now expose only published catalogue rows rather than draft price data. The Billing UI requires a positive price for the selected interval and a valid published plan version before checkout. This is an internal RPC/read-path improvement, not an additional Node method/path, so the 43-route count is unchanged.
 
-The candidate still has a subscription-source mismatch: Cashfree reconciliation updates `public.subscriptions`, while the current subscription GET path still relies on the workspace settings snapshot. Wire the owner-checked `recruitos_billing_read` projection into subscription GET before accepting a paid-checkout E2E result. Do not enable Cashfree until that read path and disposable Preview PostgreSQL tests pass.
+The subscription-source mismatch is corrected in the current candidate: subscription GET reconciles expiry and reads the owner-checked `recruitos_billing_read` projection, so successful Cashfree reconciliation is reflected from `public.subscriptions`. The billing flag remains disabled until disposable Preview PostgreSQL replay/rollback and isolated tenant E2E pass.
 
 
 ## Subscription projection integration (candidate, not deployed)
