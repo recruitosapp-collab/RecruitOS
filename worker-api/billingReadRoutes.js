@@ -83,7 +83,11 @@ function projectInvoice(row) {
   const subtotalPaise = Number(row.subtotal_paise);
   const gstAmountPaise = Number(row.gst_amount_paise);
   const totalAmountPaise = Number(row.total_amount_paise);
-  if (![subtotalPaise, gstAmountPaise, totalAmountPaise].every(Number.isSafeInteger)
+  const planVersion = Number(row.plan_version);
+  if (!/^[A-Za-z0-9][A-Za-z0-9/-]{0,79}$/.test(String(row.invoice_number || ''))
+    || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(String(row.plan_code || ''))
+    || !Number.isSafeInteger(planVersion) || planVersion < 1
+    || ![subtotalPaise, gstAmountPaise, totalAmountPaise].every(Number.isSafeInteger)
     || subtotalPaise < 0 || gstAmountPaise < 0 || totalAmountPaise !== subtotalPaise + gstAmountPaise) {
     throw new Error('Billing invoice amounts are invalid.');
   }
@@ -91,7 +95,7 @@ function projectInvoice(row) {
     id: row.id,
     invoiceNumber: row.invoice_number,
     planCode: row.plan_code,
-    planVersion: Number(row.plan_version),
+    planVersion,
     billingPeriodStart: row.billing_period_start,
     billingPeriodEnd: row.billing_period_end,
     currency: row.currency,
@@ -179,7 +183,8 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
         return json({ error: 'Issued invoice and payment registry is unavailable.', code: 'BILLING_REGISTRY_UNAVAILABLE' }, 503);
       }
       if (invoiceListRequest) {
-        const requestedLimit = Number(url.searchParams.get('limit'));
+        const rawLimit = url.searchParams.get('limit');
+        const requestedLimit = rawLimit === null ? 50 : Number(rawLimit);
         const limit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(100, requestedLimit)) : 50;
         const result = await billingRegistry.listInvoices({ limit });
         if (!Array.isArray(result?.invoices)) throw new Error('Billing invoice list is invalid.');
@@ -288,7 +293,8 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
     }
 
     if (url.pathname === AI_LEDGER_PATH) {
-      const requestedLimit = Number(url.searchParams.get('limit'));
+      const rawLimit = url.searchParams.get('limit');
+      const requestedLimit = rawLimit === null ? 50 : Number(rawLimit);
       const limit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(100, requestedLimit)) : 50;
       if (typeof aiCredits?.readBillingProjection !== 'function') {
         return json({ error: 'Durable billing read projection is not configured.', code: 'BILLING_READ_UNAVAILABLE' }, 503);
