@@ -1,7 +1,7 @@
 import { countActiveJobs, getFeatureAccess, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { getAiCreditLedgerBalances, normalizeAiCreditLedger } from '../server/aiCreditLedger.js';
 import { getAiUsageMonth } from '../server/aiCreditUsage.js';
-import { startTrial, subscriptionSummary } from '../server/subscriptionLifecycle.js';
+
 import { readJsonObject } from './readJsonBody.js';
 
 const ENTITLEMENTS_PATH = '/api/billing/entitlements';
@@ -106,68 +106,59 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const input = parsed.value;
-      if (Object.keys(input).some((key) => !['action', 'planId'].includes(key))) {
+      if (Object.keys(input).some((key) => !['action', 'planId', 'idempotencyKey'].includes(key))) {
         return json({ error: 'Unsupported subscription mutation fields.' }, 400);
       }
       const action = typeof input.action === 'string' ? input.action.trim() : '';
-      const settings = await stores.readStore('settings') ?? {};
-      const billing = settings.billing || {};
-      const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false };
-      let mutation;
-      if (action === 'start_trial') {
-        const planId = typeof input.planId === 'string' && input.planId.trim() ? input.planId.trim() : 'growth';
-        const trial = startTrial(current, planId, new Date(now()));
-        if (!trial.ok) return json(trial, 409);
-        mutation = { action: 'start_trial', planId, status: 201, auditAction: 'started', entityType: 'Subscription trial', entityId: planId, changedFields: ['status', 'planId', 'trialStartedAt', 'trialEndsAt'] };
-      } else if (action === 'switch_to_free' || (action === 'change_plan' && input.planId === 'free')) {
-        mutation = { action: 'switch_to_free', planId: null, status: 200, auditAction: 'changed', entityType: 'Subscription', entityId: 'workspace', changedFields: ['status', 'planId'] };
-      } else if (action === 'start_checkout') {
+      if (action === 'start_checkout') {
         return json({ error: 'Paid checkout must use the Cashfree sandbox checkout route.', code: 'CASHFREE_CHECKOUT_ROUTE_REQUIRED', checkoutRoute: '/api/billing/cashfree/checkout' }, 409);
-      } else if (action === 'verify_checkout' || action === 'change_plan') {
-        return json({ error: 'Paid plan activation requires a verified Cashfree payment.', code: 'CHECKOUT_REQUIRED' }, 409);
-      } else {
+      }
+      if (action === 'verify_checkout' || action === 'change_plan') {
+        if (action !== 'change_plan' || input.planId !== 'free') {
+          return json({ error: 'Paid plan activation requires a verified Cashfree payment.', code: 'CHECKOUT_REQUIRED' }, 409);
+        }
+      }
+      if (!['start_trial', 'switch_to_free', 'change_plan'].includes(action)) {
         return json({ error: 'Unsupported subscription action.' }, 400);
       }
-      if (typeof cryptoImpl?.randomUUID !== 'function') {
-        return json({ error: 'Subscription audit event creation is unavailable.', code: 'SUBSCRIPTION_AUDIT_UNAVAILABLE' }, 503);
+      const idempotencyKey = typeof input.idempotencyKey === 'string'
+        ? input.idempotencyKey.trim()
+        : String(request.headers.get('idempotency-key') || '').trim();
+      if (!/^[A-Za-z0-9._:-]{8,122}$/.test(idempotencyKey)) {
+        return json({ error: 'A stable subscription idempotency key is required.' }, 400);
       }
-      const at = new Date(now()).toISOString();
-      const auditEvent = {
-        id: cryptoImpl.randomUUID(),
-        actorId: auth.actor.id,
-        actorName: String(auth.actor.name || auth.actor.email || 'Workspace owner').slice(0, 100),
-        action: mutation.auditAction,
-        entityType: mutation.entityType,
-        entityId: mutation.entityId,
-        changedFields: mutation.changedFields,
-        at,
-      };
+      if (typeof aiCredits?.readPublishedPlanCatalogue !== 'function') {
+        return json({ error: 'Published plan catalogue persistence is not configured.', code: 'PLAN_CATALOGUE_UNAVAILABLE' }, 503);
+      }
+      const catalogue = await aiCredits.readPublishedPlanCatalogue({ actorId: auth.actor.id });
+      if (action === 'start_trial') {
+        const planId = typeof input.planId === 'string' && input.planId.trim() ? input.planId.trim() : '';
+        const plan = catalogue.publicPlans.find((item) => item.id === planId && item.signupEnabled === true
+          && Number.isSafeInteger(item.trialDays) && item.trialDays >= 1 && item.trialDays <= 30);
+        if (!plan) return json({ error: 'A published, signup-enabled trial plan is not available.', code: 'TRIAL_PLAN_NOT_PUBLISHED' }, 409);
+        if (typeof aiCredits.startTrial !== 'function') {
+          return json({ error: 'Durable subscription trial persistence is not configured.', code: 'SUBSCRIPTION_PERSISTENCE_UNAVAILABLE' }, 503);
+        }
+        try {
+          const result = await aiCredits.startTrial({ actorId: auth.actor.id, planVersionId: plan.versionId, idempotencyKey });
+          return json({ ok: true, duplicate: result.duplicate, subscription: { status: result.status, planVersionId: plan.versionId, trialEndsAt: result.trialEndsAt, revision: result.revision }, plan: { id: plan.id, name: plan.name } }, result.duplicate ? 200 : 201);
+        } catch (error) {
+          const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+          return json({ error: 'Subscription trial could not be persisted safely.', code: status === 409 ? 'SUBSCRIPTION_CONFLICT' : 'SUBSCRIPTION_UPDATE_UNAVAILABLE' }, status);
+        }
+      }
+      const freePlan = catalogue.publicPlans.find((item) => item.id === 'free'
+        && item.monthlyPricePaise === 0 && item.annualPricePaise === 0);
+      if (!freePlan) return json({ error: 'A published zero-price Free plan version is unavailable.', code: 'FREE_PLAN_NOT_PUBLISHED' }, 409);
+      if (typeof aiCredits.switchToFree !== 'function') {
+        return json({ error: 'Durable subscription persistence is not configured.', code: 'SUBSCRIPTION_PERSISTENCE_UNAVAILABLE' }, 503);
+      }
       try {
-        if (typeof stores.updateSubscriptionWithAudit !== 'function') {
-          return json({ error: 'Atomic owner-authorized subscription persistence is not configured.', code: 'SUBSCRIPTION_PERSISTENCE_UNAVAILABLE' }, 503);
-        }
-        const saved = await stores.updateSubscriptionWithAudit(mutation.action, mutation.planId, auditEvent);
-        if (!saved.saved) {
-          const code = saved.reason === 'trial_already_used' ? 'TRIAL_ALREADY_USED' : 'SUBSCRIPTION_CONFLICT';
-          return json({ ok: false, error: 'Subscription could not be updated because its current state changed.', code }, 409);
-        }
-        const updatedSettings = {
-          ...settings,
-          billing: { ...billing, subscription: saved.subscription, planId: saved.subscription.planId },
-        };
-        if (mutation.action === 'start_trial') {
-          const { plan, entitlements } = resolveWorkspaceEntitlements(updatedSettings, new Date(now()));
-          return json({
-            ok: true,
-            subscription: subscriptionSummary(saved.subscription, new Date(now())),
-            plan: { id: plan.id, name: plan.name },
-            entitlements,
-          }, 201);
-        }
-        return json({ ok: true, subscription: saved.subscription, plan: { id: 'free', name: 'Free' } });
+        const result = await aiCredits.switchToFree({ actorId: auth.actor.id, planVersionId: freePlan.versionId, idempotencyKey });
+        return json({ ok: true, duplicate: result.duplicate, subscription: { status: result.status, planVersionId: freePlan.versionId, revision: result.revision }, plan: { id: 'free', name: 'Free' } }, result.duplicate ? 200 : 200);
       } catch (error) {
         const status = [400, 401, 403, 404, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
-        return json({ error: 'Subscription could not be updated.', code: 'SUBSCRIPTION_UPDATE_UNAVAILABLE' }, status);
+        return json({ error: 'Free-plan transition could not be persisted safely.', code: status === 409 ? 'SUBSCRIPTION_CONFLICT' : 'SUBSCRIPTION_UPDATE_UNAVAILABLE' }, status);
       }
     }
 
@@ -193,98 +184,70 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
     }
 
     if (url.pathname === AI_LEDGER_PATH) {
-      const ledger = normalizeAiCreditLedger(await aiCredits.readLedger({ limit: 10_000 }));
-      const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
-      const entries = [...ledger].reverse().slice(0, limit);
+      const requestedLimit = Number(url.searchParams.get('limit'));
+      const limit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(100, requestedLimit)) : 50;
+      if (typeof aiCredits?.readBillingProjection !== 'function') {
+        return json({ error: 'Durable billing read projection is not configured.', code: 'BILLING_READ_UNAVAILABLE' }, 503);
+      }
+      const projection = await aiCredits.readBillingProjection({ actorId: auth.actor.id, limit });
       return json({
-        entries,
-        summary: getAiCreditLedgerBalances(ledger, { month: getAiUsageMonth(new Date(now())), at: new Date(now()) }),
-        totalEntries: ledger.length,
+        entries: projection.entries,
+        summary: projection.aiCredits,
+        totalEntries: projection.totalEntries,
       });
     }
 
-    const settings = await stores.readStore('settings') ?? {};
-    const billing = settings.billing || {};
     if (url.pathname === SUBSCRIPTION_PATH) {
-      const current = billing.subscription || { status: 'free', planId: billing.planId || 'free', trialUsed: false };
-      let subscription = subscriptionSummary(current, new Date(now()));
-      let responseSettings = settings;
-      let responseBilling = billing;
-
-      if (subscription.trialExpired && billing.subscription) {
-        if (typeof cryptoImpl?.randomUUID !== 'function' || typeof stores.updateSubscriptionWithAudit !== 'function') {
-          return json({
-            error: 'Expired trial could not be persisted safely.',
-            code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
-          }, 503);
-        }
-        const auditEvent = {
-          id: cryptoImpl.randomUUID(),
-          actorId: auth.actor.id,
-          actorName: String(auth.actor.name || auth.actor.email || 'Workspace owner').slice(0, 100),
-          action: 'expired',
-          entityType: 'Subscription',
-          entityId: 'workspace',
-          changedFields: ['status', 'planId'],
-          at: new Date(now()).toISOString(),
-        };
-        let saved;
-        try {
-          saved = await stores.updateSubscriptionWithAudit('expire_trial', null, auditEvent);
-        } catch {
-          return json({
-            error: 'Expired trial could not be persisted safely.',
-            code: 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE',
-          }, 503);
-        }
-        if (saved?.saved === true) {
-          if (!saved.subscription || saved.subscription.status !== 'expired' || saved.subscription.planId !== 'free'
-            || saved.subscription.currentPeriodEnd !== saved.subscription.trialEndsAt) {
-            return json({
-              error: 'Expired trial persistence returned an unexpected result.',
-              code: 'SUBSCRIPTION_EXPIRY_RESULT_INVALID',
-            }, 503);
-          }
-          responseSettings = {
-            ...settings,
-            billing: { ...billing, subscription: saved.subscription, planId: 'free' },
-          };
-          responseBilling = responseSettings.billing;
-        } else {
-          // Another request may have won the expiry race. Re-read the committed
-          // tenant snapshot rather than reporting an unpersisted expiry as done.
-          responseSettings = await stores.readStore('settings') ?? {};
-          responseBilling = responseSettings.billing || {};
-          const latest = responseBilling.subscription || {
-            status: 'free',
-            planId: responseBilling.planId || 'free',
-            trialUsed: false,
-          };
-          subscription = subscriptionSummary(latest, new Date(now()));
-          if (subscription.trialExpired) {
-            return json({
-              error: 'Expired trial persistence conflicted with a newer workspace update.',
-              code: 'SUBSCRIPTION_EXPIRY_CONFLICT',
-            }, 409);
-          }
-        }
+      if (typeof aiCredits?.reconcileSubscriptionExpiry !== 'function'
+        || typeof aiCredits?.readBillingProjection !== 'function'
+        || typeof aiCredits?.readPublishedPlanCatalogue !== 'function') {
+        return json({ error: 'Durable subscription and plan-catalogue reads are not configured.', code: 'BILLING_READ_UNAVAILABLE' }, 503);
       }
-
-      const { plan, entitlements, planCatalogueVersion, isDraftCatalogue } = resolveWorkspaceEntitlements(responseSettings, new Date(now()));
-      const publicPlans = getPublicDraftPlans();
+      await aiCredits.reconcileSubscriptionExpiry();
+      const projection = await aiCredits.readBillingProjection({ actorId: auth.actor.id, limit: 50 });
+      const catalogue = await aiCredits.readPublishedPlanCatalogue({ actorId: auth.actor.id });
+      const rawSubscription = projection.subscription
+        ? { ...projection.subscription, planId: projection.plan?.id || 'free' }
+        : { status: 'free', planId: 'free', trialUsed: false };
+      const trialEndsAt = rawSubscription.trialEndsAt || null;
+      const trialExpired = rawSubscription.status === 'trialing' && trialEndsAt
+        && Date.parse(trialEndsAt) <= now();
+      const subscriptionStatus = trialExpired ? 'expired' : rawSubscription.status;
+      const subscriptionPlanId = ['free', 'expired', 'cancelled'].includes(subscriptionStatus) ? 'free' : rawSubscription.planId;
+      const daysRemaining = subscriptionStatus === 'trialing' && trialEndsAt
+        ? Math.max(0, Math.ceil((Date.parse(trialEndsAt) - now()) / 86_400_000))
+        : 0;
+      const subscription = {
+        ...rawSubscription,
+        status: subscriptionStatus,
+        planId: subscriptionPlanId,
+        daysRemaining,
+        trialExpired: Boolean(trialExpired),
+      };
+      const plan = subscriptionPlanId === 'free'
+        ? { id: 'free', name: 'Free', status: 'active' }
+        : { id: projection.plan.id, name: projection.plan.name, status: projection.plan.status };
+      // Invoices remain a read-only compatibility projection until the existing
+      // invoice/payment registry branch is reconciled onto this billing base.
+      const settings = await stores.readStore('settings') ?? {};
+      const billing = settings.billing || {};
+      const publicPlans = catalogue.publicPlans;
+      const hasPurchasablePlan = publicPlans.some((item) => item.signupEnabled === true
+        && ((item.monthlyPricePaise ?? 0) > 0 || (item.annualPricePaise ?? 0) > 0));
       return json({
         subscription,
-        plan: { id: plan.id, name: plan.name },
-        entitlements,
+        plan,
+        entitlements: projection.plan?.entitlements || {},
         publicPlans,
         catalogue: {
-          version: planCatalogueVersion,
-          draft: isDraftCatalogue,
+          version: catalogue.version,
+          draft: catalogue.draft,
           publicPlans,
+          proposedPlans: getPublicDraftPlans(),
         },
-        checkoutAvailable: provider?.ready === true && isDraftCatalogue === false,
+        checkoutAvailable: provider?.ready === true && catalogue.draft === false && hasPurchasablePlan,
         checkoutMode: provider?.mode || null,
-        billingInvoices: Array.isArray(responseBilling.invoices) ? responseBilling.invoices : [],
+        billingInvoices: Array.isArray(billing.invoices) ? billing.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
       });
     }
