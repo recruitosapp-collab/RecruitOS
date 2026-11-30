@@ -106,3 +106,12 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Latest review-branch test correction commit: `d15ef49bc61822e330649d372a02d9120e0f8b30`.
 - The review branch is intentionally not opened as a PR in this increment: canonical `ci.yml` and `quality.yml` both run on `pull_request`, while existing PR comments show that Cloudflare branch Preview deployments are also triggered under the `recruitos/production/previews` service. A branch-only commit avoids consuming Actions quota or creating another branch Preview before the deployment trigger is reviewed.
 - No local RecruitOS checkout or dependencies are available; this fixture run is not a full repository test. No SQL parser or disposable PostgreSQL replay was available.
+
+
+## Exact review-branch commits
+
+- Initial atomic source reconciliation: `acd3836d634820fcb4db4b09d36b6c262265eb6f`.
+- Migration ledger matrix: `0f0aa4b83da3cd23d249a3779a6f7cd2080dd721`.
+- Handoff link update: `d48bc3723f554c9237dd31dca1c0b64e377186c0`.
+- Corrected migration test regex: `d15ef49bc61822e330649d372a02d9120e0f8b30`.
+- Validation evidence update: `b0a153bc8a01a9791b57b6aef1d6f8dcac89c951`.
