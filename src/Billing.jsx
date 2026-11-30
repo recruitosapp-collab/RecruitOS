@@ -50,7 +50,7 @@ export default function Billing({ user }) {
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
     setData(result)
-    setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false)
+    setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false && result.checkoutMode === 'sandbox')
     return result
   }
 
