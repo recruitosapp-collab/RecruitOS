@@ -106,6 +106,15 @@ test('a stale owner snapshot cannot read billing after the database owner member
   assert.equal(h.calls.ledgerReads, 0);
 });
 
+test('owner-only billing reads reject an assertion result that does not explicitly allow access', async () => {
+  const h = harness({ actor: owner, ownerAssertion: async () => ({ allowed: false }) });
+  const response = await handleBillingReadRoute(request('/api/billing/ai-ledger'), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'BILLING_OWNER_REQUIRED');
+  assert.equal(h.calls.settingsReads, 0);
+  assert.equal(h.calls.ledgerReads, 0);
+});
+
 test('owner-only billing reads fail closed when the atomic owner assertion is unavailable', async () => {
   const h = harness({ actor: owner, omitOwnerAssertion: true });
   const response = await handleBillingReadRoute(request('/api/billing/subscription'), h);
