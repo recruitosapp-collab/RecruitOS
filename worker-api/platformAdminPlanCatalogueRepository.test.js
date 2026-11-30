@@ -56,7 +56,7 @@ test('plan draft repository rejects invalid values before a database request', a
     fetchImpl: async () => { called = true; return Response.json({}); },
   });
   await assert.rejects(() => repository.savePlanVersionDraft({
-    actorEmail, planId: 'Starter', displayName: 'Starter',
+    actorEmail, planId: 'starter!', displayName: 'Starter',
     monthlyPricePaise: 100, annualPricePaise: null, includedAiCredits: 100,
     enforcementEnabled: true, trialDays: 0, entitlements: { features: {}, limits: {} },
     isPublic: false, signupEnabled: false, reason: 'Draft reason', idempotencyKey,
