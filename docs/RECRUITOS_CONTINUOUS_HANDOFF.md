@@ -12,7 +12,7 @@ Latest head after this run: `6487330e229287195d4f14afcabbcc3d365d267d`
 ## Verified state
 
 - PR #282 remains open and Draft. GitHub currently reports `mergeable: true`, but do not mark ready until every acceptance gate passes. Issue #281 remains open.
-- Follow-on core-module regression PR [#285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) is open and Draft on `codex/core-reporting-regressions-20261130`, based on the same canonical base; head `b70aa3c124225fb8fc7de0d468a0fcf6274fd56d`.
+- Follow-on core-module regression PR [#285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) is open and Draft on `codex/core-reporting-regressions-20261130`, based on the same canonical base; head `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`.
 - Existing intake supports PDF, DOCX, RTF and UTF-8 TXT CV extraction; CSV and XLSX bulk import; editable review/mapping; row validation; duplicate checks; active recruiter/vendor assignment checks; explicit confirmation; private CV linking; and partial-failure reporting.
 - `src/candidateBulkImport.js` still explicitly rejects legacy binary BIFF8 `.xls` with a conversion message. Do not describe `.xls` as supported.
 - `package.json` still has no Excel/BIFF parser dependency. `worker-api/dataMigrationFormats.js` handles XLSX ZIP/XML, not BIFF8.
@@ -40,7 +40,7 @@ Latest head after this run: `6487330e229287195d4f14afcabbcc3d365d267d`
 - Document saving: the client uses `POST /api/documents`; Worker route configuration allows POST and `worker-api/documentRoutes.js` persists private metadata with rollback. `worker-api/documentRoutes.test.js` already covers encrypted upload, failed persistence cleanup and lost-response commit. Runtime verification remains pending; no code change was justified from source inspection alone.
 - Collections invoice selection: `WorkspaceModules.jsx` already renders an invoice dropdown and only offers `Sent`, `Partially Paid` or `Overdue` invoices. Draft invoices are intentionally not collectible until approved and sent. The earlier demo invoice was Draft, so its absence was expected; verify with an issued invoice rather than weakening the billing rule.
 - Interview-to-requirement linking: `Interviews.jsx` already has a Requirement selector bound to `requirementId`, populated from active requirements. Runtime verification remains pending.
-- Reporting: follow-on PR #285 extracts `calculateAverageTimeToHire` into `src/reportMetrics.js`, uses validated UTC calendar-day arithmetic, and returns a null average for missing/unlinked/invalid/negative dates. `scheduledInterviewsInPeriod` now excludes undated scheduled rows. The existing `dedupeRecentActivities` helper is covered by a dedicated regression suite in PR #285. Focused Node tests: 10/10 passed across interview filtering, dashboard activity de-duplication and average time-to-hire.
+- Reporting: follow-on PR #285 extracts `calculateAverageTimeToHire` into `src/reportMetrics.js`, uses validated UTC calendar-day arithmetic, and returns a null average for missing/unlinked/invalid/negative dates. `scheduledInterviewsInPeriod` now excludes undated scheduled rows. The existing `dedupeRecentActivities` helper is covered by a dedicated regression suite in PR #285. Focused Node tests: 11/11 passed across interview filtering, dashboard activity de-duplication and average time-to-hire, including invalid-createdAt fallback.
 - Duplicate dashboard activity: `App.jsx` applies `dedupeRecentActivities` before rendering; PR #285 adds tests for exact duplicate removal, invalid timestamps, ordering and limits.
 - Vendors sidebar badge: `App.jsx` already derives the badge from `(workspaceData.Vendors || []).length`, not a stale hard-coded count.
 
@@ -52,7 +52,7 @@ Latest head after this run: `6487330e229287195d4f14afcabbcc3d365d267d`
 - Updated this handoff with exact PR head, Preview deployment evidence, parser findings, tests and remaining gates.
 - Created independent PR #285 for reporting/dashboard regression coverage; extracted and tested average time-to-hire date arithmetic, excluded undated scheduled interviews, and added duplicate activity tests. Local focused Node harness passed 10/10 tests.
 - No parser dependency, application import path, Worker entrypoint, database migration, RLS, or deployment configuration was changed.
-- GitHub Actions were not manually rerun to conserve quota. Full `npm test`, `npm run build` and `npm run lint` remain unverified on the latest head.
+- GitHub Actions were not manually rerun to conserve quota. On PR #282 head `0bf61d2`, runs #803 (RecruitOS CI) and #1402 (Quality checks) failed before job steps (`steps=null`, `logs_url=null`). On PR #285 head `0fdf388`, runs #804 and #1403 failed the same way. These runs provide no source-test result. Full `npm test`, `npm run build` and `npm run lint` remain unverified on both latest heads.
 
 ## Next concrete actions
 
@@ -60,7 +60,7 @@ Latest head after this run: `6487330e229287195d4f14afcabbcc3d365d267d`
 2. Integrate only after source review. Keep 10 MiB file limit and add bounded sheet/row/column/cell/record counts, reject CFB cycles, out-of-range sectors, malformed record lengths and missing EOF, and reject partial/truncated workbooks.
 3. Add parser tests using all three fixtures: valid fixture yields exactly two preview rows; both malformed fixtures reject before staging. Preserve review/confirmation, duplicate checks, ownership, tenant boundaries, private CV linking and partial-failure reporting. Keep `.xls` rejection until these tests pass.
 4. Run focused Candidate Intake tests and full `npm test`, build and lint locally if the repository can be obtained; do not spend Actions quota on blind retries.
-5. Review PR #285 and its CI status before any merge decision; it remains Draft until checks complete. Keep Collections limited to issued invoices; verify document/interview workflows only in an isolated test environment.
+5. Review PR #285 after CI infrastructure is available; it remains Draft until full checks complete. Keep Collections limited to issued invoices; verify document/interview workflows only in an isolated test environment.
 
 ## Safety gates
 
