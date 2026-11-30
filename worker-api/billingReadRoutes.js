@@ -76,7 +76,7 @@ async function authenticate(request, { sessions, stores, aiCredits, now, ownerOn
  * Worker billing parity. Expired trials are persisted through the tenant-locked
  * owner RPC so the settings snapshot and audit event commit atomically.
  */
-export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, provider, cryptoImpl = globalThis.crypto, now = () => Date.now() } = {}) {
+export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, provider, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
   const origin = request.headers.get('origin');
   if (origin) {
