@@ -176,7 +176,7 @@ Latest source commit before PR creation: \`e5865f688240728b981a6b0943b1613a29598
 
 ### Verification and blockers
 
-- Focused static source-contract checks confirmed all four RPC names, route reservation, session actor binding, exact approval-term matching, one-use approval consumption, no seeded approvers/approval rows and UI publish gating.
+- Executed isolated V8 source-contract checks: route configuration 5/5 paths, Worker handler 8/8 scenarios, repository 7/7 checks, migration invariants 7/7 and UI source checks 5/5. JavaScript syntax parsing passed for routeConfig, platformAdminRoutes and platformAdminRepository (3/3). These are in-memory V8 checks, not the repository Node test runner.
 - Added 9 route tests, 6 repository tests, 4 migration invariant tests and 2 UI source tests. They are committed but have not been executed by Node's test runner in this run.
 - Full Node regression, Vite build, oxlint and PostgreSQL replay/rollback remain pending.
 - PR #287's Cloudflare bot previously reported a branch-scoped build/deployment success for commit \`5545566\` at 2026-11-30 16:36 UTC. Direct GET to the Preview health/config endpoints was inaccessible through the current web fetch path. No authenticated smoke test was performed.
