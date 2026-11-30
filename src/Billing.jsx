@@ -34,11 +34,14 @@ export default function Billing({ user }) {
   // Missing publication metadata is treated as draft. A checkout must never
   // be enabled from the legacy/static proposal catalogue.
   const showingDraftPlans = data?.catalogue?.draft !== false
-  const plans = Array.isArray(data?.catalogue?.publicPlans)
-    ? data.catalogue.publicPlans
+  const publishedPlans = Array.isArray(data?.catalogue?.publicPlans) ? data.catalogue.publicPlans : []
+  const proposedPlans = Array.isArray(data?.catalogue?.proposedPlans)
+    ? data.catalogue.proposedPlans
     : Array.isArray(data?.publicPlans) ? data.publicPlans : []
+  const plans = showingDraftPlans ? proposedPlans : publishedPlans
   const selectedPlan = plans.find((plan) => plan.id === planId)
   const subtotal = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
+  const selectedPlanCanCheckout = selectedPlan?.signupEnabled === true && Number.isFinite(subtotal) && subtotal > 0
   const gst = Math.round(subtotal * 0.18)
   const total = subtotal + gst
 
@@ -47,7 +50,7 @@ export default function Billing({ user }) {
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
     setData(result)
-    setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false)
+    setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false && result.checkoutMode === 'sandbox')
     return result
   }
 
@@ -58,7 +61,7 @@ export default function Billing({ user }) {
         const result = await response.json()
         if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
         setData(result)
-        setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false)
+        setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false && result.checkoutMode === 'sandbox')
       } catch (error) {
         setMessage(error.message)
       }
@@ -79,8 +82,8 @@ export default function Billing({ user }) {
   }, [returnOrderId])
 
   const startCheckout = async () => {
-    if (data?.catalogue?.draft !== false || !checkoutAvailable) {
-      setMessage('Paid checkout is unavailable until an approved plan version is published and Cashfree sandbox is configured.')
+    if (data?.catalogue?.draft !== false || !checkoutAvailable || !selectedPlanCanCheckout) {
+      setMessage('Paid checkout is unavailable until this plan version is published for signup and Cashfree sandbox is configured.')
       return
     }
     const planVersionId = selectedPlan?.versionId || selectedPlan?.planVersionId
@@ -157,9 +160,10 @@ export default function Billing({ user }) {
       <div className="billing-plans-grid">
         {!plans.length && <p className="muted-text">No plan catalogue is available yet. Checkout remains disabled.</p>}
         {plans.filter((plan) => plan.id !== 'free' && plan.id !== 'enterprise').map((plan) => {
-          const price = Number(interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr)
+          const rawPrice = interval === 'annual' ? plan.annualPriceInr : plan.monthlyPriceInr
+          const price = rawPrice == null ? null : Number(rawPrice)
           return <button type="button" className={`billing-plan-card ${plan.id === planId ? 'selected' : ''}`} key={plan.id} onClick={() => setPlanId(plan.id)}>
-            <strong>{plan.name}</strong><span className="billing-plan-price">{money(price)} <small>/ {interval === 'annual' ? 'year' : 'month'}</small></span>
+            <strong>{plan.name}</strong><span className="billing-plan-price">{price === null ? 'Contact sales' : money(price)} {price !== null && <small>/ {interval === 'annual' ? 'year' : 'month'}</small>}</span>
             <small>{plan.limits?.seats ?? 'Unlimited'} seats · {plan.limits?.activeJobs ?? 'Unlimited'} active jobs</small>
             <small>{Number(plan.includedAiCredits || 0).toLocaleString('en-IN')} AI credits / month</small>
           </button>
@@ -173,9 +177,11 @@ export default function Billing({ user }) {
       {!showingDraftPlans && <label className="billing-phone-label">Mobile number for payment
         <input inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="10-digit mobile number" />
       </label>}
-      <button className="primary-button" disabled={busy || showingDraftPlans || !checkoutAvailable} onClick={startCheckout}>{busy ? 'Please wait…' : showingDraftPlans ? 'Plan catalogue not published' : checkoutAvailable ? 'Proceed to secure payment' : 'Payments not configured yet'}</button>
+      <button className="primary-button" disabled={busy || showingDraftPlans || !checkoutAvailable || !selectedPlanCanCheckout} onClick={startCheckout}>{busy ? 'Please wait…' : showingDraftPlans ? 'Plan catalogue not published' : checkoutAvailable ? 'Proceed to secure payment' : 'Payments not configured yet'}</button>
       {!checkoutAvailable && <p className="muted-text">Checkout requires an approved published plan version and configured Cashfree sandbox credentials.</p>}
-      <p className="muted-text">Prices shown are proposals only. No payment can be initiated until an approved plan version is published and Cashfree sandbox is configured.</p>
+      <p className="muted-text">{showingDraftPlans
+        ? 'Prices shown are proposals only. No payment can be initiated until an approved immutable plan version is published.'
+        : 'Published plan terms come from immutable plan versions. Checkout is available only for signup-enabled plans when Cashfree sandbox is configured.'}</p>
       {new URLSearchParams(window.location.search).get('order_id') && <button className="secondary-button" disabled={busy} onClick={verifyAgain}>Refresh subscription status</button>}
     </section>
     {data?.billingInvoices?.length > 0 && <section className="panel">
