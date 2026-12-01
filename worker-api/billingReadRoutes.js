@@ -126,6 +126,35 @@ function projectPayment(row) {
   };
 }
 
+const REFUND_PROVIDER_STATUSES = new Set(['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANCELLED', 'ONHOLD', 'REJECTED']);
+const REFUND_PROVIDER_OUTCOMES = new Set(['pending', 'applied_success', 'applied_failure', 'duplicate', 'stale', 'conflict']);
+
+function projectRefundProviderEvent(row) {
+  const amountPaise = Number(row?.amountPaise);
+  if (!row || typeof row !== 'object' || Array.isArray(row)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(row.id || ''))
+    || row.eventKind !== 'refund_status'
+    || !REFUND_PROVIDER_STATUSES.has(row.providerStatus)
+    || !REFUND_PROVIDER_OUTCOMES.has(row.outcome)
+    || row.currency !== 'INR'
+    || !Number.isSafeInteger(amountPaise) || amountPaise < 1
+    || !Number.isFinite(Date.parse(row.eventTime))
+    || !Number.isFinite(Date.parse(row.receivedAt))) {
+    throw new Error('Cashfree refund provider event projection is invalid.');
+  }
+  return {
+    id: row.id,
+    eventKind: row.eventKind,
+    providerStatus: row.providerStatus,
+    amountPaise,
+    currency: row.currency,
+    eventTime: row.eventTime,
+    outcome: row.outcome,
+    receivedAt: row.receivedAt,
+    attentionRequired: row.outcome === 'conflict',
+  };
+}
+
 function projectRefundEvent(row) {
   const amountPaise = Number(row?.amount_paise);
   if (!REFUND_EVENT_TYPES.has(row?.event_type) || row.currency !== 'INR'
@@ -195,20 +224,27 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       const invoiceId = invoiceDetailMatch[1].toLowerCase();
       const invoice = await billingRegistry.getInvoice({ invoiceId });
       if (!invoice) return json({ error: 'Issued invoice was not found.' }, 404);
-      const [paymentResult, refundResult] = await Promise.all([
+      if (typeof billingRegistry?.listInvoiceRefundProviderEvents !== 'function') {
+        return json({ error: 'Cashfree refund evidence projection is unavailable.', code: 'BILLING_REFUND_EVIDENCE_UNAVAILABLE' }, 503);
+      }
+      const [paymentResult, refundResult, providerRefundResult] = await Promise.all([
         billingRegistry.listInvoicePayments({ invoiceId, limit: 100 }),
         billingRegistry.listInvoiceRefundEvents({ invoiceId, limit: 200 }),
+        billingRegistry.listInvoiceRefundProviderEvents({ invoiceId, actorId: auth.actor.id, limit: 100 }),
       ]);
-      if (!Array.isArray(paymentResult?.payments) || !Array.isArray(refundResult?.events)) {
+      if (!Array.isArray(paymentResult?.payments) || !Array.isArray(refundResult?.events)
+        || !Array.isArray(providerRefundResult?.events)) {
         throw new Error('Billing invoice detail projection is invalid.');
       }
       return json({
         invoice: projectInvoice(invoice),
         payments: paymentResult.payments.map(projectPayment),
         refunds: refundResult.events.map(projectRefundEvent),
+        providerRefundEvents: providerRefundResult.events.map(projectRefundProviderEvent),
         truncated: {
           payments: paymentResult.truncated === true,
           refunds: refundResult.truncated === true,
+          providerRefundEvents: providerRefundResult.truncated === true,
         },
       });
     }
