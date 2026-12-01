@@ -38,7 +38,7 @@ trigger_state as (
       select 1
       from pg_catalog.pg_trigger trigger_row
       join pg_catalog.pg_class table_row on table_row.oid = trigger_row.tgrelid
-      join pg_catalog.pg_namespace_row namespace_row on namespace_row.oid = table_row.relnamespace_row
+      join pg_catalog.pg_namespace namespace_row on namespace_row.oid = table_row.relnamespace
       where namespace_row.nspname = 'public'
         and table_row.relname = expected.table_name
         and trigger_row.tgname = expected.trigger_name
@@ -66,7 +66,7 @@ function_state as (
       ) > 0 as function_security_valid
   from expected_functions expected
   left join pg_catalog.pg_proc proc_row
-    on proc_row.oid = pg_catalog.to_regproc_row(expected.signature)
+    on proc_row.oid = pg_catalog.to_regprocedure(expected.signature)
 ),
 expected_rpcs(signature) as (
   values
@@ -89,7 +89,7 @@ rpc_state as (
       as service_role_only
   from expected_rpcs expected
   left join pg_catalog.pg_proc proc_row
-    on proc_row.oid = pg_catalog.to_regproc_row(expected.signature)
+    on proc_row.oid = pg_catalog.to_regprocedure(expected.signature)
 ),
 table_grants as (
   select pg_catalog.bool_and(
