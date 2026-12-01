@@ -165,11 +165,11 @@ function buildSstWorkbook(chunks, stringIndex = 0) {
   const globalBof = bof(0x0005)
   const sstRecords = chunks.map((chunk, index) => record(index === 0 ? 0x00fc : 0x003c, chunk))
   const boundsPayload = Buffer.alloc(9)
-  const boundsRecord = record(0x0085, boundsPayload)
   const globalEof = record(0x000a, Buffer.alloc(0))
-  const sheetOffset = globalBof.length + boundsRecord.length + sstRecords.reduce((sum, item) => sum + item.length, 0) + globalEof.length
+  const sheetOffset = globalBof.length + 13 + sstRecords.reduce((sum, item) => sum + item.length, 0) + globalEof.length
   boundsPayload.writeUInt32LE(sheetOffset, 0)
   boundsPayload[4] = 0; boundsPayload[5] = 0; boundsPayload[6] = 1; boundsPayload[7] = 0; boundsPayload[8] = 0x53
+  const boundsRecord = record(0x0085, boundsPayload)
   const globals = Buffer.concat([globalBof, boundsRecord, ...sstRecords, globalEof])
   const label = Buffer.alloc(10)
   label.writeUInt32LE(stringIndex, 6)
