@@ -104,7 +104,7 @@ test('refund request is owner-authorized, server-scoped and idempotent by refund
   assert.equal(response.status, 201);
   assert.equal(body.status, 'requested');
   assert.equal(body.refundId, refundId);
-  assert.deepEqual(h.calls.context, [{ actorId: ownerA.id, invoiceId }]);
+  assert.deepEqual(h.calls.context, [{ actorId: ownerA.id, invoiceId, requestedAmountPaise: 5000 }]);
   assert.equal(h.calls.writes[0].event.idempotencyKey, 'billing-refund:' + refundId + ':requested');
   assert.equal(h.calls.writes[0].event.actorId, ownerA.id);
   assert.equal(h.calls.provider.length, 0);
