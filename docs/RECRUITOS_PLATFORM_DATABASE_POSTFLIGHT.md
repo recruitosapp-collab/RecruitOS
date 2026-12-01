@@ -14,7 +14,7 @@ The query reads PostgreSQL catalogs and Storage bucket metadata only. It does no
 - Public SECURITY DEFINER functions: configured search path and EXECUTE privileges for the same roles.
 - Role-level RLS bypass and public/Storage schema CREATE/USAGE privileges.
 
-The repository test server/platformFoundationPostflightSql.test.js guards the query's read-only shape, catalog coverage, Storage policy/grant coverage, and the boundary that prevents reading Storage object rows.
+The repository test server/platformFoundationPostflightSql.test.js guards the query's read-only shape, catalog coverage, Storage policy/grant coverage, and the boundary that prevents reading Storage object rows. A focused Node.js v22.16.0 run against the exact committed SQL/test files in a temporary fixture passed 6/6; this is not a full repository test run.
 
 ## Live RecruitOS snapshot — 2026-12-01
 
