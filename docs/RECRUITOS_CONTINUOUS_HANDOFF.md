@@ -1,6 +1,6 @@
 # RecruitOS Continuous Handoff — Platform Foundation
 
-Last reviewed: 2026-12-01 12:05 IST
+Last reviewed: 2026-12-02 03:04 IST
 Repository: `recruitosapp-collab/RecruitOS`
 Workstream: Platform Foundation
 
@@ -776,3 +776,93 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Keep Production legacy fallback enabled until Worker API/adapter parity, existing-password authentication, two-tenant isolation, source/data reconciliation, private document encryption, backup/restore, and tested rollback are complete.
 - Do not remove or suspend Render services. No Production Worker settings, Supabase writes/migrations, DNS, secrets, provider calls or paid resources were changed.
 
+
+
+## Preserved Worker public-exposure audit and Cashfree function inventory — 2026-12-02 03:04 IST
+
+### Branch and repository state
+- Canonical `codex/recruitos-clean-consolidation-20261129` remains at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; no canonical ref update.
+- Foundation review branch: `codex/platform-foundation-storage-security-postflight-20261201`.
+- Before this increment, branch HEAD was `565d6c15b0eea713a6e99eb5ff7ba5490722e1cc`, 87 commits ahead and 0 behind canonical.
+- Implementation commit: `1673c57bd7cdfe17504b9f6777e019441b4b43f8`; this advances the branch to 88 ahead / 0 behind before this handoff checkpoint.
+- The branch remains a review branch without a new PR. No PRs were merged or closed, and no branches were deleted.
+
+### Fresh Cloudflare account inspection — read-only GET only
+The connected RecruitOS Cloudflare account currently lists exactly four Worker scripts:
+- `recruitos` — Production.
+- `recruitos-platform-preview` — stable Preview.
+- `recruitos-cutover-pr188-20261128-run11` — preserved cutover artifact.
+- `recruitos-cutover-staging-20261128-r11` — preserved staging artifact.
+
+Fresh subdomain and settings reads returned:
+
+| Worker | workers.dev | Version Preview URLs | Latest deployment | Latest version |
+|---|---:|---:|---|---|
+| `recruitos` | enabled | enabled | `4146ca2d-2405-4c8d-a228-719352364bbf` | `825ce64e-25af-46d6-b423-0546b0b0b0b8` |
+| `recruitos-platform-preview` | enabled | enabled | `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` | `73d019df-cc4e-4f6d-9c8c-82e3191fce39` |
+| `recruitos-cutover-pr188-20261128-run11` | enabled | disabled | `f62733b3-cf88-4ed1-8564-28141b098da7` | `1ea98a58-dc6f-4fa1-84eb-76a08961ab34` |
+| `recruitos-cutover-staging-20261128-r11` | enabled | disabled | `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c` | `17dc47a0-ef63-4de7-9c07-81658e0e1ad2` |
+
+Additional verified settings:
+- No custom route patterns were returned for these four Worker settings. The enabled workers.dev subdomain is a separate public hostname configuration.
+- Production `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; the Production legacy fallback remains enabled and is still a Render cutover gate.
+- Stable Preview has workers.dev and version Preview URLs enabled; auth, workspace and health route flags are true. Team, settings, document, Data Migration and Public API route flags are absent. Platform Admin, billing-read, backup, local-AI compatibility, Gemini and Cashfree are false. A separate AI-generation flag is false.
+- Stable Preview has no live `RECRUITOS_DEPLOYMENT_ENVIRONMENT` marker and no `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL` binding. Its Preview Supabase URL still points to `smabksaqfsnycavanyyv.supabase.co`, the same project as Production.
+- Both preserved artifacts have workers.dev enabled and version Preview URLs disabled. Both use a synthetic `.invalid` Supabase upstream.
+- The preserved cutover artifact has no enabled tenant-backed route flags in the observed binding set. The preserved staging artifact has auth, documents, settings, team and workspace route flags enabled.
+- Both preserved artifacts contain secret-named `plain_text` bindings for `SUPABASE_SECRET_KEY`, `RECRUITOS_SETUP_TOKEN` and `RECRUITOS_DOCUMENT_ENCRYPTION_KEY`. Their values were not recorded or copied.
+- No HTTP request was sent to the preserved workers.dev hostnames. Subdomain configuration is evidence of public-host enablement, not an HTTP smoke-test result.
+
+### New read-only audit warnings
+Updated `scripts/audit-cloudflare-worker-config.mjs` to emit separate warnings for each preserved Worker:
+- `preserved_worker_workers_dev_subdomain_enabled:<worker>`
+- `preserved_worker_version_preview_urls_enabled:<worker>`
+- `preserved_worker_synthetic_upstream:<worker>`
+- `preserved_worker_secret_binding_not_secret:<worker>:<binding>`
+- `preserved_worker_public_tenant_routes_enabled:<worker>`
+- The existing combined synthetic-upstream/plain-text-secret warning and enabled-route-family warning remain.
+
+These are audit warnings only. They do not change `previewSafe`, do not disable a Worker, and do not delete or repurpose any preserved artifact. The two preserved Workers remain quarantined pending code, binding, data and rollback review.
+
+### Fresh Supabase state and Cashfree catalog inventory — read-only
+- Supabase project inventory contains only RecruitOS project `smabksaqfsnycavanyyv`, status `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL 17.12.
+- Applied migration ledger remains 11 entries; development branches remain 0.
+- Current Supabase checks completed: 8 INFO findings for RLS-enabled public tables without policies and 3 INFO unused-index findings. No warning/critical finding was returned by this check.
+- A catalog-only query searched non-system schemas for Cashfree-named relations, constraints, indexes, triggers and policies, and inspected the two exact legacy function definitions. It returned only these two functions; no non-system relation, constraint, index, trigger or policy whose object name contains `cashfree` was found.
+- `public.recruitos_add_cashfree_pending_payment(uuid,jsonb)`: plpgsql/jsonb, SECURITY DEFINER, current `search_path=public`, EXECUTE denied to anon/authenticated and granted to service_role; current `pg_get_functiondef` MD5 `a7d39300ca9b465edc941f32792d5213`.
+- `public.recruitos_finalize_cashfree_payment(uuid,text,text,timestamptz,jsonb,jsonb)`: plpgsql/jsonb, SECURITY DEFINER, current `search_path=public`, EXECUTE denied to anon/authenticated and granted to service_role; current `pg_get_functiondef` MD5 `a64a0bc2f106ffdb48712ba652121f51`.
+- Both current function bodies operate on `public.workspace_stores` with `tenant_id = p_tenant_id`, `store_key = 'settings'` and `FOR UPDATE`. The first inserts an empty settings row if absent, validates/deduplicates pending orders and appends to `billing.pendingPayments`. The second marks a matching pending payment paid and updates the JSONB subscription, plan and invoice projections in that settings row.
+- This narrows the live-object evidence but does not recover the two original migration bodies or prove any other DDL/grants/comments that the migrations may have contained. Keep versions `20261125063529` and `20261125063811` unresolved. Do not reconstruct the original migrations from function bodies or hashes.
+- No application rows, payment records, workspace data, Storage objects or secrets were read. No SQL write, migration, grant, RLS, Worker setting, deployment, DNS or Render change occurred.
+
+### Current open PR/issue review
+- PR #306 — webhook-only terminal refund outcomes — open Draft.
+- PR #308 — manual-dispatchable disposable Billing PostgreSQL verification workflow — open Draft; it has not been merged or dispatched.
+- PR #288 — document persistence/encryption readiness — open Draft.
+- PR #282 — Candidate Intake — open Draft.
+- PR #307 — Billing projection fixes — open Draft.
+- Issue #281 — Candidate Intake acceptance — open.
+- No PR or issue state was changed. No GitHub Actions rerun/dispatch was initiated.
+
+### Changed files and validation boundary
+- `scripts/audit-cloudflare-worker-config.mjs`: preserved Worker exposure warnings.
+- `server/cloudflareWorkerConfigAudit.test.js`: fixtures now distinguish the preserved cutover and staging route states; tests cover workers.dev exposure, public tenant routes, version Preview URL warnings and secret-value non-disclosure.
+- `docs/RECRUITOS_CLOUDFLARE_CONFIGURATION_MATRIX.md`: fresh live Worker configuration and preserved artifact exposure observations.
+- `docs/RECRUITOS_MIGRATION_LEDGER_RECONCILIATION.md`: read-only Cashfree legacy function/object inventory and remaining source-recovery boundary.
+- Implementation commit: `1673c57bd7cdfe17504b9f6777e019441b4b43f8`.
+- Full repository tests, lint, Vite build, PostgreSQL replay and Worker HTTP E2E remain unrun. No GitHub Actions workflow was triggered.
+
+### Next actions
+1. Keep both preserved cutover/staging Workers quarantined; do not disable, delete or repurpose them without an approved rollback-preserving review.
+2. Keep stable Preview tenant-backed routes blocked until a genuinely separate Supabase project is available and the runtime/strict deployment gates pass.
+3. Recover the original Cashfree migrations or a complete independently verified migration artifact; do not reconstruct from current function definitions alone.
+4. Validate the complete migration chain in disposable PostgreSQL and prove rollback.
+5. Run PR #288 document-route tests, existing-password compatibility, two-tenant isolation, private document encryption, backup/restore and rollback in a full checkout/isolated environment.
+6. Keep Production legacy fallback and Render until all API parity and cutover gates pass.
+
+### Safety and spend
+- No Production/shared Supabase writes or migrations; no RLS/grant/Storage changes.
+- Cloudflare calls were GET-only. No Worker settings, secrets, routes, deployments, traffic allocations or DNS changed.
+- No Render changes, payment/refund/provider calls, customer-data access or paid resources.
+- No GitHub Actions reruns/dispatches.
+- New spend: **$0**.
