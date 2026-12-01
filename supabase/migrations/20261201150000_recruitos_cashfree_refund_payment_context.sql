@@ -131,6 +131,10 @@ begin
     and invoice.id = p_invoice_id
   for key share;
 
+  if not found then
+    return pg_catalog.jsonb_build_object('found', false, 'reason', 'invoice_not_found');
+  end if;
+
   if p_requested_amount_paise is not null and p_requested_amount_paise > v_payment.paid_amount_paise then
     return pg_catalog.jsonb_build_object(
       'found', true,
@@ -149,6 +153,12 @@ begin
     and order_intent.payment_id = v_payment.payment_reference
     and order_intent.status = 'paid'
   for key share;
+
+  if not found
+     or v_order.amount_paise is distinct from v_payment.paid_amount_paise
+     or v_order.gst_amount_paise is distinct from v_payment.gst_amount_paise then
+    return pg_catalog.jsonb_build_object('found', false, 'reason', 'payment_not_exactly_reconciled');
+  end if;
 
   select count(*)::integer
     into v_global_payment_count
