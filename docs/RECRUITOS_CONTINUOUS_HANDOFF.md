@@ -486,3 +486,15 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Source-contract assertions were inspected in this run; the committed Node test file has not been executed because there is no local RecruitOS checkout/dependency tree. No PostgreSQL parser/replay or rollback was available.
 - No Cashfree provider request, payment or refund was made. No route was added or enabled. No Worker deployment, SQL application, Production/shared-Preview DB change, secret/DNS change or paid resource.
 - Next: validate the migration in disposable PostgreSQL; then add a default-off sandbox refund initiation route that uses the approved payment-registry identity and same idempotency key across retries. Keep the route disabled until Preview database and tenant isolation are proven.
+
+
+### Refund dual-control validation evidence
+
+- Migration commit: `ca4c99ac3f092a3f7469abd531563f4c4aa5be7d`.
+- Regression test commit: `33e9ff46626171c25ff81dfcf1f008643b0932c2`.
+- Read-only postflight commit: `118e8f22c54426a4b7b1056073060d0202a58814`.
+- Refund documentation commit: `6c3eebb663e5cd4d2b5ec6dcc06fce8031676f33`.
+- Focused temporary Node harness: `node --check` passed and `node --test` executed 4 tests, 4 passed. The harness used temporary copies of the exact committed migration and test file; it is not a full repository checkout or PostgreSQL execution.
+- `package.json` confirms the new test is included by `node --test server/*.test.js worker.test.js worker-api/*.test.js`.
+- `wrangler.jsonc` was inspected on this branch: Public API, Data Migration, Gemini, Platform Admin, Billing Read and Cashfree route flags are all `false`.
+- No Actions rerun, PostgreSQL replay/rollback, Worker deployment, Preview request, provider request or payment was made. The final handoff-only commit uses `[skip ci]` to conserve Actions quota.
