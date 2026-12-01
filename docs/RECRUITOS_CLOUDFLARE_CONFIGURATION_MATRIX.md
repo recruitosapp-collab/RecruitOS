@@ -76,7 +76,7 @@ npm run worker:config-audit
 npm run worker:config-audit:strict
 ```
 
-Strict mode blocks stable Preview readiness if any tenant route is enabled or lacks an explicit false value, if version Preview URLs are enabled, if Preview and Production share a Supabase host, if tenant references are missing/mismatched, if legacy fallback is not disabled, if Production-only bindings appear in Preview, if secret-named bindings are not secret bindings, or if required health/origin/secret checks fail.
+Strict mode audits the exact 13 tenant-backed route flags defined by `worker-api/previewDiagnostics.js` and `wrangler.preview.jsonc`; it blocks stable Preview readiness if any route is enabled or lacks an explicit false value, if version Preview URLs are enabled, if Preview and Production share a Supabase host, if tenant references are missing/mismatched, if legacy fallback is not disabled, if Production-only bindings appear in Preview, if secret-named bindings are not secret bindings, or if required health/origin/secret checks fail.
 
 Preserved cutover Workers are reported as warnings; they are not deleted or mutated. Production version Preview URLs are reported as a warning and are not changed by this gate.
 
