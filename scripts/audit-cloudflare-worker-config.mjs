@@ -70,7 +70,7 @@ function validSupabaseHost(value) {
 
 function validSupabaseProjectRef(value) {
   const host = validSupabaseHost(value);
-  const match = host?.match(/^([a-z0-9]{20})\\.supabase\\.co$/);
+  const match = host?.match(/^([a-z0-9]{20})\.supabase\.co$/);
   return match?.[1] || null;
 }
 
