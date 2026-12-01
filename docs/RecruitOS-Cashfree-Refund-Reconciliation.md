@@ -129,7 +129,7 @@ The client cannot supply tenant, actor, payment reference, order reference, prov
 - Requires the service role and rechecks current tenant Owner membership.
 - Requires exactly one invoice payment that matches the immutable INR invoice, the paid Cashfree order intent, its tax snapshot and an applied signed `PAYMENT_SUCCESS` webhook.
 - Rejects cross-tenant ambiguity in both payment and merchant-order identities.
-- Enforces the six-calendar-month provider refund window using the verified payment registry's `paid_at` timestamp.
+- For a request action, checks the requested integer-paise amount against the verified paid amount before inserting the refund-account snapshot. Enforces the six-calendar-month provider refund window using the verified payment registry's `paid_at` timestamp.
 - Registers the immutable refund-account snapshot in the same database transaction; it does not contact Cashfree.
 
 The Worker calls the fixed sandbox provider only after an independent approval and a persisted `refund_submitted` event. A timeout leaves the append-only event pending; a retry must reuse the same refund UUID, merchant refund ID and provider idempotency key. Provider responses are checked against the approved order, payment, amount, currency and merchant refund ID. The route never marks a refund successful from the Create Refund response; the signed `REFUND_STATUS_WEBHOOK` reconciliation remains the only terminal settlement path.
