@@ -702,3 +702,12 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Strengthened the webhook source-contract check to require both `billing_refund_accounts` and `billing_payments` joins to match the submitted refund's tenant, in addition to exact order/payment/merchant-refund identifiers, ambiguity rejection and payload-hash replay key.
 - Added one focused Node regression test for the actor/tenant guard markers and cross-table tenant joins. This is read-only release verification; no runtime implementation changed.
 - In-tool source-contract checks passed for all expected owner/tenant markers and the no-DML query form. PostgreSQL execution remains pending.
+
+
+### Focused Node verification after tenant-scope assertions — 2026-12-02
+
+- Re-fetched the exact current workflow, SQL assertion and test snapshots after adding owner/tenant source contracts.
+- `node --check worker-api/billingPostgresVerificationWorkflow.test.js`: passed.
+- `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **10/10 passed** in an isolated Node.js 22.16.0 harness.
+- The tenth test checks the canonical owner guard for all three interactive refund RPCs, tenant-scoped invoice/payment/refund lookups and both tenant-equality joins in the signed refund webhook reconciliation function.
+- The previous GitHub CI runs #865/#1464 executed the preceding nine-test version and confirmed those nine tests passed; the new tenth tenant-scope test has not yet been run in GitHub Actions. The current PR head has no verified full-suite result.
