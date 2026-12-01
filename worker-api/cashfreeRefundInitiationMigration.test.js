@@ -24,6 +24,8 @@ test('Cashfree refund preparation requires one exact applied signed payment and 
 
 test('Cashfree refund preparation enforces six-month eligibility and creates only an immutable account snapshot', () => {
   assert.match(sql, /v_payment\.paid_at >= v_now - interval '6 months'/);
+  assert.match(sql, /p_requested_amount_paise > v_payment\.paid_amount_paise/);
+  assert.match(sql, /refund_amount_exceeds_payment/);
   assert.match(sql, /insert into public\.billing_refund_accounts/);
   assert.match(sql, /on conflict \(tenant_id, invoice_id, payment_reference\) do nothing/);
   assert.match(sql, /v_account\.paid_amount_paise is distinct from v_payment\.paid_amount_paise/);
