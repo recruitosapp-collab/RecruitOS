@@ -99,6 +99,12 @@ test('rejects malformed BIFF record lengths', () => {
 test('rejects over-limit files before parsing sectors', () => {
   assert.throws(() => preflightBiff8Workbook(valid, { maxFileBytes: 1024 }), /file size is outside/)
 })
+
+test('rejects unsupported CFB minor versions before reading allocation tables', () => {
+  const malformed = Buffer.from(valid)
+  malformed.writeUInt16LE(0x003d, 24)
+  assert.throws(() => preflightBiff8Workbook(malformed), /CFB minor version is unsupported/)
+})
 test('rejects a multi-node directory cycle without recursive traversal', () => {
   const malformed = Buffer.from(valid)
   const dir = malformed.subarray(1024, 1536)
