@@ -360,13 +360,17 @@ export function createBillingRegistryRepository({
       });
     },
 
-    async prepareCashfreeRefundContext({ actorId: rawActorId, invoiceId: rawInvoiceId } = {}) {
+    async prepareCashfreeRefundContext({ actorId: rawActorId, invoiceId: rawInvoiceId, requestedAmountPaise: rawRequestedAmountPaise = null } = {}) {
       const actor = requireUuid(rawActorId, 'Cashfree refund actor ID');
       const invoiceId = requireUuid(rawInvoiceId, 'Cashfree refund invoice ID');
+      const requestedAmountPaise = rawRequestedAmountPaise == null
+        ? null
+        : requirePaise(rawRequestedAmountPaise, 'Requested Cashfree refund amount');
       const result = await rpc('recruitos_prepare_cashfree_refund', {
         p_tenant_id: tenant,
         p_actor_id: actor,
         p_invoice_id: invoiceId,
+        p_requested_amount_paise: requestedAmountPaise,
       });
       if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.found !== 'boolean') {
         throw new Error('Cashfree refund payment context is invalid.');
