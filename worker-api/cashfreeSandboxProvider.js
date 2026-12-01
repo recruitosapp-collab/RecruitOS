@@ -118,6 +118,58 @@ export function createCashfreeSandboxProvider({
       return { paymentSessionId, providerOrderId };
     },
 
+    async createRefund({
+      orderId,
+      paymentReference,
+      amountPaise,
+      refundId,
+      idempotencyKey,
+    } = {}) {
+      if (!ready) throw Object.assign(new Error('Cashfree sandbox is not configured.'), { status: 503, code: 'CASHFREE_NOT_CONFIGURED' });
+      if (!/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId || ''))
+        || !/^[0-9]{1,32}$/.test(String(paymentReference || ''))
+        || !Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > 100000000000
+        || !/^[A-Za-z0-9_-]{3,40}$/.test(String(refundId || ''))
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(idempotencyKey || ''))) {
+        throw Object.assign(new Error('Cashfree refund details are invalid.'), { status: 400, code: 'INVALID_CASHFREE_REFUND' });
+      }
+
+      const raw = await request('/orders/' + encodeURIComponent(orderId) + '/refunds', {
+        method: 'POST',
+        idempotencyKey,
+        body: {
+          refund_amount: Number((amountPaise / 100).toFixed(2)),
+          refund_id: refundId,
+          refund_note: 'RecruitOS approved refund',
+          refund_speed: 'STANDARD',
+        },
+      });
+      const payload = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw;
+      const providerPaymentId = String(payload?.cf_payment_id ?? '');
+      const providerRefundId = String(payload?.cf_refund_id ?? '');
+      const providerOrderId = String(payload?.order_id ?? '');
+      const merchantRefundId = String(payload?.refund_id ?? '');
+      const providerAmountPaise = Math.round(Number(payload?.refund_amount) * 100);
+      const refundStatus = String(payload?.refund_status || '').toUpperCase();
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+        || !/^[0-9]{1,32}$/.test(providerPaymentId)
+        || !/^[0-9]{1,32}$/.test(providerRefundId)
+        || providerOrderId !== orderId
+        || merchantRefundId !== refundId
+        || String(payload.entity || '').toLowerCase() !== 'refund'
+        || String(payload.refund_type || '').toUpperCase() !== 'MERCHANT_INITIATED'
+        || !Number.isSafeInteger(providerAmountPaise) || providerAmountPaise !== amountPaise
+        || payload.refund_currency !== 'INR'
+        || !['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANCELLED', 'ONHOLD', 'REJECTED'].includes(refundStatus)
+        || providerPaymentId !== String(paymentReference)) {
+        throw Object.assign(new Error('Cashfree refund response did not match the approved payment and refund.'), {
+          status: 502,
+          code: 'CASHFREE_REFUND_RESPONSE_MISMATCH',
+        });
+      }
+      return { refundStatus, providerRefundId };
+    },
+
     async verifyWebhook(headers, rawBody) {
       if (!ready || typeof rawBody !== 'string') return false;
       const signature = String(headers?.get?.('x-webhook-signature') || '').trim();
