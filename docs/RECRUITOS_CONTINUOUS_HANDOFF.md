@@ -450,3 +450,10 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 4. Continue sandbox refund initiation/status reconciliation and AI voice/video interview consent/retention after the billing validation gates.
 5. Keep Worker billing/Cashfree flags default-off until isolated Preview Supabase and tenant isolation are genuinely proven.
 
+### Parent CI evidence reviewed during this run
+
+- Inspected PR #301's actual CI run #833 logs: `npm ci` completed and the Node test suite executed 920 tests (885 passed, 35 failed).
+- The failure entries surfaced in the retrieved logs are in Team atomic persistence, Worker-native route/dispatch and receiver-inbox/Public API test groups. No Billing, Cashfree or Gemini test appeared in the failure entries reviewed; the corresponding workstream tests shown in the same run passed.
+- Quality run #1432 stopped at the test step; Vite build and oxlint did not execute.
+- PR #302 has not had a workflow run triggered. Its 14 focused source-contract assertions across the initial implementation and follow-up review are not substitutes for Node tests or PostgreSQL execution.
+
