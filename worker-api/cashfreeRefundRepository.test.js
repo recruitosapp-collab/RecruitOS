@@ -32,11 +32,12 @@ test('Cashfree refund context RPC is tenant, actor and invoice pinned', async ()
       refundAccountDuplicate: false,
     });
   });
-  const result = await repo.prepareCashfreeRefundContext({ actorId, invoiceId });
+  const result = await repo.prepareCashfreeRefundContext({ actorId, invoiceId, requestedAmountPaise: 5000 });
   assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_prepare_cashfree_refund');
   assert.equal(captured.body.p_tenant_id, tenantId);
   assert.equal(captured.body.p_actor_id, actorId);
   assert.equal(captured.body.p_invoice_id, invoiceId);
+  assert.equal(captured.body.p_requested_amount_paise, 5000);
   assert.equal(result.providerOrderReference, 'rco_123e4567-e89b-42d3-a456-426614174001');
   assert.equal(result.paymentReference, '123456789');
   assert.equal(result.paidAmountPaise, 11800);
