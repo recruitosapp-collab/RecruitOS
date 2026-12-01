@@ -308,3 +308,24 @@ test('strict readiness rejects a missing or non-Preview deployment environment m
     assert.ok(report.blockers.includes('stable_preview_deployment_environment_not_preview'));
   }
 });
+
+test('Production legacy API fallback is surfaced as a cutover warning without blocking safe Preview', async () => {
+  const { fetchImpl } = mockFetch(fixtureSet());
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.equal(report.production.legacyFallbackDisabled, false);
+  assert.equal(report.previewSafe, true);
+  assert.ok(report.warnings.includes('production_legacy_api_fallback_not_disabled'));
+});
+
+test('Production legacy fallback warning clears only when its explicit disable flag is true', async () => {
+  const fixtures = fixtureSet();
+  const bindings = fixtures.recruitos.settings.bindings;
+  const index = bindings.findIndex((binding) => binding.name === 'RECRUITOS_DISABLE_LEGACY_API_FALLBACK');
+  assert.notEqual(index, -1);
+  bindings[index] = { name: 'RECRUITOS_DISABLE_LEGACY_API_FALLBACK', type: 'plain_text', text: 'true' };
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.equal(report.production.legacyFallbackDisabled, true);
+  assert.equal(report.warnings.includes('production_legacy_api_fallback_not_disabled'), false);
+});
+
