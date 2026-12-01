@@ -47,3 +47,31 @@ test('normalizes hostname case and a trailing dot for branch Preview detection',
 test('does not classify an unrelated workers.dev hostname as a RecruitOS Preview', () => {
   assert.equal(isPreviewDeployment({ hostname: 'example.workers.dev' }), false);
 });
+
+test('an explicit Production marker overrides a branch Preview workers.dev hostname', () => {
+  assert.equal(isPreviewDeployment({
+    hostname: branchPreviewHost,
+    deploymentEnvironment: 'production',
+  }), false);
+});
+
+test('an unknown non-empty marker is treated as Preview on a custom hostname', () => {
+  assert.equal(isPreviewDeployment({
+    hostname: 'preview.recruitos.example',
+    deploymentEnvironment: 'stagin',
+  }), true);
+});
+
+test('an unknown non-empty marker cannot silently classify the Production hostname as Production', () => {
+  assert.equal(isPreviewDeployment({
+    hostname: productionHost,
+    deploymentEnvironment: 'prod',
+  }), true);
+});
+
+test('an empty marker preserves workers.dev branch Preview fallback', () => {
+  assert.equal(isPreviewDeployment({
+    hostname: branchPreviewHost,
+    deploymentEnvironment: '   ',
+  }), true);
+});
