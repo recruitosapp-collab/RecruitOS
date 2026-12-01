@@ -10,15 +10,15 @@ function makeWorker(role, overrides = {}) {
   const addPlain = (name, text) => bindings.push({ name, type: 'plain_text', text });
   const addSecret = (name) => bindings.push({ name, type: 'secret_text' });
   if (role === 'production') {
-    addPlain('SUPABASE_URL', 'https://production.supabase.co');
+    addPlain('SUPABASE_URL', 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co');
     addPlain('RECRUITOS_TENANT_ID', productionTenant);
     addPlain('RECRUITOS_DISABLE_LEGACY_API_FALLBACK', 'false');
     addSecret('SUPABASE_SECRET_KEY');
     addSecret('RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
     addSecret('RECRUITOS_SETUP_TOKEN');
   } else if (role === 'stable-preview') {
-    addPlain('RECRUITOS_PREVIEW_SUPABASE_URL', 'https://preview.supabase.co');
-    addPlain('RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL', 'https://production.supabase.co');
+    addPlain('RECRUITOS_PREVIEW_SUPABASE_URL', 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co');
+    addPlain('RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL', 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co');
     addPlain('RECRUITOS_PREVIEW_TENANT_ID', previewTenant);
     addPlain('RECRUITOS_TENANT_ID', productionTenant);
     addPlain('RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE', 'true');
@@ -105,6 +105,9 @@ test('read-only audit accepts an isolated health-only Preview and records deploy
   assert.equal(report.stablePreview.enabledRouteFamilies.length, 0);
   assert.equal(report.stablePreview.routeFamiliesWithoutExplicitValue.length, 0);
   assert.equal(report.stablePreview.productionTenantReferenceMatchesProduction, true);
+  assert.equal(report.production.supabaseProjectRef, 'bbbbbbbbbbbbbbbbbbbb');
+  assert.equal(report.stablePreview.supabaseProjectRef, 'aaaaaaaaaaaaaaaaaaaa');
+  assert.equal(report.stablePreview.productionSupabaseReferenceProjectRef, 'bbbbbbbbbbbbbbbbbbbb');
   assert.equal(calls.length, WORKER_TARGETS.length * 3);
   assert.ok(calls.every((call) => call.method === 'GET'));
   assert.ok(calls.every((call) => call.authorization === 'Bearer test-token'));
@@ -113,7 +116,7 @@ test('read-only audit accepts an isolated health-only Preview and records deploy
 test('strict readiness detects shared database, enabled tenant routes and version Preview URLs', async () => {
   const fixtures = fixtureSet({
     bindings: {
-      RECRUITOS_PREVIEW_SUPABASE_URL: { name: 'RECRUITOS_PREVIEW_SUPABASE_URL', type: 'plain_text', text: 'https://production.supabase.co' },
+      RECRUITOS_PREVIEW_SUPABASE_URL: { name: 'RECRUITOS_PREVIEW_SUPABASE_URL', type: 'plain_text', text: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co' },
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: { name: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', type: 'plain_text', text: 'true' },
     },
     subdomain: { previews_enabled: true },
@@ -247,7 +250,7 @@ test('strict audit independently identifies a Preview-to-Production database ref
       RECRUITOS_PREVIEW_SUPABASE_URL: {
         name: 'RECRUITOS_PREVIEW_SUPABASE_URL',
         type: 'plain_text',
-        text: 'https://production.supabase.co',
+        text: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
       },
     },
   });
@@ -255,4 +258,32 @@ test('strict audit independently identifies a Preview-to-Production database ref
   const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
   assert.ok(report.blockers.includes('stable_preview_database_isolation_reference_collision'));
   assert.ok(report.blockers.includes('stable_preview_shares_production_supabase_project'));
+});
+
+
+test('strict readiness rejects custom Supabase domains because project identity cannot be proven from origin alone', async () => {
+  const fixtures = fixtureSet({
+    bindings: {
+      RECRUITOS_PREVIEW_SUPABASE_URL: { name: 'RECRUITOS_PREVIEW_SUPABASE_URL', type: 'plain_text', text: 'https://preview-db.example.test' },
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL: { name: 'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL', type: 'plain_text', text: 'https://production-db.example.test' },
+    },
+  });
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.equal(report.previewSafe, false);
+  assert.ok(report.blockers.includes('stable_preview_supabase_project_reference_unverifiable'));
+  assert.ok(report.blockers.includes('stable_preview_production_supabase_project_reference_unverifiable'));
+});
+
+test('strict readiness detects a shared project reference even if hostname comparison is not the only identity check', async () => {
+  const fixtures = fixtureSet({
+    bindings: {
+      RECRUITOS_PREVIEW_SUPABASE_URL: { name: 'RECRUITOS_PREVIEW_SUPABASE_URL', type: 'plain_text', text: 'https://BBBBBBBBBBBBBBBBBBBB.supabase.co' },
+    },
+  });
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.equal(report.previewSafe, false);
+  assert.ok(report.blockers.includes('stable_preview_database_isolation_project_reference_collision'));
+  assert.ok(report.blockers.includes('stable_preview_shares_production_supabase_project_reference'));
 });
