@@ -269,6 +269,78 @@ function validateWorksheetBounds(stream, records) {
     }
   }
 }
+function decodeRkValue(view, offset) {
+  const raw = u32(view, offset)
+  let value
+  if (raw & 1) {
+    value = raw >>> 2
+    if (value & 0x20000000) value -= 0x40000000
+  } else {
+    const bytes = new Uint8Array(8)
+    const data = new DataView(bytes.buffer)
+    data.setUint32(4, raw & 0xfffffffc, true)
+    value = data.getFloat64(0, true)
+  }
+  if (raw & 2) value /= 100
+  if (!Number.isFinite(value)) fail('worksheet RK cell contains a non-finite value')
+  return value
+}
+function decodeWorksheetRows(stream, records, sharedStrings) {
+  const view = viewOf(stream)
+  const sheets = new Map()
+  const setCell = (record, row, column, value) => {
+    if (!Number.isInteger(row) || row < 0 || row >= MAX_WORKSHEET_ROWS || !Number.isInteger(column) || column < 0 || column >= MAX_WORKSHEET_COLUMNS) fail('worksheet cell coordinate exceeds the row or column safety limit')
+    let sheet = sheets.get(record.worksheetIndex)
+    if (!sheet) { sheet = new Map(); sheets.set(record.worksheetIndex, sheet) }
+    let cells = sheet.get(row)
+    if (!cells) { cells = new Map(); sheet.set(row, cells) }
+    if (cells.has(column)) fail('worksheet contains duplicate cell coordinates')
+    cells.set(column, value)
+  }
+  for (const record of records) {
+    if (record.substreamType !== 0x0010) continue
+    const offset = record.offset
+    const row = record.id === 0x00bd || record.id === 0x00be ? u16(view, offset + 4) : u16(view, offset + 4)
+    const column = u16(view, offset + 6)
+    if (record.id === 0x00fd) {
+      const index = u32(view, offset + 10)
+      if (index >= sharedStrings.length) fail('worksheet LABELSST references an unavailable shared string')
+      setCell(record, row, column, sharedStrings[index])
+    } else if (record.id === 0x0203) {
+      const value = view.getFloat64(offset + 10, true)
+      if (!Number.isFinite(value)) fail('worksheet NUMBER cell contains a non-finite value')
+      setCell(record, row, column, value)
+    } else if (record.id === 0x027e) {
+      setCell(record, row, column, decodeRkValue(view, offset + 10))
+    } else if (record.id === 0x0205) {
+      const isError = stream[offset + 11]
+      if (isError > 1 || isError === 1) fail('worksheet BOOLERR contains an Excel error cell')
+      setCell(record, row, column, stream[offset + 10] !== 0)
+    } else if (record.id === 0x0201) {
+      setCell(record, row, column, '')
+    } else if (record.id === 0x00bd) {
+      const count = (record.length - 6) / 6
+      for (let i = 0; i < count; i += 1) {
+        const itemOffset = offset + 8 + i * 6
+        setCell(record, row, column + i, decodeRkValue(view, itemOffset))
+      }
+    } else if (record.id === 0x00be) {
+      const count = (record.length - 6) / 2
+      for (let i = 0; i < count; i += 1) setCell(record, row, column + i, '')
+    } else if ([0x0006, 0x0204, 0x00d6].includes(record.id)) {
+      fail('worksheet contains an unsupported formula or inline-string cell record')
+    }
+  }
+  return [...sheets.entries()].sort((a, b) => a[0] - b[0]).map(([worksheetIndex, rowMap]) => {
+    const rowIndexes = [...rowMap.keys()].sort((a, b) => a - b)
+    const maxColumn = Math.max(-1, ...[...rowMap.values()].flatMap((cells) => [...cells.keys()]))
+    const rows = rowIndexes.map((row) => {
+      const cells = rowMap.get(row)
+      return Array.from({ length: maxColumn + 1 }, (_, column) => cells.has(column) ? cells.get(column) : '')
+    })
+    return { worksheetIndex, rows }
+  })
+}
 function parseBiff8Stream(stream) {
   const view = viewOf(stream)
   const records = []
@@ -334,7 +406,7 @@ function parseBiff8Stream(stream) {
   if (boundSheets.length !== worksheetCount || boundSheets.some((sheet) => !sheetOffsets.has(sheet.offset))) fail('BIFF worksheet offsets do not match worksheet BOF records')
   const sharedStrings = validateSharedStringTable(stream, records)
   validateWorksheetBounds(stream, records)
-  return { recordCount: records.length, sheetCount: worksheetCount, sharedStrings }
+  return { recordCount: records.length, sheetCount: worksheetCount, sharedStrings, records }
 }
 
 /** Strict structural preflight only. It does not decode cell values or enable .xls import. */
@@ -512,5 +584,6 @@ export function preflightBiff8Workbook(input, options = {}) {
   const biff = parseBiff8Stream(workbookStream)
   const result = { format: 'BIFF8', byteLength: bytes.length, workbookByteLength: workbookStream.length, recordCount: biff.recordCount, sheetCount: biff.sheetCount }
   if (options?.includeSharedStrings === true) result.sharedStrings = biff.sharedStrings
+  if (options?.includeRows === true) result.worksheets = decodeWorksheetRows(workbookStream, biff.records, biff.sharedStrings)
   return Object.freeze(result)
 }
