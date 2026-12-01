@@ -525,3 +525,8 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - PR #267 adds Cashfree Worker routes/providers and no SQL migration files. PR #278 carries the later AI/Billing migration chain; PR #279 changes webhook route validation only.
 - None contains the original SQL source for applied ledger entries `20261125063529_recruitos_cashfree_worker_payments` or `20261125063811_recruitos_cashfree_worker_payment_fix`. Do not rename/substitute the later 20261129 migrations for these earlier applied versions. Historical source recovery remains open.
 - No PR was merged, no branch was deleted, and no migration was applied.
+
+### Final branch checkpoint — 2026-12-01
+- Latest handoff/source checkpoint before this final note: `86d8b775032b5358ca6962d6480d42ad7f237134`.
+- The Foundation review branch remains based exactly on canonical `cd1b014badfa050fdf91e8ed2acec613d41e069b`; no canonical commit was created or modified.
+- Latest work in this run is source-only. No live Cloudflare Worker, Supabase database, DNS or Render change was performed.
