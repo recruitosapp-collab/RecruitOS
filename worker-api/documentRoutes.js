@@ -238,6 +238,8 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
+      const submittedIds = parsed.value.documents.filter((document) => document?.id != null).map((document) => String(document.id));
+      if (new Set(submittedIds).size !== submittedIds.length) return json({ error: 'Document list contains duplicate IDs.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
