@@ -73,6 +73,23 @@ function fixtureSet(previewOverrides = {}) {
   };
 }
 
+test('audit inventory matches the 13 Worker-native tenant route flags', () => {
+  assert.deepEqual(TENANT_ROUTE_FLAGS.map(([, name]) => name), [
+    'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_TEAM_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED',
+    'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED',
+  ]);
+});
 test('read-only audit accepts an isolated health-only Preview and records deployment evidence', async () => {
   const { fetchImpl, calls } = mockFetch(fixtureSet());
   const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
