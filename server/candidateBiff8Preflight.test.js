@@ -340,3 +340,21 @@ test('rejects formula and inline LABEL cell records during row decoding', () => 
   const labelWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0204, label)]))
   assert.throws(() => preflightBiff8Workbook(labelWorkbook, { includeRows: true }), /unsupported formula or inline-string/)
 })
+
+test('preserves worksheet row indexes when blank rows are omitted from the cell map', () => {
+  const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [numberRecord(3, 0)]))
+  const sheet = preflightBiff8Workbook(workbook, { includeRows: true }).worksheets[0]
+  assert.deepEqual(sheet.rowIndexes, [0, 3])
+  assert.equal(sheet.rows.length, 2)
+})
+
+test('decodes BOOLERR booleans and rejects Excel error cells', () => {
+  const booleanPayload = Buffer.alloc(8)
+  booleanPayload.writeUInt16LE(1, 0); booleanPayload.writeUInt16LE(2, 2); booleanPayload[6] = 1; booleanPayload[7] = 0
+  const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0205, booleanPayload)]))
+  const rows = preflightBiff8Workbook(workbook, { includeRows: true }).worksheets[0].rows
+  assert.equal(rows[1][2], true)
+  booleanPayload[7] = 1
+  const errorWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0205, booleanPayload)]))
+  assert.throws(() => preflightBiff8Workbook(errorWorkbook, { includeRows: true }), /BOOLERR contains an Excel error/)
+})
