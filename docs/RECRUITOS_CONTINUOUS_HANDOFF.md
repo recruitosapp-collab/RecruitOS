@@ -185,3 +185,24 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 3. Evaluate a source-reviewed BIFF8 value decoder only after those bounds are in place; require the positive fixture to yield exactly two preview rows and malformed CFB/BIFF/SST files to reject before staging.
 4. Keep PR #282 Draft and .xls unsupported until full candidate intake acceptance, full tests/build/lint, and isolated Preview/database gates pass.
 5. Continue the independent document-saving mocked route tests on PR #288, then re-verify Collections invoice eligibility, interview requirement linkage, reporting PR #285 and Vendors badge behavior without any shared Supabase writes.
+
+
+## BIFF8 SST validation follow-up — 2026-12-01 06:23 IST
+
+- Implemented bounded BIFF8 SST/CONTINUE structural validation in `src/candidateBiff8Preflight.js`.
+- Source commit: `100f3b02886d5c018e0104f9fb1e9f3a1ae72d2d`.
+- Added regression cases for a valid SST/LABELSST reference, a string continued across BIFF CONTINUE, compressed-to-wide continuation, inconsistent total/unique counts, truncated character data, invalid continuation option flags and out-of-range LABELSST indexes.
+- Test commits: `1cacaf062afddd35bd395eef40dd6e8c0bde45ec`, `f627256aeaa334b1fa6cfc139316267960aaffdd` (correct expected fail-closed truncation message), and `79074ee5dda713d369474bacca06cac712b59057` (fix synthetic CFB UTF-16 NUL terminators).
+- Security review update: `9ff8896b2f7dca8e5b226ca65d2ad0c55c0ce0d0`.
+- The synthetic test CFB builder now sizes the root mini-stream and MiniFAT chain for multi-sector Workbook streams, so SST tests exercise a valid variable-size compound file rather than overflowing the one-mini-sector fixture.
+- The test suite currently contains 20 preflight cases (13 existing structural/fixture cases plus 7 SST/CONTINUE cases). **No Node tests were executed in this run**: there is no local RecruitOS checkout or dependency tree, and the current GitHub head returned no workflow runs or combined status checks. No CI rerun was triggered. No pass is claimed.
+- Source-level review caught and corrected two test issues before handoff: the truncation assertion now expects the explicit missing-continuation error, and the synthetic directory entry uses an actual UTF-16 NUL terminator.
+- Remaining gaps: worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count limits, SST string value decoding, a complete bounded cell-value parser, exact two-row preview verification, and candidate-import integration. Binary BIFF8 `.xls` remains unsupported and PR #282 remains Draft.
+- No parser dependency, database write/migration, write-capable E2E, deployment, secret, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Next task
+
+1. Add worksheet DIMENSION/ROW and supported cell-record coordinate validation with explicit row, column and aggregate-cell caps; reject unsupported or inconsistent cell record layouts before any value parser runs.
+2. Run the full 20-case preflight suite against the exact branch head as soon as a local test checkout is available. Resolve positive LibreOffice fixture mismatches without weakening fail-closed checks.
+3. Only after bounds and exact source review, implement/evaluate BIFF8 cell value decoding and require exactly two preview rows from the positive fixture. Keep `.xls` rejected until all candidate review, duplicate, private CV, recruiter/vendor ownership, tenant and partial-failure gates pass.
+4. Continue document-save mocked tests on PR #288 and the remaining Collections/Interview/Reporting/Vendors checks without touching shared Supabase.
