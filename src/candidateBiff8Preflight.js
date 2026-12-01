@@ -356,7 +356,7 @@ function decodeWorksheetRows(stream, records, sharedStrings) {
     return { worksheetIndex, rowIndexes, rows }
   })
 }
-function parseBiff8Stream(stream) {
+function parseBiff8Stream(stream, options = {}) {
   const view = viewOf(stream)
   const records = []
   const sheetOffsets = new Set()
@@ -383,6 +383,7 @@ function parseBiff8Stream(stream) {
       if (records.length === 0 && (offset !== 0 || type !== 0x0005)) fail('Workbook stream must begin with workbook globals')
       if (records.length > 0) {
         if (type !== 0x0010) fail('only worksheet substreams are accepted for candidate import')
+        if (options.singleWorksheetOnly === true && worksheetCount >= 1) fail('candidate row decoding requires exactly one worksheet')
         worksheetCount += 1
         activeWorksheetIndex = worksheetCount - 1
         recordWorksheetIndex = activeWorksheetIndex
@@ -598,7 +599,7 @@ export function preflightBiff8Workbook(input, options = {}) {
     if (/^(workbook|book)$/i.test(entry.name)) { workbookCount += 1; workbookStream = streamBytes }
   }
   if (workbookCount !== 1 || !workbookStream) fail('CFB must contain exactly one Workbook stream')
-  const biff = parseBiff8Stream(workbookStream)
+  const biff = parseBiff8Stream(workbookStream, { singleWorksheetOnly: options?.includeRows === true })
   const result = { format: 'BIFF8', byteLength: bytes.length, workbookByteLength: workbookStream.length, recordCount: biff.recordCount, sheetCount: biff.sheetCount }
   if (options?.includeSharedStrings === true) result.sharedStrings = biff.sharedStrings
   if (options?.includeRows === true) {
