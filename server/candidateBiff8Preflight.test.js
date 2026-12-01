@@ -295,7 +295,7 @@ test('decodes UTF-16 SST strings and skips bounded rich-text and extension data'
   const wide = makeSstPayload({ characterCount: 1, flags: 1, characters: [0x2d, 0x4e] })
   const rich = Buffer.alloc(2 + 4 + 2)
   rich.writeUInt16LE(1, 0); rich.writeUInt32LE(2, 2); rich.writeUInt16LE(0x1234, 6)
-  const richPayload = Buffer.concat([Buffer.from([1, 0, 0, 0, 0, 0, 0, 0]), Buffer.from([1, 0x41]), rich])
+  const richPayload = Buffer.concat([makeSstPayload({ flags: 0x0c }), rich])
   const result = preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([wide])), { includeSharedStrings: true })
   assert.deepEqual(result.sharedStrings, ['中'])
   const richResult = preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([richPayload])), { includeSharedStrings: true })
