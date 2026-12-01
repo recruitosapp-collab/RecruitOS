@@ -297,6 +297,7 @@ export async function auditCloudflareWorkerConfig({ accountId, apiToken, fetchIm
   const blockers = evaluatePreviewSafety(preview, production);
   const warnings = [];
   if (production?.previewUrlsEnabled) warnings.push('production_worker_version_preview_urls_enabled');
+  if (production && !production.legacyFallbackDisabled) warnings.push('production_legacy_api_fallback_not_disabled');
   if (preview?.recentDeployments?.some((deployment) => deployment.messageMentionsRouteEnablement)) {
     warnings.push('stable_preview_deployment_history_contains_route_enablement_annotation');
   }
