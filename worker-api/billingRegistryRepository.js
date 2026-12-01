@@ -360,6 +360,57 @@ export function createBillingRegistryRepository({
       });
     },
 
+    async prepareCashfreeRefundContext({ actorId: rawActorId, invoiceId: rawInvoiceId } = {}) {
+      const actor = requireUuid(rawActorId, 'Cashfree refund actor ID');
+      const invoiceId = requireUuid(rawInvoiceId, 'Cashfree refund invoice ID');
+      const result = await rpc('recruitos_prepare_cashfree_refund', {
+        p_tenant_id: tenant,
+        p_actor_id: actor,
+        p_invoice_id: invoiceId,
+      });
+      if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.found !== 'boolean') {
+        throw new Error('Cashfree refund payment context is invalid.');
+      }
+      if (result.found !== true) return { found: false, reason: String(result.reason || 'payment_not_exactly_reconciled') };
+      if (result.eligible !== true) {
+        return {
+          found: true,
+          eligible: false,
+          reason: String(result.reason || 'refund_not_eligible'),
+          invoiceId,
+          invoiceNumber: String(result.invoiceNumber || ''),
+          paidAt: result.paidAt == null ? null : String(result.paidAt),
+        };
+      }
+      const providerOrderReference = String(result.providerOrderReference || '');
+      const paymentReference = String(result.paymentReference || '');
+      const invoiceNumber = String(result.invoiceNumber || '');
+      const paidAmountPaise = Number(result.paidAmountPaise);
+      const gstAmountPaise = Number(result.gstAmountPaise);
+      const paidAt = Date.parse(String(result.paidAt || ''));
+      if (String(result.invoiceId || '').toLowerCase() !== invoiceId
+        || !/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(providerOrderReference)
+        || !/^[0-9]{1,32}$/.test(paymentReference)
+        || !/^[A-Za-z0-9][A-Za-z0-9/-]{0,79}$/.test(invoiceNumber)
+        || !Number.isSafeInteger(paidAmountPaise) || paidAmountPaise < 1
+        || !Number.isSafeInteger(gstAmountPaise) || gstAmountPaise < 0 || gstAmountPaise > paidAmountPaise
+        || !Number.isFinite(paidAt)) {
+        throw new Error('Cashfree refund payment context failed validation.');
+      }
+      return {
+        found: true,
+        eligible: true,
+        invoiceId,
+        invoiceNumber,
+        paymentReference,
+        providerOrderReference,
+        paidAmountPaise,
+        gstAmountPaise,
+        paidAt: new Date(paidAt).toISOString(),
+        refundAccountDuplicate: result.refundAccountDuplicate === true,
+      };
+    },
+
     async appendRefundEvent({ invoiceId: rawInvoiceId, paymentReference: rawPaymentReference, event } = {}) {
       const invoiceId = requireUuid(rawInvoiceId, 'Invoice ID');
       const paymentReference = requireText(rawPaymentReference, 'Payment reference', 160);
