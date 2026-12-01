@@ -46,8 +46,8 @@ test('provider evidence is append-only, hash-idempotent and never stores raw pay
   assert.match(migration, /unique \(tenant_id, idempotency_key\)/);
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /force row level security/i);
-  assert.match(migration, /revoke all on table public\\.billing_refund_provider_events from public, anon, authenticated, service_role/i);
-  assert.doesNotMatch(migration, /grant select on table public\\.billing_refund_provider_events to service_role/i);
+  assert.match(migration, /revoke all on table public\.billing_refund_provider_events from public, anon, authenticated, service_role/i);
+  assert.doesNotMatch(migration, /grant select on table public\.billing_refund_provider_events to service_role/i);
   assert.match(migration, /billing_refund_provider_events_append_only/);
   assert.doesNotMatch(migration, /\braw_body\b|\bpayload_json\b|\braw_payload\b/i);
 });
