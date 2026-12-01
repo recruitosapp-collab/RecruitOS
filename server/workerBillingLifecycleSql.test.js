@@ -74,7 +74,7 @@ test('active, trial and grace subscription periods fail closed when incomplete o
   assert.match(migration, /v_subscription\.current_period_end is null or v_subscription\.current_period_end <= statement_timestamp\(\)/);
   assert.match(migration, /v_subscription\.trial_started_at is null or v_subscription\.trial_ends_at is null or v_subscription\.trial_ends_at <= statement_timestamp\(\)/);
   assert.match(migration, /v_subscription\.grace_ends_at is null or v_subscription\.grace_ends_at <= statement_timestamp\(\)/);
-  assert.match(catalogueMigration, /v_subscription\.status = 'active' and \(v_subscription\.current_period_start is null or v_subscription\.current_period_end is null or v_subscription\.current_period_end > statement_timestamp\(\)\)/);
+  assert.match(catalogueMigration, /v_subscription\.status = 'active'\s+and\s+\(v_subscription\.current_period_start is null or v_subscription\.current_period_end is null or v_subscription\.current_period_end > statement_timestamp\(\)\)/i);
  });
 
 test('AI entitlement snapshots preserve the legacy usage floor while reading the durable ledger', async () => {
@@ -90,7 +90,8 @@ test('AI entitlement snapshots preserve the legacy usage floor while reading the
   assert.match(snapshot, /aiUsageMonthly/);
   assert.match(snapshot, /from public\.ai_credit_ledger l/);
   assert.match(snapshot, /greatest\(v_prior_usage, v_legacy_usage\)/);
-  assert.match(snapshot, /v_subscription\.current_period_end is null/);
+  assert.match(snapshot, /v_subscription\.status not in \('free','trialing','active','past_due','grace_period'\)/);
+  assert.match(snapshot, /v_subscription\.status = 'active' and v_subscription\.current_period_end is not null and v_subscription\.current_period_end <= statement_timestamp\(\)/);
   assert.match(aiEntitlement, /ai_credit_entitlement_snapshots/);
  });
 
