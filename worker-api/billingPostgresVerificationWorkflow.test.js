@@ -112,3 +112,20 @@ test('release assertions verify refund idempotency and provider replay constrain
   assert.ok(assertions.includes('pg_catalog.count(*) = 4 and pg_catalog.bool_and(constraint_valid)'));
   assert.ok(assertions.includes('pg_catalog.count(*) = 2 and pg_catalog.bool_and(index_valid)'));
 });
+
+
+test('release assertions verify owner and tenant scoping in interactive refund RPCs and webhook joins', () => {
+  for (const token of [
+    'refund_owner_rpc_functions',
+    'refund_owner_rpc_contract',
+    'recruitos_assert_subscription_owner(p_tenant_id, p_registered_by::text)',
+    'recruitos_assert_subscription_owner(p_tenant_id, p_actor_id::text)',
+    'recruitos_assert_subscription_owner(p_tenant_id, v_actor_id::text)',
+    'where e.tenant_id = p_tenant_id and e.refund_id = p_refund_id',
+    'account.tenant_id = submitted.tenant_id',
+    'payment.tenant_id = submitted.tenant_id',
+    'interactive refund RPCs recheck owner identity and scope every lookup by tenant',
+  ]) {
+    assert.ok(assertions.includes(token), token);
+  }
+});
