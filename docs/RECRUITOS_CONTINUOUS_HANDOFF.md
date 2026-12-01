@@ -165,3 +165,23 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 1. Obtain a local repository checkout/test runner and execute `node --test worker-api/routeConfig.test.js` against the updated PR #288 head.
 2. Continue Candidate Intake P0: execute the newly added existing-fixture preflight tests, complete SST/CONTINUE validation and bounded worksheet row/column/cell checks, then evaluate a source-reviewed value parser. Keep `.xls` unsupported and PR #282 Draft.
 3. Continue the remaining document-save mocked rollback tests and the independent Collections/Interview/Reporting/Vendors regression checks without writing to shared Supabase.
+
+
+## Core Modules automation execution — 2026-12-01 06:23 IST
+
+- Re-inspected Issue #281, PR #282, PR #285, PR #288, the latest Candidate Intake handoff, the current Candidate Intake source and test files, and branch comparison before changing code.
+- PR #282 is still open/Draft/mergeable on `codex/candidate-intake-cv-bulk-281`, head at start `f8e2788bcca005d1ad0209a87548b5623b1648d8`, 27 commits ahead / 0 behind its base `codex/recruitos-clean-consolidation-20261129`. Issue #281 remains open. No current workflow runs or combined status checks were returned for the inspected head.
+- Added strict BIFF8 SST validation to `src/candidateBiff8Preflight.js`: one workbook-globals SST, bounded total/unique string counts, XLUnicodeRichExtendedString header validation, rich-run/extension bounds, compressed/wide character continuation handling, strict CONTINUE option flags, no truncated character data or trailing continuation bytes, and LABELSST index/substream/record-length validation.
+- Extended `server/candidateBiff8Preflight.test.js` with a variable-size synthetic CFB mini-stream builder and positive/malformed SST tests: normal SST/LABELSST, a string split over CONTINUE, compressed-to-wide continuation, inconsistent counts, truncated character data, invalid continuation flags and out-of-range LABELSST index.
+- Updated `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md` with the exact new validation scope and explicit remaining gaps.
+- Tests were authored but **not executed** in this environment: no local RecruitOS checkout or Node dependency tree is available, and previous GitHub DNS resolution failures remain the documented blocker. No GitHub Actions rerun was triggered to conserve quota. No test pass is claimed for this batch.
+- Important limitation: this remains structural/SST validation only. It does not decode cell values, enforce worksheet DIMENSION/ROW/cell-coordinate or aggregate cell-count bounds, or produce candidate preview rows. It is not connected to `src/candidateBulkImport.js`; binary BIFF8 `.xls` remains explicitly unsupported.
+- No parser dependency was installed. No shared Supabase write, migration, write-capable E2E, deployment, secret creation, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Next highest-priority actions
+
+1. Obtain a local repository test environment and run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Fixtures.test.js server/candidateBiff8Unsupported.test.js` against this exact branch head. Resolve positive-fixture incompatibilities without weakening malformed-input rejection.
+2. Add worksheet DIMENSION/ROW and cell-record coordinate validation, bounded row/column/cell counts, and explicit supported-record handling.
+3. Evaluate a source-reviewed BIFF8 value decoder only after those bounds are in place; require the positive fixture to yield exactly two preview rows and malformed CFB/BIFF/SST files to reject before staging.
+4. Keep PR #282 Draft and .xls unsupported until full candidate intake acceptance, full tests/build/lint, and isolated Preview/database gates pass.
+5. Continue the independent document-saving mocked route tests on PR #288, then re-verify Collections invoice eligibility, interview requirement linkage, reporting PR #285 and Vendors badge behavior without any shared Supabase writes.
