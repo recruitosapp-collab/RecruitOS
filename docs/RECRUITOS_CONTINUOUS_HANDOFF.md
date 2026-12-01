@@ -543,3 +543,24 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Verify explicit confirmation, active recruiter/vendor ownership, duplicate detection, private-CV retry and all-or-nothing/partial-failure behavior on that exact head.
 3. Run full `npm test`, then Vite build and oxlint. Do not weaken parser bounds to clear failures.
 4. Keep PR #282 Draft until parser/import, privacy, tenant, isolated Preview database and all regression/build/lint gates pass. Then continue the independent PR #288 document-route tests and the remaining Core Modules defects.
+
+
+## Document Saving retention-safe update paths — 2026-12-01 18:17 IST
+
+- Re-inspected PR #288 and its Worker-native document POST/PUT/DELETE handlers and mocked route tests. PR #288 was open/Draft on `codex/document-save-encryption-preflight-20261201`, head `ab97d24facabf725f5d5ec4674b6cfb6ba7db7bf`.
+- Found a retention-policy bypass in the document-list PUT route: an owner could omit a Candidate CV from the submitted list and have its private file removed without going through the DELETE route's candidate retention date and active-owner review checks. The same full-list path could let a non-owner submit an existing Candidate CV update despite the intended preservation filter. POST also authorized only against the incoming document type, allowing a caller with permission for a different module to attempt reclassification of an existing document.
+- Updated `worker-api/documentRoutes.js`:
+  - POST updates now require write permission for the existing document type as well as the requested type.
+  - Existing Candidate CV documents cannot be reclassified to another type through POST or PUT; the dedicated retention-reviewed DELETE route remains the removal path.
+  - PUT preserves an omitted existing Candidate CV even for the owner, so full-list saves cannot silently delete it.
+  - PUT rejects non-owner updates to an existing Candidate CV rather than silently accepting or replacing its private object.
+- Added five mocked route regressions covering existing-type authorization, POST/PUT reclassification rejection, owner omission preservation, and non-owner replacement rejection. The tests assert no private file upload/removal or metadata write occurs on rejected operations.
+- Exact commits: Worker route implementation `85046f29e88b3c7842488d8cb34c2ce110897412`; route regressions `fb85c275bbef047739141de8e26f8e81d0a768ef`. Both use `[skip ci]` to conserve Actions quota.
+- Static edit assertions passed. The Node route test suite was **not executed** because no local RecruitOS checkout/dependency tree is available and GitHub DNS resolution is unavailable. No test pass is claimed and no Actions rerun was triggered.
+- No shared Supabase write, migration, write-capable E2E, deployment, secret, paid resource, Render change, merge or branch deletion was performed. PR #288 remains Draft pending actual route/route-config tests, full repository tests, Vite build, oxlint and security review.
+
+## Next highest-priority task
+
+1. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 head when a local checkout is available; review the new retention-path cases and existing private-file rollback/ambiguous-write tests.
+2. Re-run the current PR #282 Candidate Intake parser/import suites, including the new duplicate-column mapping regression, then full `npm test`, Vite build and oxlint.
+3. Keep PR #282 and PR #288 Draft until all acceptance and isolated Preview database/security gates pass. Continue the remaining Collections, interview-linking, reporting and Vendors parity checks without shared-database writes.
