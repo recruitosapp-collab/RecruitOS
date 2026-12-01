@@ -637,20 +637,23 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
       }
     }
 
-    if (invoiceListRequest || invoiceDetailMatch) {
-      if (typeof billingRegistry?.listInvoices !== 'function'
-        || typeof billingRegistry?.getInvoice !== 'function'
+    if (invoiceListRequest) {
+      if (typeof billingRegistry?.listInvoices !== 'function') {
+        return json({ error: 'Issued invoice registry is unavailable.', code: 'BILLING_INVOICE_LIST_UNAVAILABLE' }, 503);
+      }
+      const rawLimit = url.searchParams.get('limit');
+      const requestedLimit = rawLimit === null ? 50 : Number(rawLimit);
+      const limit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(100, requestedLimit)) : 50;
+      const result = await billingRegistry.listInvoices({ limit });
+      if (!Array.isArray(result?.invoices)) throw new Error('Billing invoice list is invalid.');
+      return json({ invoices: result.invoices.map(projectInvoice), truncated: result.truncated === true });
+    }
+
+    if (invoiceDetailMatch) {
+      if (typeof billingRegistry?.getInvoice !== 'function'
         || typeof billingRegistry?.listInvoicePayments !== 'function'
         || typeof billingRegistry?.listInvoiceRefundEvents !== 'function') {
-        return json({ error: 'Issued invoice and payment registry is unavailable.', code: 'BILLING_REGISTRY_UNAVAILABLE' }, 503);
-      }
-      if (invoiceListRequest) {
-        const rawLimit = url.searchParams.get('limit');
-        const requestedLimit = rawLimit === null ? 50 : Number(rawLimit);
-        const limit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(100, requestedLimit)) : 50;
-        const result = await billingRegistry.listInvoices({ limit });
-        if (!Array.isArray(result?.invoices)) throw new Error('Billing invoice list is invalid.');
-        return json({ invoices: result.invoices.map(projectInvoice), truncated: result.truncated === true });
+        return json({ error: 'Issued invoice detail registry is unavailable.', code: 'BILLING_INVOICE_DETAIL_UNAVAILABLE' }, 503);
       }
       const invoiceId = invoiceDetailMatch[1].toLowerCase();
       const invoice = await billingRegistry.getInvoice({ invoiceId });
