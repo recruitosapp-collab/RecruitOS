@@ -262,3 +262,13 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 ## Next task
 
 Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains authored but unexecuted because the complete source/fixture harness has not yet been materialized locally. Next add worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count bounds, then execute the full preflight suite against the existing positive and malformed fixtures before considering any BIFF8 value decoding or candidate-import integration. Keep binary .xls unsupported and PR #282 Draft.
+
+
+## Remaining known-defect audit — 2026-12-01 06:23 IST
+
+- **Vendors sidebar badge:** current `src/App.jsx` already renders `(workspaceData.Vendors || []).length`; no hard-coded 24 remains. No code change needed.
+- **Document save error visibility:** current `src/Documents.jsx` surfaces the actual `writeDocument` / `updateDocumentRetention` error message with a safe fallback; it does not mask all failures with the old generic browser-only message. Worker POST/PUT rollback and lost-response tests exist in `worker-api/documentRoutes.test.js`. PR #288 additionally validates canonical 32-byte encryption key bindings before document route readiness. No live save test was run because Preview and Production share Supabase.
+- **Collections selector:** current UI already shows only issued invoices. PR #297 adds the missing shared server-side status guard so direct Node/Worker workspace writes cannot bypass that UI restriction.
+- **Interview requirement selector:** current base previously showed only Active. PR #298 now ports the non-terminal lifecycle selection behavior to the canonical consolidation branch.
+- **Reporting/dashboard:** PR #285 retains the previous focused 11/11 test result; full repo tests/build/lint and isolated Preview remain open.
+- These audits do not change any billing, retention, consent, ownership or tenant-isolation product rules.
