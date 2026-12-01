@@ -603,3 +603,85 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - A separate Node predicate smoke test using the exact Cloudflare audit matcher logic passed **4/4**: lower-case ref extraction, uppercase normalization, custom-domain rejection and non-default-port rejection.
 - The full `server/cloudflareWorkerConfigAudit.test.js`, `worker.test.js`, full repository tests, lint and build remain unexecuted. Do not claim those suites passed.
 - The branch head before this final handoff update was `ff8302fcda13069848c7a14c11b4c51dcf23ba83`; the review branch remains based on the exact canonical merge base. The final handoff commit follows.
+
+ 
+## Platform Foundation run — 2026-12-01 20:57 IST (explicit Preview deployment classification)
+
+### Verified repository state
+- Repository scope remained **recruitosapp-collab/RecruitOS only**.
+- Canonical branch **codex/recruitos-clean-consolidation-20261129** remains at **cd1b014badfa050fdf91e8ed2acec613d41e069b**; it was not modified.
+- Foundation review branch **codex/platform-foundation-storage-security-postflight-20261201** started this increment at **2d48058a144862629d50a9aecba4dcbccddb1a0b**, exactly 64 commits ahead of canonical and 0 behind. The nine source/config/test/doc commits below are a direct child chain; no rebase or force update.
+- The canonical branch does not contain docs/RECRUITOS_CONTINUOUS_HANDOFF.md; the maintained handoff remains on this Foundation review branch.
+
+### Security gap identified and fixed in source
+- Before this increment, worker.js classified Preview only when the request hostname ended in .recruitos-app.workers.dev and was not the Production hostname recruitos.recruitos-app.workers.dev.
+- A stable Preview Worker attached to a custom domain would not satisfy that hostname check. The Worker could therefore choose Production bindings/route configuration and skip the Preview database-isolation guard.
+- Added worker-api/deploymentEnvironment.js with isPreviewDeployment({ hostname, deploymentEnvironment }).
+- Stable Preview is now explicitly marked by the non-secret plain-text Wrangler variable RECRUITOS_DEPLOYMENT_ENVIRONMENT=preview. An explicit Preview marker takes precedence over hostname, including when the hostname resembles Production, so a misconfigured Preview deployment fails closed.
+- Ephemeral branch Preview Workers retain their existing *.recruitos-app.workers.dev detection when they do not inherit the stable Preview marker.
+- Updated worker.js to use the helper. Added a Worker integration regression case for a custom Preview domain with a colliding Supabase project; expected response is HTTP 503 with PREVIEW_DATABASE_ISOLATION_NOT_PROVEN and PREVIEW_SUPABASE_PROJECT_COLLISION.
+- Updated wrangler.preview.jsonc with the explicit Preview marker.
+- Extended scripts/audit-cloudflare-worker-config.mjs to report only the non-secret deployment-environment value and require the stable Preview value to be exactly preview. A missing, secret-typed or different binding adds blocker stable_preview_deployment_environment_not_preview.
+- Added audit and config regression cases. Updated the Cloudflare configuration matrix.
+- This is source-only. The new marker is not yet present on the live stable Preview Worker and no Worker setting/deployment was changed.
+
+### Exact commits in this increment
+- f42c54a27cc98e6ddee282f48fa0df09248d01e4 — deployment-environment helper.
+- f77786f820a884b17afe2a540ed5e7f678ba18dd — helper tests.
+- b9704ee50faba2614f30e4ccdfa071e0f5b6e2fc — Worker custom-domain Preview classification.
+- 7f430c424717bb8b9394ef46c917ab0b63d83fcd — Worker integration regression.
+- 1accc932c0247e9010f8c3af9da6344ea598a168 — stable Preview Wrangler marker.
+- fa7ddf2375c2197e0583214d4fa65d250c384b84 — strict Cloudflare audit marker requirement.
+- 614defb47b6cb1db98a2b769b8383a2b4b520e01 — Cloudflare audit tests.
+- 796b8e79fce19ba13b3970fa714de412dcb5806c — Preview config test.
+- fbff7d628978dfae2bb93e1eac3e3ce66d065a26 — configuration matrix update.
+
+### Local validation actually run
+- Node.js v22.16.0.
+- In an isolated temporary fixture containing the exact new helper/test and the Preview Wrangler config/config-test contract:
+  - node --check worker-api/deploymentEnvironment.js: passed.
+  - node --test worker-api/deploymentEnvironment.test.js server/previewDatabaseIsolationConfig.test.js: **13/13 passed**.
+- The committed Worker integration test and server/cloudflareWorkerConfigAudit.test.js additions were not executed in this fixture.
+- Full repository npm test, oxlint, Vite build, full Worker integration suite, PostgreSQL replay/rollback and write-capable E2E were not run. No complete local RecruitOS checkout/dependency tree was available. GitHub Actions was not dispatched or retried.
+
+### Fresh Cloudflare read-only state
+- Connected Cloudflare identity is RecruitOS; account ID used for GET-only inspection: 580d769765b42c5eded0b415a5e7ea02.
+- Production Worker recruitos: deployment 4146ca2d-2405-4c8d-a228-719352364bbf, version 825ce64e-25af-46d6-b423-0546b0b0b0b8, 100% traffic. Its Supabase host is smabksaqfsnycavanyyv.supabase.co. RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false (fallback is not disabled). workers.dev and version Preview URLs are enabled.
+- Stable Preview recruitos-platform-preview: deployment 8ca3ae70-cf15-4cff-895f-21ca921fd4fa, version 73d019df-cc4e-4f6d-9c8c-82e3191fce39, 100% traffic. Its RECRUITOS_PREVIEW_SUPABASE_URL host is the same smabksaqfsnycavanyyv.supabase.co as Production.
+- Live stable Preview has RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true, health/auth/workspace flags true, and does not currently expose RECRUITOS_DEPLOYMENT_ENVIRONMENT or RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL. Team/settings/documents/Data Migration/Public API route flags are absent. Version Preview URLs are enabled.
+- The two preserved cutover/staging Workers remain untouched; their settings still contain synthetic .invalid upstreams and plain-text secret-named bindings. They were not reused or deleted.
+- Only settings/subdomain/deployment metadata GETs were performed. Binding names/types and selected non-secret host/flag values were inspected; secret values were not requested. No HTTP application smoke test is claimed.
+
+### Fresh Supabase read-only state
+- Project inventory contains only RecruitOS project smabksaqfsnycavanyyv, ACTIVE_HEALTHY, region ap-south-1, PostgreSQL 17.12.
+- Applied migration ledger remains 11 entries. Development branches remain 0.
+- Security/performance/health checks completed: 8 INFO findings for RLS-enabled public tables without policies and 3 INFO unused-index findings. No warning/critical finding was returned in this query.
+- Stable Preview and Production still share this physical project. No SQL, DDL, DML, migration, RLS/grant, Storage or data mutation was performed.
+
+### Cashfree historical migration source recovery attempt
+- Rechecked the open PR inventory (first 100 updated open PRs) and the Cashfree PR chain #266/#267/#278/#279.
+- PR #266 contains later migrations 20261129195000 through 20261129198000; PR #267 contains Worker route/provider changes only. PR #278 carries later AI/Billing migrations; PR #279 changes webhook validation. None supplies the original source for applied ledger entries 20261125063529_recruitos_cashfree_worker_payments or 20261125063811_recruitos_cashfree_worker_payment_fix.
+- GitHub default-branch code search for the exact historical versions and function names returned no matches. The 22 Cashfree-named branches were enumerated; the exact historical paths were checked on main and ten relevant Cashfree/Worker billing branches and were absent.
+- Do not substitute later 2026112919xxxx migrations or recreate historical migration names from guesses. The original applied source remains unresolved; live function/schema evidence can be inspected read-only but is not proof of the original migration body.
+- No PR was merged, no branch was deleted, and no migration was applied.
+
+### Open PR/issue review
+- The first 100 updated open PR results were inspected. Relevant open Drafts include #23, #137, #188, #266–#280, #282, #284–#288 and #289–#307. #282, #284 and #288 target canonical; #23, #137, #188 and the Cashfree/Billing chains use different bases and must not be merged blindly.
+- PR #305 remains Draft on the refund child chain; refund work remains default-off. Issue #281 remains open; its stable-Preview acceptance gate is blocked by shared Supabase.
+- No PR was opened for this Foundation increment to avoid automatic Actions/branch-Preview triggers. No existing PR was merged or closed.
+
+### Next actions
+1. Keep the current stable Preview tenant-backed APIs blocked. The live Worker still has the shared database, auth/workspace routes enabled, no explicit deployment marker and version Preview URLs enabled.
+2. Obtain an already-available isolated Preview Supabase project without paid resource creation.
+3. Before any stable Preview deployment, reconcile live bindings/settings to the source contract and rerun the strict read-only audit; require previewSafe=true.
+4. Continue recovery of the two original Cashfree migration sources; do not apply/recreate either historical version without exact source evidence.
+5. Validate source-only migrations and rollback in disposable PostgreSQL.
+6. Prove two-tenant authorization, existing-password compatibility, private-document encryption round-trip, backup/restore and rollback.
+7. Reconcile PR #288 and the open Worker/Data Migration/Billing dependency chains by exact diff and current base SHA.
+8. Run full repository tests, lint and Vite build in a complete checkout before stable Preview deployment.
+
+### Safety and spend
+- Production Worker/database, DNS and Render untouched.
+- Shared Supabase received no writes; no migrations, RLS/grants or Storage changes.
+- No secret values read or changed; no payment/refund/provider request or customer data used.
+- No GitHub Actions reruns; no paid resources; new spend **$0**.
