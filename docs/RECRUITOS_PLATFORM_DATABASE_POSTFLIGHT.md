@@ -18,7 +18,7 @@ The repository test server/platformFoundationPostflightSql.test.js guards the qu
 
 ## Live RecruitOS snapshot — 2026-12-01
 
-Read-only execution against project smabksaqfsnycavanyyv returned 17 audit rows before Storage coverage was added:
+The original public-only query returned 17 audit rows. The extended query returns 20 rows: 8 public tables, 2 Storage tables, 1 Storage bucket, 6 SECURITY DEFINER functions, and 3 roles. The original public-only breakdown was:
 
 | Object class | Count |
 |---|---:|
