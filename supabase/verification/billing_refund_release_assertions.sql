@@ -68,18 +68,28 @@ function_state as (
   left join pg_catalog.pg_proc procedure
     on procedure.oid = pg_catalog.to_regprocedure(expected.signature)
 ),
-webhook_rpc as (
+expected_rpcs(signature) as (
+  values
+    ('public.recruitos_register_billing_invoice(uuid,uuid,text,text,integer,date,date,text,bigint,bigint,bigint,timestamptz,timestamptz,jsonb,uuid)'::text),
+    ('public.recruitos_register_billing_payment(uuid,uuid,text,text,text,text,bigint,bigint,timestamptz,uuid,text)'),
+    ('public.recruitos_reconcile_cashfree_refund_webhook(text,text,text,text,text,bigint,text,text,timestamptz,text)')
+),
+rpc_state as (
   select
+    expected.signature,
     procedure.oid is not null
+      and procedure.prosecdef
+      and coalesce(
+        pg_catalog.array_position(procedure.proconfig, 'search_path=pg_catalog, pg_temp'),
+        0
+      ) > 0
       and pg_catalog.has_function_privilege('service_role', procedure.oid, 'EXECUTE')
       and not pg_catalog.has_function_privilege('anon', procedure.oid, 'EXECUTE')
       and not pg_catalog.has_function_privilege('authenticated', procedure.oid, 'EXECUTE')
       as service_role_only
-  from (
-    select pg_catalog.to_regprocedure(
-      'public.recruitos_reconcile_cashfree_refund_webhook(text,text,text,text,text,bigint,text,text,timestamptz,text)'
-    ) as oid
-  ) procedure
+  from expected_rpcs expected
+  left join pg_catalog.pg_proc procedure
+    on procedure.oid = pg_catalog.to_regprocedure(expected.signature)
 ),
 table_grants as (
   select pg_catalog.bool_and(
@@ -100,6 +110,20 @@ table_grants as (
   left join pg_catalog.pg_class relation
     on relation.oid = pg_catalog.to_regclass('public.' || pg_catalog.quote_ident(expected.table_name))
 ),
+service_role_read_denied as (
+  select pg_catalog.bool_and(
+    not coalesce(pg_catalog.has_table_privilege(
+      'service_role',
+      pg_catalog.to_regclass('public.' || pg_catalog.quote_ident(table_name)),
+      'SELECT'
+    ), false)
+  ) as denied
+  from (values
+    ('cashfree_order_intents'::text),
+    ('cashfree_webhook_events'),
+    ('billing_refund_provider_events')
+  ) restricted_tables(table_name)
+),
 checks as (
   select
     'all billing/refund tables exist with RLS enabled and forced'::text as check_name,
@@ -118,14 +142,19 @@ checks as (
   from function_state
   union all
   select
-    'signed refund webhook reconciliation is executable only by service_role',
-    pg_catalog.coalesce(pg_catalog.bool_and(service_role_only), false)
-  from webhook_rpc
+    'invoice, payment and refund webhook RPCs are service_role-only',
+    pg_catalog.count(*) = 3 and pg_catalog.bool_and(service_role_only)
+  from rpc_state
   union all
   select
     'no direct public/authenticated table access or service_role table writes',
     pg_catalog.coalesce(grants_valid, false)
   from table_grants
+  union all
+  select
+    'sensitive provider event tables deny direct service_role reads',
+    pg_catalog.coalesce(denied, false)
+  from service_role_read_denied
 )
 select
   1 / case when pg_catalog.bool_and(passed) then 1 else 0 end as all_checks_passed,
