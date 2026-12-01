@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const workflow = await readFile(new URL('../.github/workflows/billing-postgres-verify.yml', import.meta.url), 'utf8');
+const assertions = await readFile(new URL('../supabase/verification/billing_refund_release_assertions.sql', import.meta.url), 'utf8');
+
+test('billing PostgreSQL verification is manual-only', () => {
+  assert.match(workflow, /^on:\s*\n\s+workflow_dispatch:\s*$/m);
+  assert.doesNotMatch(workflow, /^\s+(?:pull_request|push|schedule):/m);
+});
+
+test('workflow uses a pinned Supabase CLI action and no hosted secrets', () => {
+  assert.match(workflow, /uses: supabase\/setup-cli@[0-9a-f]{40}/);
+  assert.match(workflow, /version: 2\.84\.2/);
+  assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./);
+});
+
+test('workflow refuses linked projects and disables local seed before startup', () => {
+  assert.match(workflow, /supabase\/\.temp\/project-ref/);
+  assert.match(workflow, /SUPABASE_ACCESS_TOKEN:\s*""/);
+  assert.match(workflow, /SUPABASE_DB_PASSWORD:\s*""/);
+  assert.match(workflow, /enabled = false/);
+});
+
+test('all database commands explicitly target the disposable local stack', () => {
+  assert.match(workflow, /supabase start --exclude/);
+  assert.match(workflow, /supabase migration list --local/);
+  assert.match(workflow, /supabase db query --local --read-only --file/);
+  assert.match(workflow, /supabase stop --no-backup/);
+  assert.doesNotMatch(workflow, /--remote|supabase link/i);
+});
+
+test('workflow runs every billing and refund postflight', () => {
+  for (const path of [
+    'billing_invoice_refund_registry_postflight.sql',
+    'cashfree_refund_webhook_postflight.sql',
+    'billing_refund_dual_control_postflight.sql',
+    'billing_refund_terminal_source_guard_postflight.sql',
+    'billing_refund_release_assertions.sql',
+  ]) {
+    assert.ok(workflow.includes(path), path);
+  }
+});
+
+test('release assertions are one read-only query and cover the critical security boundaries', () => {
+  const sql = assertions.replace(/^\s*--.*$/gm, '').trim();
+  assert.match(sql, /^with\s+/i);
+  assert.doesNotMatch(sql, /\b(?:insert\s+into|update\s+public\.|delete\s+from|alter\s+table|create\s+(?:table|trigger|function)|drop\s+(?:table|trigger|function)|truncate\s+table|grant\s+|revoke\s+)\b/i);
+  for (const token of [
+    'billing_refund_events_dual_control',
+    'billing_refund_events_source_guard',
+    'billing_refund_provider_events_append_only',
+    'relforcerowsecurity',
+    'recruitos_reconcile_cashfree_refund_webhook',
+    'service_role_only',
+    'cashfree_order_intents',
+    'cashfree_webhook_events',
+  ]) {
+    assert.ok(assertions.includes(token), token);
+  }
+});
