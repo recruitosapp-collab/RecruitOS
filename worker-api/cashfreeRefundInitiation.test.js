@@ -38,6 +38,7 @@ function request(actor, body, { origin = 'https://recruitos.example', ownerAllow
         event_type: event.type,
         amount_paise: event.amountPaise,
         currency: 'INR',
+        event_source: 'workspace_owner',
         actor_id: event.actorId,
         provider_refund_id: event.providerRefundId || null,
         provider_idempotency_key: event.providerIdempotencyKey || null,
