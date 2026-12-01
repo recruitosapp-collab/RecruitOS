@@ -457,3 +457,11 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Quality run #1432 stopped at the test step; Vite build and oxlint did not execute.
 - PR #302 has not had a workflow run triggered. Its 14 focused source-contract assertions across the initial implementation and follow-up review are not substitutes for Node tests or PostgreSQL execution.
 
+### PR #302 first automatic CI result and test correction
+
+- GitHub automatically ran RecruitOS CI #840 and Quality checks #1439 after PR creation/update.
+- Actual Node suite: 934 tests, 898 passed, 36 failed. The new Cashfree payment-evidence tests were all passing except the first Owner/redaction case, whose test helper had passed a query-only path and therefore received HTTP 404. The route itself was not the cause.
+- Corrected the test request to use the full `/api/billing/cashfree-payment-reconciliation?limit=25` path.
+- The remaining 35 failing entries are existing Data Migration, Worker/Platform Foundation, Team and Public API/receiver-inbox groups; they remain outside this workstream's ownership.
+- Quality #1439 stopped after the test step, so Vite build and oxlint were skipped. A follow-up automatic CI run is expected after the test correction; until then the PR remains unvalidated.
+

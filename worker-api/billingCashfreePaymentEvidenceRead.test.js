@@ -63,7 +63,7 @@ function harness({
 
 test('Cashfree payment evidence is current-Owner-authorized, bounded and redacts provider/tenant references', async () => {
   const h = harness();
-  const response = await handleBillingReadRoute(request('?limit=25'), h);
+  const response = await handleBillingReadRoute(request('/api/billing/cashfree-payment-reconciliation?limit=25'), h);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.events.length, 1);
