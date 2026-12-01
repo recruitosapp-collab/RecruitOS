@@ -19,9 +19,9 @@ export const TENANT_ROUTE_FLAGS = Object.freeze([
   ['dataMigration', 'RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED'],
   ['publicApi', 'RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED'],
   ['platformAdmin', 'RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED'],
-  ['billingRead', 'RECRUITOS_WorKER_BILLING_READ_ROUTES_ENABLED'],
-  ['backupRead', 'RECRUITOS_WorKER_BACKUP_READ_ROUTES_ENABLED'],
-  ['localAiCompatibility', 'RECRUITOS_WorKER_LOCAL_AI_COMPAT_ROUTES_ENABLED'],
+  ['billingRead', 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED'],
+  ['backupRead', 'RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED'],
+  ['localAiCompatibility', 'RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED'],
   ['aiGeneration', 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED'],
   ['gemini', 'RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED'],
   ['cashfree', 'RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED'],
@@ -72,7 +72,7 @@ function validSupabaseHost(value) {
 function summarizeWorker(target, settings, subdomain, deployments) {
   const bindings = bindingIndex(settings);
   const vars = new Map([...bindings].map(([name, binding]) => [name, plainValue(bindings, name)]));
-  const routeFlags = Object.fromEntries(TENANT_ROUTE_FLAGS.map(([group, namf]) => {
+  const routeFlags = Object.fromEntries(TENANT_ROUTE_FLAGS.map(([group, name]) => {
     const value = vars.get(name);
     return [group, {
       enabled: value === 'true',
