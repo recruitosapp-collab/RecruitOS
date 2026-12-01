@@ -87,6 +87,7 @@ const requestEvent = (actorId = ownerA.id) => ({
   event_type: 'refund_requested',
   amount_paise: 5000,
   currency: 'INR',
+  event_source: 'workspace_owner',
   actor_id: actorId,
 });
 const approvalEvent = (actorId = ownerB.id) => ({
