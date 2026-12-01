@@ -169,3 +169,17 @@ test('BIFF8 preview batch reports zero imported when persistence fails', async (
   assert.equal(result.failed, 2)
   assert.equal(result.nextCandidates, existingCandidates)
 })
+
+
+test('BIFF8 preview rejects a source column mapped to multiple candidate fields', async () => {
+  const parsed = await parseCandidateImportFile(fileFromBuffer('candidate-import.xls', validBiff8Workbook))
+  const mapping = suggestCandidateColumnMapping(parsed.headers)
+  mapping.role = 'Name'
+  const preview = buildCandidateImportPreview({
+    records: parsed.records,
+    mapping,
+    edits: { 0: { role: 'Recruiter' } },
+  })
+  assert.equal(preview.length, 2)
+  assert.ok(preview.every((row) => row.errors.some((message) => /Source column "Name" is mapped to multiple candidate fields \(Full name, Target role\)/.test(message))))
+})
