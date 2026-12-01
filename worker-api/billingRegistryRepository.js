@@ -2,6 +2,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const PLAN_CODE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const INVOICE_NUMBER = /^[A-Za-z0-9][A-Za-z0-9/-]{0,79}$/;
 const MAX_PAISE = Number.MAX_SAFE_INTEGER;
+const REFUND_PROVIDER_STATUSES = new Set(['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANCELLED', 'ONHOLD', 'REJECTED']);
+const REFUND_PROVIDER_OUTCOMES = new Set(['pending', 'applied_success', 'applied_failure', 'duplicate', 'stale', 'conflict']);
+const REFUND_PROVIDER_EVENT_KEYS = new Set(['id', 'eventKind', 'providerStatus', 'amountPaise', 'currency', 'eventTime', 'outcome', 'receivedAt']);
 const EVENT_SUFFIX = Object.freeze({
   refund_requested: 'requested',
   refund_approved: 'approved',
@@ -415,6 +418,39 @@ export function createBillingRegistryRepository({
         order: 'sequence_no.asc',
       }, limit);
       return { events: result.rows, truncated: result.truncated };
+    },
+
+    async listInvoiceRefundProviderEvents({ invoiceId: rawInvoiceId, actorId: rawActorId, limit = 50 } = {}) {
+      const invoiceId = requireUuid(rawInvoiceId, 'Invoice ID');
+      const actorId = requireUuid(rawActorId, 'Billing owner actor ID');
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+        throw new TypeError('Refund provider event page limit must be between 1 and 100.');
+      }
+      const data = await rpc('recruitos_billing_refund_provider_events_read', {
+        p_tenant_id: tenant,
+        p_actor_id: actorId,
+        p_invoice_id: invoiceId,
+        p_limit: limit,
+      });
+      if (!Array.isArray(data?.events) || typeof data.truncated !== 'boolean' || data.events.length > limit) {
+        throw new Error('Cashfree refund provider event projection is invalid.');
+      }
+      const events = data.events.map((row) => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)
+          || Object.keys(row).some((key) => !REFUND_PROVIDER_EVENT_KEYS.has(key))
+          || !UUID.test(String(row.id || ''))
+          || row.eventKind !== 'refund_status'
+          || !REFUND_PROVIDER_STATUSES.has(row.providerStatus)
+          || !REFUND_PROVIDER_OUTCOMES.has(row.outcome)
+          || row.currency !== 'INR') {
+          throw new Error('Cashfree refund provider event projection is invalid.');
+        }
+        const amountPaise = requirePaise(row.amountPaise, 'Refund provider event amount');
+        const eventTime = requireTimestamp(row.eventTime, 'Refund provider event time');
+        const receivedAt = requireTimestamp(row.receivedAt, 'Refund provider receipt time');
+        return { id: row.id, eventKind: row.eventKind, providerStatus: row.providerStatus, amountPaise, currency: row.currency, eventTime, outcome: row.outcome, receivedAt };
+      });
+      return { events, truncated: data.truncated };
     },
 
     async listRefundEvents({ invoiceId: rawInvoiceId, paymentReference: rawPaymentReference, limit = 250 } = {}) {
