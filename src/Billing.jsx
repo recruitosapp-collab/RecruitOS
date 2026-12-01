@@ -56,6 +56,7 @@ export default function Billing({ user }) {
     if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
     let invoiceRegistry = { invoices: [], truncated: false, error: '' }
     let refundReconciliation = { events: [], truncated: false, error: '' }
+    let paymentReconciliation = { events: [], truncated: false, error: '' }
     try {
       const invoiceResponse = await fetch('/api/billing/invoices', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       const invoiceResult = await invoiceResponse.json()
@@ -79,8 +80,22 @@ export default function Billing({ user }) {
     } catch (error) {
       refundReconciliation = { events: [], truncated: false, error: error.message || 'Refund reconciliation evidence is unavailable.' }
     }
+    try {
+      const paymentResponse = await fetch('/api/billing/cashfree-payment-reconciliation?limit=50', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+      const paymentResult = await paymentResponse.json()
+      if (!paymentResponse.ok) throw new Error(paymentResult.error || 'Cashfree payment reconciliation evidence is unavailable.')
+      if (!Array.isArray(paymentResult.events) || typeof paymentResult.truncated !== 'boolean') {
+        throw new Error('Cashfree payment reconciliation evidence returned an invalid response.')
+      }
+      paymentReconciliation = paymentResult
+    } catch (error) {
+      paymentReconciliation = { events: [], truncated: false, error: error.message || 'Cashfree payment reconciliation evidence is unavailable.' }
+    }
 
-    const combined = { ...result, invoiceRegistry, refundReconciliation }
+    const combined = { ...result, invoiceRegistry, refundReconciliation, paymentReconciliation }
     setData(combined)
     setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false && result.checkoutMode === 'sandbox')
     return combined
@@ -314,6 +329,25 @@ export default function Billing({ user }) {
         </div>)}
         {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}
       </div>}
+    </section>
+    <section className="panel">
+      <h2>Cashfree payment reconciliation</h2>
+      <p className="muted-text">Read-only evidence for successful Cashfree subscription payments that are not yet linked to the immutable invoice/payment registry. This view does not issue invoices, change payment state or grant credits.</p>
+      {data?.paymentReconciliation?.error && <p className="muted-text">Payment reconciliation evidence is unavailable: {data.paymentReconciliation.error}</p>}
+      {!data?.paymentReconciliation?.error && data?.paymentReconciliation?.events?.length === 0 && <p className="muted-text">No successful subscription payments are waiting for invoice/payment registry reconciliation.</p>}
+      {data?.paymentReconciliation?.events?.map((event, index) => <div className="billing-invoice-row" key={event.receivedAt + ':' + event.amountPaise + ':' + index}>
+        <div>
+          <strong>{event.outcome === 'conflict' ? 'Payment registry conflict requires review' : 'Verified payment is not linked to an invoice'}</strong>
+          <small>{event.billingInterval} subscription · {event.reason.replace(/_/g, ' ')}</small>
+          <small>Webhook received {event.receivedAt ? new Date(event.receivedAt).toLocaleString('en-IN') : 'time unavailable'}</small>
+          {event.invoiceNumber && <small>Existing invoice reference: {event.invoiceNumber}</small>}
+          {event.subtotalPaise !== null && event.gstAmountPaise !== null && <small>Subtotal {moneyPaise(event.subtotalPaise)} · GST {moneyPaise(event.gstAmountPaise)}</small>}
+          {event.expectedAmountPaise !== null && event.expectedAmountPaise !== event.amountPaise && <small>Stored order amount {moneyPaise(event.expectedAmountPaise)} differs from captured payment.</small>}
+          <small>No automatic invoice creation or payment-registry mutation is performed.</small>
+        </div>
+        <strong>{moneyPaise(event.amountPaise)}</strong>
+      </div>)}
+      {data?.paymentReconciliation?.truncated && <p className="muted-text">Showing the most recent 50 payment items requiring attention.</p>}
     </section>
     <section className="panel">
       <h2>Refund reconciliation</h2>

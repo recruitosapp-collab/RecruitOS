@@ -433,6 +433,22 @@ export function createBillingRegistryRepository({
       return { events: result.events, truncated: result.truncated };
     },
 
+    async listCashfreePaymentEvidence({ actorId: rawActorId, limit = 50 } = {}) {
+      const actor = requireUuid(rawActorId, 'Billing payment evidence actor ID');
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+        throw new TypeError('Cashfree payment evidence page limit must be between 1 and 100.');
+      }
+      const result = await rpc('recruitos_billing_cashfree_payment_evidence_read', {
+        p_tenant_id: tenant,
+        p_actor_id: actor,
+        p_limit: limit,
+      });
+      if (!result || !Array.isArray(result.events) || typeof result.truncated !== 'boolean') {
+        throw new Error('Cashfree payment evidence projection is invalid.');
+      }
+      return { events: result.events, truncated: result.truncated };
+    },
+
     async listRefundEvents({ invoiceId: rawInvoiceId, paymentReference: rawPaymentReference, limit = 250 } = {}) {
       const invoiceId = requireUuid(rawInvoiceId, 'Invoice ID');
       const paymentReference = requireText(rawPaymentReference, 'Payment reference', 160);

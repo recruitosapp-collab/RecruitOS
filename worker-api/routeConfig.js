@@ -125,6 +125,7 @@ const BILLING_READ_METHODS = Object.freeze({
   '/api/billing/ai-ledger': ['GET', 'POST'],
   '/api/billing/invoices': ['GET'],
   '/api/billing/refund-reconciliation': ['GET'],
+  '/api/billing/cashfree-payment-reconciliation': ['GET'],
 });
 
 function billingReadMethods(path) {
@@ -225,6 +226,7 @@ const ROUTES = Object.freeze([
     flag: 'RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED',
     reserveWhenDisabled: (path, method) => (path === '/api/billing/ai-ledger' && method === 'POST')
       || path === '/api/billing/refund-reconciliation'
+      || path === '/api/billing/cashfree-payment-reconciliation'
       || isFamilyPath(path, '/api/billing/invoices'),
     matchesPath: (path) => Object.hasOwn(BILLING_READ_METHODS, path) || isFamilyPath(path, '/api/billing/invoices'),
     methodsForPath: billingReadMethods,

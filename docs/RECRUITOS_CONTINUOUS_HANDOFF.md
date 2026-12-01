@@ -425,3 +425,52 @@ The preceding PR #300 adds a read-only Owner-authorized pending/conflict evidenc
 - Latest source-only checks do not constitute a green release: full suite remains red and build/lint have not run.
 
 The next AI Billing batch should reconcile signed Cashfree payment facts to the immutable invoice/payment registry only after the platform issuer identity, financial-year invoice-numbering policy and tenant bill-to requirements are explicitly configured. Do not invent legal invoice data. Voice/video recording and transcription consent/routes remain unimplemented.
+
+## 2026-12-01 — Cashfree subscription payment evidence read
+
+- Branch: `codex/cashfree-payment-evidence-read-20261201-r1`
+- Review PR: [#302](https://github.com/recruitosapp-collab/RecruitOS/pull/302) (Draft, not merged; based on PR #301 head).
+- Implementation commit: `784f4f4d0823ff06a8d31b58f64c6bbc78dd906b`.
+- Added an Owner-only, tenant-pinned, read-only projection for signed/applied Cashfree subscription payment events that are not exactly linked to the immutable invoice/payment registry.
+- Exact reconciliation requires a valid immutable 18% tax snapshot and matching Cashfree payment reference, merchant order reference, currency, paid amount and GST allocation. Missing links are surfaced as `unregistered`; mismatched records or invalid legacy tax snapshots are surfaced as `conflict`.
+- Public response omits merchant order IDs, Cashfree payment IDs, tenant/actor IDs, idempotency keys, raw webhook payloads and payload hashes.
+- Billing UI presents the queue as attention-only. It does not issue invoices, register payments, change subscription state or grant credits. Legal invoice numbering, issuer identity and tenant bill-to details remain prerequisites for any invoice issuance workflow.
+- Added migration `20261201130000_recruitos_cashfree_payment_evidence_read.sql`, repository/route/route-config/UI tests and `docs/RecruitOS-Cashfree-Payment-Reconciliation.md`.
+- Focused source-contract checks: 8/8 passed in the GitHub orchestration session. These are static/source checks only; no Node test runner, PostgreSQL replay, Vite build or oxlint was executed in this run.
+- No GitHub Actions workflow was triggered. No Preview request or deployment was made. The billing-read route flag remains default-off and the route is reserved while disabled.
+- No SQL migration was applied, no payment/refund/provider request was made, and no Production/Preview database, Worker, DNS, secret or paid resource was changed.
+
+- Follow-up source review before finalizing PR #302 found that a captured-amount mismatch must remain visible even when it differs from the valid stored tax-inclusive order amount. Added a separate safe `expectedAmountPaise` projection, adjusted the Billing UI to show the mismatch, and changed the webhook-event SQL alias to `webhook_event` to avoid keyword ambiguity. This is source-reviewed only; the Node tests remain unexecuted.
+
+### Next AI Billing & Release actions
+
+1. Run the new focused Node tests and full test suite in an actual repository checkout; investigate the previously observed 35 unrelated Data Migration/Platform Foundation/Team/Public API failures without changing those workstreams' ownership.
+2. Replay the chronological billing migration chain in disposable PostgreSQL, including the tax snapshot and payment-evidence read migrations; verify Owner revocation, grants, exact-match filtering, pagination and two-tenant isolation.
+3. Reconcile Cashfree payment evidence with immutable invoice/payment records only after platform issuer identity, approved financial-year numbering and complete tenant bill-to data are available. Do not infer invoice numbers or auto-issue invoices.
+4. Continue sandbox refund initiation/status reconciliation and AI voice/video interview consent/retention after the billing validation gates.
+5. Keep Worker billing/Cashfree flags default-off until isolated Preview Supabase and tenant isolation are genuinely proven.
+
+### Parent CI evidence reviewed during this run
+
+- Inspected PR #301's actual CI run #833 logs: `npm ci` completed and the Node test suite executed 920 tests (885 passed, 35 failed).
+- The failure entries surfaced in the retrieved logs are in Team atomic persistence, Worker-native route/dispatch and receiver-inbox/Public API test groups. No Billing, Cashfree or Gemini test appeared in the failure entries reviewed; the corresponding workstream tests shown in the same run passed.
+- Quality run #1432 stopped at the test step; Vite build and oxlint did not execute.
+- PR #302 has not had a workflow run triggered. Its 14 focused source-contract assertions across the initial implementation and follow-up review are not substitutes for Node tests or PostgreSQL execution.
+
+### PR #302 first automatic CI result and test correction
+
+- GitHub automatically ran RecruitOS CI #840 and Quality checks #1439 after PR creation/update.
+- Actual Node suite: 934 tests, 898 passed, 36 failed. The new Cashfree payment-evidence tests were all passing except the first Owner/redaction case, whose test helper had passed a query-only path and therefore received HTTP 404. The route itself was not the cause.
+- Corrected the test request to use the full `/api/billing/cashfree-payment-reconciliation?limit=25` path.
+- The remaining 35 failing entries are existing Data Migration, Worker/Platform Foundation, Team and Public API/receiver-inbox groups; they remain outside this workstream's ownership.
+- Quality #1439 stopped after the test step, so Vite build and oxlint were skipped. A follow-up automatic CI run is expected after the test correction; until then the PR remains unvalidated.
+
+### PR #302 corrective CI result
+
+- Corrective commit: `76c06b4c3ffac673b8eed4cced4a7c482e8cc593` fixes the full request path in the Owner/redaction route test.
+- Automatic RecruitOS CI #841 and Quality checks #1440 completed. `npm ci` succeeded; the Node suite executed 934 tests with 899 passed and 35 failed.
+- All six new Cashfree payment-evidence route tests, the repository tests, the migration contract tests and the Billing UI source tests passed in the corrective run.
+- The remaining 35 failures are existing Data Migration, Worker/Platform Foundation, Team and Public API/receiver-inbox test groups; no Billing/Cashfree/Gemini failure appeared in the reviewed failure entries.
+- Quality #1440 stopped after the test step. Vite build and oxlint remain unexecuted.
+- No additional workflow was manually dispatched. The documentation-only update uses `[skip ci]` to conserve Actions quota.
+
