@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: billing-postgres-verification-\${{ github.ref }}
+  group: billing-postgres-verification-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
             exit 1
           fi
           for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID; do
-            if [[ -n "\${!name:-}" ]]; then
+            if [[ -n "${!name:-}" ]]; then
               echo "::error::Unexpected hosted Supabase credential/configuration is present; refusing database verification."
               exit 1
             fi
