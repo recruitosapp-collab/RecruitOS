@@ -540,3 +540,37 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Updated isolated verification: 9/9 changed JS/test files syntax-parsed; 14/14 V8 route scenarios passed; 4/4 provider V8 scenarios passed (Create/Get success, Get 404, response mismatch and transient lookup failure); 1/1 repository RPC binding, 1/1 route config and 10/10 SQL source-contract assertions passed. Still no Node test runner, full suite/build/lint, PostgreSQL replay/rollback or GitHub Actions run.
 - PR #304 remains Draft/Open/mergeable and depends on PR #303. Billing Read flag remains false. No provider request, migration application, deployment, Preview write, secret change or real payment/refund.
 - Remaining operational blockers: automatic signed-payment-to-invoice registry writing, Billing UI for request/approve/submit, Finance's documented two-Owner policy, real Node/PostgreSQL validation and independent Preview DB/tenant isolation.
+
+
+## 2026-12-01 — Owner Billing refund workflow UI (PR #305)
+
+- Branch: `codex/cashfree-refund-billing-ui-20261201-r1`, based on PR #304 head `674df50a92e6a34de60c21955b77fdeda0f20cd7`. This is a child of the default-off Cashfree refund initiation branch; it does not change the Worker feature flag or deploy any route.
+- Added `src/billingRefundUi.js` with exact INR-to-paise parsing and a fail-closed refund workflow projection. Duplicate event types, inconsistent amounts, orphan transitions and contradictory terminal outcomes are shown as conflicts and never expose an action.
+- Updated `src/Billing.jsx` with Owner-only request/approve/submit controls on an opened invoice. The UI requires complete payment/refund history and exactly one registered Cashfree payment. It preserves the same client refund UUID in component state after ambiguous request failures; the UUID is also returned in the Owner-only invoice projection so a persisted request can be resumed after refresh.
+- The request form accepts only decimal INR with up to two fractional digits and a bounded reason. Approval requires an internal reference and is labelled for a different Owner. The server/database remain authoritative for actor separation, current membership, payment identity, remaining refundable balance and state transitions.
+- A submitted refund exposes only a safe status-check/retry action. It reuses the same refund ID; provider Get Refund status remains informational, and the signed refund webhook is the only terminal ledger authority. Submission is disabled unless the server reports the explicit sandbox provider ready.
+- Added `refundId` to the Owner invoice refund projection; actor IDs, approval references, provider IDs and provider idempotency keys remain omitted. The subscription projection now reports workflow availability separately from sandbox submission readiness.
+- Added `server/billingRefundUi.test.js` (amount parsing and workflow state/conflict tests) and `worker-api/cashfreeRefundProjection.test.js` (stable refund ID privacy and readiness tests).
+- Focused source-contract inspection confirmed the new route readiness fields, UUID-only refund projection, exact-decimal parser, history-completeness gate and sandbox-only submit gate. The Node test files have **not** been executed; no local RecruitOS checkout/dependency tree is available in this run.
+- No GitHub Actions run was triggered; commits use `[skip ci]` to conserve quota. No Vite build, oxlint, PostgreSQL replay/rollback, Worker deploy, Preview request or write-capable E2E was run.
+- `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED` remains false in `wrangler.jsonc`. No SQL migration was applied, no Cashfree/Gemini request or payment/refund was made, and no Production/shared-Preview data, secrets, DNS or paid resource was changed.
+- Remaining release gates: execute the new Node tests and full suite/build/lint in a real checkout; replay/rollback the full billing/refund migration chain in disposable PostgreSQL; test concurrent dual-Owner transitions, cumulative refund balance and cross-tenant identity ambiguity; prove separate Preview Supabase and tenant isolation before any write-capable Preview test or route enablement.
+- User-only prerequisite: Finance must document the internal approval-reference policy and confirm the two-Owner operating procedure. The UI accepts a reference but does not verify an external approval system.
+
+
+### PR #305 implementation references and source inspection
+
+- Helper commit: `473ad779ce934865fab9f9a19a5193b4a500fe77`.
+- Billing UI commit: `1d43c1d3ff9bdfa0ee22d51374c8f071740d6ada`; follow-up readiness guard: `bc8aa402f4e507e8ea32383890126ed260775afe`.
+- Worker refund projection/readiness commit: `55f6c4053cea2c23f9801b5fe6ac08c9b839e2fb`.
+- Helper tests: `97c78675be251067bffb1838781d2320f915a6d5`; projection/readiness tests: `281d34962f2c29222be1265a5f61de69e915bd73`.
+- Handoff update before commit references: `a48cdac57c78a5171ccb233df42f59e111d12f3b`; refund runbook update: `da322c774b56e394de0c12a462a34ccef6c29e80`.
+- 12/12 read-back source-contract assertions passed for decimal paise parsing, workflow conflict handling, stable retry ID, all three actions, sandbox/route readiness, complete history and single-payment gates, projection privacy, default-off Worker flag, tests and documentation. This is GitHub source inspection only, not execution of the Node tests or a syntax/build tool.
+
+
+### Refund UI decimal-parser correction and executable helper verification
+
+- The first isolated V8 execution of the exact helper source exposed a double-escaped decimal separator: whole-number amounts parsed, but valid fractional INR values were rejected. Fixed the regex in commit `4ce05af7010ed3a9da4070140eb688480088d039`.
+- Re-executed the exact committed `src/billingRefundUi.js` source in an isolated V8 harness after the fix: **12/12 passed**, covering integer/one-/two-decimal INR conversion, zero/exponent/grouped/over-precision rejection, request/approval/submission/retry states, signed terminal outcome and inconsistent-amount conflict.
+- This is actual execution of the pure helper source, not the repository Node test runner, React render tests, full suite, Vite build, oxlint or PostgreSQL.
+- PR #305 remains Draft. Its latest helper fix is source-only and does not change route flags or perform provider/database operations.

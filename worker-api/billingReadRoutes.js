@@ -132,13 +132,16 @@ function projectPayment(row) {
 }
 
 function projectRefundEvent(row) {
+  const refundId = String(row?.refund_id || '').toLowerCase();
   const amountPaise = Number(row?.amount_paise);
-  if (!REFUND_EVENT_TYPES.has(row?.event_type) || row.currency !== 'INR'
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(refundId)
+    || !REFUND_EVENT_TYPES.has(row?.event_type) || row.currency !== 'INR'
     || !['workspace_owner', 'cashfree_webhook'].includes(row?.event_source)
     || !Number.isSafeInteger(amountPaise) || amountPaise < 1) {
     throw new Error('Billing refund projection is invalid.');
   }
   return {
+    refundId,
     eventType: row.event_type,
     eventSource: row.event_source,
     amountPaise,
@@ -816,6 +819,10 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
         },
         checkoutAvailable: provider?.ready === true && provider?.mode === 'sandbox' && catalogue.draft === false && hasPurchasablePlan,
         checkoutMode: provider?.mode === 'sandbox' ? 'sandbox' : null,
+        refundWorkflowAvailable: typeof billingRegistry?.prepareCashfreeRefundContext === 'function'
+          && typeof billingRegistry?.listRefundEvents === 'function'
+          && typeof billingRegistry?.appendRefundEvent === 'function',
+        refundSubmissionAvailable: provider?.ready === true && provider?.mode === 'sandbox',
         billingInvoices: Array.isArray(billing.invoices) ? billing.invoices : [],
         trialPolicy: { days: 14, noCardRequired: true, automaticDowngrade: 'free', autoCharge: false },
       });
