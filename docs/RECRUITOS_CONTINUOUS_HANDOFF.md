@@ -429,3 +429,8 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Rechecked the exact Production Worker version identifier from the Cloudflare deployment response: `825ce64e-25af-46d2-b423-0546b0b0b0b8`. Corrected the matrix and handoff entries; no Worker was changed.
 - Correction commits: `864edd0e2e741fd895d18c806d3dfc2fc8c7df5a` (handoff) and `f33c039a5f2021d31fa030c16ce46db62f00d6c6` (configuration matrix).
 - Review-branch HEAD before this follow-up handoff correction: `f33c039a5f2021d31fa030c16ce46db62f00d6c6`; canonical remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+### Route inventory alignment correction
+- Cross-checked the live audit inventory against `wrangler.preview.jsonc`, `worker-api/previewDiagnostics.js` and the existing `server/platformPreviewReleaseGuard.test.js`. The Worker has exactly 13 tenant-backed route flags; there is no separate `RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED` flag.
+- Removed that non-existent flag from the Cloudflare audit and added an exact 13-flag regression assertion. This avoids a permanent false blocker while still failing closed on all real route flags.
+- Correction commits: `3b57022e9d931f9e14c4297d85ae95e8958be181` (audit inventory) and `e4b918fc9d5782a3da682c455e83b980e9671827` (regression test).
+- Focused local fixture re-run after this correction: `node --check scripts/audit-cloudflare-worker-config.mjs` passed; `node --test server/cloudflareWorkerConfigAudit.test.js` passed 12/12.
