@@ -564,3 +564,27 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 head when a local checkout is available; review the new retention-path cases and existing private-file rollback/ambiguous-write tests.
 2. Re-run the current PR #282 Candidate Intake parser/import suites, including the new duplicate-column mapping regression, then full `npm test`, Vite build and oxlint.
 3. Keep PR #282 and PR #288 Draft until all acceptance and isolated Preview database/security gates pass. Continue the remaining Collections, interview-linking, reporting and Vendors parity checks without shared-database writes.
+
+
+## Automation run 11 — strict CFB header version validation (2026-12-01 21:20 IST)
+
+- Re-inspected Issue #281, PR #282, PRs #285/#288/#297/#298, the current Candidate Intake handoff, current BIFF8 parser/importer and their regression suites, plus the separate Document Saving PR #288 branch. PR #282 remains open/Draft; Issue #281 remains open. PR #288 remains open/Draft. No merge or branch deletion.
+- The current bounded CFB preflight validated major version and sector geometry but did not validate the CFB minor-version field at header offset 24. The standard CFB minor version is `0x003e`; a malformed file with a different minor version could pass the header gate if the remaining geometry looked plausible.
+- Updated `src/candidateBiff8Preflight.js` to reject unsupported CFB minor versions before allocation-table traversal. Added `server/candidateBiff8Preflight.test.js` regression that mutates a valid synthetic CFB header from `0x003e` to `0x003d` and requires an explicit rejection.
+- Exact commits from this run:
+  - Parser: `" + parserUpdate.result.commit_sha + "`
+  - Regression: `" + testUpdate.result.commit_sha + "`
+  - Security review: `" + reviewUpdate.result.commit_sha + "`
+- Tests actually run in this execution: none. The GitHub connector was used to inspect the exact branch source and commit changes; this environment still has no local RecruitOS checkout/dependency tree, and GitHub DNS has previously failed. No Node test pass, full `npm test`, Vite build or oxlint pass is claimed. No Actions rerun was triggered; commits use `[skip ci]` to conserve quota.
+- The test fixture builder writes the standard `0x003e` minor version, so the new case isolates only the unsupported-minor-version condition. The new test is authored but remains unexecuted.
+- Current known full-suite blockers remain the duplicate migration version prefix `20261130100000` and the separate billing entitlement test (expected 3, actual 0) from the last recorded full run (954 tests, 952 passed). No migration rename/apply or billing contract change was made.
+- Source audit reconfirmed BIFF8 remains bounded and review-only: exactly one worksheet is decoded; row/cell/string/file limits are enforced; duplicate detection, active recruiter/vendor resolution, mapping conflict checks, explicit confirmation and the existing batch persistence path remain in place. Private CV handling remains on the existing authenticated private-document path. This is not isolated tenant E2E proof.
+- PR #288 retention-safe PUT logic was re-inspected on `codex/document-save-encryption-preflight-20261201`: omitted Candidate CVs are preserved, existing CV reclassification is rejected, and deletion remains on the retention-reviewed route. Its new route regressions are authored but not executed.
+- No shared Supabase writes, migrations, write-capable E2E, Preview/Production deployment, secrets, paid resources, Render/Production changes or DNS changes. No PR was marked ready or merged.
+
+## Next highest-priority actions
+
+1. Execute the current Candidate Intake suites on the exact latest branch head when a local checkout is available: `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js`. Include the new CFB minor-version regression and all positive/malformed fixture cases.
+2. Run full `npm test`; do not alter the migration timestamp or billing entitlement contract without owner/schema evidence. Once tests are green, run Vite build and oxlint.
+3. Verify Candidate Intake private-CV retry, explicit confirmation, active recruiter/vendor ownership, duplicate detection, tenant boundary and batch-failure behavior on the exact head. Keep PR #282 Draft until every acceptance and isolated Preview database/security gate passes.
+4. Then execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 branch and review the retention-safe Candidate CV path, private-file rollback and ambiguous-write verification. Keep PR #288 Draft until full checks pass.
