@@ -224,3 +224,27 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 1. Resume Candidate Intake P0: run the current 20-case CFB/BIFF/SST preflight suite on a local checkout, then add worksheet DIMENSION/ROW/cell-coordinate and aggregate-cell bounds. Keep binary `.xls` unsupported and PR #282 Draft.
 2. Continue the independent Interviews requirement-linking regression audit, especially whether all non-closed requirement lifecycle statuses are selectable and persisted by `requirementId`.
 3. Keep PR #297 Draft until its three Node tests execute; then continue document-save mocked tests and remaining core-module acceptance checks without shared Supabase writes.
+
+
+## Interview requirement-linking follow-up — 2026-12-01 06:23 IST
+
+- Audited `src/Interviews.jsx` against the requirement lifecycle in `src/Requirements.jsx`. The current consolidation base only showed `Active` requirements in the interview selector, so requirements advanced to In Progress / Candidates Submitted / Interview / Offer could not be selected for a new interview.
+- Existing PR #52 has a similar change but is still open/Draft against `main`; it is not included in the current consolidation base. Opened a focused current-base PR [#298](https://github.com/recruitosapp-collab/RecruitOS/pull/298) on `codex/interview-requirement-lifecycle-20261201`, based on `codex/recruitos-clean-consolidation-20261129` SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- PR #298 commits: `5eaec11b9feadc7bad0a18560f0eeb5713fdad8b` (Interview selector/history), `76dd4544ebf338a679ea1bacad132d5846df65ee` (shared selector helper), `8e3899d0f865baf45fc6864d6e6207d31f59bd7a` (four regression tests). The selector now includes non-terminal lifecycle statuses, excludes Closed/Filled/Cancelled/On Hold/Inactive, preserves an already-selected terminal requirement while editing, and records requirementId changes in interview history.
+- Static source-contract checks actually run: **7/7 passed**. Four Node tests are authored but not executed; no local checkout/dependency tree is available. The package test script discovers `server/*.test.js`. No CI rerun was triggered.
+- No schema change, shared Supabase write, write-capable E2E, deployment, secret, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Current open review batches
+
+- [PR #282](https://github.com/recruitosapp-collab/RecruitOS/pull/282) Candidate Intake: Draft; latest handoff/code head will include this durable update. Binary BIFF8 `.xls` remains unsupported; SST/CONTINUE structural validation is authored but not executed; worksheet bounds, value decoding and candidate preview integration remain pending.
+- [PR #285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) Reporting/dashboard: Draft; prior 11/11 focused local tests were reported against its earlier exact snapshot.
+- [PR #288](https://github.com/recruitosapp-collab/RecruitOS/pull/288) Document encryption readiness: Draft; route configuration and mocked document save/rollback tests are present; current full suite/build/lint remain unverified.
+- [PR #297](https://github.com/recruitosapp-collab/RecruitOS/pull/297) Collections issued-invoice server guard: Draft; six source-contract checks passed, three Node tests authored but not executed.
+- [PR #298](https://github.com/recruitosapp-collab/RecruitOS/pull/298) Interview requirement selector lifecycle: Draft; seven source-contract checks passed, four Node tests authored but not executed.
+- Existing PR #52 remains open/Draft against `main`; do not merge or import its unrelated changes wholesale.
+
+## Next execution order
+
+1. Candidate Intake P0: secure local checkout/test runtime, execute the 20-case CFB/BIFF/SST suite, then add worksheet DIMENSION/ROW/cell-coordinate and aggregate-cell bounds. Keep .xls unsupported until value decoding and exactly two preview rows pass.
+2. Execute the new Collections and Interview regression tests on their exact PR heads, then full npm test/build/oxlint if local dependencies are available.
+3. Continue document-save mocked route tests, then re-audit Clients/CRM, Requirements/Jobs, Candidates/Pipeline, Placements, Recruiter/Vendor operations, Agreements and Reports without shared Supabase writes.
