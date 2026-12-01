@@ -61,3 +61,12 @@ test('release assertions are one read-only query and cover the critical security
     assert.ok(assertions.includes(token), token);
   }
 });
+
+test('release assertions use real PostgreSQL catalog relations and signature resolvers', () => {
+  assert.ok(assertions.includes('join pg_catalog.pg_namespace namespace_row on namespace_row.oid = table_row.relnamespace'));
+  assert.ok(assertions.includes('pg_catalog.to_regclass('));
+  assert.ok(assertions.includes('pg_catalog.to_regprocedure('));
+  for (const invalid of ['pg_catalog.pg_namespace_row', 'relnamespace_row', 'pg_catalog.to_regproc_row', 'pg_catalog.to_regclass_row']) {
+    assert.equal(assertions.includes(invalid), false, invalid);
+  }
+});
