@@ -1316,3 +1316,16 @@ test('explicit Preview deployment mode protects custom-domain tenant APIs', asyn
     reason: 'PREVIEW_SUPABASE_PROJECT_COLLISION',
   });
 });
+
+test('unknown deployment environment markers fail closed before tenant API routing', async () => {
+  const response = await worker.fetch(new Request(`https://${productionHost}/api/auth/setup-status`), {
+    RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'prod',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    ASSETS: { fetch: () => Response.error() },
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
+  assert.equal(body.reason, 'PREVIEW_SUPABASE_ORIGIN_MISSING');
+});
+
