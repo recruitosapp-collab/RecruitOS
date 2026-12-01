@@ -146,3 +146,5 @@ Release gates remain unchanged: run the complete billing migration chain in disp
 The Owner refund workflow projection accepts the `refund_tax_reviewed` event already exposed by the Worker invoice projection. It validates source provenance (Owner for interactive transitions; Cashfree webhook for terminal outcomes) and treats a tax-review event without a successful provider refund as a conflict. This prevents a valid post-refund finance review from breaking invoice detail rendering, while keeping orphan or mis-sourced history non-actionable.
 
 Regression coverage: `server/billingRefundUi.test.js`. PR #307 adds the compatibility and provenance checks. This UI projection is not a substitute for the database refund ledger or tax policy.
+
+The invoice detail route has a separate capability contract from the invoice list route: detail requires `getInvoice`, `listInvoicePayments` and `listInvoiceRefundEvents`, but not `listInvoices`. This prevents an unrelated list endpoint outage from making an already-addressable invoice/refund detail unavailable.
