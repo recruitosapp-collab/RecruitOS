@@ -248,3 +248,17 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 1. Candidate Intake P0: secure local checkout/test runtime, execute the 20-case CFB/BIFF/SST suite, then add worksheet DIMENSION/ROW/cell-coordinate and aggregate-cell bounds. Keep .xls unsupported until value decoding and exactly two preview rows pass.
 2. Execute the new Collections and Interview regression tests on their exact PR heads, then full npm test/build/oxlint if local dependencies are available.
 3. Continue document-save mocked route tests, then re-audit Clients/CRM, Requirements/Jobs, Candidates/Pipeline, Placements, Recruiter/Vendor operations, Agreements and Reports without shared Supabase writes.
+
+
+## Focused local Node verification follow-up — 2026-12-01 06:23 IST
+
+- Created a temporary local Node ESM harness from the exact committed source/test snapshots for PR #297 and PR #298; no repository checkout or dependency install was required.
+- Executed:
+  `node --test /tmp/recruitos-core-tests/server/requirementStages.test.js /tmp/recruitos-core-tests/server/financeValidation.test.js`
+- Result: **13/13 passed** — 9 finance validation cases (six existing plus three new issued-invoice eligibility cases) and 4 interview requirement-selector cases. TAP reported 0 failures.
+- This is focused isolated Node test evidence against copied exact snapshots, not a full repository `npm test` run. Vite/JSX build and oxlint remain unexecuted. The temporary harness does not prove integration through the full application runtime.
+- Updated PR #297 and PR #298 descriptions with the precise test evidence; both remain Draft. No GitHub Actions workflow was dispatched or rerun.
+
+## Next task
+
+Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains authored but unexecuted because the complete source/fixture harness has not yet been materialized locally. Next add worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count bounds, then execute the full preflight suite against the existing positive and malformed fixtures before considering any BIFF8 value decoding or candidate-import integration. Keep binary .xls unsupported and PR #282 Draft.
