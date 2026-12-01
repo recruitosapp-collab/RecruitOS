@@ -278,7 +278,7 @@ export default function Billing({ user }) {
         <h4>Refund history</h4>
         {invoiceDetails.refunds.length === 0 && <p className="muted-text">No refund events are registered for this invoice.</p>}
         {invoiceDetails.refunds.map((refund, index) => <div className="billing-invoice-row" key={index}>
-          <span>{refund.eventType.replace(/_/g, ' ')} · {refund.createdAt ? new Date(refund.createdAt).toLocaleString('en-IN') : 'Date unavailable'}{refund.reason ? ' · ' + refund.reason : ''}</span>
+          <span>{refund.eventType.replace(/_/g, ' ')} · {refund.eventSource === 'cashfree_webhook' ? 'Cashfree' : 'Workspace owner'} · {refund.createdAt ? new Date(refund.createdAt).toLocaleString('en-IN') : 'Date unavailable'}{refund.reason ? ' · ' + refund.reason : ''}</span>
           <strong>{moneyPaise(refund.amountPaise)}</strong>
         </div>)}
         {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}

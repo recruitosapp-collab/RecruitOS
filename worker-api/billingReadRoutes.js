@@ -129,11 +129,13 @@ function projectPayment(row) {
 function projectRefundEvent(row) {
   const amountPaise = Number(row?.amount_paise);
   if (!REFUND_EVENT_TYPES.has(row?.event_type) || row.currency !== 'INR'
+    || !['workspace_owner', 'cashfree_webhook'].includes(row?.event_source)
     || !Number.isSafeInteger(amountPaise) || amountPaise < 1) {
     throw new Error('Billing refund projection is invalid.');
   }
   return {
     eventType: row.event_type,
+    eventSource: row.event_source,
     amountPaise,
     currency: row.currency,
     reason: row.reason || null,

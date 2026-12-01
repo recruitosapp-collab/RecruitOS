@@ -145,7 +145,7 @@ function harness({
         tenant_id: '99999999-9999-4999-8999-999999999999', invoice_id: requested,
         payment_reference: 'cf-payment-private', refund_id: '77777777-7777-4777-8777-777777777777',
         sequence_no: 1, event_type: 'refund_requested', amount_paise: 11800, currency: 'INR',
-        actor_id: owner.id, idempotency_key: 'private-key', provider_refund_id: null,
+        actor_id: owner.id, event_source: 'workspace_owner', idempotency_key: 'private-key', provider_refund_id: null,
         provider_idempotency_key: null, reason: 'Customer request', credit_note_reference: null,
         created_at: '2026-12-01T10:06:00.000Z',
       }], truncated: false };
@@ -441,6 +441,7 @@ test('invoice detail returns safe payment and refund projections without provide
   assert.equal(Object.hasOwn(body.payments[0], 'verified_by'), false);
   assert.equal(body.refunds[0].eventType, 'refund_requested');
   assert.equal(body.refunds[0].amountPaise, 11800);
+  assert.equal(body.refunds[0].eventSource, 'workspace_owner');
   assert.equal(Object.hasOwn(body.refunds[0], 'actor_id'), false);
   assert.equal(Object.hasOwn(body.refunds[0], 'provider_refund_id'), false);
   assert.deepEqual(h.calls.invoiceDetails, [invoiceId]);
@@ -476,4 +477,37 @@ test('invoice registry reads fail closed when a cached Owner has been revoked', 
   assert.equal(response.status, 403);
   assert.equal(h.calls.invoiceListReads.length, 0);
   assert.equal(h.calls.invoiceDetails.length, 0);
+});
+
+
+test('billing refund projection identifies Cashfree webhook outcomes without exposing actor identifiers', async () => {
+  const h = harness({ actor: owner });
+  h.billingRegistry.listInvoiceRefundEvents = async ({ invoiceId: requested }) => ({
+    events: [{
+      tenant_id: '99999999-9999-4999-8999-999999999999',
+      invoice_id: requested,
+      payment_reference: 'cf-payment-private',
+      refund_id: '77777777-7777-4777-8777-777777777777',
+      sequence_no: 4,
+      event_type: 'refund_succeeded',
+      amount_paise: 11800,
+      currency: 'INR',
+      actor_id: null,
+      event_source: 'cashfree_webhook',
+      idempotency_key: 'private-key',
+      provider_refund_id: 'refund_00912',
+      reason: null,
+      credit_note_reference: null,
+      created_at: '2026-12-01T10:10:00.000Z',
+    }],
+    truncated: false,
+  });
+  const response = await handleBillingReadRoute(request('/api/billing/invoices/' + invoiceId), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.refunds[0].eventType, 'refund_succeeded');
+  assert.equal(body.refunds[0].eventSource, 'cashfree_webhook');
+  assert.equal(Object.hasOwn(body.refunds[0], 'actor_id'), false);
+  assert.equal(Object.hasOwn(body.refunds[0], 'actorId'), false);
+  assert.equal(Object.hasOwn(body.refunds[0], 'provider_refund_id'), false);
 });
