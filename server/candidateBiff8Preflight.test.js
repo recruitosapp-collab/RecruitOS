@@ -133,7 +133,7 @@ import {
   malformedBiffBofLength,
 } from './fixtures/candidate-intake-biff8-fixtures.js'
 
-test('preflights the existing LibreOffice-generated BIFF8 fixture', () => {
+test('preflights the LibreOffice BIFF8 fixture including short CFB directory stream names', () => {
   const result = preflightBiff8Workbook(validBiff8Workbook)
   assert.equal(result.format, 'BIFF8')
   assert.equal(result.sheetCount, 1)
