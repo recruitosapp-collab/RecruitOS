@@ -300,31 +300,43 @@ function decodeWorksheetRows(stream, records, sharedStrings) {
   for (const record of records) {
     if (record.substreamType !== 0x0010) continue
     const offset = record.offset
-    const row = record.id === 0x00bd || record.id === 0x00be ? u16(view, offset + 4) : u16(view, offset + 4)
-    const column = u16(view, offset + 6)
     if (record.id === 0x00fd) {
+      const row = u16(view, offset + 4)
+      const column = u16(view, offset + 6)
       const index = u32(view, offset + 10)
       if (index >= sharedStrings.length) fail('worksheet LABELSST references an unavailable shared string')
       setCell(record, row, column, sharedStrings[index])
     } else if (record.id === 0x0203) {
+      const row = u16(view, offset + 4)
+      const column = u16(view, offset + 6)
       const value = view.getFloat64(offset + 10, true)
       if (!Number.isFinite(value)) fail('worksheet NUMBER cell contains a non-finite value')
       setCell(record, row, column, value)
     } else if (record.id === 0x027e) {
+      const row = u16(view, offset + 4)
+      const column = u16(view, offset + 6)
       setCell(record, row, column, decodeRkValue(view, offset + 10))
     } else if (record.id === 0x0205) {
+      const row = u16(view, offset + 4)
+      const column = u16(view, offset + 6)
       const isError = stream[offset + 11]
       if (isError > 1 || isError === 1) fail('worksheet BOOLERR contains an Excel error cell')
       setCell(record, row, column, stream[offset + 10] !== 0)
     } else if (record.id === 0x0201) {
+      const row = u16(view, offset + 4)
+      const column = u16(view, offset + 6)
       setCell(record, row, column, '')
     } else if (record.id === 0x00bd) {
+      const row = u16(view, offset + 4)
+      const column = u16(view, offset + 6)
       const count = (record.length - 6) / 6
       for (let i = 0; i < count; i += 1) {
         const itemOffset = offset + 8 + i * 6
         setCell(record, row, column + i, decodeRkValue(view, itemOffset + 2))
       }
     } else if (record.id === 0x00be) {
+      const row = u16(view, offset + 4)
+      const column = u16(view, offset + 6)
       const count = (record.length - 6) / 2
       for (let i = 0; i < count; i += 1) setCell(record, row, column + i, '')
     } else if ([0x0006, 0x0204, 0x00d6].includes(record.id)) {
