@@ -374,6 +374,6 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     allowedMethods: safeAllowedMethods,
     missingBindings,
     invalidBindings,
-    ready: routeEnabled && pathSupported && missingBindings.length === 0 && invalidBindings.length === 0,
+    ready: routeEnabled && missingBindings.length === 0 && invalidBindings.length === 0,
   });
 }
