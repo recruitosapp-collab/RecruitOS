@@ -174,3 +174,10 @@ A source review of the opt-in worksheet decoder found that it padded every decod
 The decoder now tracks each row's maximum populated column as cells are inserted and materializes only that row's width. Candidate Intake's includeRows=true path also rejects a workbook with more than one worksheet before any worksheet rows are decoded. The downstream adapter already requires exactly one worksheet, so the same contract is enforced at the earliest allocation boundary.
 
 Regression coverage verifies sparse row widths and rejects a two-sheet workbook whose only cells are at the maximum supported row/column coordinates. Default metadata-only preflight continues to report the workbook's sheet count without returning candidate rows. This is source/test coverage only; the repository Node test runner was not available in this environment.
+
+
+## Additional CFB header strictness — 2026-12-01
+
+- The bounded preflight now requires the CFB minor version `0x003e` before reading allocation tables. Unsupported minor versions are rejected explicitly rather than being accepted solely because major-version/sector geometry is plausible.
+- Added a regression that mutates the synthetic valid CFB header minor version to `0x003d` and asserts rejection before allocation-table traversal.
+- This is strict format validation, not a third-party parser approval. The in-repository parser remains the only BIFF8 implementation; full current-head test/build/lint and isolated Preview acceptance remain outstanding.
