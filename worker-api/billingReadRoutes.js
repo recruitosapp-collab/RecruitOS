@@ -8,8 +8,11 @@ const ENTITLEMENTS_PATH = '/api/billing/entitlements';
 const SUBSCRIPTION_PATH = '/api/billing/subscription';
 const AI_LEDGER_PATH = '/api/billing/ai-ledger';
 const INVOICES_PATH = '/api/billing/invoices';
+const REFUND_RECONCILIATION_PATH = '/api/billing/refund-reconciliation';
 const INVOICE_DETAIL_PATH = /^\/api\/billing\/invoices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const REFUND_EVENT_TYPES = new Set(['refund_requested', 'refund_approved', 'refund_submitted', 'refund_succeeded', 'refund_failed', 'refund_tax_reviewed']);
+const REFUND_PROVIDER_STATUSES = new Set(['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANCELLED', 'ONHOLD', 'REJECTED']);
+const REFUND_PROVIDER_OUTCOMES = new Set(['pending', 'conflict']);
 const MAX_ADJUSTMENT_BODY_BYTES = 16_000;
 
 function json(body, status = 200, headers = {}) {
@@ -144,6 +147,34 @@ function projectRefundEvent(row) {
   };
 }
 
+
+function projectRefundProviderEvidence(row) {
+  const amountPaise = Number(row?.amountPaise);
+  const invoiceNumber = String(row?.invoiceNumber || '');
+  const providerStatus = String(row?.providerStatus || '');
+  const outcome = String(row?.outcome || '');
+  const eventTime = typeof row?.eventTime === 'string' ? Date.parse(row.eventTime) : NaN;
+  const receivedAt = typeof row?.receivedAt === 'string' ? Date.parse(row.receivedAt) : NaN;
+  if (!/^[A-Za-z0-9][A-Za-z0-9/-]{0,79}$/.test(invoiceNumber)
+    || !REFUND_PROVIDER_STATUSES.has(providerStatus)
+    || !REFUND_PROVIDER_OUTCOMES.has(outcome)
+    || row?.currency !== 'INR'
+    || !Number.isSafeInteger(amountPaise) || amountPaise < 1
+    || !Number.isFinite(eventTime) || !Number.isFinite(receivedAt)) {
+    throw new Error('Billing refund evidence projection is invalid.');
+  }
+  return {
+    invoiceNumber,
+    providerStatus,
+    outcome,
+    amountPaise,
+    currency: 'INR',
+    eventTime: new Date(eventTime).toISOString(),
+    receivedAt: new Date(receivedAt).toISOString(),
+    attentionRequired: outcome === 'conflict',
+  };
+}
+
 /**
  * Worker billing parity. Expired trials are persisted through the tenant-locked
  * owner RPC so the settings snapshot and audit event commit atomically.
@@ -161,7 +192,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
 
   const invoiceDetailMatch = INVOICE_DETAIL_PATH.exec(url.pathname);
   const invoiceListRequest = url.pathname === INVOICES_PATH;
-  const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH, INVOICES_PATH].includes(url.pathname)
+  const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH, INVOICES_PATH, REFUND_RECONCILIATION_PATH].includes(url.pathname)
     || Boolean(invoiceDetailMatch);
   if (!knownPath) return json({ error: 'Not found.' }, 404);
   const adjustmentRequest = url.pathname === AI_LEDGER_PATH && request.method === 'POST';
@@ -176,6 +207,38 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
   try {
     const auth = await authenticate(request, { sessions, stores, aiCredits, now, ownerOnly });
     if (auth.response) return auth.response;
+
+    if (url.pathname === REFUND_RECONCILIATION_PATH) {
+      const queryKeys = [...url.searchParams.keys()];
+      const limitValues = url.searchParams.getAll('limit');
+      if (queryKeys.some((key) => key !== 'limit') || limitValues.length > 1) {
+        return json({ error: 'Refund reconciliation query parameters are invalid.' }, 400);
+      }
+      const rawLimit = limitValues[0] ?? null;
+      const limit = rawLimit === null ? 50 : Number(rawLimit);
+      if ((rawLimit !== null && !/^[1-9][0-9]{0,2}$/.test(rawLimit)) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+        return json({ error: 'Refund reconciliation limit must be between 1 and 100.' }, 400);
+      }
+      if (typeof billingRegistry?.listCashfreeRefundProviderEvidence !== 'function') {
+        return json({ error: 'Refund reconciliation evidence is unavailable.', code: 'BILLING_REFUND_EVIDENCE_UNAVAILABLE' }, 503);
+      }
+      try {
+        const result = await billingRegistry.listCashfreeRefundProviderEvidence({ actorId: auth.actor.id, limit });
+        if (!Array.isArray(result?.events) || typeof result.truncated !== 'boolean') {
+          throw new Error('Refund reconciliation projection is invalid.');
+        }
+        return json({
+          events: result.events.map(projectRefundProviderEvidence),
+          truncated: result.truncated,
+        });
+      } catch (error) {
+        const status = Number(error?.status) === 403 ? 403 : 503;
+        return json({
+          error: status === 403 ? 'Current workspace owner membership is required.' : 'Refund reconciliation evidence could not be verified.',
+          code: status === 403 ? 'BILLING_OWNER_REQUIRED' : 'BILLING_REFUND_EVIDENCE_UNAVAILABLE',
+        }, status);
+      }
+    }
 
     if (invoiceListRequest || invoiceDetailMatch) {
       if (typeof billingRegistry?.listInvoices !== 'function'
