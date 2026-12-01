@@ -319,7 +319,8 @@ export function preflightBiff8Workbook(input, options = {}) {
     if (type === 0) { entries.push(null); continue }
     if (![1, 2, 5].includes(type)) fail('CFB directory contains an unsupported entry type')
     const nameLength = u16(directoryView, offset + 64)
-    if (nameLength < 2 || nameLength > 64 || nameLength % 2 !== 0 || u16(directoryView, offset + 64 + nameLength - 2) !== 0) fail('CFB directory entry name is malformed')
+    // CFB nameLength is measured from the start of the directory entry; offset + 64 stores only the length field.
+    if (nameLength < 2 || nameLength > 64 || nameLength % 2 !== 0 || u16(directoryView, offset + nameLength - 2) !== 0) fail('CFB directory entry name is malformed')
     let name = ''
     for (let j = 0; j < nameLength - 2; j += 2) name += String.fromCharCode(u16(directoryView, offset + j))
     const left = u32(directoryView, offset + 68)
