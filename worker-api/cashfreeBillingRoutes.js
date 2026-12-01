@@ -310,7 +310,9 @@ async function handleWebhook(request, { repository, provider }) {
       const result = await repository.reconcileCashfreeRefundWebhook({ ...refundEvent, payloadSha256 });
       if (!result || result.found !== true) return json({ ok: true, ignored: true });
       if (result.outcome === 'conflict') {
-        return json({ error: 'Cashfree refund status conflicts with the recorded terminal state.', code: 'CASHFREE_REFUND_STATE_CONFLICT' }, 409);
+        // The signed conflict is durably recorded; acknowledge it so Cashfree does not
+        // retry the same terminal contradiction indefinitely.
+        return json({ ok: true, duplicate: result.duplicate === true, outcome: 'conflict', attentionRequired: true });
       }
       if (!['pending', 'applied_success', 'applied_failure', 'duplicate', 'stale'].includes(result.outcome)) {
         return json({ error: 'Cashfree refund reconciliation returned an invalid outcome.' }, 503);
