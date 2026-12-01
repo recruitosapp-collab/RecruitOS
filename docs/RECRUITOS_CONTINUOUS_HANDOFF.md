@@ -850,7 +850,8 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - `docs/RECRUITOS_CLOUDFLARE_CONFIGURATION_MATRIX.md`: fresh live Worker configuration and preserved artifact exposure observations.
 - `docs/RECRUITOS_MIGRATION_LEDGER_RECONCILIATION.md`: read-only Cashfree legacy function/object inventory and remaining source-recovery boundary.
 - Implementation commit: `1673c57bd7cdfe17504b9f6777e019441b4b43f8`.
-- Full repository tests, lint, Vite build, PostgreSQL replay and Worker HTTP E2E remain unrun. No GitHub Actions workflow was triggered.
+- A temporary Node.js v22.16.0 predicate harness ran `node --check` and `node --test`: **3/3 passed** for public workers.dev exposure, preserved version Preview URL warnings, enabled staging tenant routes, secret-binding-name reporting and placeholder-value non-disclosure. This harness mirrors the committed warning predicates; it is not execution of the full repository test file.
+- Full repository `npm test`, lint, Vite build, PostgreSQL replay and Worker HTTP E2E remain unrun. No GitHub Actions workflow was triggered.
 
 ### Next actions
 1. Keep both preserved cutover/staging Workers quarantined; do not disable, delete or repurpose them without an approved rollback-preserving review.
