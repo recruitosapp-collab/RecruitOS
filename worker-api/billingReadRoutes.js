@@ -434,7 +434,7 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
     return json({ error: 'Cashfree sandbox refund submission is not explicitly configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
   }
 
-  const merchantRefundId = 'rfr_' + refundId.replace(/-/g, '');
+  const merchantRefundId = 'rfr' + refundId.replace(/-/g, '');
   const providerIdempotencyKey = refundId;
   if (submittedEvent) {
     if (submittedEvent.event_source !== 'workspace_owner'
