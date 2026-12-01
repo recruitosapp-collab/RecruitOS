@@ -55,3 +55,13 @@ The structural preflight enforces at most 5,001 rows (including the header), 256
 ## Shared strings
 
 The preflight decodes the BIFF8 SST into plain strings only when the caller explicitly opts in with `includeSharedStrings: true`. It supports compressed and UTF-16LE characters, including CONTINUE record width switches; rich-text formatting and bounded extension payloads are validated/skipped. Default preflight output does not include candidate strings. This fixture contains the synthetic candidate names and emails used by the focused decoding tests.
+
+
+## Opt-in cell preview
+
+Calling `preflightBiff8Workbook(bytes, { includeRows: true })` returns `worksheets[].rows` and `rowIndexes` only after structural and coordinate checks. The positive fixture decodes exactly:
+- Header: `Name, Email, Phone, Role`
+- Candidate 1: `Riya Sharma, riya@example.com, 9876543210, Recruiter`
+- Candidate 2: `Aman Verma, aman@example.com, 9876543211, Sourcer`
+
+Supported preview records are LABELSST, NUMBER, RK, MULRK, BOOLERR, BLANK and MULBLANK. Formula and inline LABEL/RSTRING records fail closed. Default preflight output does not include strings or worksheet rows.
