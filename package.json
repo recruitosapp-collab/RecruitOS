@@ -11,7 +11,9 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "db:migration-audit": "node scripts/audit-migration-ledger.mjs",
-    "db:migration-audit:strict": "node scripts/audit-migration-ledger.mjs --strict"
+    "db:migration-audit:strict": "node scripts/audit-migration-ledger.mjs --strict",
+    "worker:config-audit": "node scripts/audit-cloudflare-worker-config.mjs",
+    "worker:config-audit:strict": "node scripts/audit-cloudflare-worker-config.mjs --strict"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",
