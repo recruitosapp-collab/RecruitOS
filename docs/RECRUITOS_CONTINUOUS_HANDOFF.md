@@ -519,3 +519,9 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Latest Foundation review branch HEAD: `82ac1594fc2e04ee54157839710bfaa684975838`; 52 commits ahead of canonical, 0 behind. No merge or PR creation.
 - Combined focused tests actually executed in this run: isolation helper 6/6 and Preview config contract 4/4. The Worker integration tests and Cloudflare API audit tests are authored but not executed; full repository tests/lint/build remain pending.
 - The strict pre-deployment audit intentionally remains fail-closed while the live Worker has enabled auth/workspace routes, shared Supabase and public version Preview URLs. Do not bypass it. A future approved health-only bootstrap must be separately reviewed; no live Worker setting change was made.
+### Cashfree migration-source recovery follow-up — 2026-12-01
+- Rechecked open Draft PRs #266, #267, #278 and #279 by exact base/head comparison.
+- PR #266 adds later migrations `20261129195000` (Worker subscription/Cashfree lifecycle), `20261129196000` (billing read projection), `20261129197000` (AI credit FIFO/admin adjustments), and `20261129198000` (Cashfree AI credit top-ups).
+- PR #267 adds Cashfree Worker routes/providers and no SQL migration files. PR #278 carries the later AI/Billing migration chain; PR #279 changes webhook route validation only.
+- None contains the original SQL source for applied ledger entries `20261125063529_recruitos_cashfree_worker_payments` or `20261125063811_recruitos_cashfree_worker_payment_fix`. Do not rename/substitute the later 20261129 migrations for these earlier applied versions. Historical source recovery remains open.
+- No PR was merged, no branch was deleted, and no migration was applied.
