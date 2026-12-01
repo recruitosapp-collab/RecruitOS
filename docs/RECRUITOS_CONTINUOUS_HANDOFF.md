@@ -1,6 +1,6 @@
 # RecruitOS Continuous Execution Handoff
 
-Last verified: 2026-12-01 12:17 IST (Asia/Kolkata)
+Last verified: 2026-12-01 15:22 IST (Asia/Kolkata)
 Scope: RecruitOS only
 Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
@@ -500,3 +500,17 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Run the current PR #297 finance/selector tests in a local full checkout when available, then run its focused and full repository suites; keep Draft invoices excluded for new receipts.
 2. Verify PR #298 interview requirement form and history behavior with its focused tests.
 3. Return to P0 PR #282 and execute the current-head BIFF8 parser/import tests, including the newly added ownership, duplicate and partial-failure cases. Keep PR #282 Draft until all test/build/lint/privacy/ownership/tenant and isolated Preview gates pass.
+
+## Automation run 11 — Candidate BIFF8 decoder allocation hardening (2026-12-01 15:22 IST)
+
+- Re-inspected current PR #282, Issue #281, branch head, PR #285/#288/#297/#298, recent workflow runs, Candidate Intake source, parser tests and this handoff.
+- Current PR #282 state: open, Draft, mergeable; head c53e10dbb6ea49d5e71557f1cdc7149a7ff175dc; base codex/recruitos-clean-consolidation-20261129.
+- The branch already wires the in-repository bounded CFB/BIFF8 parser into .xls review-preview parsing. The adapter accepts exactly one decoded worksheet. The current source also preserves editable preview, duplicate checks, active recruiter/vendor resolution and explicit confirmation before the existing workspace batch write. CV-assisted intake uses the authenticated private document writer and retains retry state when attachment confirmation is unknown.
+- Source review found resource amplification in decodeWorksheetRows: each output row recomputed the maximum column by flattening every cell map on the sheet, then padded every row to that sheet-wide width. Sparse input could cause O(rows × cells) work and unnecessary dense allocation despite the 100,000-cell limit.
+- Updated the decoder to track each row's maximum populated column as cells are inserted and materialize only that row's width. This removes repeated whole-sheet scans and avoids padding unrelated sparse rows.
+- Added an early includeRows=true single-worksheet guard. Multi-sheet workbooks remain structurally inspectable in metadata-only mode, but candidate row decoding rejects them before row arrays are materialized. This matches the downstream adapter contract.
+- Added two regression cases: sparse rows retain their own width; a two-worksheet workbook with high-coordinate sparse cells rejects before row decoding.
+- Exact source/test/security-review commit: 828bab27e8f69e9d79c4c3a69820cbd2146d5f8c. The local RecruitOS checkout remains unavailable because git ls-remote failed with DNS resolution for github.com. Therefore no Node test runner, full npm test, Vite build or oxlint result is claimed. No GitHub Actions rerun was triggered; the source/test commit uses [skip ci].
+- Latest PR #282-specific automatic runs visible: RecruitOS CI #837 and Quality checks #1436 on earlier head 78d8c789d0af986e3273eeff5cc435d12ce46ee3; both concluded failure. These are not checks for the current head. Other recent repository-wide failures belong to separate Cashfree branches and are not attributed to Candidate Intake.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render or Production change. No PR merge or branch deletion.
+- Next: run node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js on the exact new head when a local checkout is available; then full npm test, Vite build and oxlint. Review failures without weakening bounds. Keep PR #282 Draft until these and isolated Preview tenant/privacy acceptance are proven.
