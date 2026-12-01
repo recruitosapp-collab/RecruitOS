@@ -371,7 +371,7 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
     }
   }
 
-  if (!requestEvent) return json({ error: 'A refund request must exist before approval or submission.' }, 409);
+  if (!requestEvent || requestEvent.event_source !== 'workspace_owner') return json({ error: 'A workspace-owner refund request must exist before approval or submission.' }, 409);
   const requestedAmountPaise = Number(requestEvent.amount_paise);
   if (!Number.isSafeInteger(requestedAmountPaise) || requestedAmountPaise < 1
     || requestedAmountPaise > context.paidAmountPaise || requestEvent.currency !== 'INR') {
@@ -415,7 +415,8 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
     }
   }
 
-  if (!approvalEvent || String(approvalEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()) {
+  if (!approvalEvent || approvalEvent.event_source !== 'workspace_owner'
+    || String(approvalEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()) {
     return json({ error: 'Only the independent approving Owner may submit this refund.' }, 403);
   }
   if (terminalEvent) return json({ error: 'This refund already has a terminal provider outcome.' }, 409);
@@ -426,7 +427,8 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
   const merchantRefundId = 'rfr_' + refundId.replace(/-/g, '');
   const providerIdempotencyKey = refundId;
   if (submittedEvent) {
-    if (String(submittedEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()
+    if (submittedEvent.event_source !== 'workspace_owner'
+      || String(submittedEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()
       || submittedEvent.provider_refund_id !== merchantRefundId
       || submittedEvent.provider_idempotency_key !== providerIdempotencyKey
       || Number(submittedEvent.amount_paise) !== requestedAmountPaise) {
