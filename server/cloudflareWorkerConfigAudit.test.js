@@ -43,7 +43,7 @@ function makeWorker(role, overrides = {}) {
   return {
     settings: { bindings },
     subdomain: { enabled: true, previews_enabled: false, ...(overrides.subdomain || {}) },
-    deployments: { deployments: [{ id: `${role}-deployment`, created_on: '2026-12-01T00:00:00Z', versions: [{ version_id: `${role}-version`, percentage: 100 }] }] },
+    deployments: { deployments: [{ id: role + '-deployment', created_on: '2026-12-01T00:00:00Z', versions: [{ version_id: role + '-version', percentage: 100 }] }] },
   };
 }
 
@@ -52,15 +52,14 @@ function mockFetch(fixtures) {
   const fetchImpl = async (url, init) => {
     calls.push({ url: String(url), method: init?.method, authorization: init?.headers?.Authorization });
     assert.equal(init?.method, 'GET');
-    const parsed = new URL(url);
-    const match = parsed.pathname.match(/\/workers/scripts/[^/]+\/(settings|subdomain|deployments)$/);
-    assert.ok(match, parsed.pathname);
-    const name = decodeURIComponent(match[1]);
-    const kind = match[2];
+    const parts = new URL(url).pathname.split('/');
+    const scriptsIndex = parts.indexOf('scripts');
+    const name = decodeURIComponent(parts[scriptsIndex + 1]);
+    const kind = parts[parts.length - 1];
     const worker = fixtures[name];
-    if (!worker) return new Response(JSON.stringify({ success: false, errors: [{ message: 'not found' }] }), { status: 404 });
+    if (!worker) return new Response(JSON.stringify({ success: false }), { status: 404 });
     const result = kind === 'settings' ? worker.settings : kind === 'subdomain' ? worker.subdomain : worker.deployments;
-    return Response.json({ success: true, result });
+    return new Response(JSON.stringify({ success: true, result }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   return { fetchImpl, calls };
 }
@@ -68,7 +67,7 @@ function mockFetch(fixtures) {
 function fixtureSet(previewOverrides = {}) {
   return {
     recruitos: makeWorker('production'),
-    'recruitos-platform-preview'): makeWorker('stable-preview', previewOverrides),
+    'recruitos-platform-preview': makeWorker('stable-preview', previewOverrides),
     'recruitos-cutover-pr188-20261128-run11': makeWorker('preserved-cutover'),
     'recruitos-cutover-staging-20261128-r11': makeWorker('preserved-staging'),
   };
@@ -93,7 +92,7 @@ test('strict readiness detects shared database, enabled tenant routes and versio
   const fixtures = fixtureSet({
     bindings: {
       RECRUITOS_PREVIEW_SUPABASE_URL: { name: 'RECRUITOS_PREVIEW_SUPABASE_URL', type: 'plain_text', text: 'https://production.supabase.co' },
-      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED { name: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', type: 'plain_text', text: 'true' },
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: { name: 'RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', type: 'plain_text', text: 'true' },
     },
     subdomain: { previews_enabled: true },
   });
@@ -105,8 +104,10 @@ test('strict readiness detects shared database, enabled tenant routes and versio
   assert.ok(report.blockers.includes('stable_preview_version_preview_urls_enabled'));
 });
 
-test('a Preview production-tenant reference must match the actual Production Worker tenant', async () => {
-  const fixtures = fixtureSet({bindings: { RECRUITOS_TENANT_ID: { name: 'RECRUITOS_TENANT_ID', type: 'plain_text', text: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } }});
+test('Preview production-tenant reference must match the actual Production Worker tenant', async () => {
+  const fixtures = fixtureSet({
+    bindings: { RECRUITOS_TENANT_ID: { name: 'RECRUITOS_TENANT_ID', type: 'plain_text', text: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } },
+  });
   const { fetchImpl } = mockFetch(fixtures);
   const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
   assert.equal(report.stablePreview.productionTenantReferenceMatchesProduction, false);
@@ -122,7 +123,7 @@ test('missing explicit route flags fail closed even when absent flags would defa
   assert.ok(report.blockers.includes('stable_preview_route_flag_not_explicitly_false:documents'));
 });
 
-test('missing version-preview setting fails closed', async () => {
+test('a missing version-Preview setting fails closed', async () => {
   const fixtures = fixtureSet();
   delete fixtures['recruitos-platform-preview'].subdomain.previews_enabled;
   const { fetchImpl } = mockFetch(fixtures);
@@ -130,47 +131,51 @@ test('missing version-preview setting fails closed', async () => {
   assert.ok(report.blockers.includes('stable_preview_version_preview_setting_missing'));
 });
 
-test('\ÙXÜ][[YY]Y]È[[ÜÈ]\ÝHÙXÜ]Ý^[[Y\È\H]\[ÛYY[\ÜÉË\Þ[È
+test('secret-named Preview bindings must be secret_text and values are never included in reports', async () => {
+  const fixtures = fixtureSet({
+    bindings: {
+      RECRUITOS_PREVIEW_SETUP_TOKEN: { name: 'RECRUITOS_PREVIEW_SETUP_TOKEN', type: 'plain_text', text: 'NEVER-EMIT-THIS-PLACEHOLDER' },
+    },
+  });
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.ok(report.blockers.includes('stable_preview_secret_binding_not_secret:RECRUITOS_PREVIEW_SETUP_TOKEN'));
+  assert.equal(JSON.stringify(report).includes('NEVER-EMIT-THIS-PLACEHOLDER'), false);
+});
 
-HOÂÛÛÝ^\\ÈH^\TÙ]
-Â[[ÜÎÂPÔRUÔ×ÔUQU×ÔÑUTÕÒÑSÈ[YN	ÔPÔRUÔ×ÔUQU×ÔÑUTÕÒÑSË\N	ÜZ[Ý^	Ë^	ÓUTQSRUUTËTPÑRÓTÈKKJNÂÛÛÝÈ]Ú[\HH[ØÚÑ]Ú
-^\\ÊNÂÛÛÝ\ÜH]ØZ]]Y]ÛÝY\UÛÜÙ\ÛÛYÊÈXØÛÝ[Y	Ý\ÝXXØÛÝ[	Ë\UÚÙ[	Ý\Ý]ÚÙ[Ë]Ú[\JNÂ\ÜÙ\ÚÊ\ÜØÚÙ\Ë[ÛY\Ê	ÜÝXWÜ]Y]×ÜÙXÜ]Ø[[×ÛÝÜÙXÜ]PÔRUÔ×ÔUQU×ÔÑUTÕÒÑSÊJNÂ\ÜÙ\\]X[
-ÓÓÝ[ÚYJ\Ü
-K[ÛY\Ê	ÓUTQSRUUTËTPÑRÓTÊK[ÙJNÂJNÂ\Ý
-	Ü\Ù\YÞ[]XÈÝ]Ý\ÛÜÙ\È\H\ÜYÚ]Ý]ØÚÚ[È[Ý\Ú\ÙHØYH]Y]ÉË\Þ[È
+test('preserved synthetic cutover Workers are reported without blocking a safe Preview', async () => {
+  const { fetchImpl } = mockFetch(fixtureSet());
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.equal(report.previewSafe, true);
+  assert.equal(report.preservedWorkers.length, 2);
+  assert.ok(report.warnings.some((warning) => warning.includes('synthetic_upstream_and_plain_text_secret_named_bindings')));
+  assert.ok(report.warnings.some((warning) => warning.includes('enabled_route_families')));
+});
 
-HOÂÛÛÝÈ]Ú[\HH[ØÚÑ]Ú
-^\TÙ]
+test('unavailable preserved Workers are warnings and do not hide Preview readiness', async () => {
+  const fixtures = fixtureSet();
+  delete fixtures['recruitos-cutover-staging-20261128-r11'];
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.equal(report.previewSafe, true);
+  assert.ok(report.warnings.includes('preserved_worker_unavailable:recruitos-cutover-staging-20261128-r11'));
+});
 
-JNÂÛÛÝ\ÜH]ØZ]]Y]ÛÝY\UÛÜÙ\ÛÛYÊÈXØÛÝ[Y	Ý\ÝXXØÛÝ[	Ë\UÚÙ[	Ý\Ý]ÚÙ[Ë]Ú[\JNÂ\ÜÙ\\]X[
-\Ü]Y]ÔØYKYJNÂ\ÜÙ\\]X[
-\Ü\Ù\YÛÜÙ\Ë[ÝNÂ\ÜÙ\ÚÊ\ÜØ\[ÜËÛÛYJ
-Ø\[ÊHOØ\[Ë[ÛY\Ê	ÜÞ[]X×Ý\ÝX[WØ[ÜZ[Ý^ÜÙXÜ]Û[YYØ[[ÜÉÊJJNÂ\ÜÙ\ÚÊ\ÜØ\[ÜËÛÛYJ
-Ø\[ÊHOØ\[Ë[ÛY\Ê	Ù[XYÜÝ]WÙ[Z[Y\ÉÊJJNÂJNÂ\Ý
-	Ý[]Z[XH\Ù\YÛÜÙ\È\HØ\[ÜÈ[ÈÝYHHÝXH]Y]ÈØÚÙ\Ë\Þ[È
+test('missing credentials fail before making any Cloudflare request', async () => {
+  let calls = 0;
+  await assert.rejects(auditCloudflareWorkerConfig({ accountId: '', apiToken: 'token', fetchImpl: async () => { calls += 1; } }), /CLOUDFLARE_ACCOUNT_ID/);
+  await assert.rejects(auditCloudflareWorkerConfig({ accountId: 'account', apiToken: '', fetchImpl: async () => { calls += 1; } }), /CLOUDFLARE_API_TOKEN/);
+  assert.equal(calls, 0);
+});
 
-HOÂÛÛÝ^\\ÈH^\TÙ]
-
-NÂ[]H^\\ÖÉÜXÜZ]ÜËXÝ]Ý\\ÝYÚ[ËLLL\LI×NÂÛÛÝÈ]Ú[\HH[ØÚÑ]Ú
-^\\ÊNÂÛÛÝ\ÜH]ØZ]]Y]ÛÝY\UÛÜÙ\ÛÛYÊÈXØÛÝ[Y	Ý\ÝXXØÛÝ[	Ë\UÚÙ[	Ý\Ý]ÚÙ[Ë]Ú[\JNÂ\ÜÙ\\]X[
-\Ü]Y]ÔØYKYJNÂ\ÜÙ\ÚÊ\ÜØ\[ÜË[ÛY\Ê	Ü\Ù\YÝÛÜÙ\Ý[]Z[XNXÜZ]ÜËXÝ]Ý\\ÝYÚ[ËLLL\LIÊJNÂJNÂ\Ý
-	ÛZ\ÜÚ[ÈÜY[X[ÈZ[YÜHXZÚ[È[HÛÝY\H\]Y\Ý	Ë\Þ[È
-
-HOÂ]Ø[ÈHÂ]ØZ]\ÜÙ\ZXÝÊ]Y]ÛÝY\UÛÜÙ\ÛÛYÊØXØÛÝ[Y	ÉË\UÚÙ[	ÝÚÙ[Ë]Ú[\\Þ[È
-
-HOÈØ[È
-ÏHNÈHJKÐÓÕQTWÐPÐÓÕSÒQÊNÂ]ØZ]\ÜÙ\ZXÝÊ]Y]ÛÝY\UÛÜÙ\ÛÛYÊØXØÛÝ[Y	ØXØÛÝ[	Ë\UÚÙ[	ÉË]Ú[\\Þ[È
-
-HOÈØ[È
-ÏHNÈHJKÐÓÕQTWÐTWÕÒÑSÊNÂ\ÜÙ\\]X[
-Ø[Ë
-NÂJNÂ\Ý
-	Ü\]Z\YÛÜÙ\TH\ÜÈZ[Ú]Ý]XÚÚ[ÈÛÝY\H\ÜÛÙHÙY\ÉË\Þ[È
-
-HOÂÛÛÝ]Ú[\H\Þ[È
-
-HO]È\ÜÛÙJÓÓÝ[ÚYJÈÝXØÙ\ÜÎ[ÙK\ÜÎÞÈY\ÜØYÙN	ÔUUKPTKQURS	ÈWHJKÈÝ]\ÎÈJNÂ]ØZ]\ÜÙ\ZXÝÊ]Y]ÛÝY\UÛÜÙ\ÛÛYÊØXØÛÝ[Y	Ý\ÝXXØÛÝ[	Ë\UÚÙ[	Ý\Ý]ÚÙ[Ë]Ú[\JK
-\ÜHOÂ\ÜÙ\X]Ú
-\ÜY\ÜØYÙKÒËÊNÂ\ÜÙ\\]X[
-\ÜY\ÜØYÙK[ÛY\Ê	ÔUUKPTKQURS	ÊK[ÙJNÂ]\YNÂK
-NÂJNÂ
+test('required Worker API errors fail without echoing Cloudflare response bodies', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ success: false, errors: [{ message: 'PRIVATE-API-DETAIL' }] }), { status: 403 });
+  await assert.rejects(
+    auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl }),
+    (error) => {
+      assert.match(error.message, /HTTP 403/);
+      assert.equal(error.message.includes('PRIVATE-API-DETAIL'), false);
+      return true;
+    },
+  );
+});
