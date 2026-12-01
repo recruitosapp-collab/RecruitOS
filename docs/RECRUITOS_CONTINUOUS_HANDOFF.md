@@ -393,3 +393,18 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Execute the current-head document route tests when a local RecruitOS checkout is available, especially the partial-metadata, pre-commit rollback and lost-response-after-commit cases.
 2. Return to Candidate Intake and execute the current-head BIFF8 preflight/import/fixture tests together. Keep PR #282 Draft until those and full test/build/lint plus privacy/ownership/tenant/partial-failure gates pass.
 3. Continue the remaining CRM/ATS lifecycle parity audit after the P0 intake and document-save verification gates.
+
+
+## BIFF8 BOOLERR value validation — 2026-12-01
+
+- Tightened the opt-in BIFF8 worksheet decoder: BOOLERR now rejects error-flag values outside {0,1}, rejects Excel error cells, and rejects boolean payload values outside {0,1} instead of coercing every non-zero byte to TRUE.
+- Added a focused malformed-cell regression covering an invalid boolean payload and invalid error flag. Existing valid BOOLERR and Excel-error-cell tests remain unchanged.
+- Commits: source `1c515f923323c9bfee6b69e77aebbceade9c979e`; regression test `f663382da20a6da2dc842af441f20f52434a3be5`.
+- Tests authored but not executed in this run: the local environment cannot resolve `github.com`, and no local RecruitOS checkout/dependency tree is available. No test pass is claimed; full repository tests/build/lint and the current-head BIFF8 integration tests remain pending.
+- PR #282 remains Draft. The parser adapter is connected to the review-preview contract, but Issue #281 is not release-accepted until the current-head parser/import suite, full regression/build/lint, and privacy/ownership/tenant/partial-failure acceptance gates pass. No shared Supabase write, write-capable E2E, migration or deployment was performed.
+
+## Next highest-priority task
+
+1. Obtain a local checkout/dependency tree when GitHub DNS is available and execute the complete Candidate Intake test set (preflight, BIFF8 adapter, malformed fixtures and candidate intake tests) on the exact PR head.
+2. Review any parser/import failures; do not change the shared migration history or billing entitlement blockers without separate owner/schema evidence.
+3. Verify document route mocked save/rollback tests, then continue the independent CRM/ATS parity audit. Keep all related PRs Draft until their actual test/build/security gates pass.
