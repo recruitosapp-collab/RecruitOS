@@ -27,9 +27,13 @@ function buildWorkbook() {
   const sheet = Buffer.concat([bof(0x0010), record(0x000a, Buffer.alloc(0))])
   return Buffer.concat([globals, sheet])
 }
-function buildCfb() {
-  const workbook = buildWorkbook()
-  const bytes = Buffer.alloc(512 * 5)
+function buildCfbWithWorkbook(workbook) {
+  if (workbook.length === 0 || workbook.length >= 4096) throw new Error('Synthetic workbook must fit the CFB mini stream.')
+  const miniSectorCount = Math.ceil(workbook.length / 64)
+  const rootSize = miniSectorCount * 64
+  const rootSectorCount = Math.ceil(rootSize / 512)
+  const physicalCount = 3 + rootSectorCount
+  const bytes = Buffer.alloc(512 * (physicalCount + 1))
   const h = bytes.subarray(0, 512)
   Buffer.from('d0cf11e0a1b11ae1', 'hex').copy(h, 0)
   h.writeUInt16LE(0x003e, 24); h.writeUInt16LE(3, 26); h.writeUInt16LE(0xfffe, 28)
@@ -41,24 +45,26 @@ function buildCfb() {
   for (let i = 1; i < 109; i++) h.writeUInt32LE(FREE, 76 + i * 4)
   const fat = bytes.subarray(512, 1024)
   for (let i = 0; i < 128; i++) fat.writeUInt32LE(FREE, i * 4)
-  fat.writeUInt32LE(FATSECT, 0); fat.writeUInt32LE(EOC, 4); fat.writeUInt32LE(EOC, 8); fat.writeUInt32LE(EOC, 12)
+  fat.writeUInt32LE(FATSECT, 0); fat.writeUInt32LE(EOC, 4); fat.writeUInt32LE(EOC, 8)
+  for (let i = 0; i < rootSectorCount; i++) fat.writeUInt32LE(i + 1 < rootSectorCount ? 3 + i + 1 : EOC, (3 + i) * 4)
   const dir = bytes.subarray(1024, 1536)
   function dirEntry(index, name, type, left, right, child, start, size) {
     const o = index * 128
-    const nameBytes = Buffer.from(name + '\0', 'utf16le')
+    const nameBytes = Buffer.from(name + '\\0', 'utf16le')
     nameBytes.copy(dir, o); dir.writeUInt16LE(nameBytes.length, o + 64)
     dir[o + 66] = type; dir[o + 67] = 1
     dir.writeUInt32LE(left, o + 68); dir.writeUInt32LE(right, o + 72); dir.writeUInt32LE(child, o + 76)
     dir.writeUInt32LE(start, o + 116); dir.writeUInt32LE(size, o + 120); dir.writeUInt32LE(0, o + 124)
   }
-  dirEntry(0, 'Root Entry', 5, FREE, FREE, 1, 3, 64)
+  dirEntry(0, 'Root Entry', 5, FREE, FREE, 1, 3, rootSize)
   dirEntry(1, 'Workbook', 2, FREE, FREE, FREE, 0, workbook.length)
   const miniFat = bytes.subarray(1536, 2048)
   for (let i = 0; i < 128; i++) miniFat.writeUInt32LE(FREE, i * 4)
-  miniFat.writeUInt32LE(EOC, 0)
+  for (let i = 0; i < miniSectorCount; i++) miniFat.writeUInt32LE(i + 1 < miniSectorCount ? i + 1 : EOC, i * 4)
   workbook.copy(bytes, 2048)
   return bytes
 }
+function buildCfb() { return buildCfbWithWorkbook(buildWorkbook()) }
 const valid = buildCfb()
 
 test('preflights a bounded BIFF8 workbook with one worksheet', () => {
@@ -147,4 +153,65 @@ test('rejects the existing malformed BIFF BOF-length fixture', () => {
     () => preflightBiff8Workbook(malformedBiffBofLength),
     /BIFF record length/,
   )
+})
+
+function makeSstPayload({ total = 1, unique = 1, characterCount = 1, flags = 0, characters = [0x41] } = {}) {
+  const header = Buffer.alloc(11)
+  header.writeUInt32LE(total, 0); header.writeUInt32LE(unique, 4)
+  header.writeUInt16LE(characterCount, 8); header[10] = flags
+  return Buffer.concat([header, Buffer.from(characters)])
+}
+function buildSstWorkbook(chunks, stringIndex = 0) {
+  const globalBof = bof(0x0005)
+  const sstRecords = chunks.map((chunk, index) => record(index === 0 ? 0x00fc : 0x003c, chunk))
+  const boundsPayload = Buffer.alloc(9)
+  const boundsRecord = record(0x0085, boundsPayload)
+  const globalEof = record(0x000a, Buffer.alloc(0))
+  const sheetOffset = globalBof.length + boundsRecord.length + sstRecords.reduce((sum, item) => sum + item.length, 0) + globalEof.length
+  boundsPayload.writeUInt32LE(sheetOffset, 0)
+  boundsPayload[4] = 0; boundsPayload[5] = 0; boundsPayload[6] = 1; boundsPayload[7] = 0; boundsPayload[8] = 0x53
+  const globals = Buffer.concat([globalBof, boundsRecord, ...sstRecords, globalEof])
+  const label = Buffer.alloc(10)
+  label.writeUInt32LE(stringIndex, 6)
+  const sheet = Buffer.concat([bof(0x0010), record(0x00fd, label), record(0x000a, Buffer.alloc(0))])
+  return Buffer.concat([globals, sheet])
+}
+
+test('validates SST strings and their LABELSST references', () => {
+  const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()]))
+  const result = preflightBiff8Workbook(workbook)
+  assert.equal(result.sheetCount, 1)
+})
+
+test('validates SST character data continued in a following BIFF CONTINUE record', () => {
+  const first = makeSstPayload({ characterCount: 3, characters: [0x41] })
+  const continuation = Buffer.from([0, 0x42, 0x43])
+  assert.equal(preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([first, continuation]))).format, 'BIFF8')
+})
+
+test('validates a compressed-to-wide SST character continuation', () => {
+  const first = makeSstPayload({ characterCount: 3, characters: [0x41] })
+  const continuation = Buffer.from([1, 0x42, 0, 0x43, 0])
+  assert.equal(preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([first, continuation]))).format, 'BIFF8')
+})
+
+test('rejects inconsistent SST total and unique string counts', () => {
+  const malformed = makeSstPayload({ total: 0, unique: 1 })
+  assert.throws(() => preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([malformed]))), /SST string counts/)
+})
+
+test('rejects truncated SST character data rather than accepting a partial string', () => {
+  const malformed = makeSstPayload({ characterCount: 3, characters: [0x41] })
+  assert.throws(() => preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([malformed]))), /SST character data is truncated/)
+})
+
+test('rejects malformed SST continuation flags', () => {
+  const first = makeSstPayload({ characterCount: 3, characters: [0x41] })
+  const malformedContinuation = Buffer.from([0x42, 0x43])
+  assert.throws(() => preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([first, malformedContinuation]))), /SST continuation character flags/)
+})
+
+test('rejects LABELSST indexes outside the unique-string table', () => {
+  const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 1))
+  assert.throws(() => preflightBiff8Workbook(workbook), /LABELSST references a missing shared string/)
 })
