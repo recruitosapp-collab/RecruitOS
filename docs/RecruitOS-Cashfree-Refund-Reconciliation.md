@@ -77,3 +77,18 @@ RecruitOS validates the documented auto-refund envelope and acknowledges it as i
 - The read-only postflight is `supabase/verification/cashfree_refund_webhook_postflight.sql`.
 - Before any enablement: run the migration chain in disposable PostgreSQL, verify grants/RLS/append-only triggers, test two-tenant ambiguity and idempotency, and run signed sandbox webhook fixtures in a genuinely isolated Preview environment.
 - Stable Preview currently shares Supabase with Production; do not enable the route or run write-capable E2E until genuine database and tenant isolation are proven.
+
+
+## Owner-only pending/conflict evidence read
+
+The current billing branch adds a read-only endpoint:
+
+- GET /api/billing/refund-reconciliation?limit=50
+- Requires an authenticated current workspace Owner; the Worker checks the session and calls the current Owner assertion before reading.
+- The service-role RPC recruitos_billing_refund_provider_evidence_read repeats the Owner assertion inside the database transaction and pins the query to the configured tenant.
+- Returns only invoice number, provider status, pending/conflict outcome, integer-paise amount, currency and event/received timestamps.
+- Does not return tenant/actor IDs, merchant/provider refund IDs, order/payment references, idempotency keys or payload hashes.
+- Query is bounded to 1–100 rows and rejects duplicate/unknown query parameters.
+- The Billing page displays pending provider status and conflicting terminal outcomes as read-only attention items. It does not initiate, retry, reverse or settle refunds.
+
+The route is registered under RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED and is reserved while disabled, so it fails closed instead of falling through to a legacy handler. The flag remains default-off. No migration is applied and no Preview write is permitted until separate Supabase and tenant isolation are proven.
