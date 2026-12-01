@@ -15,12 +15,12 @@ with expected_tables(table_name) as (
 table_state as (
   select
     expected.table_name,
-    relation.oid is not null as table_exists,
-    coalesce(relation.relrowsecurity, false) as rls_enabled,
-    coalesce(relation.relforcerowsecurity, false) as rls_forced
+    table_row.oid is not null as table_exists,
+    coalesce(table_row.relrowsecurity, false) as rls_enabled,
+    coalesce(table_row.relforcerowsecurity, false) as rls_forced
   from expected_tables expected
-  left join pg_catalog.pg_class relation
-    on relation.oid = pg_catalog.to_regclass('public.' || pg_catalog.quote_ident(expected.table_name))
+  left join pg_catalog.pg_class table_row
+    on table_row.oid = pg_catalog.to_regclass('public.' || pg_catalog.quote_ident(expected.table_name))
 ),
 expected_triggers(trigger_name, table_name) as (
   values
@@ -37,10 +37,10 @@ trigger_state as (
     exists (
       select 1
       from pg_catalog.pg_trigger trigger_row
-      join pg_catalog.pg_class relation on relation.oid = trigger_row.tgrelid
-      join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
-      where namespace.nspname = 'public'
-        and relation.relname = expected.table_name
+      join pg_catalog.pg_class table_row on table_row.oid = trigger_row.tgrelid
+      join pg_catalog.pg_namespace_row namespace_row on namespace_row.oid = table_row.relnamespace_row
+      where namespace_row.nspname = 'public'
+        and table_row.relname = expected.table_name
         and trigger_row.tgname = expected.trigger_name
         and not trigger_row.tgisinternal
         and trigger_row.tgenabled in ('O', 'A')
@@ -58,15 +58,15 @@ expected_functions(signature, security_definer) as (
 function_state as (
   select
     expected.signature,
-    procedure.oid is not null
-      and procedure.prosecdef = expected.security_definer
+    proc_row.oid is not null
+      and proc_row.prosecdef = expected.security_definer
       and coalesce(
-        pg_catalog.array_position(procedure.proconfig, 'search_path=pg_catalog, pg_temp'),
+        pg_catalog.array_position(proc_row.proconfig, 'search_path=pg_catalog, pg_temp'),
         0
       ) > 0 as function_security_valid
   from expected_functions expected
-  left join pg_catalog.pg_proc procedure
-    on procedure.oid = pg_catalog.to_regprocedure(expected.signature)
+  left join pg_catalog.pg_proc proc_row
+    on proc_row.oid = pg_catalog.to_regproc_row(expected.signature)
 ),
 expected_rpcs(signature) as (
   values
@@ -77,38 +77,38 @@ expected_rpcs(signature) as (
 rpc_state as (
   select
     expected.signature,
-    procedure.oid is not null
-      and procedure.prosecdef
+    proc_row.oid is not null
+      and proc_row.prosecdef
       and coalesce(
-        pg_catalog.array_position(procedure.proconfig, 'search_path=pg_catalog, pg_temp'),
+        pg_catalog.array_position(proc_row.proconfig, 'search_path=pg_catalog, pg_temp'),
         0
       ) > 0
-      and pg_catalog.has_function_privilege('service_role', procedure.oid, 'EXECUTE')
-      and not pg_catalog.has_function_privilege('anon', procedure.oid, 'EXECUTE')
-      and not pg_catalog.has_function_privilege('authenticated', procedure.oid, 'EXECUTE')
+      and pg_catalog.has_function_privilege('service_role', proc_row.oid, 'EXECUTE')
+      and not pg_catalog.has_function_privilege('anon', proc_row.oid, 'EXECUTE')
+      and not pg_catalog.has_function_privilege('authenticated', proc_row.oid, 'EXECUTE')
       as service_role_only
   from expected_rpcs expected
-  left join pg_catalog.pg_proc procedure
-    on procedure.oid = pg_catalog.to_regprocedure(expected.signature)
+  left join pg_catalog.pg_proc proc_row
+    on proc_row.oid = pg_catalog.to_regproc_row(expected.signature)
 ),
 table_grants as (
   select pg_catalog.bool_and(
-    not coalesce(pg_catalog.has_table_privilege('anon', relation.oid, 'SELECT'), false)
-    and not coalesce(pg_catalog.has_table_privilege('authenticated', relation.oid, 'SELECT'), false)
-    and not coalesce(pg_catalog.has_table_privilege('anon', relation.oid, 'INSERT'), false)
-    and not coalesce(pg_catalog.has_table_privilege('anon', relation.oid, 'UPDATE'), false)
-    and not coalesce(pg_catalog.has_table_privilege('anon', relation.oid, 'DELETE'), false)
-    and not coalesce(pg_catalog.has_table_privilege('authenticated', relation.oid, 'INSERT'), false)
-    and not coalesce(pg_catalog.has_table_privilege('authenticated', relation.oid, 'UPDATE'), false)
-    and not coalesce(pg_catalog.has_table_privilege('authenticated', relation.oid, 'DELETE'), false)
-    and not coalesce(pg_catalog.has_table_privilege('service_role', relation.oid, 'INSERT'), false)
-    and not coalesce(pg_catalog.has_table_privilege('service_role', relation.oid, 'UPDATE'), false)
-    and not coalesce(pg_catalog.has_table_privilege('service_role', relation.oid, 'DELETE'), false)
-    and not coalesce(pg_catalog.has_table_privilege('service_role', relation.oid, 'TRUNCATE'), false)
+    not coalesce(pg_catalog.has_table_privilege('anon', table_row.oid, 'SELECT'), false)
+    and not coalesce(pg_catalog.has_table_privilege('authenticated', table_row.oid, 'SELECT'), false)
+    and not coalesce(pg_catalog.has_table_privilege('anon', table_row.oid, 'INSERT'), false)
+    and not coalesce(pg_catalog.has_table_privilege('anon', table_row.oid, 'UPDATE'), false)
+    and not coalesce(pg_catalog.has_table_privilege('anon', table_row.oid, 'DELETE'), false)
+    and not coalesce(pg_catalog.has_table_privilege('authenticated', table_row.oid, 'INSERT'), false)
+    and not coalesce(pg_catalog.has_table_privilege('authenticated', table_row.oid, 'UPDATE'), false)
+    and not coalesce(pg_catalog.has_table_privilege('authenticated', table_row.oid, 'DELETE'), false)
+    and not coalesce(pg_catalog.has_table_privilege('service_role', table_row.oid, 'INSERT'), false)
+    and not coalesce(pg_catalog.has_table_privilege('service_role', table_row.oid, 'UPDATE'), false)
+    and not coalesce(pg_catalog.has_table_privilege('service_role', table_row.oid, 'DELETE'), false)
+    and not coalesce(pg_catalog.has_table_privilege('service_role', table_row.oid, 'TRUNCATE'), false)
   ) as grants_valid
   from expected_tables expected
-  left join pg_catalog.pg_class relation
-    on relation.oid = pg_catalog.to_regclass('public.' || pg_catalog.quote_ident(expected.table_name))
+  left join pg_catalog.pg_class table_row
+    on table_row.oid = pg_catalog.to_regclass('public.' || pg_catalog.quote_ident(expected.table_name))
 ),
 service_role_read_denied as (
   select pg_catalog.bool_and(
