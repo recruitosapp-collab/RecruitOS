@@ -17,13 +17,28 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles, failStoreWriteKey = null, failAfterStoreWriteKey = null } = {}) {
+function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles, failStoreWriteKey = null, failAfterStoreWriteKey = null, partialStoreWriteKey = null } = {}) {
   const data = { users, roles: initialRoles, documents: docs, workspace, 'audit-events': [] };
   const writes = [];
   const fileCalls = { write: [], read: [], remove: [] };
   const stores = {
     async readStore(key) { return data[key] ?? null; },
-    async writeStore(key, value) { if (key === failStoreWriteKey) throw new Error('injected store write failure'); data[key] = value; writes.push({ key, value }); if (key === failAfterStoreWriteKey) throw new Error('injected lost response after store commit'); },
+    async writeStore(key, value) {
+      if (key === failStoreWriteKey) throw new Error('injected store write failure');
+      if (key === partialStoreWriteKey) {
+        const partial = Array.isArray(value) ? value.map((document) => {
+          const next = { ...document };
+          delete next.candidateId;
+          return next;
+        }) : value;
+        data[key] = partial;
+        writes.push({ key, value: partial });
+        throw new Error('injected partial store commit');
+      }
+      data[key] = value;
+      writes.push({ key, value });
+      if (key === failAfterStoreWriteKey) throw new Error('injected lost response after store commit');
+    },
   };
   const sessions = {
     async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; },
@@ -84,6 +99,25 @@ test('POST removes a newly uploaded private file when document metadata persiste
   assert.equal(h.data.documents.length, 0);
   assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
   assert.deepEqual(h.writes, []);
+});
+
+test('POST retains the private file and reports unknown when linkage metadata is only partially persisted', async () => {
+  const h = harness({ partialStoreWriteKey: 'documents' });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: {
+      id: 'doc-partial', title: 'Candidate CV', type: 'Candidate CV', fileData: 'data:text/plain;base64,aGVsbG8=',
+      relatedRecordType: 'Candidates', relatedRecordId: 'candidate-1', candidateId: 'candidate-1', candidateIds: ['candidate-1'],
+    },
+  }), h);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.code, 'DOCUMENT_PERSISTENCE_UNKNOWN');
+  assert.match(body.error, /outcome is unknown/);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.data.documents[0].candidateId, undefined);
+  assert.equal(h.data.documents[0].privateFile, true);
+  assert.equal(h.data.documents[0].privateFileKey, '9d2aa51c-c29c-4602-8d2c-60a19c482218');
+  assert.deepEqual(h.fileCalls.remove, []);
 });
 
 test('POST confirms a committed document when the store response is lost after persistence', async () => {
