@@ -9,7 +9,8 @@ begin;
 create or replace function public.recruitos_prepare_cashfree_refund(
   p_tenant_id uuid,
   p_actor_id text,
-  p_invoice_id uuid
+  p_invoice_id uuid,
+  p_requested_amount_paise bigint default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -35,7 +36,8 @@ begin
   if p_tenant_id is null
      or p_actor_id is null
      or p_actor_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-     or p_invoice_id is null then
+     or p_invoice_id is null
+     or (p_requested_amount_paise is not null and (p_requested_amount_paise < 1 or p_requested_amount_paise > 9007199254740991)) then
     raise exception using errcode = '22023', message = 'Invalid Cashfree refund preparation scope';
   end if;
 
@@ -129,6 +131,16 @@ begin
     and invoice.id = p_invoice_id
   for key share;
 
+  if p_requested_amount_paise is not null and p_requested_amount_paise > v_payment.paid_amount_paise then
+    return pg_catalog.jsonb_build_object(
+      'found', true,
+      'eligible', false,
+      'reason', 'refund_amount_exceeds_payment',
+      'invoiceId', p_invoice_id,
+      'invoiceNumber', v_invoice.invoice_number
+    );
+  end if;
+
   select order_intent.*
     into v_order
   from public.cashfree_order_intents order_intent
@@ -211,12 +223,12 @@ begin
 end;
 $$;
 
-revoke all on function public.recruitos_prepare_cashfree_refund(uuid, text, uuid)
+revoke all on function public.recruitos_prepare_cashfree_refund(uuid, text, uuid, bigint)
   from public, anon, authenticated, service_role;
-grant execute on function public.recruitos_prepare_cashfree_refund(uuid, text, uuid)
+grant execute on function public.recruitos_prepare_cashfree_refund(uuid, text, uuid, bigint)
   to service_role;
 
-comment on function public.recruitos_prepare_cashfree_refund(uuid, text, uuid) is
+comment on function public.recruitos_prepare_cashfree_refund(uuid, text, uuid, bigint) is
   'Atomically prepares a tenant-scoped refund account only from one exactly reconciled, signed Cashfree PAYMENT_SUCCESS and immutable invoice/payment snapshot. Enforces cross-tenant provider identity uniqueness and the six-month refund window. No provider request is performed.';
 
 commit;
