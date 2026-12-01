@@ -324,3 +324,19 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Implement bounded BIFF8 cell-value decoding for the explicitly supported record types, including SST string decoding with rich-text/extension validation, LABELSST, NUMBER and RK; reject unsupported cell records instead of silently dropping them.
 2. Verify the real positive fixture yields exactly the two expected candidate preview rows, with header mapping and partial-row validation; keep the current explicit review/confirmation flow.
 3. Only then connect the decoder to Candidate Intake import, preserving private CV linking, duplicate detection, recruiter/vendor ownership, tenant isolation and partial-failure reporting. Keep .xls disabled until full acceptance and post-fix full CI/test/build/lint gates pass.
+
+
+## BIFF8 shared-string decoding follow-up — 2026-12-01 06:23 IST
+
+- Implemented bounded SST character decoding in `src/candidateBiff8Preflight.js`. It returns decoded strings only when the caller explicitly passes `{ includeSharedStrings: true }`; default preflight metadata contains no candidate strings.
+- Supports compressed 8-bit and UTF-16LE strings, character continuation across CONTINUE records (including compressed-to-wide switches), and bounded rich-text/extension payload skipping. Existing SST count/flag/length/LABELSST-index validation remains in force.
+- Source commit: `fd73f29878443b74d795107c56c7b9ff82410102`. Test commits: `a9be1c1f3e9d412d744746d858fc3419a650b043` and `010be0a312b48b95f4de27e1bfd70e14194c34b7` (correct rich-text SST fixture header ordering).
+- The focused Candidate Intake preflight suite now has **29 tests**; all **29/29 passed** in the temporary local Node ESM harness against the exact current source/test snapshots and regenerated fixtures. The combined focused harness passed **51/51** across preflight (29), fixture integrity (3), finance (9), interview selector (4) and SST helper smoke (6).
+- No cell-value/row decoding has been implemented yet. The sharedStrings array is not connected to Candidate Intake import; no candidate preview rows are produced. Binary .xls remains unsupported. Explicit review, private CV linking, duplicate/ownership/tenant/partial-failure import acceptance remains pending.
+- Full repository `npm test`, Vite build, oxlint and post-fix GitHub Actions have not been run. The old CI run on pre-fix head `b51a5c4` had 900/906 tests pass and 6 failures; four Candidate Intake failures have focused post-fix tests, two unrelated blockers remain (migration timestamp collision and billing-read entitlement expectation). No CI rerun was triggered.
+
+## Next task
+
+1. Implement bounded worksheet cell-value decoding for supported BIFF8 records: LABELSST references into the opt-in sharedStrings array, NUMBER, RK, BOOLERR and blank cells; validate record lengths/coordinates and reject unsupported value records.
+2. Build row/column maps only after worksheet bounds pass. Verify the positive workbook yields exactly two candidate rows with the four expected headers/fields; ensure malformed references or unsupported records fail before preview staging.
+3. Integrate with Candidate Intake's explicit review/confirmation pipeline only after exact row preview tests pass. Preserve duplicate detection, private CV linking, recruiter/vendor ownership, tenant boundaries and partial-failure reporting. Keep .xls disabled until full acceptance and CI/build/lint gates pass.
