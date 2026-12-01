@@ -197,5 +197,5 @@ test('maps active recruiter and vendor assignments without inventing workspace r
 
 test('rejects duplicate import headings before mapping can overwrite a column', async () => {
   const file = { name: 'duplicate.csv', size: 60, async text() { return 'Name,Email,email\nRiya,riya@example.com,other@example.com\n' }, async arrayBuffer() { return new ArrayBuffer(0) } }
-  await assert.rejects(parseCandidateImportFile(file), /duplicate column headings/)
+  await assert.rejects(parseCandidateImportFile(file), /CSV headers must be unique/)
 })
