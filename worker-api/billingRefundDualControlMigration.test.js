@@ -25,14 +25,16 @@ test('refund submission requires the same actor as the distinct approver', () =>
   assert.match(functionBody, /Only the approving Owner may submit the refund/);
 });
 
-test('dual-control rows are locked and scoped by tenant, invoice, payment and refund IDs', () => {
+test('dual-control reads are tenant, invoice, payment and refund scoped and row-locked', () => {
   for (const alias of ['request', 'approval']) {
-    assert.match(functionBody, new RegExp(alias + '\\.tenant_id = new\\.tenant_id'));
-    assert.match(functionBody, new RegExp(alias + '\\.invoice_id = new\\.invoice_id'));
-    assert.match(functionBody, new RegExp(alias + '\\.payment_reference = new\\.payment_reference'));
-    assert.match(functionBody, new RegExp(alias + '\\.refund_id = new\\.refund_id'));
-    assert.match(functionBody, new RegExp(alias + '\\n    for key share'));
+    for (const field of ['tenant_id', 'invoice_id', 'payment_reference', 'refund_id']) {
+      assert.ok(
+        functionBody.includes(`${alias}.${field} = new.${field}`),
+        `missing ${alias}.${field} scope`,
+      );
+    }
   }
+  assert.equal((functionBody.match(/for key share/g) || []).length, 3);
 });
 
 test('trigger is database-enforced before insert and its helper is not directly executable', () => {
