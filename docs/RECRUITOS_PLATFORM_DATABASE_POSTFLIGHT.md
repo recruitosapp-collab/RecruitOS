@@ -50,6 +50,14 @@ A separate read-only query against the same RecruitOS project verified the follo
 
 The bucket is configured as private and accepts opaque binary payloads. This is consistent with an encrypted-object storage design, but bucket metadata alone does not prove that the Worker encrypts every object before upload or decrypts only after authorization.
 
+Source inspection of the current Worker adapter (not a live E2E test) shows:
+- worker-api/privateFileStorage.js caps input at 15 * 1024 * 1024 bytes, exactly matching the bucket's 15,728,640-byte limit.
+- The adapter uploads encrypted bytes with Content-Type application/octet-stream, matching the bucket allowlist.
+- It uses AES-GCM with a 32-byte environment-specific key and random 12-byte IV; object paths are tenant-prefixed and use a SHA-256 digest of the document UUID.
+- The document GET handler authenticates the session and filters documents through the actor's module permissions before calling the hydration/decryption function.
+
+These are source-level controls only. They do not replace tenant-isolation tests, ciphertext round-trip tests, negative authorization tests, or backup/restore verification in an isolated database.
+
 Storage access-control catalog results:
 
 | Object | RLS | FORCE RLS | Policies |
