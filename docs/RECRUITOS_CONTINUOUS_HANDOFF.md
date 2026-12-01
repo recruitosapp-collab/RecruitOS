@@ -685,3 +685,11 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Shared Supabase received no writes; no migrations, RLS/grants or Storage changes.
 - No secret values read or changed; no payment/refund/provider request or customer data used.
 - No GitHub Actions reruns; no paid resources; new spend **$0**.
+
+
+### Final Cashfree catalog fingerprint follow-up — 2026-12-01
+- A SELECT-only PostgreSQL catalog query confirmed the two live legacy functions and current privilege/search-path metadata.
+- recruitos_add_cashfree_pending_payment(uuid,jsonb): current definition MD5 a7d39300ca9b465edc941f32792d5213; SECURITY DEFINER; search_path=public; anon/authenticated EXECUTE denied; service_role EXECUTE granted.
+- recruitos_finalize_cashfree_payment(uuid,text,text,timestamptz,jsonb,jsonb): current definition MD5 a64a0bc2f106ffdb48712ba652121f51; SECURITY DEFINER; search_path=public; anon/authenticated EXECUTE denied; service_role EXECUTE granted.
+- These are fingerprints of current live definitions, not proof of original migration source. Do not reconstruct or rename historical migrations from the hashes. No database mutation was performed.
+- Migration evidence report update commit: a92adf55e73b3b471b0979e40235fa278f7bda13.
