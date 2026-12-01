@@ -139,9 +139,9 @@ Parent: PR #292 head `428c88b400226259b1410441e3fd55788a85eb18`; PR #292 itself 
 
 ### Next work
 
-1. Review Cashfree refund webhook settlement: asynchronous provider events must use a server-authorized webhook RPC, never the Owner-only refund RPC.
-2. Finish invoice/payment registry projection and UI against the exact Cashfree order-status endpoint.
-3. Port Node/Ollama durable reservation and verify CV analysis, candidate matching, voice/video interview consent and retention.
+1. Validate PR #299's service-role Cashfree refund reconciliation RPC in disposable PostgreSQL; keep the Worker route default-off.
+2. Complete invoice creation and verified Cashfree payment registration against the immutable registry; the read-only invoice/payment/refund UI is already present.
+3. Run the PR #295 Node/Ollama reservation and PR #296 CV/matching consent tests; then design candidate-facing voice/video recording and transcription consent.
 4. Run actual local Node tests/build/lint and chronological disposable-PostgreSQL replay/rollback before merge or deployment. Stable Preview remains read-only until separate Supabase and tenant isolation are proven.
 
 
@@ -163,9 +163,10 @@ Parent: PR #293 head `9a89195a7f6a0d357433ae99474c4fec6afd0a5a`; this successor 
 
 ### Refund webhook boundary
 
-- Current Cashfree webhook continues to accept only `PAYMENT_SUCCESS`, `PAYMENT_FAILED` and `PAYMENT_USER_DROPPED`. `REFUND_SUCCESS` is rejected before order resolution and before any RPC.
-- The existing `recruitos_apply_billing_refund_event` RPC requires a current tenant Owner actor. Never call it from an asynchronous provider webhook.
-- Do not add a Cashfree refund webhook handler until the exact current provider refund event payload, status transitions, signature contract and replay key are verified from official documentation. The separate service-role-only reconciliation RPC remains pending.
+- At the PR #293 checkpoint, the Worker webhook accepted only `PAYMENT_SUCCESS`, `PAYMENT_FAILED` and `PAYMENT_USER_DROPPED`; refund events were rejected.
+- PR #299 adds the separate Worker `REFUND_STATUS_WEBHOOK` path and service-role-only reconciliation RPC after checking Cashfree's current official refund envelope, statuses, raw-body signature contract and payload-hash replay key.
+- The Owner-only `recruitos_apply_billing_refund_event` RPC is never called from an asynchronous provider webhook.
+- The legacy Node webhook fallback is unchanged while the Worker Cashfree flag remains off. The new refund reconciliation is not active in any deployed runtime.
 
 ### Validation and safety
 
@@ -176,10 +177,10 @@ Parent: PR #293 head `9a89195a7f6a0d357433ae99474c4fec6afd0a5a`; this successor 
 
 ### Next
 
-1. Run the focused billing registry, billing route and route-config Node tests locally, then full test/build/lint if the local checkout is available.
+1. Run the focused billing registry, Cashfree refund webhook/repository/migration and route-config Node tests locally, then full test/build/lint.
 2. Reconcile invoice creation and verified Cashfree payment registration to the immutable invoice registry without allowing client-supplied amounts or payment claims.
-3. Verify Cashfree refund event schema from official documentation before designing a separate webhook-only refund reconciliation RPC.
-4. Continue Node/Ollama reservation, CV/matching, voice/video interview consent and DPDP retention after the billing ledger/refund contracts are validated.
+3. Validate PR #299's refund reconciliation migration and RPC in disposable PostgreSQL, including duplicate, stale, contradictory-terminal and two-tenant ambiguity cases.
+4. Continue candidate-facing voice/video recording and transcription consent, evidence, withdrawal and retention after PR #295/#296 AI credit and consent tests pass.
 
 
 ## Node/Ollama durable AI credit reservations — current billing chain (2026-12-01)
