@@ -480,3 +480,22 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. When a local checkout is available, run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` on the exact current PR head, including the four new BIFF8 ownership/duplicate/partial-failure cases.
 2. Verify the exact current-head private-CV retry and explicit-confirmation path tests, then run the full `npm test`, Vite build and oxlint. Do not change the unrelated migration timestamp or billing entitlement contract without owner/schema evidence.
 3. Keep PR #282 Draft until all parser/import, privacy, duplicate, private-CV, ownership, tenant, partial-failure, full test/build/lint and isolated Preview database/security gates pass. Continue the independent document-save mocked route verification after this P0 batch.
+
+
+## Collections invoice selector and finance eligibility parity — 2026-12-01 12:17 IST
+
+- Inspected PR #297 (open/Draft) and the actual Collections form on branch `codex/collections-issued-invoice-guard-20261201`. New receipts already showed only `Sent`, `Partially Paid` and `Overdue` invoices, matching the intentional issued-invoice rule. Draft/Pending Approval/Approved/Paid/Credited invoices must not be selectable for a new collection.
+- Found a separate edit-state defect: an existing receipt may be edited after its linked invoice becomes `Paid` (the finance validator explicitly permits this), but the disabled invoice select did not include that Paid invoice in its option list. The edit form could therefore render without its current selected option.
+- Added shared `src/collectionEligibility.js` and five regression tests in `server/collectionEligibility.test.js`. New receipts still receive only issued/outstanding statuses; editing retains only the already-linked Paid invoice by ID (or invoice number for legacy receipts); unrelated Paid and Credited invoices remain excluded; malformed collections return an empty list.
+- Wired `src/WorkspaceModules.jsx` to the shared selector and `server/financeValidation.js` to the same shared status predicate, preventing UI/server status drift.
+- Exact PR #297 commits: helper `c84608c1bef969e2934746e7b6f46d97daf85147`; tests `5b683076bb2a244ae2f37321d0a695369cb865eb`; UI `cf4666e481e03f11da0153c2d40bfe0e9e1dae37`; server validator `a2dc0b3f8e7f025bd8642300a0160959272a790b`.
+- Local Node regression execution against the exact helper/test snapshot: `node --test /tmp/recruitos-collections-test/server/collectionEligibility.test.js` — **5/5 passed**. This is a focused helper suite, not the full repository test suite. Commits use `[skip ci]`; no GitHub Actions run was triggered.
+- PR #298 was re-inspected: the requirement selector now includes non-terminal hiring statuses, excludes Closed/Filled/Cancelled/On Hold/Inactive, and retains the currently selected requirement when it later becomes terminal. Four focused selector tests are present. No additional change was needed in this batch.
+- The Vendors sidebar badge is already computed from `(workspaceData.Vendors || []).length` in `src/App.jsx`, not a hard-coded count. This source check does not prove runtime data-source parity with a live vendor directory; no shared-database E2E was attempted.
+- No invoice was created or changed, no collection was saved, no shared Supabase write, migration, deployment, secret, paid resource, Render change, merge or branch deletion was performed.
+
+## Next task
+
+1. Run the current PR #297 finance/selector tests in a local full checkout when available, then run its focused and full repository suites; keep Draft invoices excluded for new receipts.
+2. Verify PR #298 interview requirement form and history behavior with its focused tests.
+3. Return to P0 PR #282 and execute the current-head BIFF8 parser/import tests, including the newly added ownership, duplicate and partial-failure cases. Keep PR #282 Draft until all test/build/lint/privacy/ownership/tenant and isolated Preview gates pass.
