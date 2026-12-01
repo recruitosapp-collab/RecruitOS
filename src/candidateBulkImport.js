@@ -73,6 +73,22 @@ export function findCandidateDuplicates(candidate, existingCandidates = []) {
 }
 export function buildCandidateImportPreview({ records, mapping, existingCandidates = [], edits = {}, recruiters = [], vendors = [] }) {
   if (!Array.isArray(records) || records.length > MAX_CANDIDATE_IMPORT_ROWS) throw new TypeError('Candidate import rows are invalid or exceed the batch limit.')
+  const mappedColumns = new Map()
+  for (const field of CANDIDATE_IMPORT_FIELDS) {
+    const header = mapping?.[field.key]
+    if (!header) continue
+    const key = normalizeHeader(header)
+    if (!key) continue
+    const fields = mappedColumns.get(key) || []
+    fields.push(field.label)
+    mappedColumns.set(key, fields)
+  }
+  const mappingErrors = [...mappedColumns.entries()]
+    .filter(([, fields]) => fields.length > 1)
+    .map(([key, fields]) => {
+      const header = CANDIDATE_IMPORT_FIELDS.map((field) => mapping?.[field.key]).find((value) => value && normalizeHeader(value) === key)
+      return 'Source column \"' + header + '\" is mapped to multiple candidate fields (' + fields.join(', ') + '). Map each source column only once.'
+    })
   const seenEmails = new Map()
   const seenPhones = new Map()
   return records.map((row, index) => {
@@ -83,7 +99,7 @@ export function buildCandidateImportPreview({ records, mapping, existingCandidat
       const raw = header ? source[header] : ''
       candidate[field.key] = String(edits?.[index]?.[field.key] ?? raw ?? '').trim()
     }
-    const errors = []
+    const errors = [...mappingErrors]
     const warnings = []
     const resolveActiveAssignment = (items, value) => {
       const normalized = normalizeHeader(value)
