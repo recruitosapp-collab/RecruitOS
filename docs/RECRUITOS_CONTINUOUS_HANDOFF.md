@@ -291,3 +291,12 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Added a regression test proving health liveness remains available when Preview and Production tenant UUIDs collide while tenant-backed readiness remains false.
 - Focused Node fixture after correction: `node --check worker-api/previewDiagnostics.js` passed; `node --test worker-api/previewDiagnostics.test.js server/platformPreviewReleaseGuard.test.js` passed 9/9 in an isolated temporary fixture. This is not a full repository checkout or full `npm test`.
 - No Cloudflare Worker deployment or binding change was made. The pre-deploy workflow gate is source-only and will block if the current stable Worker still reports auth/workspace or other tenant-backed routes enabled.
+
+
+### Final focused validation and release-gate status — 2026-12-01
+- Final Foundation review branch HEAD before this handoff update: `fd8e0046f9a3cc4e9177e1cc4a8499ef8d8baada`; canonical remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Branch comparison: 14 ahead, 0 behind; merge base is exact canonical HEAD.
+- Node v22.16.0 temporary source/config fixture: `node --check worker-api/previewDiagnostics.js` passed; `node --test worker-api/previewDiagnostics.test.js server/platformPreviewReleaseGuard.test.js` passed 10/10. The fixture was not a complete repository checkout; this is not the full repository `npm test`, lint or Vite build.
+- The Preview pre-deploy health-only gate is deliberately fail-closed. The last recorded stable Worker version 13 predates the new workspace/team/settings/billing/backup diagnostic fields, and the last recorded account inspection showed auth/workspace routes enabled. Until the live Worker is rechecked and reports every tenant-backed route off, the manual workflow will stop before its deploy step.
+- No Cloudflare account connector was available in this execution, so the last recorded version 13/deployment metadata is historical, not freshly verified. No HTTP smoke test or deployment was performed.
+- Supabase remains ACTIVE_HEALTHY with 11 applied ledger entries and zero development branches. Preview/Production still share the same project. The two historical Cashfree source migrations remain unresolved.
+- No Production or shared Supabase writes/migrations; no RLS/grant changes; no Worker/binding/secret/DNS/Render changes; no payment/webhook activity; no paid resources. New spend: **$0**.
