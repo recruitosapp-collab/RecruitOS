@@ -498,3 +498,5 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - `package.json` confirms the new test is included by `node --test server/*.test.js worker.test.js worker-api/*.test.js`.
 - `wrangler.jsonc` was inspected on this branch: Public API, Data Migration, Gemini, Platform Admin, Billing Read and Cashfree route flags are all `false`.
 - No Actions rerun, PostgreSQL replay/rollback, Worker deployment, Preview request, provider request or payment was made. The final handoff-only commit uses `[skip ci]` to conserve Actions quota.
+
+- Review PR: [#303 — Enforce two-Owner control for billing refunds](https://github.com/recruitosapp-collab/RecruitOS/pull/303), Draft and currently mergeable relative to PR #302; no workflow run or deployment was triggered for this head.
