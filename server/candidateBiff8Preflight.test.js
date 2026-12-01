@@ -269,3 +269,35 @@ test('rejects malformed ROW ranges and inconsistent MULRK column spans', () => {
   const badMulRk = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [mulRkRecord(0, 0, 2)]))
   assert.throws(() => preflightBiff8Workbook(badMulRk), /column span is inconsistent/)
 })
+
+test('keeps decoded candidate strings out of default preflight metadata', () => {
+  const result = preflightBiff8Workbook(validBiff8Workbook)
+  assert.equal(result.sharedStrings, undefined)
+})
+
+test('returns decoded shared strings only when explicitly requested', () => {
+  const result = preflightBiff8Workbook(validBiff8Workbook, { includeSharedStrings: true })
+  assert.ok(result.sharedStrings.includes('Name'))
+  assert.ok(result.sharedStrings.includes('Riya Sharma'))
+  assert.ok(result.sharedStrings.includes('riya@example.com'))
+  assert.ok(result.sharedStrings.includes('Aman Verma'))
+  assert.ok(result.sharedStrings.includes('aman@example.com'))
+})
+
+test('decodes compressed-to-wide SST continuation characters', () => {
+  const first = makeSstPayload({ characterCount: 3, characters: [0x41] })
+  const continuation = Buffer.from([1, 0x42, 0, 0x43, 0])
+  const result = preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([first, continuation])), { includeSharedStrings: true })
+  assert.deepEqual(result.sharedStrings, ['ABC'])
+})
+
+test('decodes UTF-16 SST strings and skips bounded rich-text and extension data', () => {
+  const wide = makeSstPayload({ characterCount: 1, flags: 1, characters: [0x2d, 0x4e] })
+  const rich = Buffer.alloc(2 + 4 + 2)
+  rich.writeUInt16LE(1, 0); rich.writeUInt32LE(2, 2); rich.writeUInt16LE(0x1234, 6)
+  const richPayload = Buffer.concat([Buffer.from([1, 0, 0, 0, 0, 0, 0, 0]), Buffer.from([1, 0x41]), rich])
+  const result = preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([wide])), { includeSharedStrings: true })
+  assert.deepEqual(result.sharedStrings, ['中'])
+  const richResult = preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([richPayload])), { includeSharedStrings: true })
+  assert.deepEqual(richResult.sharedStrings, ['A'])
+})
