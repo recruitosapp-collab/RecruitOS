@@ -416,6 +416,8 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
   }
 
   if (!approvalEvent || approvalEvent.event_source !== 'workspace_owner'
+    || approvalEvent.currency !== 'INR'
+    || Number(approvalEvent.amount_paise) !== requestedAmountPaise
     || String(approvalEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()) {
     return json({ error: 'Only the independent approving Owner may submit this refund.' }, 403);
   }
@@ -431,6 +433,7 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
       || String(submittedEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()
       || submittedEvent.provider_refund_id !== merchantRefundId
       || submittedEvent.provider_idempotency_key !== providerIdempotencyKey
+      || submittedEvent.currency !== 'INR'
       || Number(submittedEvent.amount_paise) !== requestedAmountPaise) {
       return json({ error: 'Existing refund submission does not match its immutable approval.', code: 'CASHFREE_REFUND_SUBMISSION_CONFLICT' }, 409);
     }
