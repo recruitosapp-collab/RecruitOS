@@ -21,6 +21,7 @@ For a merchant-initiated refund, Cashfree documents:
 - `data.refund.cf_refund_id`: Cashfree refund ID.
 - `data.refund.refund_amount` and `refund_currency`.
 - `data.refund.refund_status`.
+- `data.refund.refund_type: MERCHANT_INITIATED` and `data.refund.entity: Refund`.
 - Top-level `event_time`.
 
 The documented refund statuses are `SUCCESS`, `PENDING`, `PENDING_APPROVAL`, `CANCELLED`, `ONHOLD`, and `REJECTED`. The API does not document `FAILED` as a refund status, so it is rejected.
@@ -62,7 +63,7 @@ Pending provider evidence and conflict outcomes are not yet exposed in the tenan
 
 ## Auto-refunds
 
-Cashfree documents a separate `AUTO_REFUND_STATUS_WEBHOOK` envelope with `data.auto_refund`. These events may occur before an order exists and do not contain the merchant refund ID used by RecruitOS's manual invoice-refund state machine.
+Cashfree documents a separate `AUTO_REFUND_STATUS_WEBHOOK` envelope with `data.auto_refund`, including `event: AUTO-REFUND`, a provider refund ID, payment ID, amount/currency, status and auto-refund type. These events may occur before an order exists and do not contain the merchant refund ID used by RecruitOS's manual invoice-refund state machine.
 
 RecruitOS validates the documented auto-refund envelope and acknowledges it as ignored. It does not attach an auto-refund to an invoice, subscription, or AI top-up without an exact persisted mapping. A separate auto-refund reconciliation design is required if those events must be represented in billing history.
 
