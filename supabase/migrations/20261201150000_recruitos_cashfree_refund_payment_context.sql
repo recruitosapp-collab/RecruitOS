@@ -59,7 +59,7 @@ begin
     and payment.provider_code = 'cashfree'
     and payment.currency = 'INR'
     and payment.payment_reference ~ '^[0-9]{1,32}$'
-    and payment.provider_order_reference ~ '^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+    and payment.provider_order_reference ~ '^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
     and invoice.currency = 'INR'
     and invoice.total_amount_paise = payment.paid_amount_paise
     and invoice.subtotal_paise = order_intent.subtotal_paise
@@ -102,7 +102,7 @@ begin
     and payment.provider_code = 'cashfree'
     and payment.currency = 'INR'
     and payment.payment_reference ~ '^[0-9]{1,32}$'
-    and payment.provider_order_reference ~ '^rco_[0-9a-f-]{36}$'
+    and payment.provider_order_reference ~ '^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
     and invoice.currency = 'INR'
     and invoice.total_amount_paise = payment.paid_amount_paise
     and invoice.subtotal_paise = order_intent.subtotal_paise
@@ -285,7 +285,7 @@ commit;
     and payment.provider_code = 'cashfree'
     and payment.currency = 'INR'
     and payment.payment_reference ~ '^[0-9]{1,32}$'
-    and payment.provider_order_reference ~ '^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+    and payment.provider_order_reference ~ '^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
     and invoice.currency = 'INR'
     and invoice.total_amount_paise = payment.paid_amount_paise
     and invoice.subtotal_paise = order_intent.subtotal_paise
