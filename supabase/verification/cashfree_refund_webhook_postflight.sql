@@ -51,7 +51,7 @@ select
     'EXECUTE') as authenticated_cannot_execute_rpc,
   (select relrowsecurity from provider_table) as provider_events_rls_enabled,
   (select relforcerowsecurity from provider_table) as provider_events_force_rls,
-  has_table_privilege('service_role', 'public.billing_refund_provider_events', 'SELECT') as service_role_can_read_provider_events,
+  not has_table_privilege('service_role', 'public.billing_refund_provider_events', 'SELECT') as service_role_cannot_read_provider_events_directly,
   not has_table_privilege('service_role', 'public.billing_refund_provider_events', 'INSERT') as service_role_cannot_insert_directly,
   not has_table_privilege('service_role', 'public.billing_refund_provider_events', 'UPDATE') as service_role_cannot_update_directly,
   not has_table_privilege('service_role', 'public.billing_refund_provider_events', 'DELETE') as service_role_cannot_delete_directly,
