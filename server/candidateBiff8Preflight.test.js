@@ -429,3 +429,41 @@ test('rejects root mini-stream chains that overlap CFB allocation metadata', () 
     /root mini stream overlaps another allocated CFB structure/,
   )
 })
+
+
+test('rejects a second worksheet before validating its dimensions for candidate row decoding', () => {
+  const globalBof = bof(0x0005)
+  const globalEof = record(0x000a, Buffer.alloc(0))
+  const makeBounds = (offset, name) => {
+    const payload = Buffer.alloc(9)
+    payload.writeUInt32LE(offset, 0)
+    payload[4] = 0
+    payload[5] = 0
+    payload[6] = 1
+    payload[7] = 0
+    payload[8] = name.charCodeAt(0)
+    return record(0x0085, payload)
+  }
+  const firstSheet = Buffer.concat([bof(0x0010), record(0x000a, Buffer.alloc(0))])
+  const secondSheet = Buffer.concat([
+    bof(0x0010),
+    dimensionRecord(0, 5002, 0, 4),
+    record(0x000a, Buffer.alloc(0)),
+  ])
+  const globalLength = globalBof.length + 13 + 13 + globalEof.length
+  const firstSheetOffset = globalLength
+  const secondSheetOffset = firstSheetOffset + firstSheet.length
+  const workbook = Buffer.concat([
+    globalBof,
+    makeBounds(firstSheetOffset, 'A'),
+    makeBounds(secondSheetOffset, 'B'),
+    globalEof,
+    firstSheet,
+    secondSheet,
+  ])
+  const cfb = buildCfbWithWorkbook(workbook)
+  assert.throws(
+    () => preflightBiff8Workbook(cfb, { includeRows: true }),
+    /candidate row decoding requires exactly one worksheet/,
+  )
+})
