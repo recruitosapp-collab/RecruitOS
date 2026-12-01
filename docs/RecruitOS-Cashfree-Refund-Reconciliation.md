@@ -92,3 +92,23 @@ The current billing branch adds a read-only endpoint:
 - The Billing page displays pending provider status and conflicting terminal outcomes as read-only attention items. It does not initiate, retry, reverse or settle refunds.
 
 The route is registered under RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED and is reserved while disabled, so it fails closed instead of falling through to a legacy handler. The flag remains default-off. No migration is applied and no Preview write is permitted until separate Supabase and tenant isolation are proven.
+
+
+## Default dual-control policy for interactive refunds
+
+The conservative release default is two-person control:
+
+- The Owner who appends `refund_requested` cannot append `refund_approved` for the same tenant, invoice, payment and refund.
+- The distinct approving Owner must be the actor who appends `refund_submitted`. A requester cannot trigger provider submission after another person approves.
+- The rule is enforced by a database `BEFORE INSERT` trigger, not only by a Worker/UI check, so another service-role route cannot bypass it.
+- Existing historical events are not rewritten. The read-only postflight reports historical same-actor approvals and non-approver submissions for review.
+- This change adds no refund-initiation route and makes no Cashfree request. The Cashfree route remains default-off.
+
+A future initiation route must use the fixed sandbox origin only, fail closed unless explicit sandbox credentials are present, derive the merchant order reference and amount from the verified tenant payment registry and approved integer-paise refund, and reuse a stable merchant refund ID plus a UUID `x-idempotency-key` on every retry. It must enforce Cashfree's six-month refund window and never accept an order ID or amount from the browser.
+
+Cashfree's current Create Refund reference documents `POST /pg/orders/{order_id}/refunds`, the UUID `x-idempotency-key` retry header, a 3–40 character merchant `refund_id`, and the six-month transaction-age limit. See the official [Create Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/create-refund).
+
+Migration: `20261201140000_recruitos_billing_refund_dual_control.sql`. Read-only disposable-database postflight: `supabase/verification/billing_refund_dual_control_postflight.sql`.
+
+
+Historical same-actor approvals are not rewritten by this migration. The postflight reports them for finance review; because the refund ledger is append-only and approved amounts remain reserved until a terminal failure event, do not auto-submit or silently release these historical approvals. Any remediation needs a separately reviewed, auditable finance decision.

@@ -54,7 +54,7 @@ Provider evidence is append-only, tenant-scoped and idempotent by SHA-256 of the
 
 The official Cashfree refund envelope, field mapping, status set and raw-body signature contract were checked on 2026-12-01; see `docs/RecruitOS-Cashfree-Refund-Reconciliation.md`. The Worker route remains feature-flagged off. The existing Node webhook fallback is unchanged, so do not claim the new refund reconciliation is active in any deployed runtime.
 
-The current refund event RPC still does not enforce that requester and approver are different actors. Refund initiation remains unimplemented and must not be exposed until dual-control policy, payment-registry write flow and sandbox-only provider initiation are reviewed. No provider request has been made.
+The new source-only dual-control migration `20261201140000_recruitos_billing_refund_dual_control.sql` adds a database BEFORE INSERT trigger: requester and approver must be different actors, and only the approving Owner may append `refund_submitted`. The trigger is tenant/invoice/payment/refund scoped and applies below the Worker layer. Existing history is not rewritten; the read-only postflight reports historical violations. Historical same-actor approvals remain append-only and their approved amounts remain reserved; do not auto-submit or silently release them. Any remediation requires a separately reviewed, auditable finance decision. Refund initiation remains unimplemented pending disposable-PostgreSQL replay, verified payment-registry write mapping and sandbox-only provider submission. No provider request has been made.
 
 ## Other existing work to reconcile
 
@@ -77,7 +77,7 @@ The current refund event RPC still does not enforce that requester and approver 
 2. Replay the complete migration chain chronologically in disposable PostgreSQL and verify grants, RLS, append-only triggers, refund-state idempotency and two-tenant ambiguity handling.
 3. Complete the invoice/payment registry write/reconciliation flow so `provider_order_reference` is Cashfree merchant `order_id`, `payment_reference` is `cf_payment_id`, and submitted refund `provider_refund_id` is merchant `refund_id`.
 4. Add a tenant-authorized read-only provider-event/conflict projection in Billing or Platform Admin; pending/conflict evidence is currently restricted to the RPC and not visible in the UI. Add a safe Cashfree Get Refund reconciliation path for unmatched/late events.
-5. Decide dual-control rules for refund requester/approver before implementing sandbox refund initiation.
+5. Implement the sandbox-only refund initiation route on the enforced two-Owner policy, after payment-registry mapping and disposable-PostgreSQL validation. Cashfree Create Refund requires the same stable merchant refund ID and UUID `x-idempotency-key` on retries; enforce the documented six-month window.
 6. Build candidate-facing voice/video recording and transcription consent, evidence, withdrawal and retention before adding any recording/AI interview route.
 7. Validate PR #295/#296 Node/Ollama reserve/settle/release and consent flows with concurrent two-tenant tests.
 8. Keep all Worker flags default-off and do not enable shared Preview writes; only consider isolated Preview acceptance after genuine Supabase isolation is evidenced.
@@ -474,3 +474,29 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Quality #1440 stopped after the test step. Vite build and oxlint remain unexecuted.
 - No additional workflow was manually dispatched. The documentation-only update uses `[skip ci]` to conserve Actions quota.
 
+
+
+## 2026-12-01 — Refund dual-control database guard
+
+- Branch: `codex/cashfree-refund-dual-control-20261201-r1`, based on PR #302 head `213ef50a501b296c0d5862cfa64f4d71e3047491`.
+- Added source-only migration `20261201140000_recruitos_billing_refund_dual_control.sql` with a SECURITY DEFINER, fixed-search-path BEFORE INSERT trigger on `billing_refund_events`.
+- New `refund_approved` events require a requester actor different from the approving actor. New `refund_submitted` events require the submitter to be that same distinct approver. The checks are scoped by tenant, invoice, payment and refund IDs and lock the source events `FOR KEY SHARE`.
+- Added `worker-api/billingRefundDualControlMigration.test.js` and read-only postflight `supabase/verification/billing_refund_dual_control_postflight.sql`. The postflight reports historical violations without mutating or rewriting records.
+- Updated `docs/RecruitOS-Cashfree-Refund-Reconciliation.md` with the default policy and the verified Cashfree Create Refund contract: fixed sandbox origin, stable merchant refund ID, UUID `x-idempotency-key`, integer-paise amount and six-month age limit.
+- Source-contract assertions were inspected in this run; the committed Node test file has not been executed because there is no local RecruitOS checkout/dependency tree. No PostgreSQL parser/replay or rollback was available.
+- No Cashfree provider request, payment or refund was made. No route was added or enabled. No Worker deployment, SQL application, Production/shared-Preview DB change, secret/DNS change or paid resource.
+- Next: validate the migration in disposable PostgreSQL; then add a default-off sandbox refund initiation route that uses the approved payment-registry identity and same idempotency key across retries. Keep the route disabled until Preview database and tenant isolation are proven.
+
+
+### Refund dual-control validation evidence
+
+- Migration commit: `ca4c99ac3f092a3f7469abd531563f4c4aa5be7d`.
+- Regression test commit: `33e9ff46626171c25ff81dfcf1f008643b0932c2`.
+- Read-only postflight commit: `118e8f22c54426a4b7b1056073060d0202a58814`.
+- Refund documentation commit: `6c3eebb663e5cd4d2b5ec6dcc06fce8031676f33`.
+- Focused temporary Node harness: `node --check` passed and `node --test` executed 4 tests, 4 passed. The harness used temporary copies of the exact committed migration and test file; it is not a full repository checkout or PostgreSQL execution.
+- `package.json` confirms the new test is included by `node --test server/*.test.js worker.test.js worker-api/*.test.js`.
+- `wrangler.jsonc` was inspected on this branch: Public API, Data Migration, Gemini, Platform Admin, Billing Read and Cashfree route flags are all `false`.
+- No Actions rerun, PostgreSQL replay/rollback, Worker deployment, Preview request, provider request or payment was made. The final handoff-only commit uses `[skip ci]` to conserve Actions quota.
+
+- Review PR: [#303 — Enforce two-Owner control for billing refunds](https://github.com/recruitosapp-collab/RecruitOS/pull/303), Draft and currently mergeable relative to PR #302; no workflow run or deployment was triggered for this head.
