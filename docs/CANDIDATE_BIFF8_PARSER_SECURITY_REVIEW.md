@@ -114,3 +114,19 @@ The structural preflight now validates the BIFF8 Shared String Table before retu
 - Every LABELSST record must be a worksheet record with the exact BIFF8 payload length and an index within the declared unique-string table.
 
 This is validation only: it does not decode candidate cell values or produce preview rows. Worksheet DIMENSION/ROW/cell coordinate and aggregate cell-count limits are still pending. The import path remains unchanged and binary .xls remains unsupported.
+
+
+## CFB directory-name correction and worksheet bounds — 2026-12-01
+
+The regenerated LibreOffice fixture exposed an offset error in the preflight's CFB directory name terminator check. CFB `nameLength` is stored at entry offset 64, but its byte count is measured from the beginning of the 128-byte directory entry. The check now reads the UTF-16 NUL terminator at `entryOffset + nameLength - 2`, not `entryOffset + 64 + nameLength - 2`. This accepts valid short stream names such as `Ole` while still rejecting missing/invalid terminators.
+
+The BIFF preflight now also applies worksheet structure limits:
+- Maximum 5,001 rows (header included) and 256 columns per sheet.
+- Maximum 100,000 recognized cells per sheet.
+- Validates the single 14-byte DIMENSION record, exclusive row/column bounds and reserved field.
+- Validates 16-byte ROW records, row/column ranges and duplicate row entries.
+- Validates coordinate/record lengths for LABELSST, NUMBER, RK, BOOLERR, BLANK and FORMULA records.
+- Validates FORMULA token length and MULRK/MULBLANK payload stride/column spans.
+- Ensures recognized cell and ROW ranges fall within DIMENSION when present.
+
+The focused preflight test file now has 25 cases. The exact copied source/test snapshot and regenerated fixture were executed in a temporary Node ESM harness: 25/25 passed. This is not the full repository test suite and does not yet decode cell values or enable .xls import.
