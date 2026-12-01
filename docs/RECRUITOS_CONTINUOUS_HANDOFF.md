@@ -354,3 +354,62 @@ These tests are authored but not yet executed by the repository Node test runner
 3. Replay migrations through 20261201110000 in disposable PostgreSQL and verify RLS/grants, Owner revocation, pending/conflict filtering, stable pagination and two-tenant isolation.
 4. Reconcile invoice creation and verified Cashfree payment registration to the immutable invoice registry.
 5. Continue voice/video recording and transcription consent only after AI reservation and candidate-consent test gates pass.
+
+
+## Cashfree subscription tax snapshot and release-test reconciliation (2026-12-01)
+
+Branch: codex/cashfree-subscription-tax-snapshot-20261201-r1  
+Successor PR: to be created against PR #300 (the current head at branch creation was e26f497050a015421253caf7fe148d9a66b2b738).  
+Status: Draft source-only work. Do not merge or deploy before the release gates below.
+
+### Billing defect found and fixed in source
+
+The Billing UI showed 18% GST rounded to whole INR, but the database order-intent RPC used only the published plan subtotal as the Cashfree amount. This could charge less than the UI quote. The new migration 20261201120000_recruitos_cashfree_subscription_tax_snapshot.sql:
+
+- Adds immutable subtotal_paise, gst_amount_paise and gst_rate_basis_points to subscription order intents.
+- Uses the same whole-INR rounding as the existing Billing UI: round(subtotalPaise * 18 / 10000) * 100 paise.
+- Sets Cashfree amount to subtotal plus GST and constrains the arithmetic in PostgreSQL.
+- Returns the tax snapshot from checkout intent, webhook resolution and Owner order-status reads.
+- Validates the snapshot in the repository, Worker route and Billing UI before provider checkout or success settlement.
+- Leaves AI top-up package amounts unchanged.
+- Does not backfill legacy intents. Old subscription intents without a tax snapshot fail closed on idempotent retry and new PAYMENT_SUCCESS settlement. A trigger provides a database-level guard even if a route/repository check is bypassed.
+
+### Release test fixes included
+
+PR #300's first actual CI run executed the Node suite: 773 passed, 41 failed. The failure set included a missing Worker import for defaultRoles.js and stale workstream tests. The current successor branch:
+- Adds shared/defaultRoles.js and makes the Node server and Worker AI generation route use the same canonical role definitions.
+- Fixes the candidate AI consent test fixture to include the required general-consent date.
+- Aligns billing lifecycle source tests with the published-plan migration and actual active/trial/grace expiry checks.
+- Aligns the billing read test clock with its November 2026 ledger fixture.
+- Corrects over-escaped billing projection test regexes.
+- Updates AI consent scope assertions to the current tenant/candidate scope contract.
+- Updates invoice/refund registry tests to the current direct-grant boundary.
+- Preserves route readiness as distinct from path matching so malformed invoice paths return 404 rather than a misleading 503.
+
+These changes are authored but have not yet been verified by a new PR workflow run. Do not report the previous PR #300 test failures as fixed until the successor CI confirms it.
+
+### Cashfree refund reconciliation read
+
+The preceding PR #300 adds a read-only Owner-authorized pending/conflict evidence endpoint and Billing attention section. It does not initiate, retry, approve or reverse refunds. Provider references and raw payload hashes are not exposed.
+
+### Tests and evidence
+
+- The PR #300 CI run had 773 passing and 41 failing tests; the successor branch contains the workstream-specific fixes listed above. New CI results are pending.
+- No local RecruitOS checkout is mounted in this automation environment, so no local Node test runner, Vite build or oxlint was executed.
+- The GST integer arithmetic was checked in the tool runtime against BigInt half-up rounding for representative values; this is not a substitute for repository tests.
+- No disposable PostgreSQL instance is available in this run; no migration replay/rollback was executed.
+- No Preview deployment or write-capable E2E occurred. Stable Preview still shares Supabase with Production.
+
+### Remaining release blockers
+
+1. Run the successor PR's focused Cashfree tests, full Node suite, Vite build and oxlint; conserve Actions quota and inspect actual step logs.
+2. Replay all new billing migrations in disposable PostgreSQL, including legacy null-tax orders, webhook trigger rollback, RLS/grants and two-tenant isolation.
+3. Reconcile signed Cashfree payment settlement to the immutable invoice/payment registry. The existing invoice/payment registry writer is Owner-authorized for manual registration and is not yet a webhook-specific idempotent writer. Do not bypass that boundary.
+4. Before issuing legal SaaS invoices, obtain/verify the platform issuer legal identity, invoice numbering/financial-year policy, and required tenant bill-to profile. Do not invent legal invoice numbers, seller identity or GST details.
+5. Continue voice/video recording and transcription consent only after candidate consent, credit reservation and retention test gates pass.
+
+### Safety
+
+- No SQL migration was applied; no Production/shared-Preview DB or customer data was changed.
+- No Worker deployment, route flag enablement, DNS/secret change, provider request, payment/refund or paid resource.
+- No write-capable Preview E2E. All relevant Worker feature flags remain default-off.
