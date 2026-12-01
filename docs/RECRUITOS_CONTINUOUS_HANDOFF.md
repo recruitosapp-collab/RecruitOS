@@ -694,3 +694,11 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - The other 35 failures are outside this AI Billing & Release batch, in Data Migration, Worker/Platform Foundation, owner bootstrap, Team persistence, workspace import/export and receiver-inbox tests. The CI log also contains an existing syntax error in `worker-api/ownerBootstrapAtomicity.test.js` and an asynchronous ENOENT in `worker-api/teamAtomicPersistence.test.js`; these need their owning workstreams.
 - The exact focused verifier test file still passes **9/9** in the isolated Node 22.16.0 harness. This does not replace the failing full repository suite.
 - No PostgreSQL replay, rollback, Worker deployment or Preview write test was performed. PR #308 remains Open/Draft/Mergeable and must be reviewed/merged before manual workflow dispatch is available on the default branch.
+
+
+### Tenant-scope release assertion extension — 2026-12-02
+
+- Added a read-only source-contract check for the three interactive refund RPCs: refund-account registration, refund event application and Cashfree refund preparation must call the canonical subscription-owner guard with the authenticated actor and must scope their payment/invoice/refund lookups by `p_tenant_id`.
+- Strengthened the webhook source-contract check to require both `billing_refund_accounts` and `billing_payments` joins to match the submitted refund's tenant, in addition to exact order/payment/merchant-refund identifiers, ambiguity rejection and payload-hash replay key.
+- Added one focused Node regression test for the actor/tenant guard markers and cross-table tenant joins. This is read-only release verification; no runtime implementation changed.
+- In-tool source-contract checks passed for all expected owner/tenant markers and the no-DML query form. PostgreSQL execution remains pending.
