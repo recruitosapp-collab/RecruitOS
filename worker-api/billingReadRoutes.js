@@ -429,7 +429,8 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
     return json({ error: 'Only the independent approving Owner may submit this refund.' }, 403);
   }
   if (terminalEvent) return json({ error: 'This refund already has a terminal provider outcome.' }, 409);
-  if (!provider?.ready || provider.mode !== 'sandbox' || typeof provider.createRefund !== 'function') {
+  if (!provider?.ready || provider.mode !== 'sandbox'
+    || typeof provider.createRefund !== 'function' || typeof provider.getRefund !== 'function') {
     return json({ error: 'Cashfree sandbox refund submission is not explicitly configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
   }
 
@@ -467,6 +468,35 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
       })) return json({ error: 'Refund submission persistence could not be confirmed.', code: 'CASHFREE_REFUND_SUBMISSION_UNCONFIRMED' }, 503);
     } catch {
       return json({ error: 'Refund submission could not be recorded safely. Retry after reloading the refund history.', code: 'CASHFREE_REFUND_SUBMISSION_UNAVAILABLE' }, 503);
+    }
+  }
+
+  if (submittedEvent) {
+    let existingProviderRefund;
+    try {
+      existingProviderRefund = await provider.getRefund({
+        orderId: context.providerOrderReference,
+        paymentReference: context.paymentReference,
+        amountPaise: requestedAmountPaise,
+        refundId: merchantRefundId,
+      });
+    } catch {
+      // Do not resubmit when provider status cannot be read. A transient GET failure
+      // is not evidence that the previous POST was rejected.
+      return json({ error: 'Cashfree refund status is unavailable. Retry status lookup with the same refund ID.', code: 'CASHFREE_REFUND_STATUS_UNAVAILABLE' }, 503);
+    }
+    if (existingProviderRefund) {
+      return json({
+        ok: true,
+        action,
+        duplicate: true,
+        refundId,
+        invoiceNumber: context.invoiceNumber,
+        amountPaise: requestedAmountPaise,
+        providerStatus: existingProviderRefund.refundStatus,
+        awaitingWebhook: true,
+        statusSource: 'provider_lookup',
+      }, 200);
     }
   }
 
