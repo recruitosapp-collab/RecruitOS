@@ -525,3 +525,21 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - Source/test commit on PR #288: ab97d24facabf725f5d5ec4674b6cfb6ba7db7bf. The test is authored but not executed because the local RecruitOS checkout remains unavailable (github.com DNS resolution fails). Commit uses [skip ci]; no Actions rerun or test pass is claimed.
 - This is document audit correctness, not proof of full document-save E2E. Existing ambiguous-persistence tests remain authored in PR #288; no shared Supabase write, migration, write-capable E2E or deployment was performed.
 - Next: run node --test worker-api/documentRoutes.test.js and worker-api/routeConfig.test.js against the exact PR #288 head when a local checkout is available, then full npm test, Vite build and oxlint. Keep PR #288 Draft pending complete verification.
+
+
+## Candidate Intake column-mapping integrity — 2026-12-01 18:17 IST
+
+- Re-inspected the current repository, Issue #281, PR #282, PRs #285/#288/#297/#298, and the durable handoff before changing code. PR #282 was open, Draft and mergeable on `codex/candidate-intake-cv-bulk-281`, head `1224bc0df67d14ac553a87b8db19540869474d50`; the latest head was a handoff-only commit.
+- Source review found that the editable column-mapping UI allowed one source heading to be assigned to multiple candidate fields. For example, mapping the same `Name` column to both Full name and Target role could produce a superficially valid but incorrect candidate preview.
+- Updated `src/candidateBulkImport.js` so `buildCandidateImportPreview` detects normalized source-column reuse and attaches a clear row validation error to every preview row. Row edits cannot bypass the mapping conflict; the user must correct the mapping before any row is eligible for confirmation.
+- Added a BIFF8-path regression in `server/candidateBiff8Unsupported.test.js` using the real positive fixture and an edited role value. It asserts that both rows remain blocked when `Name` is mapped to both Full name and Target role.
+- Exact commits: implementation `4ae95e2c70140dde5ba4b27c92c1425833ef2516`; regression test `d6960fcfe76d9f2be83965ba37bdfb99b0c27fbb`. Both use `[skip ci]` to conserve GitHub Actions quota.
+- Static source assertions passed in the GitHub edit script. The Node regression test was **not executed**: the environment still has no local RecruitOS checkout/dependency tree and GitHub DNS resolution is unavailable. No test pass is claimed and no Actions rerun was triggered.
+- PR #282 remains open/Draft. The in-repository BIFF8 parser is connected to review-preview, but full current-head integration tests, private-CV retry/confirmation verification, full `npm test`, Vite build, oxlint, and isolated Preview tenant/privacy acceptance remain outstanding. No shared Supabase write, migration, write-capable E2E, deployment, secret, paid resource, Render change, merge or branch deletion was performed.
+
+## Next highest-priority task
+
+1. Run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` against the exact current PR #282 head when a local checkout is available; include the new mapping-collision test.
+2. Verify explicit confirmation, active recruiter/vendor ownership, duplicate detection, private-CV retry and all-or-nothing/partial-failure behavior on that exact head.
+3. Run full `npm test`, then Vite build and oxlint. Do not weaken parser bounds to clear failures.
+4. Keep PR #282 Draft until parser/import, privacy, tenant, isolated Preview database and all regression/build/lint gates pass. Then continue the independent PR #288 document-route tests and the remaining Core Modules defects.
