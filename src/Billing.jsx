@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { buildRefundWorkflows, parseInrToPaise } from './billingRefundUi.js'
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0))
 const moneyPaise = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0) / 100)
@@ -33,6 +34,10 @@ export default function Billing({ user }) {
   const [checkoutAvailable, setCheckoutAvailable] = useState(false)
   const [invoiceDetails, setInvoiceDetails] = useState(null)
   const [invoiceBusyId, setInvoiceBusyId] = useState('')
+  const [refundDrafts, setRefundDrafts] = useState({})
+  const [refundApprovalReferences, setRefundApprovalReferences] = useState({})
+  const [refundBusyKey, setRefundBusyKey] = useState('')
+  const [refundMessage, setRefundMessage] = useState('')
 
   // Missing publication metadata is treated as draft. A checkout must never
   // be enabled from the legacy/static proposal catalogue.
@@ -45,6 +50,8 @@ export default function Billing({ user }) {
   const selectedPlan = plans.find((plan) => plan.id === planId)
   const subtotal = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
   const selectedPlanCanCheckout = selectedPlan?.signupEnabled === true && Number.isFinite(subtotal) && subtotal > 0
+  const refundWorkflowAvailable = data?.refundWorkflowAvailable === true
+  const refundSubmissionAvailable = data?.refundSubmissionAvailable === true
   const subtotalPaise = Math.round(subtotal * 100)
   const gstPaise = Math.floor((subtotalPaise * 18 + 5000) / 10000) * 100
   const gst = gstPaise / 100
@@ -237,6 +244,93 @@ export default function Billing({ user }) {
     }
   }
 
+  const invoiceRefundWorkflows = invoiceDetails ? buildRefundWorkflows(invoiceDetails.refunds) : []
+  const invoiceCashfreePaymentCount = invoiceDetails?.payments?.filter((payment) => payment.providerCode === 'cashfree').length || 0
+  const invoiceRefundHistoryComplete = invoiceDetails
+    && invoiceDetails.truncated?.refunds !== true
+    && invoiceDetails.truncated?.payments !== true
+
+  const updateRefundDraft = (invoiceId, patch) => {
+    setRefundDrafts((current) => ({
+      ...current,
+      [invoiceId]: { ...(current[invoiceId] || { refundId: '', amountInr: '', reason: '' }), ...patch },
+    }))
+  }
+
+  const runRefundAction = async (invoiceId, action, refundId, fields = {}) => {
+    if (!refundWorkflowAvailable) {
+      setRefundMessage('Refund actions are unavailable until the isolated Billing route is enabled and verified.')
+      return false
+    }
+    const busyKey = invoiceId + ':' + refundId + ':' + action
+    setRefundBusyKey(busyKey)
+    setRefundMessage('')
+    try {
+      const response = await fetch('/api/billing/invoices/' + invoiceId + '/refunds', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, refundId, ...fields }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Refund action could not be verified.')
+      if (result.ok !== true || result.action !== action || result.refundId !== refundId
+        || !Number.isSafeInteger(result.amountPaise) || result.amountPaise < 1) {
+        throw new Error('Refund action response could not be verified safely.')
+      }
+      if (action === 'submit') {
+        const providerStatus = typeof result.providerStatus === 'string' ? result.providerStatus : 'not confirmed'
+        setRefundMessage('Cashfree status: ' + providerStatus + '. The refund remains pending until the signed Cashfree webhook records a terminal result.')
+      } else {
+        setRefundMessage(action === 'request'
+          ? 'Refund request recorded. A different active Owner must approve it.'
+          : 'Independent approval recorded. Only the approving Owner can submit it.');
+      }
+      await openInvoice(invoiceId)
+      return true
+    } catch (error) {
+      setRefundMessage(error.message || 'Refund action could not be completed safely.')
+      return false
+    } finally {
+      setRefundBusyKey('')
+    }
+  }
+
+  const requestRefund = async (invoiceId) => {
+    const draft = refundDrafts[invoiceId] || { refundId: '', amountInr: '', reason: '' }
+    const amountPaise = parseInrToPaise(draft.amountInr)
+    const reason = String(draft.reason || '').trim()
+    if (amountPaise === null || reason.length < 3 || reason.length > 300) {
+      setRefundMessage('Enter a positive INR amount with up to two decimals and a reason of 3–300 characters.')
+      return
+    }
+    let refundId = draft.refundId
+    if (!refundId) {
+      if (typeof crypto?.randomUUID !== 'function') {
+        setRefundMessage('This browser cannot create a secure refund request identifier.')
+        return
+      }
+      refundId = crypto.randomUUID().toLowerCase()
+      updateRefundDraft(invoiceId, { refundId })
+    }
+    const saved = await runRefundAction(invoiceId, 'request', refundId, { amountPaise, reason })
+    if (saved) updateRefundDraft(invoiceId, { refundId: '', amountInr: '', reason: '' })
+  }
+
+  const approveRefund = async (invoiceId, refundId) => {
+    const approvalReference = String(refundApprovalReferences[refundId] || '').trim()
+    if (!approvalReference) {
+      setRefundMessage('Enter the internal finance approval reference before approving.')
+      return
+    }
+    const saved = await runRefundAction(invoiceId, 'approve', refundId, { approvalReference })
+    if (saved) setRefundApprovalReferences((current) => {
+      const next = { ...current }
+      delete next[refundId]
+      return next
+    })
+  }
+
   if (!user?.isOwner) return <section className="panel"><h2>Billing</h2><p>Only the workspace owner can manage billing.</p></section>
 
   return <div className="billing-page">
@@ -323,11 +417,47 @@ export default function Billing({ user }) {
         </div>)}
         <h4>Refund history</h4>
         {invoiceDetails.refunds.length === 0 && <p className="muted-text">No refund events are registered for this invoice.</p>}
-        {invoiceDetails.refunds.map((refund, index) => <div className="billing-invoice-row" key={index}>
+        {invoiceDetails.refunds.map((refund, index) => <div className="billing-invoice-row" key={refund.refundId + ':' + refund.eventType + ':' + index}>
           <span>{refund.eventType.replace(/_/g, ' ')} · {refund.eventSource === 'cashfree_webhook' ? 'Cashfree' : 'Workspace owner'} · {refund.createdAt ? new Date(refund.createdAt).toLocaleString('en-IN') : 'Date unavailable'}{refund.reason ? ' · ' + refund.reason : ''}</span>
           <strong>{moneyPaise(refund.amountPaise)}</strong>
         </div>)}
-        {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}
+        <div className="billing-refund-workflow">
+          <h4>Cashfree refund workflow</h4>
+          <p className="muted-text">Refund amounts are checked against the verified payment and remaining refundable balance on the server. A provider response never settles the refund; only the signed Cashfree refund webhook records the terminal result.</p>
+          {refundMessage && <div className="billing-message" role="status">{refundMessage}</div>}
+          {!refundWorkflowAvailable && <p className="muted-text">Refund actions are unavailable. This workspace route remains disabled until the isolated Billing release is approved.</p>}
+          {refundWorkflowAvailable && (!invoiceRefundHistoryComplete || invoiceCashfreePaymentCount !== 1) && <p className="muted-text">Actions are blocked because payment/refund history is incomplete or the invoice does not have exactly one registered Cashfree payment.</p>}
+          {invoiceRefundWorkflows.map((workflow) => <div className="billing-invoice-row" key={workflow.refundId}>
+            <div>
+              <strong>{workflow.status === 'conflict' ? 'Refund conflict — manual review required' : 'Refund ' + workflow.status}</strong>
+              <small>Reference {workflow.refundId} · {moneyPaise(workflow.amountPaise)}</small>
+              {workflow.reason && <small>{workflow.reason}</small>}
+              {workflow.status === 'submitted' && <small>Awaiting signed Cashfree webhook. A status lookup is informational only.</small>}
+            </div>
+            <div>
+              {workflow.canApprove && refundWorkflowAvailable && invoiceRefundHistoryComplete && invoiceCashfreePaymentCount === 1 && <>
+                <input aria-label={'Finance approval reference for refund ' + workflow.refundId} value={refundApprovalReferences[workflow.refundId] || ''} onChange={(event) => setRefundApprovalReferences((current) => ({ ...current, [workflow.refundId]: event.target.value }))} placeholder="Approval reference" maxLength={80} />
+                <button type="button" className="secondary-button" disabled={Boolean(refundBusyKey) || !String(refundApprovalReferences[workflow.refundId] || '').trim()} onClick={() => approveRefund(invoiceDetails.invoice.id, workflow.refundId)}>Approve as a different Owner</button>
+              </>}
+              {(workflow.canSubmit || workflow.canRetry) && <button type="button" className="secondary-button" disabled={!refundSubmissionAvailable || Boolean(refundBusyKey) || !invoiceRefundHistoryComplete || invoiceCashfreePaymentCount !== 1} onClick={() => runRefundAction(invoiceDetails.invoice.id, 'submit', workflow.refundId)}>
+                {refundBusyKey.endsWith(':' + workflow.refundId + ':submit') ? 'Checking…' : workflow.canRetry ? 'Check status / retry safely' : 'Submit approved refund'}
+              </button>}
+              {workflow.canRetry && !refundSubmissionAvailable && <small>Sandbox provider is not configured; submission remains blocked.</small>}
+            </div>
+          </div>)}
+          {refundWorkflowAvailable && invoiceRefundHistoryComplete && invoiceCashfreePaymentCount === 1 && <div className="billing-refund-request">
+            <h5>Request a refund</h5>
+            <label className="billing-phone-label">Amount (INR)
+              <input inputMode="decimal" autoComplete="off" value={refundDrafts[invoiceDetails.invoice.id]?.amountInr || ''} onChange={(event) => updateRefundDraft(invoiceDetails.invoice.id, { amountInr: event.target.value })} placeholder="0.00" />
+            </label>
+            <label className="billing-phone-label">Reason
+              <input value={refundDrafts[invoiceDetails.invoice.id]?.reason || ''} onChange={(event) => updateRefundDraft(invoiceDetails.invoice.id, { reason: event.target.value })} placeholder="Reason for refund" maxLength={300} />
+            </label>
+            {refundDrafts[invoiceDetails.invoice.id]?.refundId && <small>Retry reference: {refundDrafts[invoiceDetails.invoice.id].refundId}. Keep this reference until the request is confirmed.</small>}
+            <button type="button" className="secondary-button" disabled={Boolean(refundBusyKey)} onClick={() => requestRefund(invoiceDetails.invoice.id)}>Record refund request</button>
+          </div>}
+        </div>
+        {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator. Refund actions remain disabled while history is incomplete.</p>}
       </div>}
     </section>
     <section className="panel">
