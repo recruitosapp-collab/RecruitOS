@@ -11,6 +11,7 @@ const INVOICES_PATH = '/api/billing/invoices';
 const REFUND_RECONCILIATION_PATH = '/api/billing/refund-reconciliation';
 const CASHFREE_PAYMENT_RECONCILIATION_PATH = '/api/billing/cashfree-payment-reconciliation';
 const INVOICE_DETAIL_PATH = /^\/api\/billing\/invoices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const INVOICE_REFUND_PATH = /^\/api\/billing\/invoices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/refunds$/i;
 const REFUND_EVENT_TYPES = new Set(['refund_requested', 'refund_approved', 'refund_submitted', 'refund_succeeded', 'refund_failed', 'refund_tax_reviewed']);
 const REFUND_PROVIDER_STATUSES = new Set(['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANCELLED', 'ONHOLD', 'REJECTED']);
 const REFUND_PROVIDER_OUTCOMES = new Set(['pending', 'conflict']);
@@ -228,6 +229,306 @@ function projectCashfreePaymentEvidence(row) {
  * Worker billing parity. Expired trials are persisted through the tenant-locked
  * owner RPC so the settings snapshot and audit event commit atomically.
  */
+function persistedOwnerRefundEventMatches(event, { invoiceId, paymentReference, refundId, type, actorId, amountPaise, reason, approvalReference, providerRefundId, providerIdempotencyKey } = {}) {
+  return Boolean(event && event.event_type === type
+    && String(event.invoice_id || '').toLowerCase() === invoiceId
+    && event.payment_reference === paymentReference
+    && String(event.refund_id || '').toLowerCase() === refundId
+    && String(event.actor_id || '').toLowerCase() === String(actorId || '').toLowerCase()
+    && event.event_source === 'workspace_owner'
+    && event.currency === 'INR'
+    && Number(event.amount_paise) === amountPaise
+    && (reason === undefined || event.reason === reason)
+    && (approvalReference === undefined || event.approval_reference === approvalReference)
+    && (providerRefundId === undefined || event.provider_refund_id === providerRefundId)
+    && (providerIdempotencyKey === undefined || event.provider_idempotency_key === providerIdempotencyKey));
+}
+
+async function handleCashfreeRefundMutation(request, { invoiceId, actor, billingRegistry, provider }) {
+  const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value;
+  const action = typeof input.action === 'string' ? input.action.trim() : '';
+  const refundId = typeof input.refundId === 'string' ? input.refundId.trim().toLowerCase() : '';
+  const refundUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!['request', 'approve', 'submit'].includes(action) || !refundUuid.test(refundId)) {
+    return json({ error: 'Refund action or refund ID is invalid.' }, 400);
+  }
+  const allowedKeys = action === 'request'
+    ? ['action', 'refundId', 'amountPaise', 'reason']
+    : action === 'approve'
+      ? ['action', 'refundId', 'approvalReference']
+      : ['action', 'refundId'];
+  if (Object.keys(input).some((key) => !allowedKeys.includes(key))) {
+    return json({ error: 'Unsupported refund fields. Payment, tenant, actor and provider identifiers are server-derived.' }, 400);
+  }
+
+  let amountPaise = null;
+  let reason = null;
+  let approvalReference = null;
+  if (action === 'request') {
+    amountPaise = Number(input.amountPaise);
+    reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+    if (!Number.isSafeInteger(amountPaise) || amountPaise < 1 || amountPaise > Number.MAX_SAFE_INTEGER
+      || reason.length < 3 || reason.length > 300 || /[\u0000-\u001f\u007f]/.test(reason)) {
+      return json({ error: 'Refund amount and reason are invalid.' }, 400);
+    }
+  } else if (action === 'approve') {
+    approvalReference = typeof input.approvalReference === 'string' ? input.approvalReference.trim() : '';
+    if (approvalReference.length < 1 || approvalReference.length > 80
+      || /[\u0000-\u001f\u007f]/.test(approvalReference)) {
+      return json({ error: 'A valid independent approval reference is required.' }, 400);
+    }
+  }
+
+  if (typeof billingRegistry?.prepareCashfreeRefundContext !== 'function'
+    || typeof billingRegistry?.listRefundEvents !== 'function'
+    || typeof billingRegistry?.appendRefundEvent !== 'function') {
+    return json({ error: 'Verified Cashfree refund registry is unavailable.', code: 'CASHFREE_REFUND_REGISTRY_UNAVAILABLE' }, 503);
+  }
+
+  let context;
+  try {
+    context = await billingRegistry.prepareCashfreeRefundContext({
+      actorId: actor.id,
+      invoiceId,
+      requestedAmountPaise: action === 'request' ? amountPaise : null,
+    });
+  } catch (error) {
+    const status = Number(error?.status) === 403 ? 403 : Number(error?.status) === 409 ? 409 : 503;
+    return json({
+      error: status === 403 ? 'Current workspace Owner membership is required.' : 'Cashfree refund payment context could not be verified.',
+      code: status === 403 ? 'BILLING_OWNER_REQUIRED' : 'CASHFREE_REFUND_CONTEXT_UNAVAILABLE',
+    }, status);
+  }
+  if (!context || context.found !== true) {
+    return json({ error: 'A single, exactly reconciled Cashfree payment is required before a refund can be requested.', code: 'CASHFREE_REFUND_PAYMENT_NOT_RECONCILED' }, 409);
+  }
+  if (context.eligible !== true) {
+    if (context.reason === 'refund_amount_exceeds_payment') {
+      return json({ error: 'Refund request exceeds the verified payment amount.' }, 400);
+    }
+    return json({ error: 'This payment is outside the provider refund window or is not eligible.', code: 'CASHFREE_REFUND_NOT_ELIGIBLE' }, 409);
+  }
+  if (context.invoiceId !== invoiceId
+    || !/^[0-9]{1,32}$/.test(String(context.paymentReference || ''))
+    || !/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(context.providerOrderReference || ''))
+    || !Number.isSafeInteger(context.paidAmountPaise) || context.paidAmountPaise < 1
+    || !Number.isSafeInteger(context.gstAmountPaise) || context.gstAmountPaise < 0
+    || context.gstAmountPaise > context.paidAmountPaise) {
+    return json({ error: 'Verified Cashfree refund payment context is invalid.', code: 'CASHFREE_REFUND_CONTEXT_INVALID' }, 503);
+  }
+  if (action === 'request' && amountPaise > context.paidAmountPaise) {
+    return json({ error: 'Refund request exceeds the verified payment amount.' }, 400);
+  }
+
+  let eventsResult;
+  try {
+    eventsResult = await billingRegistry.listRefundEvents({
+      invoiceId,
+      paymentReference: context.paymentReference,
+      limit: 999,
+    });
+  } catch {
+    return json({ error: 'Refund history could not be verified.', code: 'CASHFREE_REFUND_HISTORY_UNAVAILABLE' }, 503);
+  }
+  if (!Array.isArray(eventsResult?.events) || eventsResult.truncated === true) {
+    return json({ error: 'Refund history is incomplete; no transition was made.', code: 'CASHFREE_REFUND_HISTORY_INCOMPLETE' }, 409);
+  }
+  const scopedEvents = eventsResult.events.filter((event) =>
+    String(event?.invoice_id || '').toLowerCase() === invoiceId
+    && event?.payment_reference === context.paymentReference
+    && String(event?.refund_id || '').toLowerCase() === refundId);
+  const requestEvent = scopedEvents.find((event) => event.event_type === 'refund_requested');
+  const approvalEvent = scopedEvents.find((event) => event.event_type === 'refund_approved');
+  const submittedEvent = scopedEvents.find((event) => event.event_type === 'refund_submitted');
+  const terminalEvent = scopedEvents.find((event) => ['refund_succeeded', 'refund_failed'].includes(event.event_type));
+
+  if (action === 'request') {
+    try {
+      const result = await billingRegistry.appendRefundEvent({
+        invoiceId,
+        paymentReference: context.paymentReference,
+        event: {
+          type: 'refund_requested',
+          refundId,
+          actorId: actor.id,
+          amountPaise,
+          currency: 'INR',
+          idempotencyKey: 'billing-refund:' + refundId + ':requested',
+          reason,
+        },
+      });
+      if (!persistedOwnerRefundEventMatches(result?.event, {
+        invoiceId, paymentReference: context.paymentReference, refundId,
+        type: 'refund_requested', actorId: actor.id, amountPaise, reason,
+      })) return json({ error: 'Refund request persistence could not be confirmed.', code: 'CASHFREE_REFUND_REQUEST_UNCONFIRMED' }, 503);
+      return json({
+        ok: true,
+        action,
+        duplicate: result?.duplicate === true,
+        refundId,
+        invoiceNumber: context.invoiceNumber,
+        amountPaise,
+        status: 'requested',
+      }, result?.duplicate === true ? 200 : 201);
+    } catch (error) {
+      const status = [400, 403, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+      return json({ error: 'Refund request could not be recorded.', code: 'CASHFREE_REFUND_REQUEST_UNAVAILABLE' }, status);
+    }
+  }
+
+  if (!requestEvent || requestEvent.event_source !== 'workspace_owner') return json({ error: 'A workspace-owner refund request must exist before approval or submission.' }, 409);
+  const requestedAmountPaise = Number(requestEvent.amount_paise);
+  if (!Number.isSafeInteger(requestedAmountPaise) || requestedAmountPaise < 1
+    || requestedAmountPaise > context.paidAmountPaise || requestEvent.currency !== 'INR') {
+    return json({ error: 'Stored refund request does not match the verified payment.' }, 409);
+  }
+
+  if (action === 'approve') {
+    if (String(requestEvent.actor_id || '').toLowerCase() === String(actor.id).toLowerCase()) {
+      return json({ error: 'The refund requester cannot approve their own request.' }, 403);
+    }
+    try {
+      const result = await billingRegistry.appendRefundEvent({
+        invoiceId,
+        paymentReference: context.paymentReference,
+        event: {
+          type: 'refund_approved',
+          refundId,
+          actorId: actor.id,
+          amountPaise: requestedAmountPaise,
+          currency: 'INR',
+          idempotencyKey: 'billing-refund:' + refundId + ':approved',
+          approvalReference,
+        },
+      });
+      if (!persistedOwnerRefundEventMatches(result?.event, {
+        invoiceId, paymentReference: context.paymentReference, refundId,
+        type: 'refund_approved', actorId: actor.id, amountPaise: requestedAmountPaise, approvalReference,
+      })) return json({ error: 'Independent refund approval persistence could not be confirmed.', code: 'CASHFREE_REFUND_APPROVAL_UNCONFIRMED' }, 503);
+      return json({
+        ok: true,
+        action,
+        duplicate: result?.duplicate === true,
+        refundId,
+        invoiceNumber: context.invoiceNumber,
+        amountPaise: requestedAmountPaise,
+        status: 'approved',
+      }, result?.duplicate === true ? 200 : 201);
+    } catch (error) {
+      const status = [400, 403, 409].includes(Number(error?.status)) ? Number(error.status) : 503;
+      return json({ error: 'Independent refund approval could not be recorded.', code: 'CASHFREE_REFUND_APPROVAL_UNAVAILABLE' }, status);
+    }
+  }
+
+  if (!approvalEvent || approvalEvent.event_source !== 'workspace_owner'
+    || approvalEvent.currency !== 'INR'
+    || Number(approvalEvent.amount_paise) !== requestedAmountPaise
+    || String(approvalEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()) {
+    return json({ error: 'Only the independent approving Owner may submit this refund.' }, 403);
+  }
+  if (terminalEvent) return json({ error: 'This refund already has a terminal provider outcome.' }, 409);
+  if (!provider?.ready || provider.mode !== 'sandbox'
+    || typeof provider.createRefund !== 'function' || typeof provider.getRefund !== 'function') {
+    return json({ error: 'Cashfree sandbox refund submission is not explicitly configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
+  }
+
+  const merchantRefundId = 'rfr' + refundId.replace(/-/g, '');
+  const providerIdempotencyKey = refundId;
+  if (submittedEvent) {
+    if (submittedEvent.event_source !== 'workspace_owner'
+      || String(submittedEvent.actor_id || '').toLowerCase() !== String(actor.id).toLowerCase()
+      || submittedEvent.provider_refund_id !== merchantRefundId
+      || submittedEvent.provider_idempotency_key !== providerIdempotencyKey
+      || submittedEvent.currency !== 'INR'
+      || Number(submittedEvent.amount_paise) !== requestedAmountPaise) {
+      return json({ error: 'Existing refund submission does not match its immutable approval.', code: 'CASHFREE_REFUND_SUBMISSION_CONFLICT' }, 409);
+    }
+  } else {
+    try {
+      const persisted = await billingRegistry.appendRefundEvent({
+        invoiceId,
+        paymentReference: context.paymentReference,
+        event: {
+          type: 'refund_submitted',
+          refundId,
+          actorId: actor.id,
+          amountPaise: requestedAmountPaise,
+          currency: 'INR',
+          idempotencyKey: 'billing-refund:' + refundId + ':submitted',
+          providerRefundId: merchantRefundId,
+          providerIdempotencyKey,
+        },
+      });
+      if (!persistedOwnerRefundEventMatches(persisted?.event, {
+        invoiceId, paymentReference: context.paymentReference, refundId,
+        type: 'refund_submitted', actorId: actor.id, amountPaise: requestedAmountPaise,
+        providerRefundId: merchantRefundId, providerIdempotencyKey,
+      })) return json({ error: 'Refund submission persistence could not be confirmed.', code: 'CASHFREE_REFUND_SUBMISSION_UNCONFIRMED' }, 503);
+    } catch {
+      return json({ error: 'Refund submission could not be recorded safely. Retry after reloading the refund history.', code: 'CASHFREE_REFUND_SUBMISSION_UNAVAILABLE' }, 503);
+    }
+  }
+
+  if (submittedEvent) {
+    let existingProviderRefund;
+    try {
+      existingProviderRefund = await provider.getRefund({
+        orderId: context.providerOrderReference,
+        paymentReference: context.paymentReference,
+        amountPaise: requestedAmountPaise,
+        refundId: merchantRefundId,
+      });
+    } catch {
+      // Do not resubmit when provider status cannot be read. A transient GET failure
+      // is not evidence that the previous POST was rejected.
+      return json({ error: 'Cashfree refund status is unavailable. Retry status lookup with the same refund ID.', code: 'CASHFREE_REFUND_STATUS_UNAVAILABLE' }, 503);
+    }
+    if (existingProviderRefund) {
+      return json({
+        ok: true,
+        action,
+        duplicate: true,
+        refundId,
+        invoiceNumber: context.invoiceNumber,
+        amountPaise: requestedAmountPaise,
+        providerStatus: existingProviderRefund.refundStatus,
+        awaitingWebhook: true,
+        statusSource: 'provider_lookup',
+      }, 200);
+    }
+  }
+
+  let providerResult;
+  try {
+    providerResult = await provider.createRefund({
+      orderId: context.providerOrderReference,
+      paymentReference: context.paymentReference,
+      amountPaise: requestedAmountPaise,
+      refundId: merchantRefundId,
+      idempotencyKey: providerIdempotencyKey,
+    });
+  } catch {
+    // Keep the append-only submitted event. A timeout may follow provider acceptance;
+    // retries must reuse the same merchant refund ID and Cashfree UUID idempotency key.
+    return json({ error: 'Cashfree refund submission is unconfirmed. Retry with the same refund ID.', code: 'CASHFREE_REFUND_SUBMISSION_UNCONFIRMED' }, 503);
+  }
+  if (!providerResult || !['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANCELLED', 'ONHOLD', 'REJECTED'].includes(providerResult.refundStatus)) {
+    return json({ error: 'Cashfree refund response is invalid; signed webhook reconciliation remains authoritative.', code: 'CASHFREE_REFUND_RESPONSE_INVALID' }, 503);
+  }
+  return json({
+    ok: true,
+    action,
+    duplicate: Boolean(submittedEvent),
+    refundId,
+    invoiceNumber: context.invoiceNumber,
+    amountPaise: requestedAmountPaise,
+    providerStatus: providerResult.refundStatus,
+    awaitingWebhook: true,
+  }, submittedEvent ? 200 : 202);
+}
+
 export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, billingRegistry, provider, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
   const origin = request.headers.get('origin');
@@ -240,15 +541,17 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
   }
 
   const invoiceDetailMatch = INVOICE_DETAIL_PATH.exec(url.pathname);
+  const invoiceRefundMatch = INVOICE_REFUND_PATH.exec(url.pathname);
   const invoiceListRequest = url.pathname === INVOICES_PATH;
   const knownPath = [ENTITLEMENTS_PATH, SUBSCRIPTION_PATH, AI_LEDGER_PATH, INVOICES_PATH, REFUND_RECONCILIATION_PATH, CASHFREE_PAYMENT_RECONCILIATION_PATH].includes(url.pathname)
-    || Boolean(invoiceDetailMatch);
+    || Boolean(invoiceDetailMatch) || Boolean(invoiceRefundMatch);
   if (!knownPath) return json({ error: 'Not found.' }, 404);
   const adjustmentRequest = url.pathname === AI_LEDGER_PATH && request.method === 'POST';
   const subscriptionMutationRequest = url.pathname === SUBSCRIPTION_PATH && request.method === 'POST';
-  if (request.method !== 'GET' && !adjustmentRequest && !subscriptionMutationRequest) return json({ error: 'Method not allowed.' }, 405);
-  if ((adjustmentRequest || subscriptionMutationRequest) && !origin) return json({ error: 'Origin is not allowed.' }, 403);
-  if ((adjustmentRequest || subscriptionMutationRequest) && !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
+  const refundMutationRequest = Boolean(invoiceRefundMatch) && request.method === 'POST';
+  if (request.method !== 'GET' && !adjustmentRequest && !subscriptionMutationRequest && !refundMutationRequest) return json({ error: 'Method not allowed.' }, 405);
+  if ((adjustmentRequest || subscriptionMutationRequest || refundMutationRequest) && !origin) return json({ error: 'Origin is not allowed.' }, 403);
+  if ((adjustmentRequest || subscriptionMutationRequest || refundMutationRequest) && !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
     return json({ error: 'Content-Type must be application/json.' }, 415);
   }
 
@@ -256,6 +559,16 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
   try {
     const auth = await authenticate(request, { sessions, stores, aiCredits, now, ownerOnly });
     if (auth.response) return auth.response;
+
+    if (invoiceRefundMatch) {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+      return handleCashfreeRefundMutation(request, {
+        invoiceId: invoiceRefundMatch[1].toLowerCase(),
+        actor: auth.actor,
+        billingRegistry,
+        provider,
+      });
+    }
 
     if (url.pathname === CASHFREE_PAYMENT_RECONCILIATION_PATH) {
       const queryKeys = [...url.searchParams.keys()];

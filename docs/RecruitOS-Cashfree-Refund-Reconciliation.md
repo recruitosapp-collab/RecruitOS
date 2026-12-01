@@ -71,7 +71,7 @@ RecruitOS validates the documented auto-refund envelope and acknowledges it as i
 
 - The existing Worker webhook route remains feature-flagged off; this PR does not enable it.
 - The RPC is service-role-only and does not accept caller tenant or actor identifiers.
-- No refund initiation endpoint or Cashfree provider API request is added.
+- A source-only, default-off invoice refund route is added on the successor branch. No Cashfree provider request was made during implementation or validation.
 - No real payment or refund is performed.
 - No SQL migration is applied to Production or shared Preview.
 - The read-only postflight is `supabase/verification/cashfree_refund_webhook_postflight.sql`.
@@ -91,7 +91,7 @@ The current billing branch adds a read-only endpoint:
 - Query is bounded to 1–100 rows and rejects duplicate/unknown query parameters.
 - The Billing page displays pending provider status and conflicting terminal outcomes as read-only attention items. It does not initiate, retry, reverse or settle refunds.
 
-The route is registered under RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED and is reserved while disabled, so it fails closed instead of falling through to a legacy handler. The flag remains default-off. No migration is applied and no Preview write is permitted until separate Supabase and tenant isolation are proven.
+The payment/refund evidence route is registered under RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED and is reserved while disabled, so it fails closed instead of falling through to a legacy handler. The flag remains default-off. No migration is applied and no Preview write is permitted until separate Supabase and tenant isolation are proven.
 
 
 ## Default dual-control policy for interactive refunds
@@ -102,13 +102,40 @@ The conservative release default is two-person control:
 - The distinct approving Owner must be the actor who appends `refund_submitted`. A requester cannot trigger provider submission after another person approves.
 - The rule is enforced by a database `BEFORE INSERT` trigger, not only by a Worker/UI check, so another service-role route cannot bypass it.
 - Existing historical events are not rewritten. The read-only postflight reports historical same-actor approvals and non-approver submissions for review.
-- This change adds no refund-initiation route and makes no Cashfree request. The Cashfree route remains default-off.
+- PR #303 adds the database dual-control trigger. Its successor PR #304 adds a source-only default-off refund route. No Cashfree request was made during implementation or validation.
 
-A future initiation route must use the fixed sandbox origin only, fail closed unless explicit sandbox credentials are present, derive the merchant order reference and amount from the verified tenant payment registry and approved integer-paise refund, and reuse a stable merchant refund ID plus a UUID `x-idempotency-key` on every retry. It must enforce Cashfree's six-month refund window and never accept an order ID or amount from the browser.
+The PR #304 route uses the fixed sandbox origin only, fails closed unless explicit sandbox credentials are present, derives the merchant order reference and amount from the verified tenant payment registry and approved integer-paise refund, and reuses a stable merchant refund ID plus a UUID `x-idempotency-key` on every retry. It enforces Cashfree's six-month refund window and never accepts an order ID, payment ID or provider amount from the browser.
 
-Cashfree's current Create Refund reference documents `POST /pg/orders/{order_id}/refunds`, the UUID `x-idempotency-key` retry header, a 3–40 character merchant `refund_id`, and the six-month transaction-age limit. See the official [Create Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/create-refund).
+Cashfree's current Create Refund reference documents `POST /pg/orders/{order_id}/refunds`, the UUID `x-idempotency-key` retry header, a 3–40 character merchant `refund_id`, and the six-month transaction-age limit. Get Refund is `GET /pg/orders/{order_id}/refunds/{refund_id}` and returns the provider refund status. See the official [Create Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/create-refund) and [Get Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/get-refund).
 
 Migration: `20261201140000_recruitos_billing_refund_dual_control.sql`. Read-only disposable-database postflight: `supabase/verification/billing_refund_dual_control_postflight.sql`.
 
 
 Historical same-actor approvals are not rewritten by this migration. The postflight reports them for finance review; because the refund ledger is append-only and approved amounts remain reserved until a terminal failure event, do not auto-submit or silently release these historical approvals. Any remediation needs a separately reviewed, auditable finance decision.
+
+
+## Default-off sandbox refund initiation
+
+The successor branch adds `POST /api/billing/invoices/{invoiceId}/refunds` under `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED`. The route is captured and reserved while the flag is false. It is not deployed or enabled.
+
+The body supports three explicit actions:
+
+- `request`: an active Owner supplies only a client-generated refund UUID, integer paise amount and reason.
+- `approve`: a different active Owner supplies the same refund UUID and an internal approval reference. The database dual-control trigger remains authoritative.
+- `submit`: only the approving Owner may submit. The route appends `refund_submitted` before the provider call, then uses the same refund UUID as Cashfree's UUID idempotency key and derives a stable merchant refund ID as `rfr` plus the UUID without hyphens.
+
+The client cannot supply tenant, actor, payment reference, order reference, provider refund ID, amount at approval/submission, or provider idempotency key. The route derives payment identity from `recruitos_prepare_cashfree_refund`, which:
+
+- Requires the service role and rechecks current tenant Owner membership.
+- Requires exactly one invoice payment that matches the immutable INR invoice, the paid Cashfree order intent, its tax snapshot and an applied signed `PAYMENT_SUCCESS` webhook.
+- Rejects cross-tenant ambiguity in both payment and merchant-order identities.
+- For a request action, checks the requested integer-paise amount against the verified paid amount before inserting the refund-account snapshot. Enforces the six-calendar-month provider refund window using the verified payment registry's `paid_at` timestamp.
+- Registers the immutable refund-account snapshot in the same database transaction; it does not contact Cashfree.
+
+The Worker calls the fixed sandbox provider only after an independent approval and a persisted `refund_submitted` event. A timeout leaves the append-only event pending. On retry, the Worker first calls Get Refund for the same merchant refund ID. A provider 404 is the only condition that permits another Create Refund call, and that call reuses the same refund UUID, merchant refund ID and provider idempotency key. Any other Get Refund failure blocks resubmission. Provider Create/Get responses are checked against the approved order, payment, amount, currency and merchant refund ID. A Get Refund status is informational only: the route never marks a refund successful or failed from a provider read/create response; the signed `REFUND_STATUS_WEBHOOK` reconciliation remains the only terminal settlement path.
+
+The API returns no provider order/payment/refund IDs. Refund request and approval references are internal audit facts, not proof of an external legal or bank approval. No Billing UI for these three actions is included yet.
+
+Migration: `20261201150000_recruitos_cashfree_refund_payment_context.sql`. Tests added: `cashfreeRefundInitiation.test.js`, `cashfreeRefundProvider.test.js`, `cashfreeRefundRepository.test.js`, `cashfreeRefundInitiationMigration.test.js` and `cashfreeRefundRouteConfig.test.js`.
+
+Release gates remain unchanged: run the complete billing migration chain in disposable PostgreSQL, verify cross-tenant uniqueness and concurrent dual-control behavior, execute the focused Node tests/full suite/build/lint, and prove separate Preview Supabase plus tenant isolation before enabling the route. The Worker flag remains default-off. No provider request, SQL application, deployment or write-capable Preview test occurred in this run.
