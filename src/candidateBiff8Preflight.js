@@ -319,9 +319,12 @@ function decodeWorksheetRows(stream, records, sharedStrings) {
     } else if (record.id === 0x0205) {
       const row = u16(view, offset + 4)
       const column = u16(view, offset + 6)
+      const value = stream[offset + 10]
       const isError = stream[offset + 11]
-      if (isError > 1 || isError === 1) fail('worksheet BOOLERR contains an Excel error cell')
-      setCell(record, row, column, stream[offset + 10] !== 0)
+      if (isError > 1) fail('worksheet BOOLERR error flag is invalid')
+      if (isError === 1) fail('worksheet BOOLERR contains an Excel error cell')
+      if (value > 1) fail('worksheet BOOLERR boolean value is invalid')
+      setCell(record, row, column, value === 1)
     } else if (record.id === 0x0201) {
       const row = u16(view, offset + 4)
       const column = u16(view, offset + 6)
