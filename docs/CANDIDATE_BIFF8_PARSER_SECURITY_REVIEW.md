@@ -189,3 +189,12 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - Both cases must fail at the existing `walkChain` allocation-ownership boundary with an overlap error. The parser's `claimed` set includes FAT, DIFAT and directory sectors before the root mini-stream chain is traversed, so these metadata sectors cannot be reinterpreted as user stream data.
 - Regression test commit: `c4efd38c6a582e55d3b471f269afada4dc730c2b`.
 - The test is authored on the current PR #282 head but was **not executed** because this runtime has no local RecruitOS checkout/dependency tree and GitHub DNS resolution fails. No Node test pass is claimed. The parser remains Draft pending actual current-head regression, full repository test/build/lint and isolated Preview tenant/privacy acceptance.
+
+
+## Early multi-worksheet rejection for candidate decoding — 2026-12-02
+
+- Candidate Intake requests decoded rows only with `includeRows: true` and accepts exactly one worksheet. Previously, the parser checked the sheet count after `parseBiff8Stream` had parsed and validated every worksheet. A multi-sheet workbook could therefore force unnecessary SST/worksheet validation work before the candidate-specific single-sheet rejection.
+- `parseBiff8Stream` now receives a private `singleWorksheetOnly` option for row-decoding calls and rejects as soon as it encounters a second worksheet BOF, before validating/materializing that worksheet's records. Metadata-only preflight keeps its existing multi-sheet inspection behavior.
+- Added a two-sheet CFB/BIFF regression whose second worksheet has an intentionally over-limit DIMENSION. Candidate row decoding must return the single-worksheet rejection before reaching the second worksheet's invalid dimension. This makes the early-rejection boundary observable rather than merely asserting the final sheet count.
+- Exact commits: parser `67c703c2cb42b6b2b4b3ec0b14a8b3535f406828`; regression `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`.
+- The new Node regression is authored but **not executed**. This runtime has no local RecruitOS checkout; `git ls-remote` fails because `github.com` cannot be resolved. No current-head test pass is claimed. PR #282 remains Draft pending exact-head tests, full repository test/build/lint and isolated Preview tenant/privacy acceptance.
