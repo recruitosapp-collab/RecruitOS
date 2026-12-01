@@ -330,7 +330,7 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 
 ### Validation and limitations
 - The expanded postflight SQL was executed as a read-only SELECT against the shared RecruitOS project and returned the expected Storage table/policy/grant and private-bucket metadata rows.
-- The repository checkout and node_modules are not present in this execution environment. The updated Node test has not yet been run against a complete local checkout. Do not claim a full test run.
+- No complete RecruitOS checkout or node_modules are present. The exact committed SQL and test files were materialized into an isolated temporary fixture under /tmp/recruitos-postflight; Node.js v22.16.0 ran node --test server/platformFoundationPostflightSql.test.js: 6/6 passed. This fixture run is focused validation, not the full repository npm test, lint, Vite build, or a PostgreSQL migration replay.
 - No Cloudflare account connector for the RecruitOS account was available in this run. Stable Preview version 13 and its previous deployment ID remain historical handoff evidence only; no live Worker version or HTTP health was freshly verified.
 - No SQL/DDL/DML, migration, grant, RLS, Storage policy, bucket setting or object change was made. No Worker, binding, secret, DNS or Render change was made. No Actions rerun, payment, webhook or paid resource was used. New spend: $0.
 
