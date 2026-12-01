@@ -34,7 +34,7 @@ This child selectively ports the existing invoice/payment registry and append-on
 
 PRs #286 → #287 → #289 → #290 form a separate billing stack. PR #290 is mergeable relative to PR #289, but that stack does not include the canonical P0 Data Migration PRs #276/#277/#278/#279. Several files overlap with the canonical branch, including `src/Billing.jsx`, `worker-api/cashfreeBillingRepository.js`, `worker-api/cashfreeBillingRoutes.js`, and `worker-api/routeConfig.js`.
 
-Do not merge PR #290 directly into the release. Treat it as a source/reference stack and selectively port unique work onto the PR #279 chain. The current child branch ports invoice/refund registry and order-status backend only.
+Do not merge PR #290 directly into the release. Treat it as a source/reference stack and selectively port unique work onto the PR #279 chain. The canonical #291–#296 child chain has selectively ported Billing read, published plans, Platform Admin workflow, invoice/payment/refund registry and Worker-native checkout/return; PR #299 adds refund webhook reconciliation. Do not re-port these changes.
 
 Unique functionality from the separate source stack has now been selectively ported; do not re-port it:
 - Durable Billing read and immutable published-plan catalogue are in the canonical PR #292 child.
@@ -300,7 +300,7 @@ PR: https://github.com/recruitosapp-collab/RecruitOS/pull/299 (Draft; keep unmer
 
 - Authored 13 webhook parser/route tests, 4 repository tests, 7 migration-contract tests and 1 Billing projection test. They are included by the existing `node --test server/*.test.js worker.test.js worker-api/*.test.js` script; the committed test files were not executed as a suite.
 - Ran a temporary Node 22 harness against exact copies of the branch helper and repository source: `node --check` passed for both files, 6/6 helper behavior tests passed, and 2/2 repository RPC/validation checks passed. This is focused evidence, not a full checkout test run.
-- Ran 21/21 source-contract checks against the current GitHub branch, covering signature-before-parse ordering, raw-body hash, no tenant/actor RPC inputs, exact provider mapping, status handling, RLS/grants, append-only evidence, Billing projection and default-off flags.
+- Ran 22/22 source-contract checks against the current GitHub branch, covering signature-before-parse ordering, raw-body hash, no tenant/actor RPC inputs, exact provider mapping, status handling, RLS/grants, append-only evidence, Billing projection and default-off flags.
 - Source review confirms the route uses the existing signature verifier, hashes the raw body, passes no tenant/actor, and remains on the existing route registry. The Worker Cashfree flag remains `false` in `wrangler.jsonc`.
 - The route is not active in a deployed runtime. The existing route registry excludes the webhook path from disabled-route reservation so the legacy Node webhook fallback remains unchanged while the Worker flag is off. Do not claim invoice refund reconciliation is live.
 - No full Node test suite, Vite build, oxlint, PostgreSQL replay/rollback, Preview deployment, Worker smoke test or write-capable E2E was executed. No SQL migration was applied.
