@@ -94,7 +94,7 @@ function documentAuditDiff(before = [], after = [], actor) {
       const fields = [
         ...changed,
         ...(previous.content !== document.content ? ['content'] : []),
-        (previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) ? ['file'] : [],
+        (previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.privateFileKey !== document.privateFileKey || previous.fileSize !== document.fileSize || previous.mimeType !== document.mimeType || previous.fileName !== document.fileName) ? ['file'] : [],
       ].flat();
       if (fields.length) events.push(auditEvent(actor, 'updated', 'Document', id, fields));
     }

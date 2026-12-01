@@ -223,3 +223,23 @@ test('string false owner and edit flags cannot grant document mutation access', 
   assert.deepEqual(h.fileCalls.write, []);
   assert.deepEqual(h.writes, []);
 });
+
+
+test('POST audits replacement of a same-size private document file', async () => {
+  const h = harness({ docs: [{
+    id: 'doc-replace', title: 'Agreement', type: 'Client Agreement',
+    privateFile: true, privateFileKey: 'old-private-key', fileSize: 5, mimeType: 'text/plain',
+  }] });
+  h.files.write = async (value) => {
+    h.fileCalls.write.push(value);
+    return { privateFile: true, privateFileKey: 'new-private-key', fileSize: 5, mimeType: 'text/plain' };
+  };
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'doc-replace', title: 'Agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.documents[0].privateFileKey, 'new-private-key');
+  assert.deepEqual(h.fileCalls.remove, ['old-private-key']);
+  assert.equal(h.data['audit-events'].length, 1);
+  assert.ok(h.data['audit-events'][0].changedFields.includes('file'));
+});
