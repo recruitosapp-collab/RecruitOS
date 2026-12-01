@@ -13,7 +13,7 @@ No Worker setting, binding, secret, route, deployment, DNS record, Supabase obje
 
 | Worker | Role | Latest recorded version | workers.dev | Version Preview URLs |
 |---|---|---|---|---|
-| `recruitos` | Production | `825ce64e-25af-46d6-9c8c-82e3191fce39` | Enabled | Enabled |
+| `recruitos` | Production | `825ce64e-25af-46d2-b423-0546b0b0b0b8` | Enabled | Enabled |
 | `recruitos-platform-preview` | Stable Preview | `73d019df-cc4e-4f6d-9c8c-82e3191fce39` | Enabled | Enabled |
 | `recruitos-cutover-pr188-20261128-run11` | Preserved cutover artifact | Present | Enabled | Disabled |
 | `recruitos-cutover-staging-20261128-r11` | Preserved staging artifact | Present | Enabled | Disabled |
