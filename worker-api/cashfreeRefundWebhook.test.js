@@ -174,7 +174,10 @@ test('contradictory terminal provider outcome is returned as a conflict', async 
     repository: h.repository,
     provider: h.provider,
   });
-  assert.equal(response.status, 409);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.outcome, 'conflict');
+  assert.equal(body.attentionRequired, true);
   assert.equal(h.calls.length, 1);
 });
 
