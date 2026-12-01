@@ -9,7 +9,7 @@ const postflight = readFileSync(new URL('../supabase/verification/billing_invoic
 test('refund and invoice migrations are ordered after the current billing foundation', () => {
   assert.ok('20261130180000' < '20261130181000');
   assert.match(refund, /create table if not exists public\.billing_refund_accounts/);
-  assert.match(invoice, /create table if not exists public\.billing_invoices/);
+  assert.match(invoice, /create table public\.billing_invoices/);
   assert.match(invoice, /create table if not exists public\.billing_payments/);
 });
 
@@ -26,7 +26,7 @@ test('billing registry tables are RLS-forced and service_role is read-only', () 
   assert.match(refund, /alter table public\.billing_refund_accounts enable row level security/i);
   assert.match(refund, /alter table public\.billing_refund_accounts force row level security/i);
   assert.match(refund, /revoke all on table public\.billing_refund_accounts, public\.billing_refund_events from public, anon, authenticated, service_role/i);
-  assert.match(refund, /grant select on public\.billing_refund_accounts, public\.billing_refund_events to service_role/i);
+  assert.doesNotMatch(refund, /grant select on public\.billing_refund_accounts, public\.billing_refund_events to service_role/i);
   assert.match(invoice, /alter table public\.billing_invoices force row level security/i);
   assert.match(invoice, /revoke all on table public\.billing_invoices, public\.billing_payments from public, anon, authenticated, service_role/i);
   assert.match(invoice, /grant select on public\.billing_invoices, public\.billing_payments to service_role/i);
