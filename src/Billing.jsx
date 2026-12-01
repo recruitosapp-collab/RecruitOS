@@ -53,6 +53,7 @@ export default function Billing({ user }) {
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Could not load billing details.')
     let invoiceRegistry = { invoices: [], truncated: false, error: '' }
+    let refundReconciliation = { events: [], truncated: false, error: '' }
     try {
       const invoiceResponse = await fetch('/api/billing/invoices', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       const invoiceResult = await invoiceResponse.json()
@@ -62,7 +63,22 @@ export default function Billing({ user }) {
     } catch (error) {
       invoiceRegistry = { invoices: [], truncated: false, error: error.message || 'Issued invoice registry is unavailable.' }
     }
-    const combined = { ...result, invoiceRegistry }
+    try {
+      const evidenceResponse = await fetch('/api/billing/refund-reconciliation?limit=50', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+      const evidenceResult = await evidenceResponse.json()
+      if (!evidenceResponse.ok) throw new Error(evidenceResult.error || 'Refund reconciliation evidence is unavailable.')
+      if (!Array.isArray(evidenceResult.events) || typeof evidenceResult.truncated !== 'boolean') {
+        throw new Error('Refund reconciliation evidence returned an invalid response.')
+      }
+      refundReconciliation = evidenceResult
+    } catch (error) {
+      refundReconciliation = { events: [], truncated: false, error: error.message || 'Refund reconciliation evidence is unavailable.' }
+    }
+
+    const combined = { ...result, invoiceRegistry, refundReconciliation }
     setData(combined)
     setCheckoutAvailable(Boolean(result.checkoutAvailable) && result.catalogue?.draft === false && result.checkoutMode === 'sandbox')
     return combined
@@ -283,6 +299,23 @@ export default function Billing({ user }) {
         </div>)}
         {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}
       </div>}
+    </section>
+    <section className="panel">
+      <h2>Refund reconciliation</h2>
+      <p className="muted-text">Read-only Cashfree provider evidence for pending refund statuses and conflicting terminal outcomes. This screen does not initiate, retry or reverse refunds.</p>
+      {data?.refundReconciliation?.error && <p className="muted-text">Reconciliation evidence is unavailable: {data.refundReconciliation.error}</p>}
+      {!data?.refundReconciliation?.error && data?.refundReconciliation?.events?.length === 0 && <p className="muted-text">No pending or conflicting Cashfree refund events require attention.</p>}
+      {data?.refundReconciliation?.events?.map((event, index) => <div className="billing-invoice-row" key={event.invoiceNumber + ':' + event.eventTime + ':' + index}>
+        <div>
+          <strong>{event.invoiceNumber} · {event.outcome === 'conflict' ? 'Conflict requires review' : 'Provider status pending'}</strong>
+          <small>Cashfree · {event.providerStatus} · Event {event.eventTime ? new Date(event.eventTime).toLocaleString('en-IN') : 'time unavailable'}</small>
+          <small>Received {event.receivedAt ? new Date(event.receivedAt).toLocaleString('en-IN') : 'time unavailable'}</small>
+          {event.attentionRequired && <small>Conflicting terminal outcomes are not automatically reversed. Review the provider evidence before any manual action.</small>}
+          {!event.attentionRequired && <small>Pending provider evidence has not settled the refund ledger.</small>}
+        </div>
+        <strong>{moneyPaise(event.amountPaise)}</strong>
+      </div>)}
+      {data?.refundReconciliation?.truncated && <p className="muted-text">Showing the most recent 50 pending/conflicting events. Additional evidence remains available to the billing administrator.</p>}
     </section>
     {(!data?.invoiceRegistry?.invoices?.length) && data?.billingInvoices?.length > 0 && <section className="panel">
       <h2>Legacy billing history</h2>
