@@ -59,3 +59,22 @@ test('rejects non-CFB legacy XLS bytes without creating candidate records', asyn
     /not a valid CFB\/BIFF8 workbook/,
   )
 })
+
+test('applies existing-candidate duplicate detection to BIFF8 review rows', async () => {
+  const parsed = await parseCandidateImportFile(fileFromBuffer('candidate-import.xls', validBiff8Workbook))
+  const preview = buildCandidateImportPreview({
+    records: parsed.records,
+    mapping: suggestCandidateColumnMapping(parsed.headers),
+    existingCandidates: [{
+      id: 'existing-riya',
+      name: 'Riya Sharma',
+      email: 'riya@example.com',
+      phone: '9876543210',
+      role: 'Recruiter',
+    }],
+  })
+  assert.ok(preview[0].errors.some((message) => /Possible existing candidate/.test(message)))
+  assert.equal(preview[0].candidate.name, 'Riya Sharma')
+  assert.deepEqual(preview[1].errors, [])
+  assert.equal(preview[1].candidate.name, 'Aman Verma')
+})
