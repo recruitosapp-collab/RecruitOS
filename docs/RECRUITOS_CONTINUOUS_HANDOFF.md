@@ -572,9 +572,9 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - The current bounded CFB preflight validated major version and sector geometry but did not validate the CFB minor-version field at header offset 24. The standard CFB minor version is `0x003e`; a malformed file with a different minor version could pass the header gate if the remaining geometry looked plausible.
 - Updated `src/candidateBiff8Preflight.js` to reject unsupported CFB minor versions before allocation-table traversal. Added `server/candidateBiff8Preflight.test.js` regression that mutates a valid synthetic CFB header from `0x003e` to `0x003d` and requires an explicit rejection.
 - Exact commits from this run:
-  - Parser: `" + parserUpdate.result.commit_sha + "`
-  - Regression: `" + testUpdate.result.commit_sha + "`
-  - Security review: `" + reviewUpdate.result.commit_sha + "`
+  - Parser: `22511dd959751d1441a976d9e40ed7e5797904cb`
+  - Regression: `35ebc1cc4e18e0e73ece727675d4a804e9b4fea6`
+  - Security review: `b39bec26bcd98b12ac2969ebc53e6af222d8c542`
 - Tests actually run in this execution: none. The GitHub connector was used to inspect the exact branch source and commit changes; this environment still has no local RecruitOS checkout/dependency tree, and GitHub DNS has previously failed. No Node test pass, full `npm test`, Vite build or oxlint pass is claimed. No Actions rerun was triggered; commits use `[skip ci]` to conserve quota.
 - The test fixture builder writes the standard `0x003e` minor version, so the new case isolates only the unsupported-minor-version condition. The new test is authored but remains unexecuted.
 - Current known full-suite blockers remain the duplicate migration version prefix `20261130100000` and the separate billing entitlement test (expected 3, actual 0) from the last recorded full run (954 tests, 952 passed). No migration rename/apply or billing contract change was made.
@@ -597,8 +597,8 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - Added an early duplicate-ID check using the same string normalization used by the route's existing ID maps. Duplicate IDs now return HTTP 400 before private file upload, metadata write, or cleanup begins.
 - Added a mocked route regression with two conflicting records sharing one ID. It asserts HTTP 400, the explicit duplicate-ID error, no private file write/removal, no store write, and unchanged existing document metadata.
 - Exact PR #288 commits:
-  - Route guard: `" + routeUpdate.result.commit_sha + "`
-  - Regression test: `" + testUpdate.result.commit_sha + "`
+  - Route guard: `cc7d196c021c25335f1cb5b6a1d132b439cbcf30`
+  - Regression test: `35ebc1cc4e18e0e73ece727675d4a804e9b4fea6`
 - Tests actually run for this batch: none. The repository checkout/dependency tree is unavailable in this runtime; GitHub source snapshots were reviewed and edits were committed through the repository connector. The new `worker-api/documentRoutes.test.js` case is authored but not executed. No Node test pass, full suite, build or lint pass is claimed. Commits use `[skip ci]`; no Actions rerun was triggered.
 - No shared Supabase writes, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render/Production change, merge or branch deletion.
 
@@ -607,3 +607,28 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. When a local checkout is available, run the Candidate Intake four-suite command and the new CFB minor-version regression on the exact PR #282 head, then full `npm test`, Vite build and oxlint. Keep PR #282 Draft.
 2. Run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 head, including duplicate document IDs, Candidate CV retention-safe PUT/POST, same-size private-file replacement audit, rollback and ambiguous-write cases.
 3. Do not perform write-capable E2E until an isolated Preview Supabase database is proven. Keep PR #288 Draft pending full checks and retention review.
+
+
+## Automation run 12 — CFB allocation-overlap regression and handoff correction (2026-12-02 00:16 IST)
+
+- Re-inspected Issue #281, PRs #282/#285/#288/#297/#298, the current Candidate Intake and Document Saving branch heads, and the durable handoff. PR #282 is open/Draft/mergeable at the start of this run (head `ba76aed9db27c49d9db3a9d5efa1bef7006506f8`); Issue #281 remains open. PR #288 is open/Draft/mergeable at head `d6cdb47dc99c5016f586f191c7dcf2237016c32d`. The other tracked PRs remain open/Draft. No merge or branch deletion.
+- Added a focused CFB allocation-isolation regression to `server/candidateBiff8Preflight.test.js`. It mutates the synthetic valid workbook's root mini-stream start sector to alias (a) the FAT sector and (b) the directory-stream sector. Both must reject with the existing allocation-overlap error before any BIFF parsing or candidate-row staging.
+- Exact commit for this test: `c4efd38c6a582e55d3b471f269afada4dc730c2b`. The test source was checked for both mutations and the expected rejection assertion before committing. **The Node test was not executed** because this runtime has no local RecruitOS checkout/dependency tree and `git ls-remote` fails with DNS resolution for github.com. No test pass is claimed. No Actions rerun was triggered; commit uses `[skip ci]`.
+- Corrected five malformed literal commit placeholders left in this handoff by an earlier automation edit. Recovered exact hashes from the current branch commit history:
+  - CFB parser minor-version guard: `22511dd959751d1441a976d9e40ed7e5797904cb`
+  - CFB minor-version regression: `35ebc1cc4e18e0e73ece727675d4a804e9b4fea6`
+  - Candidate parser security-review/handoff commit: `b39bec26bcd98b12ac2969ebc53e6af222d8c542`
+  - Document duplicate-ID route guard: `cc7d196c021c25335f1cb5b6a1d132b439cbcf30`
+  - Document duplicate-ID route regression: `d6cdb47dc99c5016f586f191c7dcf2237016c32d`
+- Current PR #282 head before this run had no combined status checks. The latest available PR-specific workflows (#837 RecruitOS CI and #1436 Quality checks) were triggered from an earlier branch head and concluded failure; they are not current-head test evidence. No current-head CI pass is claimed.
+- Current PR #288 head has no combined status checks. Its latest duplicate-ID route guard and test commits are `cc7d196c021c25335f1cb5b6a1d132b439cbcf30` and `d6cdb47dc99c5016f586f191c7dcf2237016c32d`. The route regression is authored but not executed.
+- Existing Candidate Intake implementation remains a dependency-free bounded CFB/BIFF8 parser connected to the review-only import adapter. It decodes the positive fixture into two candidate rows and rejects malformed CFB/BIFF fixtures in authored tests; however, the current-head integrated Node suites, full `npm test`, Vite build and oxlint have not been executed in this runtime. TabularJS direct integration remains NO-GO based on the source/security review; no third-party parser dependency was installed.
+- No shared Supabase writes, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render/Production change, merge or branch deletion.
+
+## Next highest-priority actions
+
+1. Execute `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` against the exact new PR #282 head, including CFB minor-version and root mini-stream allocation-overlap mutations.
+2. Verify explicit confirmation, private-CV linking/retry, duplicate detection, active recruiter/vendor ownership, tenant boundaries and all-or-nothing/partial-failure behavior on that exact head. Do not claim isolated tenant proof while Preview and Production share Supabase.
+3. Run full `npm test`; inspect the two previously recorded unrelated failures (migration prefix collision `20261130100000` and billing entitlement expected 3/actual 0) without renaming/applying migrations or changing billing semantics without owner/schema evidence. If the full suite is green, run Vite build and oxlint.
+4. Run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` against PR #288 head, covering duplicate document IDs, Candidate CV retention, reclassification, ambiguous persistence, rollback and private-file replacement audit.
+5. Keep PR #282 and PR #288 Draft until all acceptance, full regression/build/lint, privacy/ownership and isolated Preview database/security gates pass.
