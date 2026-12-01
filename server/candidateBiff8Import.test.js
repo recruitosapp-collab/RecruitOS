@@ -40,11 +40,12 @@ test('rejects a missing first-row header and empty headings', () => {
 
 test('rejects duplicate headings after Unicode and punctuation normalization', () => {
   assert.throws(() => normalizeCandidateBiff8Rows(workbook([['E-mail', 'Email'], ['a@example.com', 'b@example.com']])), /unique after normalization/)
+  assert.throws(() => normalizeCandidateBiff8Rows(workbook([['---'], ['Riya']])), /contain letters or numbers/)
 })
 
 test('rejects oversized, control-containing and aggregate text values', () => {
   assert.throws(() => normalizeCandidateBiff8Rows(workbook([['Name'], ['x'.repeat(4097)]])), /4,096-character limit/)
-  assert.throws(() => normalizeCandidateBiff8Rows(workbook([['Name'], ['bad\\u0000value']])), /control characters/)
+  assert.throws(() => normalizeCandidateBiff8Rows(workbook([['Name'], ['bad\u0000value']])), /control characters/)
   const repeated = 'x'.repeat(4096)
   const rows = [['Name'], ...Array.from({ length: 245 }, () => [repeated])]
   assert.throws(() => normalizeCandidateBiff8Rows(workbook(rows)), /aggregate safety limit/)
