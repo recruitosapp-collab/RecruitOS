@@ -55,9 +55,10 @@ The matching RPC accepts no tenant or actor ID. It resolves exactly one tenant b
 - An opposite terminal status is recorded as a conflict and does not reverse the existing terminal event.
 - Stale pending or out-of-order events do not regress a terminal refund.
 
-Provider evidence is append-only, tenant-scoped and stores references/status/hash only. It never stores the raw webhook payload. Provider outcome rows use `event_source='cashfree_webhook'` with a null human actor ID; this avoids attributing an asynchronous provider event to the Owner who submitted the refund.
+Provider evidence is append-only, tenant-scoped and stores references/status/hash only. It never stores the raw webhook payload. The evidence table has forced RLS and no direct table grants, including to `service_role`; the security-definer reconciliation RPC is the only runtime entry point. Provider outcome rows use `event_source='cashfree_webhook'` with a null human actor ID; this avoids attributing an asynchronous provider event to the Owner who submitted the refund.
 
 The Billing invoice-detail projection now includes the safe `eventSource` label and the UI displays `Cashfree` for provider outcomes versus `Workspace owner` for interactive ledger events. It does not expose actor UUIDs, provider refund IDs or payment references. A durably stored terminal conflict is acknowledged with HTTP 200 and `attentionRequired: true` so Cashfree does not retry the same contradictory event indefinitely; the conflict remains in the append-only provider event history.
+Pending provider evidence and conflict outcomes are not yet exposed in the tenant Billing UI or Platform Admin reconciliation queue; they are retained in the restricted provider evidence table for a later read-only, tenant-authorized projection.
 
 ## Auto-refunds
 
