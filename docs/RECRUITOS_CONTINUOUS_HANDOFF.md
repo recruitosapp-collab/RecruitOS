@@ -496,3 +496,7 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - No Cloudflare Worker setting/binding/deployment, DNS or Render change.
 - No secret values, customer data, candidate records, document objects or payment activity used.
 - No paid resource created; new spend **$0**.
+### Worker test fixture follow-up — Preview isolation gate
+- Updated existing Preview proxy, legacy-fallback, native-auth and API-origin allowlist fixtures to supply distinct synthetic Preview/Production Supabase origins when those tests exercise post-isolation routing behavior.
+- Updated the stable Preview liveness test to expect `PREVIEW_DATABASE_ISOLATION_NOT_PROVEN` for `/api/auth/session` when no Preview Supabase project/reference is configured; `/api/health`, `/api/edge-health`, `/api/edge-config-health` and static assets remain independently testable.
+- These fixture edits are source-only. The full `worker.test.js` still requires the complete RecruitOS checkout and dependencies; it has not been run in this execution.
