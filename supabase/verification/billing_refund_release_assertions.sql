@@ -154,17 +154,46 @@ refund_webhook_function as (
 refund_webhook_contract as (
   select
     coalesce(
-      pg_catalog.strpos(definition, 'join public.billing_refund_accounts account') > 0
-      and pg_catalog.strpos(definition, 'join public.billing_payments payment') > 0
-      and pg_catalog.strpos(definition, 'payment.provider_order_reference = trim(p_order_id)') > 0
-      and pg_catalog.strpos(definition, 'payment.payment_reference = trim(p_cf_payment_id)') > 0
-      and pg_catalog.strpos(definition, 'submitted.provider_refund_id = trim(p_merchant_refund_id)') > 0
-      and pg_catalog.strpos(definition, 'if v_match_count <> 1') > 0
-      and pg_catalog.strpos(definition, 'cashfree-refund-webhook:') > 0
-      and pg_catalog.strpos(definition, 'p_payload_sha256') > 0,
+      pg_catalog.strpos(pg_catalog.lower(definition), 'join public.billing_refund_accounts account') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'account.tenant_id = submitted.tenant_id') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'join public.billing_payments payment') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'payment.tenant_id = submitted.tenant_id') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'payment.provider_order_reference = trim(p_order_id)') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'payment.payment_reference = trim(p_cf_payment_id)') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'submitted.provider_refund_id = trim(p_merchant_refund_id)') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'if v_match_count <> 1') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'cashfree-refund-webhook:') > 0
+      and pg_catalog.strpos(pg_catalog.lower(definition), 'p_payload_sha256') > 0,
       false
     ) as identity_and_replay_valid
   from refund_webhook_function
+),
+refund_owner_rpc_functions as (
+  select
+    pg_catalog.pg_get_functiondef(
+      pg_catalog.to_regprocedure('public.recruitos_register_billing_refund_account(uuid,uuid,text,text,bigint,bigint,uuid)')
+    ) as register_account,
+    pg_catalog.pg_get_functiondef(
+      pg_catalog.to_regprocedure('public.recruitos_apply_billing_refund_event(uuid,uuid,text,uuid,text,bigint,text,uuid,text,text,text,text,text,text,text)')
+    ) as apply_event,
+    pg_catalog.pg_get_functiondef(
+      pg_catalog.to_regprocedure('public.recruitos_prepare_cashfree_refund(uuid,text,uuid,bigint)')
+    ) as prepare_refund
+),
+refund_owner_rpc_contract as (
+  select
+    coalesce(
+      pg_catalog.strpos(pg_catalog.lower(register_account), 'recruitos_assert_subscription_owner(p_tenant_id, p_registered_by::text)') > 0
+      and pg_catalog.strpos(pg_catalog.lower(register_account), 'where tenant_id = p_tenant_id') > 0
+      and pg_catalog.strpos(pg_catalog.lower(apply_event), 'recruitos_assert_subscription_owner(p_tenant_id, p_actor_id::text)') > 0
+      and pg_catalog.strpos(pg_catalog.lower(apply_event), 'where tenant_id = p_tenant_id') > 0
+      and pg_catalog.strpos(pg_catalog.lower(apply_event), 'where e.tenant_id = p_tenant_id and e.refund_id = p_refund_id') > 0
+      and pg_catalog.strpos(pg_catalog.lower(prepare_refund), 'recruitos_assert_subscription_owner(p_tenant_id, v_actor_id::text)') > 0
+      and pg_catalog.strpos(pg_catalog.lower(prepare_refund), 'where payment.tenant_id = p_tenant_id') > 0
+      and pg_catalog.strpos(pg_catalog.lower(prepare_refund), 'where invoice.tenant_id = p_tenant_id') > 0,
+      false
+    ) as owner_tenant_scoped
+  from refund_owner_rpc_functions
 ),
 table_grants as (
   select pg_catalog.bool_and(
@@ -235,6 +264,11 @@ checks as (
     'refund webhook resolves exact tenant/payment/order identity and payload-hash replay key',
     pg_catalog.coalesce(identity_and_replay_valid, false)
   from refund_webhook_contract
+  union all
+  select
+    'interactive refund RPCs recheck owner identity and scope every lookup by tenant',
+    pg_catalog.coalesce(owner_tenant_scoped, false)
+  from refund_owner_rpc_contract
   union all
   select
     'no direct public/authenticated table access or service_role table writes',
