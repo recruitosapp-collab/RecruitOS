@@ -156,3 +156,10 @@ The Worker no longer relies only on a `workers.dev` hostname to recognize Previe
 - The strict Cloudflare audit still requires the stable Preview marker to be exactly `preview`; this runtime rule is defense in depth for unexpected marker values.
 - Source-only; no live Worker setting or deployment was changed.
 
+## Production Render-cutover signal — source-only (2026-12-02)
+
+- The read-only Worker audit now emits `production_legacy_api_fallback_not_disabled` whenever the actual Production Worker does not have `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`.
+- This is a Production cutover warning, not a stable Preview blocker. It does not change `previewSafe` and does not authorize Render removal.
+- The warning clears only when the Production Worker reports the explicit plain-text disable flag as `true`.
+- Production fallback remains unchanged in Cloudflare. Do not disable it until Worker API parity, existing-password authentication, tenant isolation, data reconciliation, backup/restore and rollback gates have all passed.
+
