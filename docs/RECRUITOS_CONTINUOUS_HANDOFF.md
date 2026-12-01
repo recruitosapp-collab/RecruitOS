@@ -632,3 +632,21 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 3. Run full `npm test`; inspect the two previously recorded unrelated failures (migration prefix collision `20261130100000` and billing entitlement expected 3/actual 0) without renaming/applying migrations or changing billing semantics without owner/schema evidence. If the full suite is green, run Vite build and oxlint.
 4. Run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` against PR #288 head, covering duplicate document IDs, Candidate CV retention, reclassification, ambiguous persistence, rollback and private-file replacement audit.
 5. Keep PR #282 and PR #288 Draft until all acceptance, full regression/build/lint, privacy/ownership and isolated Preview database/security gates pass.
+
+
+## Automation run 12 follow-up — security review and PR metadata reconciliation (2026-12-02 00:16 IST)
+
+- Appended the CFB root mini-stream allocation-overlap regression rationale to `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md`. Exact security-review commit: `74e0cc4053459d557a92048e5f045ec553276666`.
+- Exact new Candidate Intake regression commit: `c4efd38c6a582e55d3b471f269afada4dc730c2b`. It rejects root mini-stream reuse of both FAT sector 0 and directory sector 1 in the synthetic CFB fixture. The Node test remains authored but unexecuted.
+- Reconciled PR #282's description to remove stale contradictory wording and accurately describe the in-repository BIFF8 parser, bounded review-preview integration, TabularJS NO-GO decision, historical-only test evidence, current unexecuted regressions and remaining acceptance gates. PR #282 remains open/Draft/mergeable; current head before this handoff commit was `4a7de6c9642df4134ee44aeabacc5dc5bd461589`.
+- Reconciled PR #288's description with the actual current implementation: encryption-key readiness, full-snapshot write verification, ambiguous partial-write retention, private-file audit markers, Candidate CV retention/reclassification guards and duplicate document-ID rejection. PR #288 remains open/Draft/mergeable at `d6cdb47dc99c5016f586f191c7dcf2237016c32d`.
+- Current PR #282 and #288 combined status checks are empty. No CI rerun was triggered. The last available PR #282 runs (#837 and #1436) were on an earlier head and failed; they are not current-head verification.
+- Actual tests run in this follow-up: none. GitHub source snapshots and commit history were inspected; the container has no RecruitOS checkout and `git ls-remote` fails because github.com cannot be resolved. No Node test, full `npm test`, Vite build or oxlint pass is claimed.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+
+## Next execution
+
+1. First run the four Candidate Intake Node suites on the exact latest branch head, including the new root mini-stream overlap regression and all positive/malformed fixtures.
+2. Then run full `npm test`, resolve failures only with schema/contract evidence, and run Vite build plus oxlint if the full suite passes.
+3. Run the complete Document Saving route/route-config tests on PR #288.
+4. Keep PR #282 and #288 Draft until current-head test/build/lint and isolated Preview tenant/privacy gates pass. Issue #281 remains open.
