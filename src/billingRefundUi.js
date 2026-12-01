@@ -9,7 +9,7 @@ const REFUND_EVENT_TYPES = new Set([
 
 export function parseInrToPaise(value) {
   const text = String(value ?? '').trim();
-  if (!/^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,2})?$/.test(text)) return null;
+  if (!/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/.test(text)) return null;
   const [whole, fraction = ''] = text.split('.');
   const paise = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
   return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
