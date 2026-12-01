@@ -12,7 +12,7 @@ The current P0 customer-data portability chain is:
 4. PR #278 — Gemini, AI credits, subscriptions and Cashfree Worker integration.
 5. PR #279 — Cashfree webhook hardening.
 
-Current canonical parent for AI Billing follow-up is PR #279, branch `codex/cashfree-webhook-hardening-current-data-migration-20261129-r1`, head `e24519feb682ae2a7b6dae826df0daf5609c55de`.
+PR #279 is the base of the billing child chain. Current AI/Billing integration parent is PR #296, branch `codex/local-ai-candidate-consent-matching-20261201-r1`, head `213a091963a38bccda174804e586a0ae304db844`. PR #299 is based on that exact head. The child chain from #279 through #291–#296 remains unmerged and Draft.
 
 ## Current child branch — PR #291
 
@@ -36,10 +36,11 @@ PRs #286 → #287 → #289 → #290 form a separate billing stack. PR #290 is me
 
 Do not merge PR #290 directly into the release. Treat it as a source/reference stack and selectively port unique work onto the PR #279 chain. The current child branch ports invoice/refund registry and order-status backend only.
 
-Unique work still to port from that source stack:
-- Durable Billing read projection and plan-version catalogue from PR #287.
-- Platform Admin plan draft/publish workflow and independent business-owner approval controls from PR #289.
-- Billing checkout/return UI using the Worker-native checkout and exact order-status read endpoints. The current canonical `src/Billing.jsx` still uses the legacy `verify_checkout` action; do not claim the UI readback is complete until this is removed.
+Unique functionality from the separate source stack has now been selectively ported; do not re-port it:
+- Durable Billing read and immutable published-plan catalogue are in the canonical PR #292 child.
+- Platform Admin plan draft/validate/publish and independent business-owner approval workflow are in the canonical PR #293 child.
+- Invoice/payment/refund registry read APIs and Billing UI are in the canonical PR #294 child.
+- `src/Billing.jsx` now uses Worker-native Cashfree checkout and exact order-status readback; the legacy `verify_checkout` mutation is absent. Keep draft catalogues non-purchasable and the Cashfree Worker flag default-off.
 
 The duplicate migration-version correction on the separate #289 stack renamed its Preview owner-setup reconcile migration from `20261130100000` to `20261130105000`. The canonical #279 chain did not contain that duplicate and does not need that rename.
 
@@ -75,7 +76,7 @@ The current refund event RPC still does not enforce that requester and approver 
 1. Run the authored Cashfree refund webhook, repository, migration and Billing projection tests in a complete local checkout; then run the full Node suite, Vite build and oxlint.
 2. Replay the complete migration chain chronologically in disposable PostgreSQL and verify grants, RLS, append-only triggers, refund-state idempotency and two-tenant ambiguity handling.
 3. Complete the invoice/payment registry write/reconciliation flow so `provider_order_reference` is Cashfree merchant `order_id`, `payment_reference` is `cf_payment_id`, and submitted refund `provider_refund_id` is merchant `refund_id`.
-4. Add a safe read-only Cashfree Get Refund reconciliation path for unmatched/late events; keep the webhook Worker flag default-off until isolated Preview and tenant isolation are proven.
+4. Add a tenant-authorized read-only provider-event/conflict projection in Billing or Platform Admin; pending/conflict evidence is currently restricted to the RPC and not visible in the UI. Add a safe Cashfree Get Refund reconciliation path for unmatched/late events.
 5. Decide dual-control rules for refund requester/approver before implementing sandbox refund initiation.
 6. Build candidate-facing voice/video recording and transcription consent, evidence, withdrawal and retention before adding any recording/AI interview route.
 7. Validate PR #295/#296 Node/Ollama reserve/settle/release and consent flows with concurrent two-tenant tests.
@@ -107,9 +108,9 @@ Parent: PR #291 head `b37bdc01140b44876ad6fb7f690e7ad535f2d995` (canonical child
 
 ### Next work
 
-1. Port the global Platform Admin draft/validate/publish workflow from PR #289 onto this canonical branch, keeping independent business-owner approval unprovisioned and publication blocked.
-2. Add the Cashfree refund webhook reconciliation RPC separately; never call the Owner-only refund RPC from an asynchronous provider webhook.
-3. Reconcile invoice/payment registry UI with the new exact order-status projection.
+1. Validate PR #299's service-role Cashfree refund reconciliation RPC in disposable PostgreSQL; keep the Worker route default-off.
+2. Complete invoice creation and verified Cashfree payment registration against the immutable registry; the read-only invoice/payment/refund UI is already present.
+3. Add a tenant-authorized read-only provider-event/conflict projection and safe Cashfree Get Refund reconciliation for unmatched/late events.
 4. Run actual Node tests/build/lint and chronological disposable-PostgreSQL replay/rollback before any merge or deployment.
 
 
@@ -211,7 +212,7 @@ Parent: PR #294 head `6ec1a1e69db53757f7242618708b67b0683ad213`. This is a selec
 
 1. Execute `node --test server/aiCreditReservationClient.test.js server/aiCreditCloudIntegration.test.js server/tenantIsolation.test.js server/cloudStoreTenantBinding.test.js` in a complete local checkout.
 2. Run the full Node test suite, Vite build and oxlint, then replay the existing reservation/FIFO migrations in disposable PostgreSQL with concurrent-generation and two-tenant checks.
-3. Continue AI CV analysis/matching and voice/video interview consent/retention only after the billing reservation and refund contracts are validated. Cashfree refund webhook remains blocked pending the exact official provider payload, status, signature and replay contract.
+3. Run PR #295/#296 AI credit and CV/matching consent tests; PR #299 now contains the Worker refund adapter/RPC but remains default-off pending PostgreSQL validation and isolated Preview proof. Then build candidate-facing voice/video recording and transcription consent.
 4. Keep all Node, Worker and billing flags disabled until isolated database and release gates are evidenced.
 
 
@@ -227,7 +228,7 @@ Parent: PR #294 head `6ec1a1e69db53757f7242618708b67b0683ad213`. This is a selec
 
 User-only prerequisite before any cloud-backed Node deployment: set a distinct, verified `RECRUITOS_TENANT_ID` for that isolated process. Do not reuse a shared Preview tenant or fall back to the local fixture.
 
-Next: run the focused Node tests and full build/lint in a complete checkout; then disposable PostgreSQL replay/rollback and concurrent two-tenant reservation tests. Continue CV/matching and voice/video consent only after these ledger/refund contracts pass. Cashfree refund webhook remains blocked until the exact current official payload, status, signature and replay contract is verified.
+Next: run the focused Node tests and full build/lint in a complete checkout; then disposable PostgreSQL replay/rollback and concurrent two-tenant reservation tests. PR #299 has now added the Cashfree refund adapter/RPC after official contract review, but it remains default-off and is not active in any deployed runtime. Continue voice/video consent only after the CV/matching and credit-ledger tests pass.
 
 
 ## Consent-gated local AI CV analysis and candidate matching (2026-12-01)
