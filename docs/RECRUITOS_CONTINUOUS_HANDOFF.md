@@ -308,3 +308,19 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - Result: **22/22 passed** — 3 regenerated CFB/BIFF fixture-integrity tests, 9 finance validation tests, 4 interview selector tests, and 6 copied SST helper tests. TAP reported zero failures.
 - The harness used the exact new fixture bytes and test expectations, plus copied exact helper/source snapshots for the focused finance, interview and SST checks. It did **not** execute the complete repository Candidate Intake preflight test module or the full application.
 - Latest Candidate Intake handoff commit before this combined test note: `7e1de5bab58f9f296204bda4342e9b4ffd2d5230`. The full preflight test file (20 cases), candidate import integration, full repository `npm test`, Vite build and oxlint still need verification.
+
+
+## CFB name-offset fix and worksheet bounds — 2026-12-01 06:23 IST
+
+- Running the regenerated positive LibreOffice fixture against the exact preflight source uncovered a CFB directory-name offset bug. The validator had incorrectly treated the directory entry's `nameLength` as relative to the field at offset 64. Corrected the terminator check to use `entryOffset + nameLength - 2`, preserving UTF-16 NUL validation.
+- Added worksheet bounds to `src/candidateBiff8Preflight.js`: 5,001 rows (header included), 256 columns, 100,000 recognized cells per worksheet; DIMENSION/ROW record validation; coordinate and record-length validation for LABELSST, NUMBER, RK, BOOLERR, BLANK and FORMULA; FORMULA token-length validation; MULRK/MULBLANK span validation; and recognized cells/rows must fit DIMENSION when present.
+- Source commit for worksheet bounds: `8b3769969f563ea185834dc92145dde2b85a8b7e`. Test commit: `9ade3153e15419cc43f9da54ded7715f9a02ef99`. The CFB name-offset correction and its positive-fixture test are included in the preceding commits on the same branch.
+- The focused Candidate Intake preflight suite now contains **25 tests**. Local temporary Node ESM harness ran the exact committed preflight source/test snapshot and regenerated fixtures: **25/25 passed**. The combined focused harness ran **47/47 passed** across preflight (25), fixture integrity (3), finance validation (9), interview selector (4) and SST helper smoke (6). No failures.
+- This is not a full repository `npm test` run. The old full CI run on pre-fix head `b51a5c4` had 900/906 pass; the four Candidate Intake failures (three invalid compressed fixture imports and one stale duplicate-header expectation) have been repaired and their focused tests now pass. Two unrelated failures remain from that old run: duplicate migration version prefix `20261130100000` and billing-read entitlement test expected 3 but received 0. No post-fix full CI run has been triggered; full build/lint remain unverified.
+- Binary BIFF8 `.xls` remains unsupported. No value decoding, Candidate Intake preview/import integration, explicit review flow, private CV linking, duplicate/ownership/tenant/partial-failure end-to-end acceptance has been completed yet. Keep PR #282 Draft.
+
+## Next highest-priority task
+
+1. Implement bounded BIFF8 cell-value decoding for the explicitly supported record types, including SST string decoding with rich-text/extension validation, LABELSST, NUMBER and RK; reject unsupported cell records instead of silently dropping them.
+2. Verify the real positive fixture yields exactly the two expected candidate preview rows, with header mapping and partial-row validation; keep the current explicit review/confirmation flow.
+3. Only then connect the decoder to Candidate Intake import, preserving private CV linking, duplicate detection, recruiter/vendor ownership, tenant isolation and partial-failure reporting. Keep .xls disabled until full acceptance and post-fix full CI/test/build/lint gates pass.
