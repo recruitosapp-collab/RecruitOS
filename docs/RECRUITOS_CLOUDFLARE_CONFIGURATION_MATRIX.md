@@ -147,3 +147,12 @@ The Worker no longer relies only on a `workers.dev` hostname to recognize Previe
 - The read-only Cloudflare strict audit requires the stable Preview binding to exist as a plain-text value exactly equal to `preview`; missing, secret-typed or different values block deployment.
 - The runtime still requires distinct canonical Supabase project references before tenant-backed Preview APIs can proceed. The marker does not itself prove database isolation.
 - The current live stable Preview does not yet have this binding and still shares the Production Supabase project. No Worker setting or deployment was changed; this remains source-only.
+
+### Deployment marker fail-closed semantics — source-only follow-up (2026-12-02)
+
+- An explicit `RECRUITOS_DEPLOYMENT_ENVIRONMENT=production` marker is authoritative and classifies the Worker as Production even if the hostname resembles an ephemeral branch Preview.
+- Any other non-empty marker except the exact normalized value `production` is conservatively classified as Preview. A typo such as `prod` or `stagin` therefore enters the Preview isolation gate rather than silently selecting Production bindings.
+- An absent or whitespace-only marker preserves the existing hostname fallback for ephemeral RecruitOS `workers.dev` branch Previews.
+- The strict Cloudflare audit still requires the stable Preview marker to be exactly `preview`; this runtime rule is defense in depth for unexpected marker values.
+- Source-only; no live Worker setting or deployment was changed.
+
