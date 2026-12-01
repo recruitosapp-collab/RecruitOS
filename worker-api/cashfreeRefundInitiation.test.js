@@ -149,11 +149,11 @@ test('approved refund is submitted with a stable merchant ID and UUID idempotenc
   assert.equal(body.awaitingWebhook, true);
   assert.equal(body.providerStatus, 'PENDING');
   assert.equal(h.calls.writes[0].event.type, 'refund_submitted');
-  assert.equal(h.calls.writes[0].event.providerRefundId, 'rfr_' + refundId.replace(/-/g, ''));
+  assert.equal(h.calls.writes[0].event.providerRefundId, 'rfr' + refundId.replace(/-/g, ''));
   assert.equal(h.calls.writes[0].event.providerIdempotencyKey, refundId);
   assert.deepEqual(h.calls.provider[0], {
     orderId, paymentReference, amountPaise: 5000,
-    refundId: 'rfr_' + refundId.replace(/-/g, ''), idempotencyKey: refundId,
+    refundId: 'rfr' + refundId.replace(/-/g, ''), idempotencyKey: refundId,
   });
   assert.equal(h.events.some((event) => event.event_type === 'refund_succeeded'), false);
   assert.equal(Object.hasOwn(body, 'providerRefundId'), false);
@@ -164,7 +164,7 @@ test('retry after a persisted submission reuses the same provider identifiers wi
     ...requestEvent(),
     event_type: 'refund_submitted',
     actor_id: ownerB.id,
-    provider_refund_id: 'rfr_' + refundId.replace(/-/g, ''),
+    provider_refund_id: 'rfr' + refundId.replace(/-/g, ''),
     provider_idempotency_key: refundId,
   };
   const h = request(ownerB, { action: 'submit', refundId }, { context: { events: [requestEvent(), approvalEvent(), submitted] } });
@@ -181,7 +181,7 @@ test('existing provider refund is read before retry and never settled from the G
     ...requestEvent(),
     event_type: 'refund_submitted',
     actor_id: ownerB.id,
-    provider_refund_id: 'rfr_' + refundId.replace(/-/g, ''),
+    provider_refund_id: 'rfr' + refundId.replace(/-/g, ''),
     provider_idempotency_key: refundId,
   };
   const h = request(ownerB, { action: 'submit', refundId }, {
@@ -206,7 +206,7 @@ test('provider status lookup failure never triggers another Create Refund reques
     ...requestEvent(),
     event_type: 'refund_submitted',
     actor_id: ownerB.id,
-    provider_refund_id: 'rfr_' + refundId.replace(/-/g, ''),
+    provider_refund_id: 'rfr' + refundId.replace(/-/g, ''),
     provider_idempotency_key: refundId,
   };
   const h = request(ownerB, { action: 'submit', refundId }, {
