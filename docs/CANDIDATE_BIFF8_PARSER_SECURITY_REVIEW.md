@@ -156,3 +156,12 @@ Opt-in row decoding is now available after CFB, BIFF, SST and worksheet-bound va
 - Decoded rows are omitted from default preflight output. Callers must explicitly request `{ includeRows: true }`.
 
 The LibreOffice positive fixture now decodes to exactly three rows (header + two synthetic candidates): Name / Email / Phone / Role, with the two expected names, email addresses, numeric phone cells and role values. This is parser-level preview data only; no Candidate Intake staging, review or save occurs.
+
+
+## RecruitOS in-repository parser integration — 2026-12-01
+
+The TabularJS 2.2.0 direct-integration decision remains **NO-GO**; its source-level CFB/BIFF truncation and traversal findings are unchanged. RecruitOS now has a separate dependency-free CFB/BIFF8 parser with bounded sector traversal, BIFF/SST validation, worksheet coordinate limits and opt-in cell-row decoding. The import adapter converts only a single decoded worksheet into the existing review-only `{ headers, records }` contract; it does not persist candidates.
+
+The adapter adds a second layer of import bounds (5,000 rows, 256 columns, 4,096 characters per cell, 1,000,000 aggregate text characters), rejects empty/duplicate/unmappable headings and preserves physical row numbers. The existing shared preview pipeline remains responsible for required fields, email/phone validation, duplicate detection and active recruiter/vendor ownership resolution. Explicit confirmation and existing batch persistence are unchanged.
+
+The integration is **not yet release-accepted**. The eight new pure row-normalization tests passed in an isolated local Node harness. The repository integration tests against the positive LibreOffice BIFF8 fixture and malformed CFB/BIFF fixtures are authored but have not yet been executed on the current head. Full repository tests, build, lint and isolated Preview database acceptance remain release gates. Keep PR #282 Draft.
