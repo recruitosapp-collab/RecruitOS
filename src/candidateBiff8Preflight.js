@@ -322,7 +322,7 @@ function decodeWorksheetRows(stream, records, sharedStrings) {
       const count = (record.length - 6) / 6
       for (let i = 0; i < count; i += 1) {
         const itemOffset = offset + 8 + i * 6
-        setCell(record, row, column + i, decodeRkValue(view, itemOffset))
+        setCell(record, row, column + i, decodeRkValue(view, itemOffset + 2))
       }
     } else if (record.id === 0x00be) {
       const count = (record.length - 6) / 2
@@ -338,7 +338,7 @@ function decodeWorksheetRows(stream, records, sharedStrings) {
       const cells = rowMap.get(row)
       return Array.from({ length: maxColumn + 1 }, (_, column) => cells.has(column) ? cells.get(column) : '')
     })
-    return { worksheetIndex, rows }
+    return { worksheetIndex, rowIndexes, rows }
   })
 }
 function parseBiff8Stream(stream) {
