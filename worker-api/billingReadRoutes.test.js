@@ -49,7 +49,7 @@ function harness({
   const calls = {
     storeReads: [], sessionReads: 0, ledgerReads: 0, ownerAssertions: [],
     billingProjectionReads: [], catalogueReads: [], expiryReconciliations: 0,
-    trialStarts: [], freeSwitches: [], adjustments: [], invoiceListReads: [], invoiceDetails: [], paymentReads: [], refundReads: [],
+    trialStarts: [], freeSwitches: [], adjustments: [], invoiceListReads: [], invoiceDetails: [], paymentReads: [], refundReads: [], providerRefundReads: [],
   };
   const stores = {
     async readStore(key) {
@@ -148,6 +148,19 @@ function harness({
         actor_id: owner.id, event_source: 'workspace_owner', idempotency_key: 'private-key', provider_refund_id: null,
         provider_idempotency_key: null, reason: 'Customer request', credit_note_reference: null,
         created_at: '2026-12-01T10:06:00.000Z',
+      }], truncated: false };
+    },
+    async listInvoiceRefundProviderEvents({ invoiceId: requested, actorId, limit }) {
+      calls.providerRefundReads.push({ invoiceId: requested, actorId, limit });
+      return { events: [{
+        id: '88888888-8888-4888-8888-888888888888',
+        eventKind: 'refund_status',
+        providerStatus: 'SUCCESS',
+        amountPaise: 11800,
+        currency: 'INR',
+        eventTime: '2026-12-01T10:08:00.000Z',
+        outcome: 'applied_success',
+        receivedAt: '2026-12-01T10:08:01.000Z',
       }], truncated: false };
     },
   } : billingRegistryOverride;
@@ -444,6 +457,11 @@ test('invoice detail returns safe payment and refund projections without provide
   assert.equal(body.refunds[0].eventSource, 'workspace_owner');
   assert.equal(Object.hasOwn(body.refunds[0], 'actor_id'), false);
   assert.equal(Object.hasOwn(body.refunds[0], 'provider_refund_id'), false);
+  assert.equal(body.providerRefundEvents[0].providerStatus, 'SUCCESS');
+  assert.equal(body.providerRefundEvents[0].outcome, 'applied_success');
+  assert.equal(body.providerRefundEvents[0].attentionRequired, false);
+  assert.equal(Object.hasOwn(body.providerRefundEvents[0], 'cf_payment_id'), false);
+  assert.deepEqual(h.calls.providerRefundReads, [{ invoiceId, actorId: owner.id, limit: 100 }]);
   assert.deepEqual(h.calls.invoiceDetails, [invoiceId]);
   assert.deepEqual(h.calls.paymentReads, [{ invoiceId, limit: 100 }]);
   assert.deepEqual(h.calls.refundReads, [{ invoiceId, limit: 200 }]);
@@ -479,6 +497,29 @@ test('invoice registry reads fail closed when a cached Owner has been revoked', 
   assert.equal(h.calls.invoiceDetails.length, 0);
 });
 
+
+test('invoice provider evidence marks contradictory terminal outcomes for billing review', async () => {
+  const h = harness({ actor: owner });
+  h.billingRegistry.listInvoiceRefundProviderEvents = async ({ invoiceId: requested, actorId }) => ({
+    events: [{
+      id: '99999999-9999-4999-8999-999999999999',
+      eventKind: 'refund_status',
+      providerStatus: 'CANCELLED',
+      amountPaise: 11800,
+      currency: 'INR',
+      eventTime: '2026-12-01T10:09:00.000Z',
+      outcome: 'conflict',
+      receivedAt: '2026-12-01T10:09:01.000Z',
+    }],
+    truncated: false,
+  });
+  const response = await handleBillingReadRoute(request('/api/billing/invoices/' + invoiceId), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.providerRefundEvents[0].outcome, 'conflict');
+  assert.equal(body.providerRefundEvents[0].attentionRequired, true);
+  assert.equal(Object.hasOwn(body.providerRefundEvents[0], 'providerRefundId'), false);
+});
 
 test('billing refund projection identifies Cashfree webhook outcomes without exposing actor identifiers', async () => {
   const h = harness({ actor: owner });
