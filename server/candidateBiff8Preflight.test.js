@@ -202,7 +202,7 @@ test('rejects inconsistent SST total and unique string counts', () => {
 
 test('rejects truncated SST character data rather than accepting a partial string', () => {
   const malformed = makeSstPayload({ characterCount: 3, characters: [0x41] })
-  assert.throws(() => preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([malformed]))), /SST character data is truncated/)
+  assert.throws(() => preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([malformed]))), /SST character continuation is missing/)
 })
 
 test('rejects malformed SST continuation flags', () => {
