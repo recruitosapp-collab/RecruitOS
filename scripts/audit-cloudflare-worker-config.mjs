@@ -61,11 +61,17 @@ function plainValue(bindings, name) {
 function validSupabaseHost(value) {
   try {
     const url = new URL(String(value || '').trim());
-    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null;
+    if (url.protocol !== 'https:' || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null;
     return url.hostname.toLowerCase();
   } catch {
     return null;
   }
+}
+
+function validSupabaseProjectRef(value) {
+  const host = validSupabaseHost(value);
+  const match = host?.match(/^([a-z0-9]{20})\\.supabase\\.co$/);
+  return match?.[1] || null;
 }
 
 function summarizeWorker(target, settings, subdomain, deployments) {
@@ -105,8 +111,12 @@ function summarizeWorker(target, settings, subdomain, deployments) {
   const latestVersion = Array.isArray(latestDeployment?.versions) ? latestDeployment.versions[0] : null;
   const supabaseUrlBinding = target.role === 'stable-preview' ? 'RECRUITOS_PREVIEW_SUPABASE_URL' : 'SUPABASE_URL';
   const supabaseHost = validSupabaseHost(vars.get(supabaseUrlBinding));
+  const supabaseProjectRef = validSupabaseProjectRef(vars.get(supabaseUrlBinding));
   const productionSupabaseReferenceHost = target.role === 'stable-preview'
     ? validSupabaseHost(vars.get('RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL'))
+    : null;
+  const productionSupabaseReferenceProjectRef = target.role === 'stable-preview'
+    ? validSupabaseProjectRef(vars.get('RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL'))
     : null;
   const syntheticSupabaseHost = Boolean(supabaseHost && (supabaseHost.endsWith('.invalid') || supabaseHost.endsWith('.example')));
 
@@ -131,7 +141,9 @@ function summarizeWorker(target, settings, subdomain, deployments) {
     enabledRouteFamilies: Object.entries(routeFlags).filter(([, flag]) => flag.enabled).map(([name]) => name),
     routeFamiliesWithoutExplicitValue: Object.entries(routeFlags).filter(([, flag]) => !flag.explicit).map(([name]) => name),
     supabaseHost,
+    supabaseProjectRef,
     productionSupabaseReferenceHost,
+    productionSupabaseReferenceProjectRef,
     syntheticSupabaseHost,
     previewTenantConfigured: Boolean(vars.get('RECRUITOS_PREVIEW_TENANT_ID')),
     productionTenantReferenceConfigured: Boolean(vars.get('RECRUITOS_TENANT_ID')),
@@ -207,6 +219,9 @@ export function evaluatePreviewSafety(preview, production) {
   if (!production?.supabaseHost) blockers.push('production_supabase_origin_missing_or_invalid');
   if (!preview.supabaseHost) blockers.push('stable_preview_supabase_origin_missing_or_invalid');
   if (!preview.productionSupabaseReferenceHost) blockers.push('stable_preview_production_supabase_reference_missing_or_invalid');
+  if (!production?.supabaseProjectRef) blockers.push('production_supabase_project_reference_unverifiable');
+  if (!preview.supabaseProjectRef) blockers.push('stable_preview_supabase_project_reference_unverifiable');
+  if (!preview.productionSupabaseReferenceProjectRef) blockers.push('stable_preview_production_supabase_project_reference_unverifiable');
   if (preview.productionSupabaseReferenceHost && production?.supabaseHost
     && preview.productionSupabaseReferenceHost !== production.supabaseHost) {
     blockers.push('stable_preview_production_supabase_reference_mismatch');
@@ -215,8 +230,20 @@ export function evaluatePreviewSafety(preview, production) {
     && preview.supabaseHost === preview.productionSupabaseReferenceHost) {
     blockers.push('stable_preview_database_isolation_reference_collision');
   }
+  if (preview.supabaseProjectRef && preview.productionSupabaseReferenceProjectRef
+    && preview.supabaseProjectRef === preview.productionSupabaseReferenceProjectRef) {
+    blockers.push('stable_preview_database_isolation_project_reference_collision');
+  }
   if (preview.supabaseHost && production?.supabaseHost && preview.supabaseHost === production.supabaseHost) {
     blockers.push('stable_preview_shares_production_supabase_project');
+  }
+  if (preview.supabaseProjectRef && production?.supabaseProjectRef
+    && preview.supabaseProjectRef === production.supabaseProjectRef) {
+    blockers.push('stable_preview_shares_production_supabase_project_reference');
+  }
+  if (preview.productionSupabaseReferenceProjectRef && production?.supabaseProjectRef
+    && preview.productionSupabaseReferenceProjectRef !== production.supabaseProjectRef) {
+    blockers.push('stable_preview_production_supabase_project_reference_mismatch');
   }
   if (!preview.previewTenantConfigured || !preview.productionTenantReferenceConfigured
     || !preview.previewTenantDistinctFromProductionReference) {
