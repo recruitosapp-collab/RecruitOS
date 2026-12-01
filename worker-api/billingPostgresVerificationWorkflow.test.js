@@ -87,3 +87,28 @@ test('release assertions cover refund-account immutability, source validation an
     assert.ok(assertions.includes(signature), signature);
   }
 });
+
+
+test('release assertions verify refund idempotency and provider replay constraints', () => {
+  for (const token of [
+    'billing_refund_events_idempotency_uq',
+    'billing_refund_events_transition_uq',
+    'billing_refund_events_sequence_uq',
+    'billing_refund_provider_events_idempotency_uq',
+    'billing_refund_events_provider_refund_uq',
+    'billing_refund_events_provider_key_uq',
+    'pg_catalog.pg_constraint',
+    'pg_catalog.pg_index',
+    'pg_catalog.pg_get_indexdef',
+    'pg_catalog.pg_get_functiondef',
+    'refund_webhook_contract',
+    'payment.provider_order_reference = trim(p_order_id)',
+    'payment.payment_reference = trim(p_cf_payment_id)',
+    'submitted.provider_refund_id = trim(p_merchant_refund_id)',
+    'cashfree-refund-webhook:',
+  ]) {
+    assert.ok(assertions.includes(token), token);
+  }
+  assert.ok(assertions.includes('pg_catalog.count(*) = 4 and pg_catalog.bool_and(constraint_valid)'));
+  assert.ok(assertions.includes('pg_catalog.count(*) = 2 and pg_catalog.bool_and(index_valid)'));
+});
