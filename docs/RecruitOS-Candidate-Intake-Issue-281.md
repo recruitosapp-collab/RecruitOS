@@ -36,9 +36,15 @@ This review-first candidate intake change adds local CV text extraction and cont
 - Exact duplicates are blocked; there is no automatic merge.
 - The import is persisted as one workspace batch only after a final confirmation. A failed workspace write reports zero imported rows.
 
-### Known format limitation
+### Legacy BIFF8 `.xls` parsing — implementation in review, not yet release-accepted
 
-Legacy binary BIFF .xls files are not yet supported because the repository has no XLS/BIFF parser dependency. The UI accepts .xls selection only to show a clear conversion error; users must save those workbooks as .xlsx or CSV. .xlsx and CSV are supported. This limitation must be resolved before Issue #281 can be closed.
+- The binary CFB/BIFF8 path now uses the in-repository dependency-free structural preflight, bounded SST/CONTINUE decoding, worksheet bounds and opt-in cell-value/row decoding. No third-party parser dependency was installed; TabularJS remains rejected by the separate source/security review.
+- The parser is connected to the existing candidate import parser and returns the same `{ headers, records }` contract used by CSV/XLSX. The existing Candidates UI therefore opens the same editable column-mapping and row-review flow; no candidate is saved during parsing or preview.
+- The current BIFF8 adapter accepts exactly one decoded worksheet and requires the first physical worksheet row (row 1) to contain non-empty, unique, mappable headings. It preserves source row numbers and skips blank rows.
+- Additional import bounds: 10 MiB file, 5,000 candidate rows, 256 columns, 4,096 characters per cell, and 1,000,000 aggregate text characters. Multi-sheet workbooks, malformed CFB/FAT/MiniFAT/DIFAT/BIFF/SST records, invalid row/cell coordinates, formulas/inline-string records, unsupported cell values, duplicate headings and oversized text are rejected before candidate staging.
+- The shared CSV/XLSX preview validator continues to enforce required name/role and email-or-phone fields, identifier formats, existing and within-file duplicate detection, row-level correction, and active workspace recruiter/vendor assignment. Final import still requires explicit confirmation and uses the existing single workspace batch persistence path. CV upload/private-document linking is unchanged.
+- This is an implementation milestone, not Issue #281 acceptance. The exact parser-to-import integration tests and full repository `npm test`, Vite build and oxlint still need execution on the current head. Keep PR #282 Draft until all security, privacy, ownership, tenant and partial-failure acceptance checks pass.
+- Other legacy binary XLS variants and unsupported BIFF cell records remain rejected. The ZIP-based XLSX path remains handled by the existing XLSX parser.
 
 ## Tests added
 
