@@ -27,9 +27,8 @@ import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.j
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { buildPreviewDiagnostics } from './worker-api/previewDiagnostics.js'
 import { previewDatabaseIsolationStatus } from './worker-api/previewDatabaseIsolation.js'
+import { isPreviewDeployment } from './worker-api/deploymentEnvironment.js'
 import { hasPreviewApiOriginCollision, sameUrlOrigin, validApiOrigin } from './worker-api/apiOriginPolicy.js'
-
-const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 
 function previewBindingCollision(env) {
   const productionApiOrigin = env.RECRUITOS_API_ORIGIN || '';
@@ -103,8 +102,10 @@ export default {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
-    const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
-      && incomingUrl.hostname !== PRODUCTION_HOST;
+    const isPreviewHost = isPreviewDeployment({
+      hostname: incomingUrl.hostname,
+      deploymentEnvironment: env.RECRUITOS_DEPLOYMENT_ENVIRONMENT,
+    });
     const previewDatabaseIsolation = isPreviewHost
       ? previewDatabaseIsolationStatus({
         previewSupabaseUrl: env.RECRUITOS_PREVIEW_SUPABASE_URL,
