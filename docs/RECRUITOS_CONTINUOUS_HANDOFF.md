@@ -359,8 +359,8 @@ These tests are authored but not yet executed by the repository Node test runner
 ## Cashfree subscription tax snapshot and release-test reconciliation (2026-12-01)
 
 Branch: codex/cashfree-subscription-tax-snapshot-20261201-r1  
-Successor PR: to be created against PR #300 (the current head at branch creation was e26f497050a015421253caf7fe148d9a66b2b738).  
-Status: Draft source-only work. Do not merge or deploy before the release gates below.
+Successor PR: https://github.com/recruitosapp-collab/RecruitOS/pull/301 (Draft, not merged; base is PR #300 branch at e26f497050a015421253caf7fe148d9a66b2b738).  
+Head at handoff update: 5dab11b87c6d7edba36d4f2635f528557399a9f3. Status: Draft source-only work. Do not merge or deploy before the release gates below.
 
 ### Billing defect found and fixed in source
 
