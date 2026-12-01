@@ -109,3 +109,6 @@ A future initiation route must use the fixed sandbox origin only, fail closed un
 Cashfree's current Create Refund reference documents `POST /pg/orders/{order_id}/refunds`, the UUID `x-idempotency-key` retry header, a 3–40 character merchant `refund_id`, and the six-month transaction-age limit. See the official [Create Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/create-refund).
 
 Migration: `20261201140000_recruitos_billing_refund_dual_control.sql`. Read-only disposable-database postflight: `supabase/verification/billing_refund_dual_control_postflight.sql`.
+
+
+Historical same-actor approvals are not rewritten by this migration. The postflight reports them for finance review; because the refund ledger is append-only and approved amounts remain reserved until a terminal failure event, do not auto-submit or silently release these historical approvals. Any remediation needs a separately reviewed, auditable finance decision.
