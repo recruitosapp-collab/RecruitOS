@@ -9,6 +9,10 @@ const MAX_DIRECTORY_ENTRIES = 10_000
 const MAX_BIFF_RECORDS = 100_000
 const MAX_BIFF_RECORD_BYTES = 8_224
 const MAX_SHEETS = 16
+const MAX_SST_STRINGS = 100_000
+const MAX_SST_STRING_CHARS = 32_767
+const MAX_SST_RICH_RUNS = 8_192
+const MAX_SST_EXT_BYTES = 1024 * 1024
 
 function fail(message) { throw new Error('Invalid legacy Excel workbook: ' + message) }
 function bytesOf(input) {
@@ -70,6 +74,101 @@ function readChainBytes(bytes, sectorSize, chain, size) {
   if (cursor !== size) fail('stream chain is shorter than its declared size')
   return result
 }
+function createSstCursor(stream, continuationRecords) {
+  const chunks = continuationRecords.map((record) => stream.subarray(record.offset + 4, record.offset + 4 + record.length))
+  if (chunks.some((chunk) => chunk.length === 0)) fail('SST contains an empty continuation record')
+  let chunkIndex = 0
+  let offset = 0
+  function readByte() {
+    while (chunkIndex < chunks.length && offset >= chunks[chunkIndex].length) {
+      chunkIndex += 1
+      offset = 0
+    }
+    if (chunkIndex >= chunks.length) fail('SST string data is truncated')
+    return chunks[chunkIndex][offset++]
+  }
+  function readRaw(count) {
+    if (!Number.isSafeInteger(count) || count < 0 || count > MAX_FILE_BYTES) fail('SST auxiliary data exceeds the safety limit')
+    for (let i = 0; i < count; i += 1) readByte()
+  }
+  function readU16() { return readByte() | (readByte() << 8) }
+  function readU32() { return (readByte() + readByte() * 0x100 + readByte() * 0x10000 + readByte() * 0x1000000) >>> 0 }
+  function readCharacters(count, wide) {
+    let remaining = count
+    while (remaining > 0) {
+      if (chunkIndex >= chunks.length) fail('SST character data is truncated')
+      if (offset === chunks[chunkIndex].length) {
+        chunkIndex += 1
+        offset = 0
+        if (chunkIndex >= chunks.length || chunks[chunkIndex].length === 0) fail('SST character continuation is missing')
+        const option = readByte()
+        if ((option & 0xfe) !== 0) fail('SST continuation character flags are invalid')
+        wide = (option & 1) !== 0
+        if (offset === chunks[chunkIndex].length) fail('SST character continuation contains no characters')
+        continue
+      }
+      const available = chunks[chunkIndex].length - offset
+      const width = wide ? 2 : 1
+      const fit = Math.floor(available / width)
+      if (fit === 0) fail('SST UTF-16 character is split across a continuation boundary')
+      const take = Math.min(remaining, fit)
+      offset += take * width
+      remaining -= take
+      if (remaining > 0 && offset !== chunks[chunkIndex].length) fail('SST character continuation boundary is inconsistent')
+    }
+  }
+  function assertEnd() {
+    while (chunkIndex < chunks.length && offset === chunks[chunkIndex].length) {
+      chunkIndex += 1
+      offset = 0
+    }
+    if (chunkIndex !== chunks.length) fail('SST contains trailing or unparsed continuation data')
+  }
+  return { readByte, readRaw, readU16, readU32, readCharacters, assertEnd }
+}
+function validateSharedStringTable(stream, records) {
+  const sstRecords = records.filter((record) => record.id === 0x00fc)
+  const labelRecords = records.filter((record) => record.id === 0x00fd)
+  if (sstRecords.length > 1) fail('workbook contains more than one SST record')
+  if (sstRecords.length === 0) {
+    if (labelRecords.length > 0) fail('LABELSST records exist without a shared string table')
+    return
+  }
+  const sst = sstRecords[0]
+  if (sst.substreamType !== 0x0005 || sst.length < 8) fail('SST must be a complete workbook-globals record')
+  const sstIndex = records.indexOf(sst)
+  const continuationRecords = [sst]
+  let nextIndex = sstIndex + 1
+  while (nextIndex < records.length && records[nextIndex].id === 0x003c && records[nextIndex].substreamType === 0x0005) {
+    continuationRecords.push(records[nextIndex])
+    nextIndex += 1
+  }
+  const cursor = createSstCursor(stream, continuationRecords)
+  const total = cursor.readU32()
+  const unique = cursor.readU32()
+  if (total > MAX_SST_STRINGS || unique > MAX_SST_STRINGS || unique > total || ((total === 0) !== (unique === 0))) fail('SST string counts are inconsistent or exceed the safety limit')
+  const view = viewOf(stream)
+  let references = 0
+  for (const record of labelRecords) {
+    if (record.substreamType !== 0x0010 || record.length !== 10) fail('LABELSST record is outside a worksheet or has an invalid length')
+    const index = u32(view, record.offset + 10)
+    if (index >= unique) fail('LABELSST references a missing shared string')
+    references += 1
+    if (references > total || references > MAX_BIFF_RECORDS) fail('LABELSST reference count exceeds the SST declaration')
+  }
+  for (let index = 0; index < unique; index += 1) {
+    const characterCount = cursor.readU16()
+    const flags = cursor.readByte()
+    if ((flags & 0xf2) !== 0 || characterCount > MAX_SST_STRING_CHARS) fail('SST string header is invalid or exceeds the character limit')
+    const richRunCount = (flags & 0x08) !== 0 ? cursor.readU16() : 0
+    const extendedBytes = (flags & 0x04) !== 0 ? cursor.readU32() : 0
+    if (richRunCount > MAX_SST_RICH_RUNS || extendedBytes > MAX_SST_EXT_BYTES) fail('SST rich-text or extension data exceeds the safety limit')
+    cursor.readCharacters(characterCount, (flags & 1) !== 0)
+    cursor.readRaw(richRunCount * 4)
+    cursor.readRaw(extendedBytes)
+  }
+  cursor.assertEnd()
+}
 function parseBiff8Stream(stream) {
   const view = viewOf(stream)
   const records = []
@@ -79,12 +178,14 @@ function parseBiff8Stream(stream) {
   let openSubstream = false
   let globalSubstream = false
   let worksheetCount = 0
+  let activeSubstreamType = null
   while (offset < stream.length) {
     if (records.length >= MAX_BIFF_RECORDS) fail('BIFF record count exceeds the safety limit')
     if (offset + 4 > stream.length) fail('truncated BIFF record header')
     const id = u16(view, offset)
     const length = u16(view, offset + 2)
     const end = offset + 4 + length
+    let recordSubstreamType = activeSubstreamType
     if (length > MAX_BIFF_RECORD_BYTES || end > stream.length) fail('BIFF record length exceeds the available Workbook stream')
     if (records.length === 0 && id !== 0x0809) fail('Workbook stream must begin with a BIFF8 BOF record')
     if (id === 0x0809) {
@@ -98,10 +199,14 @@ function parseBiff8Stream(stream) {
       }
       openSubstream = true
       globalSubstream = type === 0x0005
+      activeSubstreamType = type
+      recordSubstreamType = type
     } else if (id === 0x000a) {
       if (length !== 0 || !openSubstream) fail('BIFF EOF is malformed or unbalanced')
+      recordSubstreamType = activeSubstreamType
       openSubstream = false
       globalSubstream = false
+      activeSubstreamType = null
     } else if (id === 0x0085) {
       if (!openSubstream || !globalSubstream || length < 8) fail('BIFF BOUNDSHEET record is malformed')
       const sheetOffset = u32(view, offset + 4)
@@ -116,11 +221,12 @@ function parseBiff8Stream(stream) {
     } else if (id !== 0x0809 && id !== 0x000a && !openSubstream) {
       fail('BIFF record appears outside a BOF/EOF substream')
     }
-    records.push({ id, offset })
+    records.push({ id, offset, length, substreamType: recordSubstreamType })
     offset = end
   }
   if (offset !== stream.length || openSubstream || worksheetCount < 1 || worksheetCount > MAX_SHEETS) fail('BIFF substreams are incomplete or unbalanced')
   if (boundSheets.length !== worksheetCount || boundSheets.some((sheet) => !sheetOffsets.has(sheet.offset))) fail('BIFF worksheet offsets do not match worksheet BOF records')
+  validateSharedStringTable(stream, records)
   return { recordCount: records.length, sheetCount: worksheetCount }
 }
 
