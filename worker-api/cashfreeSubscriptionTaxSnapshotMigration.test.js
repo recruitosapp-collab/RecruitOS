@@ -27,7 +27,7 @@ test('webhook resolver and Owner order-status read expose the same immutable sub
     assert.ok(migration.includes("'" + field + "'"));
   }
   assert.match(migration, /recruitos_cashfree_resolve_webhook_order\(p_order_id text\)/);
-  assert.match(migration, /recruitos_cashfree_read_order_status\(\s*p_tenant_id uuid, p_actor_id text, p_order_id text\)/);
+  assert.match(migration, /recruitos_cashfree_read_order_status\(\s*p_tenant_id uuid,\s*p_actor_id text,\s*p_order_id text\s*\)/);
   assert.match(migration, /revoke all on function public\.recruitos_cashfree_create_order_intent\(uuid,text,uuid,text,text\)[\s\S]*?from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.recruitos_cashfree_create_order_intent\(uuid,text,uuid,text,text\)[\s\S]*?to service_role/i);
 });
