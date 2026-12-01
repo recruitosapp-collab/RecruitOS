@@ -1,5 +1,6 @@
 const invoiceStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Sent', 'Partially Paid', 'Overdue', 'Paid', 'Credited'])
 const adjustmentStatuses = new Set(['Draft', 'Pending Approval', 'Approved', 'Issued'])
+const collectionEligibleInvoiceStatuses = new Set(['Sent', 'Partially Paid', 'Overdue'])
 
 const finiteAmount = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
 const rounded = (value) => Math.round((value + Number.EPSILON) * 100) / 100
@@ -101,6 +102,9 @@ export function validateFinanceWorkspace(nextWorkspace, previousWorkspace = null
     if (!finiteAmount(receipt.received) || Number(receipt.received) < 0) return 'Collection amounts must be valid, non-negative numbers.'
     const invoice = receipt.invoiceId ? invoiceById.get(String(receipt.invoiceId)) : invoices.find((item) => String(item.invoice) === String(receipt.invoice))
     if (!invoice) return `Collection ${receipt.invoice || idOf(receipt)} must link to an existing invoice.`
+    if (!collectionEligibleInvoiceStatuses.has(invoice.status) && !(previous && invoice.status === 'Paid')) {
+      return 'Only issued invoices can receive new collection payments.'
+    }
     touchedInvoiceIds.add(idOf(invoice))
   }
   for (const receipt of previousCollections) {
