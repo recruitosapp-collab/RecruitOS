@@ -206,3 +206,21 @@ Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33
 2. Run the full 20-case preflight suite against the exact branch head as soon as a local test checkout is available. Resolve positive LibreOffice fixture mismatches without weakening fail-closed checks.
 3. Only after bounds and exact source review, implement/evaluate BIFF8 cell value decoding and require exactly two preview rows from the positive fixture. Keep `.xls` rejected until all candidate review, duplicate, private CV, recruiter/vendor ownership, tenant and partial-failure gates pass.
 4. Continue document-save mocked tests on PR #288 and the remaining Collections/Interview/Reporting/Vendors checks without touching shared Supabase.
+
+
+## Independent Collections security follow-up — 2026-12-01 06:23 IST
+
+- Re-audited the Collections form and save path in `src/WorkspaceModules.jsx`. The invoice selector already filters selectable invoices to `Sent`, `Partially Paid` and `Overdue`; it fills invoice ID, client, due date and adjusted total. The save handler rechecks the same rule and preserves editing an existing receipt after its invoice becomes `Paid`. Draft invoice exclusion is intentional and remains unchanged.
+- Found a server-side gap in shared `server/financeValidation.js`: changed/new collection receipts were required to reference an existing invoice and stay under its gross total, but invoice issuance status was not checked. A direct Node or Worker workspace write could therefore add a receipt against a Draft/Pending/Approved invoice despite the UI filter.
+- Opened separate Draft PR [#297](https://github.com/recruitosapp-collab/RecruitOS/pull/297), branch `codex/collections-issued-invoice-guard-20261201`, based directly on `codex/recruitos-clean-consolidation-20261129` (base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`). It is 2 commits ahead / 0 behind and currently mergeable.
+- Code commit: `fecc4a77fb278fb46ac1ff84f2c3c4b531cb3f2b` — enforce that new/changed receipts reference `Sent`, `Partially Paid` or `Overdue` invoices. An existing receipt may still be edited when its invoice is `Paid`, matching the current UI behavior.
+- Test commit: `c9ea11d4a64370b71803e95838dd13e5f7e31504` — adds three Node regression cases for non-issued statuses, issued statuses and the existing-Paid-receipt edit exception.
+- Source-contract checks actually run against fetched branch files: **6/6 passed** (eligibility set, guard, Paid edit exception, non-issued status coverage, issued status coverage, Paid edit regression). These are static checks, not execution of the Node tests. No local checkout/dependency tree is available, so the new tests, full `npm test`, build and lint remain unexecuted. No GitHub Actions rerun was triggered.
+- Confirmed both `server/index.js` and `worker-api/workspaceRoutes.js` call the shared `validateFinanceWorkspace` validator, so the new guard applies to Node and Worker workspace writes.
+- No schema or migration change, payment, collection, shared Supabase write, write-capable E2E, deployment, secret, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Next task after this batch
+
+1. Resume Candidate Intake P0: run the current 20-case CFB/BIFF/SST preflight suite on a local checkout, then add worksheet DIMENSION/ROW/cell-coordinate and aggregate-cell bounds. Keep binary `.xls` unsupported and PR #282 Draft.
+2. Continue the independent Interviews requirement-linking regression audit, especially whether all non-closed requirement lifecycle statuses are selectable and persisted by `requirementId`.
+3. Keep PR #297 Draft until its three Node tests execute; then continue document-save mocked tests and remaining core-module acceptance checks without shared Supabase writes.
