@@ -234,3 +234,50 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - No Cloudflare Worker, binding, secret, DNS or Render changes.
 - No real payment/webhook activity and no customer data in tests.
 - No paid resources created; new spend **$0**.
+
+
+## Stable Preview route-safety gate — 2026-12-01 06:04 IST
+
+### Verified repository and dependency state
+- Canonical working branch remains `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; unchanged.
+- Foundation review branch was `50ca6c59aafc715d425a68d75fd283346fb7005f`, 10 commits ahead and 0 behind canonical before this increment.
+- Current open issue search returned Issue #281 only. Relevant open Draft PRs observed include #282 Candidate Intake, #284 Billing Preview, #285 reporting, #288 document-key preflight, #289–#294 Platform Admin/Billing/Invoice registry work, #295 Node/Ollama durable AI reservations and #296 consent-gated local AI processing. #296 is based on #295; #295 is based on #294. No PRs were merged or closed.
+- PR #288 remains based directly on canonical and validates environment-specific document encryption keys. Its earlier Cloudflare bot comment shows a branch Preview, not the stable Worker.
+- PR #295's latest Cloudflare bot comment reports a skipped build under the `recruitos/production` service; it is not evidence of a successful deployment.
+- The historical Cashfree applied migration sources `20261125063529` and `20261125063811` remain unresolved. No replacement source was invented.
+
+### Fresh Supabase read-only state
+- Project `RecruitOS`, ID `smabksaqfsnycavanyyv`, region `ap-south-1`, status `ACTIVE_HEALTHY`.
+- Applied migration ledger remains 11 entries; development branch list is empty.
+- Supabase issue checks completed: 8 INFO findings for RLS-enabled tables without policies and 3 INFO unused-index findings. No warning/critical finding was returned in this check.
+- The eight public tables still have RLS enabled but no policies; direct browser-role grants remain absent per the previous catalog postflight. `service_role` BYPASSRLS remains an application-level isolation risk. This is not tenant-isolation proof.
+- Preview and Production share the same Supabase project. No SQL, DDL, DML, migration, grant or RLS operation was executed.
+
+### New source-only Preview route-safety guard
+- Stable Preview configuration now explicitly sets all tenant-backed route families off: auth/session, workspace, team, settings, documents, Platform Admin, Data Migration, Public API, Billing reads, backup, Gemini, local AI compatibility and Cashfree. Only the health route is explicitly enabled.
+- `worker-api/previewDiagnostics.js` now exposes workspace, team, settings, billing-read and backup-read route flags as non-secret booleans.
+- `worker-api/previewDiagnostics.test.js` adds default-off and opt-in flag-mapping regression coverage.
+- `.github/workflows/recruitos-preview-deploy.yml` now requires health route enabled and every tenant-backed route flag disabled before its post-deploy verification can pass.
+- Added `server/platformPreviewReleaseGuard.test.js` to pin the stable Worker name, secret-free config vars, explicit route flags, manual-only workflow, canonical-branch guard, build-before-deploy ordering and runtime health assertions.
+- This is a source/config guard only. No Worker was deployed and no Cloudflare binding/secret was changed.
+
+### Cloudflare verification boundary
+- No RecruitOS Cloudflare account connector or originating browser context was available in this execution, so the stable Worker version and live HTTP health were not freshly re-read.
+- Last recorded Cloudflare evidence in the prior handoff remains stable Preview version `73d019df-cc4e-4f6d-9c8c-82e3191fce39` (deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% traffic, created 2026-11-30T09:17:59Z). Treat this as historical, not a fresh check.
+- Prior account inspection showed auth/workspace routes enabled on the stable Worker while Preview and Production shared Supabase. This source change is intended to make the next approved stable Preview release health-only; it has not changed the live Worker.
+- Do not deploy until the actual account flags are rechecked and the database isolation gate is resolved.
+
+### Validation and safety
+- The new guard is included in `npm test` through the existing `server/*.test.js` glob; no package-script change is needed.
+- Focused local execution is pending until the exact source/config fixture is available in the local test environment. No GitHub Actions workflow was dispatched or retried.
+- No Production or shared Supabase writes/migrations; no RLS/grant changes.
+- No Cloudflare Worker deployment, secret/binding change, DNS change or Render modification.
+- No payment, webhook, candidate or other customer data was used. New spend: **$0**.
+
+### Next actions
+1. Run `node --test worker-api/previewDiagnostics.test.js server/platformPreviewReleaseGuard.test.js` in a complete local checkout, then full `npm test`, lint and Vite build.
+2. Re-read stable Preview Worker bindings and verify all tenant-backed route flags are false before any deployment.
+3. Obtain an already-available isolated Preview database without paid resource creation; current Supabase branch count is zero.
+4. Recover the two historical Cashfree migration bodies; keep both ledger entries unresolved until source-equivalent evidence exists.
+5. Validate migration chronology, tenant isolation, backup/restore and rollback in disposable PostgreSQL.
+6. Reconcile #276–#280 and #288–#296 selectively by exact ancestry/diff. Preserve all existing branches and Render rollback.

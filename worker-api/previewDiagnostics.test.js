@@ -46,3 +46,49 @@ test('platform-admin readiness depends on tenant isolation, not the auth-route f
   assert.equal(result.platformAdminRoutesEnabled, true);
   assert.equal(result.platformAdminReady, true);
 });
+
+
+test('health-only Preview exposes every database-backed route family as disabled by default', () => {
+  const result = buildPreviewDiagnostics({
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  }, previewOrigin);
+
+  for (const field of [
+    'authRoutesEnabled',
+    'workspaceRoutesEnabled',
+    'teamRoutesEnabled',
+    'settingsRoutesEnabled',
+    'platformAdminRoutesEnabled',
+    'documentRoutesEnabled',
+    'dataMigrationRoutesEnabled',
+    'publicApiRoutesEnabled',
+    'billingReadRoutesEnabled',
+    'backupReadRoutesEnabled',
+    'geminiRoutesEnabled',
+    'localAiCompatibilityRoutesEnabled',
+    'cashfreeRoutesEnabled',
+  ]) {
+    assert.equal(result[field], false, field);
+  }
+});
+
+test('Preview diagnostics exposes opt-in workspace, team, settings, billing and backup flags', () => {
+  const result = buildPreviewDiagnostics({
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED: 'true',
+  }, previewOrigin);
+
+  assert.equal(result.workspaceRoutesEnabled, true);
+  assert.equal(result.teamRoutesEnabled, true);
+  assert.equal(result.settingsRoutesEnabled, true);
+  assert.equal(result.billingReadRoutesEnabled, true);
+  assert.equal(result.backupReadRoutesEnabled, true);
+});

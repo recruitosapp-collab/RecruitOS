@@ -143,12 +143,17 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
 
   const healthRouteEnabled = env.RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED === 'true';
   const authRoutesEnabled = env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true';
+  const workspaceRoutesEnabled = env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true';
+  const teamRoutesEnabled = env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true';
+  const settingsRoutesEnabled = env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true';
   const platformAdminRoutesEnabled = env.RECRUITOS_WORKER_PLATFORM_ADMIN_ROUTES_ENABLED === 'true';
   const documentRoutesEnabled = env.RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED === 'true';
   const dataMigrationRoutesEnabled = env.RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED === 'true';
   const publicApiRoutesEnabled = env.RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED === 'true';
   const geminiRoutesEnabled = env.RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED === 'true';
   const localAiCompatibilityRoutesEnabled = env.RECRUITOS_WORKER_LOCAL_AI_COMPAT_ROUTES_ENABLED === 'true';
+  const billingReadRoutesEnabled = env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true';
+  const backupReadRoutesEnabled = env.RECRUITOS_WORKER_BACKUP_READ_ROUTES_ENABLED === 'true';
   const cashfreeRoutesEnabled = env.RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED === 'true';
   const legacyFallbackDisabled = env.RECRUITOS_DISABLE_LEGACY_API_FALLBACK === 'true';
 
@@ -223,6 +228,9 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     healthReady,
     authRoutesEnabled,
     authReady,
+    workspaceRoutesEnabled,
+    teamRoutesEnabled,
+    settingsRoutesEnabled,
     platformAdminRoutesEnabled,
     platformAdminReady,
     documentRoutesEnabled,
@@ -234,6 +242,8 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     geminiRoutesEnabled,
     geminiReady,
     localAiCompatibilityRoutesEnabled,
+    billingReadRoutesEnabled,
+    backupReadRoutesEnabled,
     cashfreeRoutesEnabled,
     cashfreeReady,
     missingBindings: [...new Set(missingBindings)],
