@@ -77,6 +77,7 @@ function validSupabaseProjectRef(value) {
 function summarizeWorker(target, settings, subdomain, deployments) {
   const bindings = bindingIndex(settings);
   const vars = new Map([...bindings].map(([name, binding]) => [name, plainValue(bindings, name)]));
+  const deploymentEnvironment = vars.get('RECRUITOS_DEPLOYMENT_ENVIRONMENT') || null;
   const routeFlags = Object.fromEntries(TENANT_ROUTE_FLAGS.map(([group, name]) => {
     const value = vars.get(name);
     return [group, {
@@ -123,6 +124,7 @@ function summarizeWorker(target, settings, subdomain, deployments) {
   return {
     name: target.name,
     role: target.role,
+    deploymentEnvironment,
     available: true,
     deploymentHistoryCount: deploymentHistory.length,
     recentDeployments,
@@ -208,6 +210,7 @@ async function fetchWorker(fetchImpl, apiToken, accountId, target) {
 export function evaluatePreviewSafety(preview, production) {
   const blockers = [];
   if (!preview?.available) return ['stable_preview_unavailable'];
+  if (preview.deploymentEnvironment !== 'preview') blockers.push('stable_preview_deployment_environment_not_preview');
   if (!production?.available) blockers.push('production_worker_unavailable_for_comparison');
   if (!preview.subdomainEnabled) blockers.push('stable_preview_workers_dev_subdomain_disabled');
   if (!preview.previewUrlsExplicit) blockers.push('stable_preview_version_preview_setting_missing');
