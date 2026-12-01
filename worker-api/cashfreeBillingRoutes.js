@@ -1,3 +1,5 @@
+import { normalizeCashfreeRefundWebhook } from './cashfreeRefundWebhook.js';
+
 const CHECKOUT_PATH = '/api/billing/cashfree/checkout';
 const TOPUP_PATH = '/api/billing/cashfree/ai-topups';
 const WEBHOOK_PATH = '/api/billing/cashfree/webhook';
@@ -289,6 +291,35 @@ async function handleWebhook(request, { repository, provider }) {
   let event;
   try { event = JSON.parse(rawBody); }
   catch { return json({ error: 'Invalid webhook JSON.' }, 400); }
+
+  const refundEvent = normalizeCashfreeRefundWebhook(event);
+  if (refundEvent.kind === 'invalid') {
+    return json({ error: refundEvent.message }, 400);
+  }
+  if (refundEvent.kind === 'ignored') {
+    return json({ ok: true, ignored: true, reason: refundEvent.reason });
+  }
+  if (refundEvent.kind === 'refund') {
+    if (typeof repository?.reconcileCashfreeRefundWebhook !== 'function') {
+      return json({ error: 'Cashfree refund reconciliation is not configured.', code: 'CASHFREE_REFUND_RECONCILIATION_UNAVAILABLE' }, 503);
+    }
+    let payloadSha256;
+    try { payloadSha256 = await provider.sha256Hex(rawBody); }
+    catch { return json({ error: 'Cashfree refund reconciliation is temporarily unavailable.' }, 503); }
+    try {
+      const result = await repository.reconcileCashfreeRefundWebhook({ ...refundEvent, payloadSha256 });
+      if (!result || result.found !== true) return json({ ok: true, ignored: true });
+      if (result.outcome === 'conflict') {
+        return json({ error: 'Cashfree refund status conflicts with the recorded terminal state.', code: 'CASHFREE_REFUND_STATE_CONFLICT' }, 409);
+      }
+      if (!['pending', 'applied_success', 'applied_failure', 'duplicate', 'stale'].includes(result.outcome)) {
+        return json({ error: 'Cashfree refund reconciliation returned an invalid outcome.' }, 503);
+      }
+      return json({ ok: true, duplicate: result.duplicate === true, outcome: result.outcome });
+    } catch {
+      return json({ error: 'Cashfree refund reconciliation is temporarily unavailable.' }, 503);
+    }
+  }
 
   const eventType = normalizeEventType(event);
   const orderId = String(event?.data?.order?.order_id || event?.data?.order_id || '').trim();
