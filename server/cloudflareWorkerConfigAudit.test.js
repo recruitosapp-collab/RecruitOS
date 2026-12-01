@@ -17,6 +17,7 @@ function makeWorker(role, overrides = {}) {
     addSecret('RECRUITOS_DOCUMENT_ENCRYPTION_KEY');
     addSecret('RECRUITOS_SETUP_TOKEN');
   } else if (role === 'stable-preview') {
+    addPlain('RECRUITOS_DEPLOYMENT_ENVIRONMENT', 'preview');
     addPlain('RECRUITOS_PREVIEW_SUPABASE_URL', 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co');
     addPlain('RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL', 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co');
     addPlain('RECRUITOS_PREVIEW_TENANT_ID', previewTenant);
@@ -98,6 +99,7 @@ test('read-only audit accepts an isolated health-only Preview and records deploy
   assert.equal(report.previewSafe, true);
   assert.deepEqual(report.blockers, []);
   assert.equal(report.stablePreview.deployment.versionId, 'stable-preview-version');
+  assert.equal(report.stablePreview.deploymentEnvironment, 'preview');
   assert.equal(report.stablePreview.deploymentHistoryCount, 1);
   assert.equal(report.stablePreview.recentDeployments[0].messageMentionsRouteEnablement, true);
   assert.equal(JSON.stringify(report).includes('Enable Preview auth-session routes after isolation'), false);
@@ -286,4 +288,23 @@ test('strict readiness detects a shared project reference even if hostname compa
   assert.equal(report.previewSafe, false);
   assert.ok(report.blockers.includes('stable_preview_database_isolation_project_reference_collision'));
   assert.ok(report.blockers.includes('stable_preview_shares_production_supabase_project_reference'));
+});
+
+
+test('strict readiness rejects a missing or non-Preview deployment environment marker', async () => {
+  for (const value of ['', 'production', 'staging']) {
+    const fixtures = fixtureSet({
+      bindings: {
+        RECRUITOS_DEPLOYMENT_ENVIRONMENT: {
+          name: 'RECRUITOS_DEPLOYMENT_ENVIRONMENT',
+          type: 'plain_text',
+          text: value,
+        },
+      },
+    });
+    const { fetchImpl } = mockFetch(fixtures);
+    const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+    assert.equal(report.previewSafe, false, value || 'missing');
+    assert.ok(report.blockers.includes('stable_preview_deployment_environment_not_preview'));
+  }
 });
