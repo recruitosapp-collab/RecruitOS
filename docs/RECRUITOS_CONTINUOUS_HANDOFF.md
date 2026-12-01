@@ -566,3 +566,11 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Helper tests: `97c78675be251067bffb1838781d2320f915a6d5`; projection/readiness tests: `281d34962f2c29222be1265a5f61de69e915bd73`.
 - Handoff update before commit references: `a48cdac57c78a5171ccb233df42f59e111d12f3b`; refund runbook update: `da322c774b56e394de0c12a462a34ccef6c29e80`.
 - 12/12 read-back source-contract assertions passed for decimal paise parsing, workflow conflict handling, stable retry ID, all three actions, sandbox/route readiness, complete history and single-payment gates, projection privacy, default-off Worker flag, tests and documentation. This is GitHub source inspection only, not execution of the Node tests or a syntax/build tool.
+
+
+### Refund UI decimal-parser correction and executable helper verification
+
+- The first isolated V8 execution of the exact helper source exposed a double-escaped decimal separator: whole-number amounts parsed, but valid fractional INR values were rejected. Fixed the regex in commit `4ce05af7010ed3a9da4070140eb688480088d039`.
+- Re-executed the exact committed `src/billingRefundUi.js` source in an isolated V8 harness after the fix: **12/12 passed**, covering integer/one-/two-decimal INR conversion, zero/exponent/grouped/over-precision rejection, request/approval/submission/retry states, signed terminal outcome and inconsistent-amount conflict.
+- This is actual execution of the pure helper source, not the repository Node test runner, React render tests, full suite, Vite build, oxlint or PostgreSQL.
+- PR #305 remains Draft. Its latest helper fix is source-only and does not change route flags or perform provider/database operations.
