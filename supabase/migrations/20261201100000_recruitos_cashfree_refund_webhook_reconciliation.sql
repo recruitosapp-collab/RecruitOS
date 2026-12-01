@@ -77,13 +77,7 @@ create index if not exists billing_refund_provider_events_refund_time_idx
 alter table public.billing_refund_provider_events enable row level security;
 alter table public.billing_refund_provider_events force row level security;
 revoke all on table public.billing_refund_provider_events from public, anon, authenticated, service_role;
-grant select on table public.billing_refund_provider_events to service_role;
-
-drop policy if exists billing_refund_provider_events_service_select
-  on public.billing_refund_provider_events;
-create policy billing_refund_provider_events_service_select
-  on public.billing_refund_provider_events
-  for select to service_role using (true);
+-- No direct service-role table access: the SECURITY DEFINER reconciliation RPC is the only runtime entry point.
 
 drop trigger if exists billing_refund_provider_events_append_only
   on public.billing_refund_provider_events;
