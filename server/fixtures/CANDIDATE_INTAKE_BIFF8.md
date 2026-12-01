@@ -46,3 +46,7 @@ Before enabling `.xls`:
 7. Keep the existing `.xls` rejection until every parser and import regression test passes.
 
 These fixtures validate their own CFB/BIFF structure; they do **not** claim that a production parser has passed them yet.
+
+## Worksheet bounds added
+
+The structural preflight enforces at most 5,001 rows (including the header), 256 columns and 100,000 recognized cells per worksheet. It validates BIFF8 DIMENSION and ROW record lengths/ranges, recognized cell-record coordinates, FORMULA token lengths and MULRK/MULBLANK spans. The positive fixture's two candidate rows remain within the bounds. These checks do not decode values or enable binary .xls import.
