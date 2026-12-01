@@ -650,3 +650,12 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Read-only Cloudflare inspection of the RecruitOS account: production Worker `recruitos` latest observed 100% deployment was version `825ce64e` created 2026-11-25 08:04 UTC; stable Preview Worker `recruitos-platform-preview` latest observed 100% deployment was version `73d019df` created 2026-11-30 09:17 UTC. The PR #306 and #308 Cloudflare bot comments report their builds as Skipped / Not deployed. No Worker settings were changed and no secret values were read.
 - Production and stable Preview settings both point their Supabase URL bindings at the same Supabase endpoint. Preview has a separate preview-tenant binding, but its legacy `RECRUITOS_TENANT_ID` binding still matches the production tenant binding. This is not genuine database isolation and is a concrete reason to keep Billing/Cashfree writes disabled. Preview Billing, Cashfree, Gemini and Platform Admin flags were read as false; AI generation was also false. No write-capable Preview test or deployment was performed.
 - Local execution environment has Node.js 22.16.0 but no Docker, PostgreSQL server/client or Supabase CLI. The manual workflow remains blocked on review/merge of PR #308; after that, dispatch it against the PR #306 branch and review all five postflight outputs. The workflow verifies fresh replay only; it does not prove rollback or Preview isolation.
+
+
+### Focused Node verification follow-up — 2026-12-02
+
+- Copied the exact fetched PR #306 workflow, expanded read-only SQL assertion and workflow-contract test file into an isolated temporary harness under `/tmp/recruitos-billing-verification`; no repository checkout or other project was used.
+- Executed `node --check worker-api/billingPostgresVerificationWorkflow.test.js`: passed.
+- Executed `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **8/8 passed**.
+- This is the focused committed test file running against the exact fetched workflow/SQL snapshots. It is not the full RecruitOS `npm test` suite and does not execute SQL against PostgreSQL.
+- Docker, PostgreSQL server/client and Supabase CLI remain unavailable locally. No database replay/rollback or workflow dispatch is claimed.
