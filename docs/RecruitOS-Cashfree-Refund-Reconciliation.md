@@ -91,7 +91,7 @@ The current billing branch adds a read-only endpoint:
 - Query is bounded to 1–100 rows and rejects duplicate/unknown query parameters.
 - The Billing page displays pending provider status and conflicting terminal outcomes as read-only attention items. It does not initiate, retry, reverse or settle refunds.
 
-The route is registered under RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED and is reserved while disabled, so it fails closed instead of falling through to a legacy handler. The flag remains default-off. No migration is applied and no Preview write is permitted until separate Supabase and tenant isolation are proven.
+The payment/refund evidence route is registered under RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED and is reserved while disabled, so it fails closed instead of falling through to a legacy handler. The flag remains default-off. No migration is applied and no Preview write is permitted until separate Supabase and tenant isolation are proven.
 
 
 ## Default dual-control policy for interactive refunds
@@ -102,11 +102,11 @@ The conservative release default is two-person control:
 - The distinct approving Owner must be the actor who appends `refund_submitted`. A requester cannot trigger provider submission after another person approves.
 - The rule is enforced by a database `BEFORE INSERT` trigger, not only by a Worker/UI check, so another service-role route cannot bypass it.
 - Existing historical events are not rewritten. The read-only postflight reports historical same-actor approvals and non-approver submissions for review.
-- This change adds no refund-initiation route and makes no Cashfree request. The Cashfree route remains default-off.
+- PR #303 adds the database dual-control trigger. Its successor PR #304 adds a source-only default-off refund route. No Cashfree request was made during implementation or validation.
 
-A refund initiation route must use the fixed sandbox origin only, fail closed unless explicit sandbox credentials are present, derive the merchant order reference and amount from the verified tenant payment registry and approved integer-paise refund, and reuse a stable merchant refund ID plus a UUID `x-idempotency-key` on every retry. It must enforce Cashfree's six-month refund window and never accept an order ID, payment ID or provider amount from the browser.
+The PR #304 route uses the fixed sandbox origin only, fails closed unless explicit sandbox credentials are present, derives the merchant order reference and amount from the verified tenant payment registry and approved integer-paise refund, and reuses a stable merchant refund ID plus a UUID `x-idempotency-key` on every retry. It enforces Cashfree's six-month refund window and never accepts an order ID, payment ID or provider amount from the browser.
 
-Cashfree's current Create Refund reference documents `POST /pg/orders/{order_id}/refunds`, the UUID `x-idempotency-key` retry header, a 3–40 character merchant `refund_id`, and the six-month transaction-age limit. See the official [Create Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/create-refund).
+Cashfree's current Create Refund reference documents `POST /pg/orders/{order_id}/refunds`, the UUID `x-idempotency-key` retry header, a 3–40 character merchant `refund_id`, and the six-month transaction-age limit. Get Refund is `GET /pg/orders/{order_id}/refunds/{refund_id}` and returns the provider refund status. See the official [Create Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/create-refund) and [Get Refund API](https://www.cashfree.com/docs/api-reference/payments/latest/refunds/get-refund).
 
 Migration: `20261201140000_recruitos_billing_refund_dual_control.sql`. Read-only disposable-database postflight: `supabase/verification/billing_refund_dual_control_postflight.sql`.
 
@@ -132,7 +132,7 @@ The client cannot supply tenant, actor, payment reference, order reference, prov
 - For a request action, checks the requested integer-paise amount against the verified paid amount before inserting the refund-account snapshot. Enforces the six-calendar-month provider refund window using the verified payment registry's `paid_at` timestamp.
 - Registers the immutable refund-account snapshot in the same database transaction; it does not contact Cashfree.
 
-The Worker calls the fixed sandbox provider only after an independent approval and a persisted `refund_submitted` event. A timeout leaves the append-only event pending; a retry must reuse the same refund UUID, merchant refund ID and provider idempotency key. Provider responses are checked against the approved order, payment, amount, currency and merchant refund ID. The route never marks a refund successful from the Create Refund response; the signed `REFUND_STATUS_WEBHOOK` reconciliation remains the only terminal settlement path.
+The Worker calls the fixed sandbox provider only after an independent approval and a persisted `refund_submitted` event. A timeout leaves the append-only event pending. On retry, the Worker first calls Get Refund for the same merchant refund ID. A provider 404 is the only condition that permits another Create Refund call, and that call reuses the same refund UUID, merchant refund ID and provider idempotency key. Any other Get Refund failure blocks resubmission. Provider Create/Get responses are checked against the approved order, payment, amount, currency and merchant refund ID. A Get Refund status is informational only: the route never marks a refund successful or failed from a provider read/create response; the signed `REFUND_STATUS_WEBHOOK` reconciliation remains the only terminal settlement path.
 
 The API returns no provider order/payment/refund IDs. Refund request and approval references are internal audit facts, not proof of an external legal or bank approval. No Billing UI for these three actions is included yet.
 
