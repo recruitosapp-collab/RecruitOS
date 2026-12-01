@@ -412,3 +412,20 @@ test('rejects malformed BOOLERR flags and non-boolean values', () => {
   const flagWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0205, invalidFlag)]))
   assert.throws(() => preflightBiff8Workbook(flagWorkbook, { includeRows: true }), /BOOLERR error flag is invalid/)
 })
+
+
+test('rejects root mini-stream chains that overlap CFB allocation metadata', () => {
+  const fatOverlap = Buffer.from(valid)
+  fatOverlap.writeUInt32LE(0, 1024 + 116)
+  assert.throws(
+    () => preflightBiff8Workbook(fatOverlap),
+    /root mini stream overlaps another allocated CFB structure/,
+  )
+
+  const directoryOverlap = Buffer.from(valid)
+  directoryOverlap.writeUInt32LE(1, 1024 + 116)
+  assert.throws(
+    () => preflightBiff8Workbook(directoryOverlap),
+    /root mini stream overlaps another allocated CFB structure/,
+  )
+})
