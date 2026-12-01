@@ -38,3 +38,8 @@ test('requires a non-secret HTTPS Production Supabase comparison reference', () 
 test('does not configure a non-existent separate AI-generation route flag', () => {
   assert.equal(Object.hasOwn(config.vars, 'RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED'), false);
 });
+
+
+test('marks the stable Worker as Preview so custom-domain requests retain Preview isolation', () => {
+  assert.equal(config.vars.RECRUITOS_DEPLOYMENT_ENVIRONMENT, 'preview');
+});
