@@ -544,7 +544,7 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
   - `202b59c5ca5e27623498804e723ac6da40a20289` — Cloudflare audit tests for unverified aliases and project-ref collision.
   - `d19251da02c3ec5cfacaab9b2299e8dfb6b90ef7` — Worker integration fixture updates and custom-domain gate test.
   - `d634782b92f8ced99e4972183988831656b32b3e` — Cloudflare configuration matrix update.
-- Continuous handoff update is being committed after this entry. No PR was opened; the existing review branch remains the reviewable change path to avoid automatic Actions/branch-Preview triggers.
+- Continuous handoff update for this increment was committed as `ec11db9da7da5afd7823eb474df836f308a8af5d`; this final source-readback correction is appended below. No PR was opened; the existing review branch remains the reviewable change path to avoid automatic Actions/branch-Preview triggers.
 
 ### Security rationale and implementation
 - The previous Preview isolation helper treated different valid HTTPS origins as proof of different Supabase projects. Supabase custom domains can alias a project, so different origins alone do not establish physical database isolation.
@@ -595,3 +595,11 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Shared Supabase received no writes; no migrations, RLS/grants or Storage changes.
 - No secret values read or changed; no payment/refund/provider request or customer data used.
 - No GitHub Actions reruns; no paid resources; new spend **$0**.
+
+
+### Final source-readback correction — 2026-12-01
+- Read-back of `scripts/audit-cloudflare-worker-config.mjs` exposed an over-escaped regular-expression literal in the first project-reference implementation. Corrected it in commit `ff8302fcda13069848c7a14c11b4c51dcf23ba83`; the source now matches the 20-character project reference followed by literal `.supabase.co`.
+- Exact helper and helper test files were recreated in an isolated Node.js v22.16.0 fixture. `node --check worker-api/previewDatabaseIsolation.js` passed and `node --test worker-api/previewDatabaseIsolation.test.js` passed **8/8**.
+- A separate Node predicate smoke test using the exact Cloudflare audit matcher logic passed **4/4**: lower-case ref extraction, uppercase normalization, custom-domain rejection and non-default-port rejection.
+- The full `server/cloudflareWorkerConfigAudit.test.js`, `worker.test.js`, full repository tests, lint and build remain unexecuted. Do not claim those suites passed.
+- The branch head before this final handoff update was `ff8302fcda13069848c7a14c11b4c51dcf23ba83`; the review branch remains based on the exact canonical merge base. The final handoff commit follows.
