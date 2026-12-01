@@ -235,3 +235,72 @@ test('invoice refund-event list is tenant- and invoice-pinned without exposing a
   assert.equal(captured.url.searchParams.get('limit'), '26');
   assert.equal(captured.init.method, 'GET');
 });
+
+
+test('Cashfree refund provider evidence uses the tenant-owner RPC and exposes only safe event fields', async () => {
+  let captured;
+  const repo = repository(async (url, init) => {
+    captured = { url: new URL(url), body: JSON.parse(init.body), init };
+    return Response.json({
+      events: [{
+        id: '88888888-8888-4888-8888-888888888888',
+        eventKind: 'refund_status',
+        providerStatus: 'SUCCESS',
+        amountPaise: 11800,
+        currency: 'INR',
+        eventTime: '2026-12-01T10:08:00+00:00',
+        outcome: 'applied_success',
+        receivedAt: '2026-12-01T10:08:01+00:00',
+      }],
+      truncated: false,
+    });
+  });
+  const result = await repo.listInvoiceRefundProviderEvents({ invoiceId, actorId, limit: 20 });
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_billing_refund_provider_events_read');
+  assert.deepEqual(captured.body, {
+    p_tenant_id: tenantId,
+    p_actor_id: actorId,
+    p_invoice_id: invoiceId,
+    p_limit: 20,
+  });
+  assert.deepEqual(result.events[0], {
+    id: '88888888-8888-4888-8888-888888888888',
+    eventKind: 'refund_status',
+    providerStatus: 'SUCCESS',
+    amountPaise: 11800,
+    currency: 'INR',
+    eventTime: '2026-12-01T10:08:00.000Z',
+    outcome: 'applied_success',
+    receivedAt: '2026-12-01T10:08:01.000Z',
+  });
+  assert.equal(Object.hasOwn(result.events[0], 'cfPaymentId'), false);
+  assert.equal(Object.hasOwn(result.events[0], 'providerRefundId'), false);
+  assert.equal(captured.init.method, 'POST');
+});
+
+test('Cashfree refund provider evidence rejects invalid actors, extra provider identifiers and bad outcomes', async () => {
+  let called = false;
+  const repo = repository(async () => {
+    called = true;
+    return Response.json({ events: [], truncated: false });
+  });
+  await assert.rejects(() => repo.listInvoiceRefundProviderEvents({ invoiceId, actorId: 'not-a-uuid' }));
+  assert.equal(called, false);
+
+  const leakingRepo = repository(async () => Response.json({
+    events: [{
+      id: '88888888-8888-4888-8888-888888888888',
+      eventKind: 'refund_status',
+      providerStatus: 'SUCCESS',
+      amountPaise: 11800,
+      currency: 'INR',
+      eventTime: '2026-12-01T10:08:00+00:00',
+      outcome: 'applied_success',
+      receivedAt: '2026-12-01T10:08:01+00:00',
+      cfPaymentId: 'private-provider-reference',
+    }],
+    truncated: false,
+  }));
+  await assert.rejects(() => leakingRepo.listInvoiceRefundProviderEvents({ invoiceId, actorId }));
+});
+
