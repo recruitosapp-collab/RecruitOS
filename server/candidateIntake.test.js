@@ -106,8 +106,8 @@ test('parses XLSX through the existing bounded ZIP/XML parser', async () => {
   const parsed = await parseCandidateImportFile(fileFromBuffer('candidates.xlsx', bytes))
   assert.equal(parsed.records[0].record.name, 'Riya Sharma')
 })
-test('rejects legacy binary XLS with a clear conversion message', async () => {
-  await assert.rejects(parseCandidateImportFile(fileFromBuffer('candidates.xls', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))), /Legacy binary .xls workbooks are not supported/)
+test('rejects truncated CFB XLS files with a structural validation message', async () => {
+  await assert.rejects(parseCandidateImportFile(fileFromBuffer('candidates.xls', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))), /Invalid legacy Excel workbook/)
 })
 test('maps rows, validates required fields and detects existing candidate duplicates', () => {
   const mapping = suggestCandidateColumnMapping(['Full Name', 'Email', 'Phone', 'Role'])
