@@ -33,6 +33,7 @@ function autoRefundEvent() {
     event_time: '2026-12-01T10:15:30+05:30',
     data: {
       auto_refund: {
+        event: 'AUTO-REFUND',
         cf_refund_id: 1553338,
         cf_payment_id: 918812,
         order_id: orderId,
@@ -116,6 +117,9 @@ test('validates and acknowledges the separate Cashfree auto-refund envelope with
     { kind: 'ignored', reason: 'auto_refund_not_invoice_refund' },
   );
   assert.equal(normalizeCashfreeRefundWebhook({ ...autoRefundEvent(), data: {} }).kind, 'invalid');
+  const malformed = autoRefundEvent();
+  malformed.data.auto_refund.event = 'OTHER';
+  assert.equal(normalizeCashfreeRefundWebhook(malformed).kind, 'invalid');
 });
 
 test('does not classify payment events as refund events', () => {
