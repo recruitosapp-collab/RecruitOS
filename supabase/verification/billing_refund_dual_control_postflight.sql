@@ -31,7 +31,8 @@ legacy_violations as (
       where request.actor_id is not distinct from approval.actor_id
     ) as same_actor_approvals,
     count(*) filter (
-      where submitted.actor_id is distinct from approval.actor_id
+      where submitted.id is not null
+        and submitted.actor_id is distinct from approval.actor_id
     ) as non_approver_submissions
   from public.billing_refund_events request
   join public.billing_refund_events approval
