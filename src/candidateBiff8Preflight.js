@@ -13,6 +13,9 @@ const MAX_SST_STRINGS = 100_000
 const MAX_SST_STRING_CHARS = 32_767
 const MAX_SST_RICH_RUNS = 8_192
 const MAX_SST_EXT_BYTES = 1024 * 1024
+const MAX_WORKSHEET_ROWS = 5_001
+const MAX_WORKSHEET_COLUMNS = 256
+const MAX_WORKSHEET_CELLS = 100_000
 
 function fail(message) { throw new Error('Invalid legacy Excel workbook: ' + message) }
 function bytesOf(input) {
@@ -169,6 +172,90 @@ function validateSharedStringTable(stream, records) {
   }
   cursor.assertEnd()
 }
+function validateWorksheetBounds(stream, records) {
+  const view = viewOf(stream)
+  const sheets = new Map()
+  const stateFor = (record) => {
+    if (!Number.isInteger(record.worksheetIndex) || record.worksheetIndex < 0) fail('worksheet record has no valid worksheet index')
+    let state = sheets.get(record.worksheetIndex)
+    if (!state) {
+      state = { dimension: null, rows: [], rowIndexes: new Set(), cells: [], cellCount: 0 }
+      sheets.set(record.worksheetIndex, state)
+    }
+    return state
+  }
+  const addCellRange = (state, row, firstColumn, lastColumn, count) => {
+    if (row >= MAX_WORKSHEET_ROWS || firstColumn >= MAX_WORKSHEET_COLUMNS || lastColumn >= MAX_WORKSHEET_COLUMNS || firstColumn > lastColumn) fail('worksheet cell coordinate exceeds the row or column safety limit')
+    state.cellCount += count
+    if (state.cellCount > MAX_WORKSHEET_CELLS) fail('worksheet cell count exceeds the safety limit')
+    state.cells.push({ row, firstColumn, lastColumn })
+  }
+  for (const record of records) {
+    if (record.substreamType !== 0x0010) continue
+    const state = stateFor(record)
+    const offset = record.offset
+    if (record.id === 0x0200) {
+      if (record.length !== 14 || state.dimension) fail('worksheet DIMENSION record is duplicated or malformed')
+      const dimension = {
+        firstRow: u32(view, offset + 4),
+        lastRow: u32(view, offset + 8),
+        firstColumn: u16(view, offset + 12),
+        lastColumn: u16(view, offset + 14),
+      }
+      const reserved = u16(view, offset + 16)
+      if (dimension.firstRow > dimension.lastRow || dimension.lastRow > MAX_WORKSHEET_ROWS || dimension.firstColumn > dimension.lastColumn || dimension.lastColumn > MAX_WORKSHEET_COLUMNS || reserved !== 0) fail('worksheet DIMENSION exceeds the row or column safety limit')
+      state.dimension = dimension
+      continue
+    }
+    if (record.id === 0x0208) {
+      if (record.length !== 16) fail('worksheet ROW record has an invalid length')
+      const row = u16(view, offset + 4)
+      const firstColumn = u16(view, offset + 6)
+      const lastColumn = u16(view, offset + 8)
+      if (row >= MAX_WORKSHEET_ROWS || firstColumn >= lastColumn || lastColumn > MAX_WORKSHEET_COLUMNS || state.rowIndexes.has(row)) fail('worksheet ROW range is invalid or duplicated')
+      state.rowIndexes.add(row)
+      state.rows.push({ row, firstColumn, lastColumn })
+      continue
+    }
+    let row
+    let column
+    if (record.id === 0x00fd || record.id === 0x0203 || record.id === 0x027e || record.id === 0x0205 || record.id === 0x0201) {
+      const expectedLength = record.id === 0x0203 ? 14 : record.id === 0x0205 ? 8 : record.id === 0x0201 ? 6 : 10
+      if (record.length !== expectedLength) fail('worksheet cell record has an invalid length')
+      row = u16(view, offset + 4)
+      column = u16(view, offset + 6)
+      addCellRange(state, row, column, column, 1)
+      continue
+    }
+    if (record.id === 0x0006) {
+      if (record.length < 22 || record.length !== 22 + u16(view, offset + 24)) fail('worksheet FORMULA record has an invalid token length')
+      row = u16(view, offset + 4)
+      column = u16(view, offset + 6)
+      addCellRange(state, row, column, column, 1)
+      continue
+    }
+    if (record.id === 0x00bd || record.id === 0x00be) {
+      const stride = record.id === 0x00bd ? 6 : 2
+      if (record.length < 6 + stride || (record.length - 6) % stride !== 0) fail('worksheet MULRK/MULBLANK record has an invalid length')
+      row = u16(view, offset + 4)
+      const firstColumn = u16(view, offset + 6)
+      const count = (record.length - 6) / stride
+      const lastColumn = u16(view, offset + 4 + record.length - 2)
+      if (lastColumn !== firstColumn + count - 1) fail('worksheet MULRK/MULBLANK column span is inconsistent')
+      addCellRange(state, row, firstColumn, lastColumn, count)
+    }
+  }
+  for (const state of sheets.values()) {
+    if (!state.dimension) continue
+    const dimension = state.dimension
+    for (const row of state.rows) {
+      if (row.row < dimension.firstRow || row.row >= dimension.lastRow || row.firstColumn < dimension.firstColumn || row.lastColumn > dimension.lastColumn) fail('worksheet ROW range exceeds its DIMENSION')
+    }
+    for (const cell of state.cells) {
+      if (cell.row < dimension.firstRow || cell.row >= dimension.lastRow || cell.firstColumn < dimension.firstColumn || cell.lastColumn >= dimension.lastColumn) fail('worksheet cell lies outside its DIMENSION')
+    }
+  }
+}
 function parseBiff8Stream(stream) {
   const view = viewOf(stream)
   const records = []
@@ -179,6 +266,7 @@ function parseBiff8Stream(stream) {
   let globalSubstream = false
   let worksheetCount = 0
   let activeSubstreamType = null
+  let activeWorksheetIndex = null
   while (offset < stream.length) {
     if (records.length >= MAX_BIFF_RECORDS) fail('BIFF record count exceeds the safety limit')
     if (offset + 4 > stream.length) fail('truncated BIFF record header')
@@ -186,6 +274,7 @@ function parseBiff8Stream(stream) {
     const length = u16(view, offset + 2)
     const end = offset + 4 + length
     let recordSubstreamType = activeSubstreamType
+    let recordWorksheetIndex = activeWorksheetIndex
     if (length > MAX_BIFF_RECORD_BYTES || end > stream.length) fail('BIFF record length exceeds the available Workbook stream')
     if (records.length === 0 && id !== 0x0809) fail('Workbook stream must begin with a BIFF8 BOF record')
     if (id === 0x0809) {
@@ -195,6 +284,8 @@ function parseBiff8Stream(stream) {
       if (records.length > 0) {
         if (type !== 0x0010) fail('only worksheet substreams are accepted for candidate import')
         worksheetCount += 1
+        activeWorksheetIndex = worksheetCount - 1
+        recordWorksheetIndex = activeWorksheetIndex
         sheetOffsets.add(offset)
       }
       openSubstream = true
@@ -204,9 +295,11 @@ function parseBiff8Stream(stream) {
     } else if (id === 0x000a) {
       if (length !== 0 || !openSubstream) fail('BIFF EOF is malformed or unbalanced')
       recordSubstreamType = activeSubstreamType
+      recordWorksheetIndex = activeWorksheetIndex
       openSubstream = false
       globalSubstream = false
       activeSubstreamType = null
+      activeWorksheetIndex = null
     } else if (id === 0x0085) {
       if (!openSubstream || !globalSubstream || length < 8) fail('BIFF BOUNDSHEET record is malformed')
       const sheetOffset = u32(view, offset + 4)
@@ -221,12 +314,13 @@ function parseBiff8Stream(stream) {
     } else if (id !== 0x0809 && id !== 0x000a && !openSubstream) {
       fail('BIFF record appears outside a BOF/EOF substream')
     }
-    records.push({ id, offset, length, substreamType: recordSubstreamType })
+    records.push({ id, offset, length, substreamType: recordSubstreamType, worksheetIndex: recordWorksheetIndex })
     offset = end
   }
   if (offset !== stream.length || openSubstream || worksheetCount < 1 || worksheetCount > MAX_SHEETS) fail('BIFF substreams are incomplete or unbalanced')
   if (boundSheets.length !== worksheetCount || boundSheets.some((sheet) => !sheetOffsets.has(sheet.offset))) fail('BIFF worksheet offsets do not match worksheet BOF records')
   validateSharedStringTable(stream, records)
+  validateWorksheetBounds(stream, records)
   return { recordCount: records.length, sheetCount: worksheetCount }
 }
 
