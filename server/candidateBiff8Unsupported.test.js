@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCandidateImportFile } from '../src/candidateBulkImport.js'
+import {
+  buildCandidateImportPreview,
+  parseCandidateImportFile,
+  suggestCandidateColumnMapping,
+} from '../src/candidateBulkImport.js'
 import {
   validBiff8Workbook,
   malformedCfbMiniFatLoop,
@@ -21,17 +25,37 @@ function fileFromBuffer(name, buffer) {
   }
 }
 
-const binaryFixtures = [
-  ['valid BIFF8 workbook fixture', validBiff8Workbook],
-  ['malformed CFB MiniFAT self-loop fixture', malformedCfbMiniFatLoop],
-  ['malformed BIFF BOF-length fixture', malformedBiffBofLength],
-]
-
-for (const [label, bytes] of binaryFixtures) {
-  test(`keeps ${label} unsupported until a hardened parser is approved`, async () => {
-    await assert.rejects(
-      parseCandidateImportFile(fileFromBuffer('candidate-import.xls', bytes)),
-      /Legacy binary .xls workbooks are not supported/,
-    )
+test('parses the positive BIFF8 fixture into exactly two review-only candidate rows', async () => {
+  const parsed = await parseCandidateImportFile(fileFromBuffer('candidate-import.xls', validBiff8Workbook))
+  assert.deepEqual(parsed.headers, ['Name', 'Email', 'Phone', 'Role'])
+  assert.deepEqual(parsed.records.map((row) => row.rowNumber), [2, 3])
+  const preview = buildCandidateImportPreview({
+    records: parsed.records,
+    mapping: suggestCandidateColumnMapping(parsed.headers),
   })
-}
+  assert.equal(preview.length, 2)
+  assert.deepEqual(preview.map((row) => row.candidate.name), ['Riya Sharma', 'Aman Verma'])
+  assert.deepEqual(preview.map((row) => row.candidate.email), ['riya@example.com', 'aman@example.com'])
+  assert.deepEqual(preview.map((row) => row.errors), [[], []])
+})
+
+test('rejects the malformed CFB MiniFAT-loop fixture before candidate preview', async () => {
+  await assert.rejects(
+    parseCandidateImportFile(fileFromBuffer('malformed-cfb.xls', malformedCfbMiniFatLoop)),
+    /mini-sector chain/,
+  )
+})
+
+test('rejects the malformed BIFF BOF-length fixture before candidate preview', async () => {
+  await assert.rejects(
+    parseCandidateImportFile(fileFromBuffer('malformed-biff.xls', malformedBiffBofLength)),
+    /BIFF record length/,
+  )
+})
+
+test('rejects non-CFB legacy XLS bytes without creating candidate records', async () => {
+  await assert.rejects(
+    parseCandidateImportFile(fileFromBuffer('invalid.xls', Buffer.from('not an Excel workbook'))),
+    /not a valid CFB\/BIFF8 workbook/,
+  )
+})
