@@ -57,6 +57,8 @@ The matching RPC accepts no tenant or actor ID. It resolves exactly one tenant b
 
 Provider evidence is append-only, tenant-scoped and stores references/status/hash only. It never stores the raw webhook payload. Provider outcome rows use `event_source='cashfree_webhook'` with a null human actor ID; this avoids attributing an asynchronous provider event to the Owner who submitted the refund.
 
+The Billing invoice-detail projection now includes the safe `eventSource` label and the UI displays `Cashfree` for provider outcomes versus `Workspace owner` for interactive ledger events. It does not expose actor UUIDs, provider refund IDs or payment references. A durably stored terminal conflict is acknowledged with HTTP 200 and `attentionRequired: true` so Cashfree does not retry the same contradictory event indefinitely; the conflict remains in the append-only provider event history.
+
 ## Auto-refunds
 
 Cashfree documents a separate `AUTO_REFUND_STATUS_WEBHOOK` envelope with `data.auto_refund`. These events may occur before an order exists and do not contain the merchant refund ID used by RecruitOS's manual invoice-refund state machine.
