@@ -530,3 +530,68 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Latest handoff/source checkpoint before this final note: `86d8b775032b5358ca6962d6480d42ad7f237134`.
 - The Foundation review branch remains based exactly on canonical `cd1b014badfa050fdf91e8ed2acec613d41e069b`; no canonical commit was created or modified.
 - Latest work in this run is source-only. No live Cloudflare Worker, Supabase database, DNS or Render change was performed.
+
+
+## Platform Foundation run — 2026-12-01 17:57 IST (project-reference hardening)
+
+### Verified repository state
+- Canonical `codex/recruitos-clean-consolidation-20261129` remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`, 195 ahead of `main`, 0 behind.
+- Foundation review branch `codex/platform-foundation-storage-security-postflight-20261201` was at `a6c4e0b933076b9ca14ec01f03950b82a270ac95` before this increment, 55 ahead of canonical and 0 behind.
+- Source commits in this increment:
+  - `0963cd2d219df458308862aee3d86fbead5304f2` — runtime Supabase project-ref extraction and comparison.
+  - `3a36fe38cb4c410db9c8c01f45d70ddaba87f29c` — helper regression tests for custom-domain fail-closed behavior.
+  - `bb5143581a61c403b57c03e42c2bde9db1237257` — Cloudflare audit project-ref comparison.
+  - `202b59c5ca5e27623498804e723ac6da40a20289` — Cloudflare audit tests for unverified aliases and project-ref collision.
+  - `d19251da02c3ec5cfacaab9b2299e8dfb6b90ef7` — Worker integration fixture updates and custom-domain gate test.
+  - `d634782b92f8ced99e4972183988831656b32b3e` — Cloudflare configuration matrix update.
+- Continuous handoff update is being committed after this entry. No PR was opened; the existing review branch remains the reviewable change path to avoid automatic Actions/branch-Preview triggers.
+
+### Security rationale and implementation
+- The previous Preview isolation helper treated different valid HTTPS origins as proof of different Supabase projects. Supabase custom domains can alias a project, so different origins alone do not establish physical database isolation.
+- Runtime isolation now accepts only canonical 20-character Supabase project-reference hostnames of the form `<project-ref>.supabase.co`, compares the extracted references, and rejects equal references.
+- Preview or Production custom domains and non-canonical hostnames are reported as unverifiable and fail closed. This is deliberate until a separately verifiable custom-domain-to-project identity source exists.
+- The Cloudflare read-only audit now applies the same project-reference validation to the Preview URL, explicit Production reference and actual Production Worker URL. It blocks missing/unverifiable refs, mismatches, Preview/Production project-ref collisions and shared project refs.
+- Worker integration fixtures use synthetic 20-character project references for valid Preview/Production test paths. A new integration case asserts a custom-domain Production reference blocks Preview tenant APIs with `PREVIEW_PRODUCTION_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE`.
+- No runtime secret, database data, or tenant data is exposed by the new helper/diagnostics.
+
+### Focused local verification actually run
+- Node.js v22.16.0 in `/tmp/recruitos-foundation-check`, using the exact committed helper and helper-test source:
+  - `node --check worker-api/previewDatabaseIsolation.js`: passed.
+  - `node --test worker-api/previewDatabaseIsolation.test.js`: **8/8 passed**.
+- The Cloudflare audit tests and full Worker integration suite are authored/updated but were not executed in a complete RecruitOS checkout.
+- Full `npm test`, oxlint, Vite build, PostgreSQL replay/rollback and authenticated E2E were not run. GitHub Actions was not dispatched or retried.
+
+### Fresh Cloudflare state verified read-only
+- RecruitOS Cloudflare account ID: `580d769765b42c5eded0b415a5e7ea02`.
+- Production Worker `recruitos`: version `825ce64e-25af-46d2-b423-0546b0b0b0b8`, deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, 100% traffic. Its Supabase host is `smabksaqfsnycavanyyv.supabase.co`; Production legacy fallback kill switch currently reads `false` (fallback is not disabled).
+- Stable Preview `recruitos-platform-preview`: version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`, deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% traffic.
+- Live Preview Supabase host is the same `smabksaqfsnycavanyyv.supabase.co`; the explicit `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL` binding is absent. Live auth/workspace/health route flags are true; billing/backup/Cashfree/Gemini/local-AI/Platform Admin are false; team/settings/documents/Data Migration/Public API flags are absent rather than explicitly false.
+- Live Preview `workers.dev` and version Preview URLs are enabled. The source Wrangler file's `preview_urls:false` remains undeployed.
+- The preserved cutover/staging Workers still have synthetic `.invalid` upstreams and plain-text secret-named bindings. They remain preserved.
+- These are GET-only deployment/settings metadata checks. No Worker setting, binding, secret, deployment, traffic allocation or DNS change was made. No HTTP smoke test is claimed.
+
+### Fresh Supabase state verified read-only
+- Project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, region `ap-south-1`.
+- Applied migration ledger: 11 entries; development branches: 0.
+- Security/performance/health checks complete: 8 INFO findings for RLS-enabled public tables without policies and 3 INFO unused-index findings; no warning/critical findings returned.
+- No database write, migration, RLS/grant/Storage policy change or data read was performed.
+
+### Open PRs/issues reviewed
+- First 100 updated open-PR search results were inspected. Relevant work includes #23, #137, #188, #282, #288, #304, #305 and the #266–#280 / #286–#301 chains. No PR was merged/closed and no branch was deleted.
+- Open issue search returned #281 (Candidate CV-assisted intake and CSV/Excel import). Its isolated-Preview acceptance gate remains blocked by shared Supabase.
+- PR #288 remains Draft; document persistence ambiguity handling is useful but full tests and E2E remain pending. Refund work #304/#305 remains default-off and must not be enabled on shared Preview.
+
+### Next actions
+1. Keep Preview tenant-backed APIs and the strict deploy audit fail-closed; do not deploy against the shared Supabase project.
+2. Obtain an already-available isolated Preview database without paid resource creation.
+3. Recover original applied Cashfree migration sources `20261125063529` and `20261125063811`; do not substitute later migrations.
+4. Replay source-only migrations and rollback in disposable PostgreSQL.
+5. Prove two-tenant auth/ownership, existing-password compatibility, encrypted private-document round-trip, backup/restore and rollback.
+6. Reconcile PR #288 and the open Worker/Data Migration/Billing chains selectively by exact diff.
+7. Run full repository tests, lint and Vite build in a complete checkout before stable Preview deployment.
+
+### Safety
+- Production Worker/database, DNS and Render untouched.
+- Shared Supabase received no writes; no migrations, RLS/grants or Storage changes.
+- No secret values read or changed; no payment/refund/provider request or customer data used.
+- No GitHub Actions reruns; no paid resources; new spend **$0**.
