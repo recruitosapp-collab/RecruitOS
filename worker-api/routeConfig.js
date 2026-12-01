@@ -130,7 +130,8 @@ const BILLING_READ_METHODS = Object.freeze({
 
 function billingReadMethods(path) {
   if (BILLING_READ_METHODS[path]) return BILLING_READ_METHODS[path];
-  return /^\/api\/billing\/invoices\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(path) ? ['GET'] : null;
+  if (/^\\/api\\/billing\\/invoices\\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\/refunds$/i.test(path)) return ['POST'];
+  return /^\\/api\\/billing\\/invoices\\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(path) ? ['GET'] : null;
 }
 
 function cashfreeMethods(path) {
