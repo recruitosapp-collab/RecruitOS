@@ -161,7 +161,7 @@ function makeSstPayload({ total = 1, unique = 1, characterCount = 1, flags = 0, 
   header.writeUInt16LE(characterCount, 8); header[10] = flags
   return Buffer.concat([header, Buffer.from(characters)])
 }
-function buildSstWorkbook(chunks, stringIndex = 0) {
+function buildSstWorkbook(chunks, stringIndex = 0, worksheetRecords = []) {
   const globalBof = bof(0x0005)
   const sstRecords = chunks.map((chunk, index) => record(index === 0 ? 0x00fc : 0x003c, chunk))
   const boundsPayload = Buffer.alloc(9)
@@ -173,7 +173,7 @@ function buildSstWorkbook(chunks, stringIndex = 0) {
   const globals = Buffer.concat([globalBof, boundsRecord, ...sstRecords, globalEof])
   const label = Buffer.alloc(10)
   label.writeUInt32LE(stringIndex, 6)
-  const sheet = Buffer.concat([bof(0x0010), record(0x00fd, label), record(0x000a, Buffer.alloc(0))])
+  const sheet = Buffer.concat([bof(0x0010), ...worksheetRecords, record(0x00fd, label), record(0x000a, Buffer.alloc(0))])
   return Buffer.concat([globals, sheet])
 }
 
@@ -214,4 +214,58 @@ test('rejects malformed SST continuation flags', () => {
 test('rejects LABELSST indexes outside the unique-string table', () => {
   const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 1))
   assert.throws(() => preflightBiff8Workbook(workbook), /LABELSST references a missing shared string/)
+})
+
+function dimensionRecord(firstRow, lastRow, firstColumn, lastColumn) {
+  const payload = Buffer.alloc(14)
+  payload.writeUInt32LE(firstRow, 0); payload.writeUInt32LE(lastRow, 4)
+  payload.writeUInt16LE(firstColumn, 8); payload.writeUInt16LE(lastColumn, 10)
+  return record(0x0200, payload)
+}
+function rowRecord(row, firstColumn, lastColumn) {
+  const payload = Buffer.alloc(16)
+  payload.writeUInt16LE(row, 0); payload.writeUInt16LE(firstColumn, 2); payload.writeUInt16LE(lastColumn, 4)
+  return record(0x0208, payload)
+}
+function numberRecord(row, column) {
+  const payload = Buffer.alloc(14)
+  payload.writeUInt16LE(row, 0); payload.writeUInt16LE(column, 2)
+  return record(0x0203, payload)
+}
+function mulRkRecord(row, firstColumn, lastColumn) {
+  const payload = Buffer.alloc(12)
+  payload.writeUInt16LE(row, 0); payload.writeUInt16LE(firstColumn, 2); payload.writeUInt16LE(lastColumn, 10)
+  return record(0x00bd, payload)
+}
+
+test('validates worksheet DIMENSION, ROW and cell coordinates within bounded ranges', () => {
+  const sheetRecords = [dimensionRecord(0, 3, 0, 4), rowRecord(0, 0, 4), numberRecord(1, 2)]
+  const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, sheetRecords))
+  assert.equal(preflightBiff8Workbook(workbook).sheetCount, 1)
+})
+
+test('rejects worksheet dimensions beyond the configured row and column caps', () => {
+  const tooManyRows = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [dimensionRecord(0, 5002, 0, 4)]))
+  assert.throws(() => preflightBiff8Workbook(tooManyRows), /DIMENSION exceeds/)
+  const tooManyColumns = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [dimensionRecord(0, 3, 0, 257)]))
+  assert.throws(() => preflightBiff8Workbook(tooManyColumns), /DIMENSION exceeds/)
+})
+
+test('rejects worksheet cell coordinates beyond the configured row and column caps', () => {
+  const tooManyRows = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [numberRecord(5001, 0)]))
+  assert.throws(() => preflightBiff8Workbook(tooManyRows), /cell coordinate exceeds/)
+  const tooManyColumns = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [numberRecord(0, 256)]))
+  assert.throws(() => preflightBiff8Workbook(tooManyColumns), /cell coordinate exceeds/)
+})
+
+test('rejects cell coordinates outside the worksheet DIMENSION', () => {
+  const outside = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [dimensionRecord(0, 1, 0, 1), numberRecord(0, 1)]))
+  assert.throws(() => preflightBiff8Workbook(outside), /cell lies outside its DIMENSION/)
+})
+
+test('rejects malformed ROW ranges and inconsistent MULRK column spans', () => {
+  const badRow = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [rowRecord(0, 4, 4)]))
+  assert.throws(() => preflightBiff8Workbook(badRow), /ROW range is invalid/)
+  const badMulRk = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [mulRkRecord(0, 0, 2)]))
+  assert.throws(() => preflightBiff8Workbook(badMulRk), /column span is inconsistent/)
 })
