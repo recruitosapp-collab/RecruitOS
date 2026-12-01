@@ -135,3 +135,15 @@ Different HTTPS origins are not sufficient proof of separate Supabase databases:
 - No project ID, URL or secret value is added to diagnostic responses; the audit report includes only the non-secret project reference needed for review.
 - This deliberately requires a standard Supabase project URL until a separately verifiable custom-domain-to-project identity source is implemented.
 - Source-only; no Worker deployment, binding update or database operation was performed.
+
+
+## Explicit Preview deployment classification — source-only (2026-12-01)
+
+The Worker no longer relies only on a `workers.dev` hostname to recognize Preview traffic.
+
+- Stable Preview Wrangler configuration sets the non-secret `RECRUITOS_DEPLOYMENT_ENVIRONMENT=preview` marker.
+- The Worker treats every request to that deployment as Preview, including requests arriving through a future custom domain.
+- Ephemeral branch Preview Workers retain the existing `*.recruitos-app.workers.dev` hostname detection when they do not inherit the stable Preview marker.
+- The read-only Cloudflare strict audit requires the stable Preview binding to exist as a plain-text value exactly equal to `preview`; missing, secret-typed or different values block deployment.
+- The runtime still requires distinct canonical Supabase project references before tenant-backed Preview APIs can proceed. The marker does not itself prove database isolation.
+- The current live stable Preview does not yet have this binding and still shares the Production Supabase project. No Worker setting or deployment was changed; this remains source-only.
