@@ -229,6 +229,21 @@ function projectCashfreePaymentEvidence(row) {
  * Worker billing parity. Expired trials are persisted through the tenant-locked
  * owner RPC so the settings snapshot and audit event commit atomically.
  */
+function persistedOwnerRefundEventMatches(event, { invoiceId, paymentReference, refundId, type, actorId, amountPaise, reason, approvalReference, providerRefundId, providerIdempotencyKey } = {}) {
+  return Boolean(event && event.event_type === type
+    && String(event.invoice_id || '').toLowerCase() === invoiceId
+    && event.payment_reference === paymentReference
+    && String(event.refund_id || '').toLowerCase() === refundId
+    && String(event.actor_id || '').toLowerCase() === String(actorId || '').toLowerCase()
+    && event.event_source === 'workspace_owner'
+    && event.currency === 'INR'
+    && Number(event.amount_paise) === amountPaise
+    && (reason === undefined || event.reason === reason)
+    && (approvalReference === undefined || event.approval_reference === approvalReference)
+    && (providerRefundId === undefined || event.provider_refund_id === providerRefundId)
+    && (providerIdempotencyKey === undefined || event.provider_idempotency_key === providerIdempotencyKey));
+}
+
 async function handleCashfreeRefundMutation(request, { invoiceId, actor, billingRegistry, provider }) {
   const parsed = await readJsonObject(request, MAX_ADJUSTMENT_BODY_BYTES);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
@@ -337,6 +352,10 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
           reason,
         },
       });
+      if (!persistedOwnerRefundEventMatches(result?.event, {
+        invoiceId, paymentReference: context.paymentReference, refundId,
+        type: 'refund_requested', actorId: actor.id, amountPaise, reason,
+      })) return json({ error: 'Refund request persistence could not be confirmed.', code: 'CASHFREE_REFUND_REQUEST_UNCONFIRMED' }, 503);
       return json({
         ok: true,
         action,
@@ -377,6 +396,10 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
           approvalReference,
         },
       });
+      if (!persistedOwnerRefundEventMatches(result?.event, {
+        invoiceId, paymentReference: context.paymentReference, refundId,
+        type: 'refund_approved', actorId: actor.id, amountPaise: requestedAmountPaise, approvalReference,
+      })) return json({ error: 'Independent refund approval persistence could not be confirmed.', code: 'CASHFREE_REFUND_APPROVAL_UNCONFIRMED' }, 503);
       return json({
         ok: true,
         action,
@@ -411,7 +434,7 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
     }
   } else {
     try {
-      await billingRegistry.appendRefundEvent({
+      const persisted = await billingRegistry.appendRefundEvent({
         invoiceId,
         paymentReference: context.paymentReference,
         event: {
@@ -425,6 +448,11 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
           providerIdempotencyKey,
         },
       });
+      if (!persistedOwnerRefundEventMatches(persisted?.event, {
+        invoiceId, paymentReference: context.paymentReference, refundId,
+        type: 'refund_submitted', actorId: actor.id, amountPaise: requestedAmountPaise,
+        providerRefundId: merchantRefundId, providerIdempotencyKey,
+      })) return json({ error: 'Refund submission persistence could not be confirmed.', code: 'CASHFREE_REFUND_SUBMISSION_UNCONFIRMED' }, 503);
     } catch {
       return json({ error: 'Refund submission could not be recorded safely. Retry after reloading the refund history.', code: 'CASHFREE_REFUND_SUBMISSION_UNAVAILABLE' }, 503);
     }
