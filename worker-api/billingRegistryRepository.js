@@ -23,7 +23,7 @@ const PAYMENT_COLUMNS = [
 ].join(',');
 const REFUND_EVENT_COLUMNS = [
   'id', 'tenant_id', 'invoice_id', 'payment_reference', 'refund_id', 'sequence_no',
-  'event_type', 'amount_paise', 'currency', 'idempotency_key', 'actor_id',
+  'event_type', 'amount_paise', 'currency', 'idempotency_key', 'actor_id', 'event_source',
   'reason', 'approval_reference', 'provider_refund_id', 'provider_idempotency_key',
   'tax_disposition', 'tax_review_reference', 'credit_note_reference', 'created_at',
 ].join(',');
