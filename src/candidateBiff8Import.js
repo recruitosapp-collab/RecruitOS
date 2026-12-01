@@ -2,7 +2,7 @@ const MAX_ROWS = 5_000
 const MAX_COLUMNS = 256
 const MAX_CELL_CHARS = 4_096
 const MAX_TOTAL_CHARS = 1_000_000
-const INVALID_CONTROLS = /[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/u
+const INVALID_CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
 
 function fail(message) {
   throw new Error('Legacy Excel candidate import rejected: ' + message + ' No rows were imported.')
@@ -52,6 +52,7 @@ export function normalizeCandidateBiff8Rows(preflightResult) {
   if (!Array.isArray(headerRow) || headerRow.length === 0 || headerRow.length > MAX_COLUMNS) fail('header column count is invalid')
   const headers = headerRow.map((value) => normalizeHeader(value, budget))
   const keys = headers.map(headerKey)
+  if (keys.some((key) => !key)) fail('column headings must contain letters or numbers')
   if (new Set(keys).size !== keys.length) fail('column headings must be unique after normalization')
 
   const records = []
