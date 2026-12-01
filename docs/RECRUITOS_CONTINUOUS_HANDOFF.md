@@ -318,7 +318,7 @@ PR: https://github.com/recruitosapp-collab/RecruitOS/pull/299 (Draft; keep unmer
 
 Branch: codex/cashfree-refund-evidence-read-20261201-r1  
 Parent: PR #299 head bbd686f57414677e79224112578f47ac83ba113e.  
-Status: source-only successor; keep Draft until local tests/build/lint and disposable PostgreSQL replay/rollback pass.
+PR: https://github.com/recruitosapp-collab/RecruitOS/pull/300 (Draft; GitHub currently reports mergeability=false, so do not merge). Status: source-only successor; keep Draft until local tests/build/lint and disposable PostgreSQL replay/rollback pass.
 
 ### Implemented
 
