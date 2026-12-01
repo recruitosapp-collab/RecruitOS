@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: billing-postgres-verification-${{ github.ref }}
+  group: billing-postgres-verification-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
             exit 1
           fi
           for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID; do
-            if [[ -n "${!name:-}" ]]; then
+            if [[ -n "\${!name:-}" ]]; then
               echo "::error::Unexpected hosted Supabase credential/configuration is present; refusing database verification."
               exit 1
             fi
@@ -48,11 +48,11 @@ jobs:
 
           path = Path("supabase/config.toml")
           source = path.read_text()
-          match = re.search(r"(?ms)^\\[db\\.seed\\]\\s*\\n(.*?)(?=^\\[|\\Z)", source)
+          match = re.search(r"(?ms)^\[db\.seed\]\s*\n(.*?)(?=^\[|\Z)", source)
           if not match:
               raise SystemExit("Could not locate [db.seed] in supabase/config.toml")
           section = match.group(1)
-          updated, count = re.subn(r"(?m)^enabled\\s*=\\s*true\\s*$", "enabled = false", section, count=1)
+          updated, count = re.subn(r"(?m)^enabled\s*=\s*true\s*$", "enabled = false", section, count=1)
           if count != 1:
               raise SystemExit("Expected exactly one enabled local seed setting")
           path.write_text(source[:match.start(1)] + updated + source[match.end(1):])
@@ -71,8 +71,8 @@ jobs:
 
           output = Path(sys.argv[1]).read_text(errors="replace")
           output = re.sub(
-              r"(?i)(service[\\s_-]*role[\\s_-]*key|anon[\\s_-]*key|jwt[\\s_-]*secret|password|access[\\s_-]*token)(\\s*[:=]\\s*|\\s+)[^\\s,;]+",
-              r"\\1\\2[redacted]",
+              r"(?i)(service[\s_-]*role[\s_-]*key|anon[\s_-]*key|jwt[\s_-]*secret|password|access[\s_-]*token)(\s*[:=]\s*|\s+)[^\s,;]+",
+              r"\1\2[redacted]",
               output,
           )
           print(output[-12000:])
