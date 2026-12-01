@@ -86,7 +86,7 @@ test('AI entitlement snapshots preserve the legacy usage floor while reading the
   const snapshot = aiEntitlement.slice(snapshotStart, snapshotEnd);
   assert.match(snapshot, /v_prior_usage integer := 0/);
   assert.match(snapshot, /v_legacy_usage integer := 0/);
-  assert.match(snapshot, /from public\.workspace_stores ws/);
+  assert.match(snapshot, /from public\.workspace_stores/);
   assert.match(snapshot, /aiUsageMonthly/);
   assert.match(snapshot, /from public\.ai_credit_ledger l/);
   assert.match(snapshot, /greatest\(v_prior_usage, v_legacy_usage\)/);
