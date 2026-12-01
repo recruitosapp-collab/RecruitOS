@@ -425,3 +425,26 @@ The preceding PR #300 adds a read-only Owner-authorized pending/conflict evidenc
 - Latest source-only checks do not constitute a green release: full suite remains red and build/lint have not run.
 
 The next AI Billing batch should reconcile signed Cashfree payment facts to the immutable invoice/payment registry only after the platform issuer identity, financial-year invoice-numbering policy and tenant bill-to requirements are explicitly configured. Do not invent legal invoice data. Voice/video recording and transcription consent/routes remain unimplemented.
+
+## 2026-12-01 — Cashfree subscription payment evidence read
+
+- Branch: `codex/cashfree-payment-evidence-read-20261201-r1`
+- Review PR: [#302](https://github.com/recruitosapp-collab/RecruitOS/pull/302) (Draft, not merged; based on PR #301 head).
+- Implementation commit: `784f4f4d0823ff06a8d31b58f64c6bbc78dd906b`.
+- Added an Owner-only, tenant-pinned, read-only projection for signed/applied Cashfree subscription payment events that are not exactly linked to the immutable invoice/payment registry.
+- Exact reconciliation requires a valid immutable 18% tax snapshot and matching Cashfree payment reference, merchant order reference, currency, paid amount and GST allocation. Missing links are surfaced as `unregistered`; mismatched records or invalid legacy tax snapshots are surfaced as `conflict`.
+- Public response omits merchant order IDs, Cashfree payment IDs, tenant/actor IDs, idempotency keys, raw webhook payloads and payload hashes.
+- Billing UI presents the queue as attention-only. It does not issue invoices, register payments, change subscription state or grant credits. Legal invoice numbering, issuer identity and tenant bill-to details remain prerequisites for any invoice issuance workflow.
+- Added migration `20261201130000_recruitos_cashfree_payment_evidence_read.sql`, repository/route/route-config/UI tests and `docs/RecruitOS-Cashfree-Payment-Reconciliation.md`.
+- Focused source-contract checks: 8/8 passed in the GitHub orchestration session. These are static/source checks only; no Node test runner, PostgreSQL replay, Vite build or oxlint was executed in this run.
+- No GitHub Actions workflow was triggered. No Preview request or deployment was made. The billing-read route flag remains default-off and the route is reserved while disabled.
+- No SQL migration was applied, no payment/refund/provider request was made, and no Production/Preview database, Worker, DNS, secret or paid resource was changed.
+
+### Next AI Billing & Release actions
+
+1. Run the new focused Node tests and full test suite in an actual repository checkout; investigate the previously observed 35 unrelated Data Migration/Platform Foundation/Team/Public API failures without changing those workstreams' ownership.
+2. Replay the chronological billing migration chain in disposable PostgreSQL, including the tax snapshot and payment-evidence read migrations; verify Owner revocation, grants, exact-match filtering, pagination and two-tenant isolation.
+3. Reconcile Cashfree payment evidence with immutable invoice/payment records only after platform issuer identity, approved financial-year numbering and complete tenant bill-to data are available. Do not infer invoice numbers or auto-issue invoices.
+4. Continue sandbox refund initiation/status reconciliation and AI voice/video interview consent/retention after the billing validation gates.
+5. Keep Worker billing/Cashfree flags default-off until isolated Preview Supabase and tenant isolation are genuinely proven.
+
