@@ -289,7 +289,11 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
 
   let context;
   try {
-    context = await billingRegistry.prepareCashfreeRefundContext({ actorId: actor.id, invoiceId });
+    context = await billingRegistry.prepareCashfreeRefundContext({
+      actorId: actor.id,
+      invoiceId,
+      requestedAmountPaise: action === 'request' ? amountPaise : null,
+    });
   } catch (error) {
     const status = Number(error?.status) === 403 ? 403 : Number(error?.status) === 409 ? 409 : 503;
     return json({
@@ -301,6 +305,9 @@ async function handleCashfreeRefundMutation(request, { invoiceId, actor, billing
     return json({ error: 'A single, exactly reconciled Cashfree payment is required before a refund can be requested.', code: 'CASHFREE_REFUND_PAYMENT_NOT_RECONCILED' }, 409);
   }
   if (context.eligible !== true) {
+    if (context.reason === 'refund_amount_exceeds_payment') {
+      return json({ error: 'Refund request exceeds the verified payment amount.' }, 400);
+    }
     return json({ error: 'This payment is outside the provider refund window or is not eligible.', code: 'CASHFREE_REFUND_NOT_ELIGIBLE' }, 409);
   }
   if (context.invoiceId !== invoiceId
