@@ -1,14 +1,14 @@
 # RecruitOS Continuous Execution Handoff
 
-Last verified: 2026-12-01 15:22 IST (Asia/Kolkata)
+Last verified: 2026-12-02 03:23 IST (Asia/Kolkata)
 Scope: RecruitOS only
 Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
 PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
-PR head at start of automation run 11: `c53e10dbb6ea49d5e71557f1cdc7149a7ff175dc`
-Latest Candidate Intake code/test commit before this handoff refresh: `f0871f7e9c5015e59d070afa37beb3fe45808893`
-Current Candidate Intake branch head before this handoff refresh: `c53e10dbb6ea49d5e71557f1cdc7149a7ff175dc`
+PR head at start of automation run 13: `962d318b15096bb0fde0bce6c5b09ee051d6532d`
+Latest Candidate Intake parser commit before this handoff refresh: `67c703c2cb42b6b2b4b3ec0b14a8b3535f406828`; latest Candidate Intake regression commit: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`
+Current Candidate Intake branch head before this handoff refresh: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`
 
 ## Verified state
 
@@ -650,3 +650,28 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Then run full `npm test`, resolve failures only with schema/contract evidence, and run Vite build plus oxlint if the full suite passes.
 3. Run the complete Document Saving route/route-config tests on PR #288.
 4. Keep PR #282 and #288 Draft until current-head test/build/lint and isolated Preview tenant/privacy gates pass. Issue #281 remains open.
+
+
+## Automation run 13 — early rejection of multi-sheet BIFF8 candidate workbooks (2026-12-02 03:23 IST)
+
+- Re-inspected Issue #281, PRs #282/#285/#288/#297/#298 and the durable handoff. Issue #281 remains open. PR #282 is open/Draft/mergeable at the start of this run, branch `codex/candidate-intake-cv-bulk-281`, head `962d318b15096bb0fde0bce6c5b09ee051d6532d`. PR #288 and the other tracked PRs remain open/Draft. No merge or branch deletion.
+- Inspected the actual current branch source for `src/candidateBiff8Preflight.js`, `src/candidateBiff8Import.js`, `src/candidateBulkImport.js`, `src/CandidateIntake.jsx`, `src/candidateIntakePersistence.js`, Candidate Intake tests and `package.json`. The branch does contain a CFB/BIFF8 `.xls` parser and a review-preview adapter; however, the code is **not release-accepted** because current-head integration/security tests, full test/build/lint and isolated Preview tenant acceptance remain outstanding. Do not describe legacy `.xls` as production-supported yet.
+- Source audit found the candidate-only one-worksheet rejection happened after `parseBiff8Stream` had parsed all worksheet substreams and run SST/worksheet validation. Candidate import accepts exactly one sheet, so a multi-sheet upload could cause unnecessary validation work for sheets that will always be rejected.
+- Changed `parseBiff8Stream(stream, options)` to accept a private `singleWorksheetOnly` flag. The `includeRows: true` candidate path sets it and rejects immediately on the second worksheet BOF, before validating/materializing later worksheet records. Metadata-only preflight retains the existing multi-sheet inspection behavior.
+- Added a regression workbook with two BOUNDSHEET entries and a second worksheet containing an intentionally over-limit DIMENSION. The candidate path must reject with the single-worksheet error before the later dimension error is reached.
+- Exact commits:
+  - Parser implementation: `67c703c2cb42b6b2b4b3ec0b14a8b3535f406828`.
+  - Regression test: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`.
+  - Security review documentation: `2886e19d61f801905352012f0a235097dd0bdfa2`.
+- Actual tests run: none. The container has no RecruitOS checkout/dependency tree. Re-attempted `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git refs/heads/codex/candidate-intake-cv-bulk-281`; it failed with `Could not resolve host: github.com`. GitHub source-contract checks confirmed the option is passed only for `includeRows: true`, the second-sheet guard occurs before increment/record parsing, and the new test asserts the early error. These source assertions are not Node tests. No test pass is claimed.
+- Current PR #282 head after code/test commits: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`. Its combined status and PR-triggered workflow runs are empty. No Actions rerun was triggered; commits use `[skip ci]` to conserve quota.
+- PR #282 remains open/Draft. Issue #281 remains open. The existing Candidate Intake contract remains unchanged: preview does not persist; final import requires explicit confirmation; duplicate detection, active workspace recruiter/vendor resolution, private CV linking and all-or-nothing batch failure reporting remain on the existing path.
+- The latest source review still does not prove isolated tenant boundaries: Preview and Production share Supabase and no isolated Preview DB is proven. No write-capable E2E was run.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+
+## Next highest-priority actions
+
+1. When a local checkout becomes available, run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` against the exact latest PR #282 head. Include the new early multi-sheet rejection, CFB minor-version, FAT/directory overlap, positive LibreOffice fixture, malformed CFB/BIFF, duplicate mapping, ownership, duplicate and batch-failure tests.
+2. Run full `npm test`; resolve failures only with verified schema/contract evidence. Then run Vite build and oxlint.
+3. Verify explicit confirmation, private-CV linking/retry, active recruiter/vendor ownership, duplicate detection and partial-failure behavior on the exact head. Do not claim tenant isolation while Preview and Production share Supabase.
+4. Keep PR #282 Draft until every parser, integration, test, build, lint, privacy, tenant and isolated Preview database gate passes. Then continue the exact-head Document Saving route tests on PR #288.
