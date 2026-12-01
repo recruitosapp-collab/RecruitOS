@@ -35,7 +35,7 @@ function normalizeSubscriptionTaxSnapshot(value) {
     || !Number.isSafeInteger(gstAmountPaise) || gstAmountPaise < 0
     || gstRateBasisPoints !== 1800
     || !Number.isSafeInteger(amountPaise) || amountPaise !== subtotalPaise + gstAmountPaise
-    || gstAmountPaise !== Math.round((subtotalPaise / 100) * 0.18) * 100
+    || gstAmountPaise !== Math.floor((subtotalPaise * 18 + 5000) / 10000) * 100
     || amountPaise > 1_000_000_000) {
     throw new Error('Cashfree subscription tax snapshot is invalid.');
   }
