@@ -6,9 +6,9 @@ Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
 PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
-PR head at start of this run: `ccb2710bd39f08756e5b0979db7991d6553c8079`
-Latest implementation commit before this handoff refresh: `a94675275f9a6c4637cd86a3d2f1ce6af8fa85b9`
-Current branch head before this handoff refresh: `7424281f36b15e39cc0dc1781edb889c96060ff1`
+PR head at start of automation run 11: `c53e10dbb6ea49d5e71557f1cdc7149a7ff175dc`
+Latest Candidate Intake code/test commit before this handoff refresh: `f0871f7e9c5015e59d070afa37beb3fe45808893`
+Current Candidate Intake branch head before this handoff refresh: `c53e10dbb6ea49d5e71557f1cdc7149a7ff175dc`
 
 ## Verified state
 
