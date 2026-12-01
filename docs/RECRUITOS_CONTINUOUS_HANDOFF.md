@@ -556,3 +556,13 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED` remains false in `wrangler.jsonc`. No SQL migration was applied, no Cashfree/Gemini request or payment/refund was made, and no Production/shared-Preview data, secrets, DNS or paid resource was changed.
 - Remaining release gates: execute the new Node tests and full suite/build/lint in a real checkout; replay/rollback the full billing/refund migration chain in disposable PostgreSQL; test concurrent dual-Owner transitions, cumulative refund balance and cross-tenant identity ambiguity; prove separate Preview Supabase and tenant isolation before any write-capable Preview test or route enablement.
 - User-only prerequisite: Finance must document the internal approval-reference policy and confirm the two-Owner operating procedure. The UI accepts a reference but does not verify an external approval system.
+
+
+### PR #305 implementation references and source inspection
+
+- Helper commit: `473ad779ce934865fab9f9a19a5193b4a500fe77`.
+- Billing UI commit: `1d43c1d3ff9bdfa0ee22d51374c8f071740d6ada`; follow-up readiness guard: `bc8aa402f4e507e8ea32383890126ed260775afe`.
+- Worker refund projection/readiness commit: `55f6c4053cea2c23f9801b5fe6ac08c9b839e2fb`.
+- Helper tests: `97c78675be251067bffb1838781d2320f915a6d5`; projection/readiness tests: `281d34962f2c29222be1265a5f61de69e915bd73`.
+- Handoff update before commit references: `a48cdac57c78a5171ccb233df42f59e111d12f3b`; refund runbook update: `da322c774b56e394de0c12a462a34ccef6c29e80`.
+- 12/12 read-back source-contract assertions passed for decimal paise parsing, workflow conflict handling, stable retry ID, all three actions, sandbox/route readiness, complete history and single-payment gates, projection privacy, default-off Worker flag, tests and documentation. This is GitHub source inspection only, not execution of the Node tests or a syntax/build tool.
