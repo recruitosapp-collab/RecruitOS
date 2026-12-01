@@ -459,3 +459,24 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - The separate CV-assisted path still uses `persistCandidateWithPrivateCv` and the existing private document writer. On an ambiguous CV attachment failure it keeps the candidate visible and requires an explicit attachment retry; it does not move the original CV into a public URL. No CV upload or database write was performed during this source audit.
 - Existing `server/candidateIntake.test.js` covers duplicate checks, active recruiter/vendor matching, candidate persistence failure and private-CV attachment partial failure. The new BIFF8-specific preview duplicate test additionally confirms the binary import path uses the same duplicate validator. These are source/test coverage observations, not a tenant-isolation E2E result.
 - No changes to ownership or persistence semantics were needed. Isolated Preview database proof remains absent, so no write-capable E2E was attempted.
+
+
+## Candidate Intake BIFF8 ownership and partial-failure regression batch — 2026-12-01 12:17 IST
+
+- Re-inspected repository metadata, Issue #281, PRs #282/#285/#288, the current Candidate Intake branch, and this durable handoff before changing code. PR #282 was open, Draft, mergeable, head `ccb2710bd39f08756e5b0979db7991d6553c8079`; Issue #281 remained open. PR #285 and PR #288 were also open/Draft.
+- Added BIFF8 review-preview regression coverage in `server/candidateBiff8Unsupported.test.js` (commit `a94675275f9a6c4637cd86a3d2f1ce6af8fa85b9`):
+  - Uses the actual positive BIFF8 fixture parse result and then the existing review-preview builder to verify active workspace recruiter/vendor resolution and rejection of inactive assignments. The fixture itself contains four candidate columns; the test adds assignment columns to the parsed in-memory rows for this downstream ownership-boundary test, so it does not claim the binary fixture encodes recruiter/vendor values.
+  - Verifies an edited BIFF8 preview row cannot bypass in-upload email/phone duplicate detection.
+  - Verifies separate existing email and phone matches remain an ambiguous duplicate and are not merged.
+  - Verifies a failed batch persistence attempt reports zero imported, both preview candidates failed, and the previous workspace candidate array is retained.
+- Existing `server/candidateIntake.test.js` continues to cover the separate CV-assisted private-document path, candidate persistence failure, and ambiguous private-CV attachment failure. Source audit in the prior handoff confirms the UI asks for explicit confirmation before bulk persistence. These are source/unit-test observations, not isolated tenant E2E proof.
+- Tests added in this commit were **not executed**: the current environment has no RecruitOS checkout/dependency tree, and container DNS lookup for github.com returned no address. No GitHub Actions workflow was triggered; the commit message includes `[skip ci]` to conserve quota. No test pass is claimed for the four new cases.
+- Current full-suite evidence remains the previous post-fixture-fix CI result: 954 tests, 952 passed, 2 failed. The unrelated failures remain the duplicate migration prefix `20261130100000` and billing read entitlement expected 3/actual 0. Vite build and oxlint were skipped after npm test failed. No new workflow runs or combined statuses were returned for the inspected PR head `ccb2710bd39f08756e5b0979db7991d6553c8079`.
+- No parser dependency was installed. The in-repository bounded BIFF8 parser remains the chosen path after the TabularJS direct-use NO-GO source review. PR #282's body records the parser/preview integration, but it is still not release-accepted.
+- No shared Supabase writes, write-capable E2E, migration edits/apply, Preview/Production deployment, secrets, paid resources, Render changes, blind merge or branch deletion. PR #282 remains Draft; Issue #281 remains open.
+
+## Next highest-priority task
+
+1. When a local checkout is available, run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` on the exact current PR head, including the four new BIFF8 ownership/duplicate/partial-failure cases.
+2. Verify the exact current-head private-CV retry and explicit-confirmation path tests, then run the full `npm test`, Vite build and oxlint. Do not change the unrelated migration timestamp or billing entitlement contract without owner/schema evidence.
+3. Keep PR #282 Draft until all parser/import, privacy, duplicate, private-CV, ownership, tenant, partial-failure, full test/build/lint and isolated Preview database/security gates pass. Continue the independent document-save mocked route verification after this P0 batch.
