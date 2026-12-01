@@ -300,3 +300,44 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - No Cloudflare account connector was available in this execution, so the last recorded version 13/deployment metadata is historical, not freshly verified. No HTTP smoke test or deployment was performed.
 - Supabase remains ACTIVE_HEALTHY with 11 applied ledger entries and zero development branches. Preview/Production still share the same project. The two historical Cashfree source migrations remain unresolved.
 - No Production or shared Supabase writes/migrations; no RLS/grant changes; no Worker/binding/secret/DNS/Render changes; no payment/webhook activity; no paid resources. New spend: **$0**.
+
+
+## Private Storage security postflight extension — 2026-12-01 08:56 IST
+
+### Branch checkpoint
+- Canonical working branch remains codex/recruitos-clean-consolidation-20261129 at cd1b014badfa050fdf91e8ed2acec613d41e069b. It was not modified.
+- The prior Foundation review branch head was 9bbf862c2a8376b296d95825da678373c7799494, 15 commits ahead and 0 behind canonical.
+- This independently reviewable increment is on codex/platform-foundation-storage-security-postflight-20261201, created from that exact Foundation review head. No PR was opened to avoid another PR-triggered Actions run and the observed production/previews branch-deployment path.
+- The open PR search returned the latest 100 PRs. Relevant current items include #288 document storage readiness, #282 Candidate Intake (Issue #281), #284 Billing Preview, #285 reporting, #295–#296 AI, #297–#298 demo fixes, #299–#301 Cashfree billing/refund work, and #289–#294 Platform Admin/Billing registry work. No PRs were merged or closed and no branches were deleted. The current open issue search returned #281 only.
+
+### New read-only Storage audit
+- Extended scripts/platform-foundation-postflight.sql with Storage table and bucket audit rows.
+- The query now reports RLS, FORCE RLS, complete policy metadata (command, roles, USING and WITH CHECK), and SELECT/INSERT/UPDATE/DELETE table grants for storage.buckets and storage.objects.
+- It reports only Storage bucket configuration metadata: public/private flag, size limit and allowed MIME types.
+- It does not select storage.objects rows, object names, metadata or file content.
+- Role audit now includes Storage schema CREATE/USAGE privileges.
+- Updated server/platformFoundationPostflightSql.test.js to assert the read-only query shape, Storage policy/grant coverage, and no direct read/join of storage.objects.
+- Updated docs/RECRUITOS_PLATFORM_DATABASE_POSTFLIGHT.md with the actual Storage snapshot and its security interpretation.
+
+### Fresh RecruitOS Supabase evidence — read-only
+- Project smabksaqfsnycavanyyv is ACTIVE_HEALTHY in ap-south-1. Applied migrations remain 11; Supabase development branches remain 0.
+- Storage bucket recruitos-private-documents is private (public=false), has a 15,728,640-byte (15 MiB) limit, and allows application/octet-stream only.
+- storage.buckets and storage.objects both have RLS enabled, FORCE RLS disabled, and zero policies.
+- Catalog privilege checks show anon and authenticated have SELECT/INSERT/UPDATE/DELETE table grants on both Storage tables. service_role also has those grants and BYPASSRLS=true. With RLS enabled and no policies, the browser roles have no row-level policy permitting access; grants must not be mistaken for usable access. The Worker service role bypasses RLS, so authenticated actor, tenant, document ownership and object-key authorization must be enforced in the Worker before each operation.
+- anon, authenticated and service_role have USAGE but not CREATE on the storage schema.
+- The SQL query read only the storage.buckets configuration row and PostgreSQL catalogs; it did not read storage.objects rows or any file/object data.
+- A private bucket and a 15 MiB limit do not independently prove encryption-before-upload, authorization-before-decryption, tenant path isolation, or encrypted restore. Those remain E2E gates.
+
+### Validation and limitations
+- The expanded postflight SQL was executed as a read-only SELECT against the shared RecruitOS project and returned the expected Storage table/policy/grant and private-bucket metadata rows.
+- The repository checkout and node_modules are not present in this execution environment. The updated Node test has not yet been run against a complete local checkout. Do not claim a full test run.
+- No Cloudflare account connector for the RecruitOS account was available in this run. Stable Preview version 13 and its previous deployment ID remain historical handoff evidence only; no live Worker version or HTTP health was freshly verified.
+- No SQL/DDL/DML, migration, grant, RLS, Storage policy, bucket setting or object change was made. No Worker, binding, secret, DNS or Render change was made. No Actions rerun, payment, webhook or paid resource was used. New spend: $0.
+
+### Next actions
+1. Run node --test server/platformFoundationPostflightSql.test.js from a complete RecruitOS checkout; then run the full postflight query on a genuinely isolated Preview database when one already exists.
+2. Review PR #288's full document persistence diff and prove authorization-before-decryption, tenant-scoped object keys, and rollback behavior with isolated tests before considering integration.
+3. Continue recovering the original SQL bodies for applied Cashfree ledger versions 20261125063529 and 20261125063811; do not fabricate replacements.
+4. Obtain an already-available isolated Preview database without paid resource creation. The current Supabase project has zero development branches and is shared with Production.
+5. Prove two-tenant isolation, private document encryption/decryption, backup/restore and rollback before enabling database-backed Preview routes.
+6. Keep Production Worker, shared database, DNS and Render unchanged.
