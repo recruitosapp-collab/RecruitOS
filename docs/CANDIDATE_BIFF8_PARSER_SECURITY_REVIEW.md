@@ -130,3 +130,14 @@ The BIFF preflight now also applies worksheet structure limits:
 - Ensures recognized cell and ROW ranges fall within DIMENSION when present.
 
 The focused preflight test file now has 25 cases. The exact copied source/test snapshot and regenerated fixture were executed in a temporary Node ESM harness: 25/25 passed. This is not the full repository test suite and does not yet decode cell values or enable .xls import.
+
+
+## Bounded shared-string decoding — 2026-12-01
+
+The preflight now decodes BIFF8 SST strings after validating the SST structure:
+- Compressed 8-bit and UTF-16LE character data.
+- Character continuation across CONTINUE records, including compressed-to-wide transitions.
+- Bounded rich-text run and extension data are skipped after validation; formatting is not returned.
+- Decoded strings are omitted from the default preflight result. Callers must explicitly pass `{ includeSharedStrings: true }` to receive the `sharedStrings` array, avoiding accidental PII propagation in routine validation/logging paths.
+
+The positive fixture test confirms the two synthetic candidate rows' names and email strings are present in the decoded SST. This is still not a cell-value/row decoder: LABELSST-to-cell mapping, NUMBER/RK values, header mapping, exactly two candidate preview rows and Candidate Intake integration remain pending. Binary .xls remains unsupported.
