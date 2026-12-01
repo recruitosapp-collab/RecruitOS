@@ -26,7 +26,7 @@ jobs:
       - name: Install pinned Supabase CLI
         uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
         with:
-          version: 2.84.2
+          version: 3.4.0
 
       - name: Refuse linked projects and disable local seed
         shell: bash
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/recruitos-supabase-start.log"
-          if ! supabase start --exclude studio,edge-runtime,logflare,vector,supavisor,imgproxy,kong,mailpit,realtime,postgrest,postgres-meta >"$log" 2>&1; then
+          if ! supabase start --exclude studio,functions,analytics,pooler,realtime,mail,rest >"$log" 2>&1; then
             python3 - "$log" <<'PY'
           from pathlib import Path
           import re
