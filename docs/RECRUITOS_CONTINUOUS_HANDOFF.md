@@ -675,3 +675,12 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Added a catalog-backed source-contract check against `pg_get_functiondef(recruitos_reconcile_cashfree_refund_webhook)`: exact registered payment/order and merchant refund identity joins must be present; ambiguous matches must be rejected; the raw-payload SHA-256 replay key must be present.
 - Added a focused regression test for the unique constraints, partial indexes and webhook identity/replay source contract. These are release assertions only; no runtime migration or webhook behavior changed.
 - Source-contract checks in this run passed for the expected unique constraints, partial indexes, webhook identity/replay markers and read-only/no-DML form. The exact focused Node test file will be rerun after this commit; no PostgreSQL execution is claimed.
+
+
+### Focused verifier test after idempotency/replay assertions — 2026-12-02
+
+- Re-fetched the exact committed workflow, SQL assertion and Node test source after the idempotency/replay expansion; copied those snapshots into the same isolated temporary harness.
+- `node --check worker-api/billingPostgresVerificationWorkflow.test.js`: passed.
+- `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **9/9 passed**.
+- The added test verifies the four tenant-scoped unique constraints, two provider refund/idempotency partial unique indexes and webhook order/payment/merchant-refund identity plus payload-hash replay source contract.
+- This is a focused Node test against exact fetched source snapshots. It is not the full RecruitOS test suite and does not execute the SQL against PostgreSQL.
