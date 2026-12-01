@@ -308,3 +308,18 @@ test('PUT cannot reclassify a Candidate CV even for the workspace owner', async 
   assert.deepEqual(h.writes, []);
   assert.equal(h.data.documents[0].type, 'Candidate CV');
 });
+
+
+test('PUT rejects duplicate document IDs before private uploads or metadata writes', async () => {
+  const h = harness({ docs: [{ id: 'existing-agreement', title: 'Existing', type: 'Client Agreement' }] });
+  const duplicate = { id: 'new-agreement', title: 'New agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' };
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [duplicate, { ...duplicate, title: 'Conflicting duplicate' }],
+  }), h);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'Document list contains duplicate IDs.');
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data.documents, [{ id: 'existing-agreement', title: 'Existing', type: 'Client Agreement' }]);
+});
