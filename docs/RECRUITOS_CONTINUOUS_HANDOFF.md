@@ -340,3 +340,19 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Implement bounded worksheet cell-value decoding for supported BIFF8 records: LABELSST references into the opt-in sharedStrings array, NUMBER, RK, BOOLERR and blank cells; validate record lengths/coordinates and reject unsupported value records.
 2. Build row/column maps only after worksheet bounds pass. Verify the positive workbook yields exactly two candidate rows with the four expected headers/fields; ensure malformed references or unsupported records fail before preview staging.
 3. Integrate with Candidate Intake's explicit review/confirmation pipeline only after exact row preview tests pass. Preserve duplicate detection, private CV linking, recruiter/vendor ownership, tenant boundaries and partial-failure reporting. Keep .xls disabled until full acceptance and CI/build/lint gates pass.
+
+
+## BIFF8 bounded cell-value preview — 2026-12-01 06:23 IST
+
+- Added opt-in `decodeWorksheetRows` to `src/candidateBiff8Preflight.js`. It runs only when `preflightBiff8Workbook(bytes, { includeRows: true })` is requested; default preflight output contains neither candidate strings nor rows.
+- Supported records: LABELSST (validated SST lookup), NUMBER (finite IEEE double), RK (integer/IEEE with /100 flag), MULRK (bounded contiguous RK cells), BOOLERR (boolean; Excel error cells rejected), BLANK and MULBLANK. FORMULA, inline LABEL and RSTRING records are rejected during row decoding. Duplicate coordinates fail; sparse worksheet row indexes are preserved.
+- The real LibreOffice positive fixture now decodes to exactly three rows: header `Name, Email, Phone, Role`, then the two expected synthetic candidates with their emails, numeric phone cells and roles. This remains parser-only preview output, not Candidate Intake staging/import.
+- Latest decoder source correction commit: `aea5afa138759ffa5ad1f5ec7991f6252c7f7f6d`. Latest decoder test correction commit: `d5c877d6ef5c5bc4223638d3c0bee76c36456a27`.
+- The focused preflight suite now contains **35 tests**; **35/35 passed** in the temporary Node ESM harness using the current source/test snapshots and regenerated fixtures. Combined focused harness: **57/57 passed** across preflight (35), fixture integrity (3), finance validation (9), interview selector (4), and SST helper smoke (6). The full repository test command, Vite build and oxlint remain unverified.
+- Candidate Intake still does not call this decoder, stage candidates or create the explicit review/confirmation preview. Private CV linking, duplicate detection, recruiter/vendor ownership, tenant isolation and partial-failure import acceptance are not yet verified for .xls. Keep .xls unsupported and PR #282 Draft.
+
+## Next task
+
+1. Add header mapping and candidate row normalization on top of the opt-in worksheet rows, with strict required-column mapping, blank-row handling, phone/email normalization and bounded row/cell strings.
+2. Compare the normalized preview to the existing CSV/XLSX review pipeline without saving or staging anything. Confirm exactly two candidate preview rows from the fixture.
+3. Only after the preview contract matches, integrate .xls into the explicit review/confirmation flow and preserve private CV linking, duplicate detection, recruiter/vendor ownership, tenant boundaries and partial-failure reporting. Keep .xls disabled until all acceptance checks and full repository CI/build/lint pass.
