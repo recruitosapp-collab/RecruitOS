@@ -443,3 +443,10 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Keep Candidate Intake as the P0 focus. Confirm all current-head parser/import acceptance tests remain green; add/execute any missing recruiter/vendor ownership, duplicate, private-CV-linking and partial-failure tests specifically against the BIFF8 preview path.
 2. Do not fix the migration timestamp collision by renaming either migration until migration-history/owner review; do not change billing entitlement semantics to satisfy the unrelated expected-3/actual-0 test without its contract owner.
 3. Obtain a green full test suite, then run Vite build and oxlint. Keep PR #282 Draft until the complete acceptance checklist and isolated Preview DB/security gates are satisfied.
+
+## BIFF8 review-preview duplicate regression — 2026-12-01
+
+- Added `server/candidateBiff8Unsupported.test.js` coverage in commit `f0871f7e9c5015e59d070afa37beb3fe45808893`: the positive BIFF8 fixture is parsed to the existing review-preview contract, an existing-candidate email/phone match is flagged without merging or overwriting the preview row, and a distinct candidate remains clean.
+- Executed an isolated V8 harness against the exact committed `src/candidateBiff8Import.js` and `src/candidateBulkImport.js` source snapshots. Five checks passed: two normalized preview rows; existing duplicate flagged; duplicate candidate not merged; distinct candidate has no errors; in-upload duplicate flagged. This is helper-level runtime verification, not `node --test` and not a write/persistence test.
+- Current-head CI already confirmed all Candidate Intake tests pass on the preceding head (954 total / 952 pass / 2 unrelated fail); the new duplicate regression was added with `[skip ci]` to conserve Actions quota and has not yet run under the repository test runner.
+- Latest durable handoff update follows this commit. PR #282 remains Draft; full npm test is still blocked by the separate migration-prefix collision and billing entitlement expectation. Build/lint and private-CV/ownership/tenant/partial-failure acceptance remain pending.
