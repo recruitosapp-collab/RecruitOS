@@ -280,3 +280,22 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - Ran `node --test /tmp/recruitos-core-tests/server/sstHarness.test.js`: **6/6 passed** (valid SST/LABELSST, compressed-to-wide continuation, inconsistent counts, truncated continuation, invalid continuation flags and out-of-range SST index).
 - Re-ran all isolated helper batches together with `node --test /tmp/recruitos-core-tests/server/requirementStages.test.js /tmp/recruitos-core-tests/server/financeValidation.test.js /tmp/recruitos-core-tests/server/sstHarness.test.js`: **19/19 passed** (9 finance, 4 interview selector, 6 SST helper tests).
 - Important limitation: the full CFB/BIFF preflight module and its 20-case repository test file were not executed as an integrated suite. The SST harness validates the copied helper logic only; it does not validate the CFB parser, existing LibreOffice positive fixture, or complete test-file wiring. Full `npm test`, Vite build and oxlint remain unexecuted.
+
+
+## Candidate Intake fixture and full-CI failure follow-up — 2026-12-01 06:23 IST
+
+- Latest inspected PR #282 head before this fixture repair was `b51a5c4abe9a10b39294d12be1689aa23e19b6d3`. RecruitOS CI run #826 and Quality checks run #1425 both executed `npm ci` successfully, then `npm test` failed: **900 passed / 906 total / 6 failed**. Build and lint were skipped after the test step failed.
+- Three Candidate Intake test files failed at module import with `Error: invalid bit length repeat` because the prior compressed fixture payloads were corrupt. A fourth Candidate Intake assertion expected `/duplicate column headings/` while the actual parser message was `CSV headers must be unique.`.
+- Regenerated all three CFB/BIFF fixtures from a fresh LibreOffice 25.2.3.2 “MS Excel 97” export of a two-row synthetic Candidates CSV. Reopened the XLS with LibreOffice and round-tripped to XLSX; openpyxl independently read back the exact two candidate rows.
+- New positive fixture metadata: 5,632-byte CFB file; 2,031-byte Workbook stream at offset 2,048; 108 BIFF records; two EOF records. New SHA-256: `ee8218f4d3b77967f7a978ef56ab4f9030cf1f663f235077a77ffd8ee39c0838`.
+- New malformed fixture hashes: CFB MiniFAT self-loop `fb6659efa53f34e14d4e87670a9cc6e55badef07421de7998ea0d0777ebc8e75`; BIFF BOF-length overflow `f1026f7fbe4e3e264732b26c155215f6657b3c8b9524a3cd4344cb0ce41be962`.
+- Candidate Intake fixture repair commits: `1e09552a3bfae30f3d18ccb49019754d65f563cc` (compressed fixtures), `6ced80b87a5c25cb3618c992648b1a41fbb49ad1` (integrity hashes/length), `e26a3ecaf1ff6e8618562d8350146ad264f07111` (preflight expectations), `c80cb9c88f2cbe06a8a09bfbf6c70daa94b37c84` (duplicate-heading assertion), `78ca1701ec32bd95204a26f10c80e65ab137e62b` (fixture provenance docs).
+- Local focused test actually run against the regenerated fixture module and integrity test snapshot: **3/3 passed**. The six SST helper tests and 19/19 combined finance/interview/SST helper tests from the prior isolated harness also passed. The full 20-case CFB/BIFF/SST preflight test file has not yet been executed as an integrated suite.
+- The other two failures from the old full-suite run were unrelated to Candidate Intake: duplicate Supabase migration version prefix `20261130100000` (two migration files share it; do not rename without confirming migration-history state) and `worker-api/billingReadRoutes.test.js` expected 3 credits but received 0. No migration or billing code was changed in this batch.
+- The fixture/assertion corrections are committed after the failing CI head. **No post-fix full CI run has been triggered**; the latest branch head still needs focused/full verification. Build and lint remain unverified.
+
+## Next task
+
+1. Run the exact 20-case CFB/BIFF/SST preflight test file against the regenerated positive/malformed fixtures. Confirm the positive LibreOffice workbook passes the strict CFB and SST validator and both malformed files reject.
+2. Fix only Candidate Intake regressions found by that run; keep the duplicate migration-prefix and billing-read failures separate until their migration/billing owners and current DB history are understood.
+3. Add worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count bounds, then bounded BIFF8 value decoding and exactly two candidate preview rows. Keep binary .xls unsupported until every acceptance gate passes.
