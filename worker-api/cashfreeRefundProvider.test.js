@@ -86,3 +86,49 @@ test('Cashfree refund requires explicit sandbox mode and valid UUID idempotency'
   }), (error) => error.code === 'INVALID_CASHFREE_REFUND');
   assert.equal(called, false);
 });
+
+
+test('Cashfree Get Refund uses the fixed sandbox path and validates the exact refund snapshot', async () => {
+  let captured;
+  const client = provider(async (url, init) => {
+    captured = { url, init };
+    return response({
+      cf_payment_id: paymentReference,
+      cf_refund_id: '987654321',
+      order_id: orderId,
+      refund_id: refundId,
+      entity: 'refund',
+      refund_amount: 50,
+      refund_currency: 'INR',
+      refund_type: 'MERCHANT_INITIATED',
+      refund_status: 'SUCCESS',
+    });
+  });
+  const result = await client.getRefund({
+    orderId, paymentReference, amountPaise: 5000, refundId,
+  });
+  assert.equal(captured.url, 'https://sandbox.cashfree.com/pg/orders/' + orderId + '/refunds/' + refundId);
+  assert.equal(captured.init.method, undefined);
+  assert.equal(result.refundStatus, 'SUCCESS');
+  assert.equal(result.providerRefundId, '987654321');
+});
+
+test('Cashfree Get Refund treats only provider 404 as not found and fails closed on mismatches', async () => {
+  const missing = provider(async () => ({ ok: false, status: 404, json: async () => ({ message: 'not found' }) }));
+  assert.equal(await missing.getRefund({ orderId, paymentReference, amountPaise: 5000, refundId }), null);
+
+  const mismatch = provider(async () => response({
+    cf_payment_id: '999999999',
+    cf_refund_id: '987654321',
+    order_id: orderId,
+    refund_id: refundId,
+    entity: 'refund',
+    refund_amount: 50,
+    refund_currency: 'INR',
+    refund_type: 'MERCHANT_INITIATED',
+    refund_status: 'SUCCESS',
+  }));
+  await assert.rejects(() => mismatch.getRefund({
+    orderId, paymentReference, amountPaise: 5000, refundId,
+  }), (error) => error.code === 'CASHFREE_REFUND_LOOKUP_MISMATCH' && error.status === 502);
+});
