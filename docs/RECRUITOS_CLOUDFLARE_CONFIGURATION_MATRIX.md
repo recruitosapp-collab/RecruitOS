@@ -119,3 +119,7 @@ The Worker now requires an explicit non-secret `RECRUITOS_PREVIEW_PRODUCTION_SUP
 - The stable Preview deploy audit independently compares the configured Production reference with the actual Production Worker Supabase host and blocks missing, mismatched or colliding references.
 - `wrangler.preview.jsonc` records the currently observed Production project URL as a non-secret comparison reference. When a genuinely isolated Preview project becomes available, only the Preview Supabase URL should differ; the Production reference must remain pointed at the Production Worker project.
 - The source change has not been deployed. Current live Preview still shares the Production project and has auth/workspace routes enabled; no write-capable test is safe. No Cloudflare Worker settings or bindings were changed.
+### Stable Preview URL exposure
+- The Wrangler Preview config now explicitly keeps the stable `workers.dev` hostname enabled while setting `preview_urls: false` to disable public versioned/aliased version URLs on future approved deployments.
+- This does not alter the existing Cloudflare setting until a deployment applies the config. The live stable Preview currently reports `previews_enabled=true`; the strict audit continues to block deployment until the live setting is reconciled.
+- Cloudflare documents `preview_urls` as the Wrangler field for disabling versioned and aliased Preview URLs while `workers_dev` remains a separate setting: https://developers.cloudflare.com/workers/versions-and-deployments/preview-urls/.
