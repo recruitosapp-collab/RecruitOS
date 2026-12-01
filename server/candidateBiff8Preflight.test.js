@@ -306,6 +306,41 @@ test('decodes UTF-16 SST strings and skips bounded rich-text and extension data'
   assert.deepEqual(richResult.sharedStrings, ['A'])
 })
 
+function buildMultiSheetWorkbook(worksheetRecords) {
+  const globalBof = bof(0x0005)
+  const globalEof = record(0x000a, Buffer.alloc(0))
+  const boundRecords = worksheetRecords.map(() => record(0x0085, Buffer.alloc(9)))
+  let nextSheetOffset = globalBof.length + boundRecords.reduce((sum, item) => sum + item.length, 0) + globalEof.length
+  const sheets = worksheetRecords.map((records, index) => {
+    const payload = Buffer.alloc(9)
+    payload.writeUInt32LE(nextSheetOffset, 0)
+    payload[4] = 0; payload[5] = 0; payload[6] = 1; payload[7] = 0; payload[8] = 0x53
+    boundRecords[index] = record(0x0085, payload)
+    const sheet = Buffer.concat([bof(0x0010), ...records, record(0x000a, Buffer.alloc(0))])
+    nextSheetOffset += sheet.length
+    return sheet
+  })
+  return Buffer.concat([globalBof, ...boundRecords, globalEof, ...sheets])
+}
+
+test('keeps sparse worksheet rows at their own maximum cell column', () => {
+  const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [numberRecord(1, 255)]))
+  const sheet = preflightBiff8Workbook(workbook, { includeRows: true }).worksheets[0]
+  assert.deepEqual(sheet.rowIndexes, [0, 1])
+  assert.equal(sheet.rows[0].length, 1)
+  assert.equal(sheet.rows[1].length, 256)
+})
+
+test('rejects multi-worksheet candidate row decoding before materializing rows', () => {
+  const sparseHighCell = [dimensionRecord(5000, 5001, 255, 256), numberRecord(5000, 255)]
+  const workbook = buildCfbWithWorkbook(buildMultiSheetWorkbook([sparseHighCell, sparseHighCell]))
+  assert.equal(preflightBiff8Workbook(workbook).sheetCount, 2)
+  assert.throws(
+    () => preflightBiff8Workbook(workbook, { includeRows: true }),
+    /candidate row decoding requires exactly one worksheet/,
+  )
+})
+
 test('decodes the positive BIFF8 workbook into exactly two candidate rows', () => {
   const result = preflightBiff8Workbook(validBiff8Workbook, { includeRows: true })
   assert.deepEqual(result.worksheets[0].rows, [

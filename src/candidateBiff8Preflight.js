@@ -292,10 +292,11 @@ function decodeWorksheetRows(stream, records, sharedStrings) {
     if (!Number.isInteger(row) || row < 0 || row >= MAX_WORKSHEET_ROWS || !Number.isInteger(column) || column < 0 || column >= MAX_WORKSHEET_COLUMNS) fail('worksheet cell coordinate exceeds the row or column safety limit')
     let sheet = sheets.get(record.worksheetIndex)
     if (!sheet) { sheet = new Map(); sheets.set(record.worksheetIndex, sheet) }
-    let cells = sheet.get(row)
-    if (!cells) { cells = new Map(); sheet.set(row, cells) }
-    if (cells.has(column)) fail('worksheet contains duplicate cell coordinates')
-    cells.set(column, value)
+    let rowCells = sheet.get(row)
+    if (!rowCells) { rowCells = { cells: new Map(), maxColumn: -1 }; sheet.set(row, rowCells) }
+    if (rowCells.cells.has(column)) fail('worksheet contains duplicate cell coordinates')
+    rowCells.cells.set(column, value)
+    rowCells.maxColumn = Math.max(rowCells.maxColumn, column)
   }
   for (const record of records) {
     if (record.substreamType !== 0x0010) continue
@@ -348,10 +349,9 @@ function decodeWorksheetRows(stream, records, sharedStrings) {
   }
   return [...sheets.entries()].sort((a, b) => a[0] - b[0]).map(([worksheetIndex, rowMap]) => {
     const rowIndexes = [...rowMap.keys()].sort((a, b) => a - b)
-    const maxColumn = Math.max(-1, ...[...rowMap.values()].flatMap((cells) => [...cells.keys()]))
     const rows = rowIndexes.map((row) => {
-      const cells = rowMap.get(row)
-      return Array.from({ length: maxColumn + 1 }, (_, column) => cells.has(column) ? cells.get(column) : '')
+      const rowCells = rowMap.get(row)
+      return Array.from({ length: rowCells.maxColumn + 1 }, (_, column) => rowCells.cells.has(column) ? rowCells.cells.get(column) : '')
     })
     return { worksheetIndex, rowIndexes, rows }
   })
@@ -424,7 +424,7 @@ function parseBiff8Stream(stream) {
   return { recordCount: records.length, sheetCount: worksheetCount, sharedStrings, records }
 }
 
-/** Strict structural preflight only. It does not decode cell values or enable .xls import. */
+/** Strict bounded CFB/BIFF8 preflight; worksheet cell rows are decoded only when explicitly requested. */
 export function preflightBiff8Workbook(input, options = {}) {
   const bytes = bytesOf(input)
   const maxFileBytes = Math.min(Number(options?.maxFileBytes) || MAX_FILE_BYTES, MAX_FILE_BYTES)
@@ -599,6 +599,10 @@ export function preflightBiff8Workbook(input, options = {}) {
   const biff = parseBiff8Stream(workbookStream)
   const result = { format: 'BIFF8', byteLength: bytes.length, workbookByteLength: workbookStream.length, recordCount: biff.recordCount, sheetCount: biff.sheetCount }
   if (options?.includeSharedStrings === true) result.sharedStrings = biff.sharedStrings
-  if (options?.includeRows === true) result.worksheets = decodeWorksheetRows(workbookStream, biff.records, biff.sharedStrings)
+  if (options?.includeRows === true) {
+    // Candidate Intake accepts one worksheet. Reject extra sheets before decoding/materializing rows.
+    if (biff.sheetCount !== 1) fail('candidate row decoding requires exactly one worksheet')
+    result.worksheets = decodeWorksheetRows(workbookStream, biff.records, biff.sharedStrings)
+  }
   return Object.freeze(result)
 }

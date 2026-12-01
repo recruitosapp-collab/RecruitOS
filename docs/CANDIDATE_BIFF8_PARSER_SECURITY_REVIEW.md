@@ -165,3 +165,12 @@ The TabularJS 2.2.0 direct-integration decision remains **NO-GO**; its source-le
 The adapter adds a second layer of import bounds (5,000 rows, 256 columns, 4,096 characters per cell, 1,000,000 aggregate text characters), rejects empty/duplicate/unmappable headings and preserves physical row numbers. The existing shared preview pipeline remains responsible for required fields, email/phone validation, duplicate detection and active recruiter/vendor ownership resolution. Explicit confirmation and existing batch persistence are unchanged.
 
 The integration is **not yet release-accepted**. The eight new pure row-normalization tests passed in an isolated local Node harness. The repository integration tests against the positive LibreOffice BIFF8 fixture and malformed CFB/BIFF fixtures are authored but have not yet been executed on the current head. Full repository tests, build, lint and isolated Preview database acceptance remain release gates. Keep PR #282 Draft.
+
+
+## Candidate preview allocation guard — 2026-12-01
+
+A source review of the opt-in worksheet decoder found that it padded every decoded row to the maximum column used anywhere in that worksheet and recomputed that maximum by flattening every cell map for every row. Sparse input therefore caused avoidable O(rows × cells) work and dense-array allocation despite the 100,000-cell parser limit.
+
+The decoder now tracks each row's maximum populated column as cells are inserted and materializes only that row's width. Candidate Intake's includeRows=true path also rejects a workbook with more than one worksheet before any worksheet rows are decoded. The downstream adapter already requires exactly one worksheet, so the same contract is enforced at the earliest allocation boundary.
+
+Regression coverage verifies sparse row widths and rejects a two-sheet workbook whose only cells are at the maximum supported row/column coordinates. Default metadata-only preflight continues to report the workbook's sheet count without returning candidate rows. This is source/test coverage only; the repository Node test runner was not available in this environment.
