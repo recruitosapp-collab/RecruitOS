@@ -26,6 +26,11 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run build
+      - name: Audit live RecruitOS Worker configuration (read-only)
+        run: npm run worker:config-audit:strict
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Refuse deployment unless the current stable Preview is health-only
         run: |
           curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos-platform-preview.recruitos-app.workers.dev/api/edge-config-health -o /tmp/preview-predeploy-config.json
