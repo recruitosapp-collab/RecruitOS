@@ -306,7 +306,7 @@ export default function Billing({ user }) {
     }
     let refundId = draft.refundId
     if (!refundId) {
-      if (typeof crypto?.randomUUID !== 'function') {
+      if (typeof globalThis.crypto?.randomUUID !== 'function') {
         setRefundMessage('This browser cannot create a secure refund request identifier.')
         return
       }
@@ -439,7 +439,7 @@ export default function Billing({ user }) {
                 <input aria-label={'Finance approval reference for refund ' + workflow.refundId} value={refundApprovalReferences[workflow.refundId] || ''} onChange={(event) => setRefundApprovalReferences((current) => ({ ...current, [workflow.refundId]: event.target.value }))} placeholder="Approval reference" maxLength={80} />
                 <button type="button" className="secondary-button" disabled={Boolean(refundBusyKey) || !String(refundApprovalReferences[workflow.refundId] || '').trim()} onClick={() => approveRefund(invoiceDetails.invoice.id, workflow.refundId)}>Approve as a different Owner</button>
               </>}
-              {(workflow.canSubmit || workflow.canRetry) && <button type="button" className="secondary-button" disabled={!refundSubmissionAvailable || Boolean(refundBusyKey) || !invoiceRefundHistoryComplete || invoiceCashfreePaymentCount !== 1} onClick={() => runRefundAction(invoiceDetails.invoice.id, 'submit', workflow.refundId)}>
+              {(workflow.canSubmit || workflow.canRetry) && <button type="button" className="secondary-button" disabled={!refundWorkflowAvailable || !refundSubmissionAvailable || Boolean(refundBusyKey) || !invoiceRefundHistoryComplete || invoiceCashfreePaymentCount !== 1} onClick={() => runRefundAction(invoiceDetails.invoice.id, 'submit', workflow.refundId)}>
                 {refundBusyKey.endsWith(':' + workflow.refundId + ':submit') ? 'Checking…' : workflow.canRetry ? 'Check status / retry safely' : 'Submit approved refund'}
               </button>}
               {workflow.canRetry && !refundSubmissionAvailable && <small>Sandbox provider is not configured; submission remains blocked.</small>}
