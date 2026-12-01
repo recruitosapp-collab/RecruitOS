@@ -171,7 +171,7 @@ function jsonRequest(path, body, origin = 'https://recruitos.example') {
 
 test('unknown durable sessions are rejected before reading the tenant user store', async () => {
   const h = harness({ session: null });
-  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), h);
+  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), { ...h, now: () => Date.parse('2026-11-30T12:00:00.000Z') });
   assert.equal(response.status, 401);
   assert.equal(h.calls.sessionReads, 1);
   assert.equal(h.calls.storeReads.length, 0);
