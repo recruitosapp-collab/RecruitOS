@@ -82,9 +82,26 @@ function summarizeWorker(target, settings, subdomain, deployments) {
     .filter((binding) => SECRET_BINDING_PATTERN.test(binding.name) && binding.type !== 'secret_text')
     .map((binding) => binding.name)
     .sort();
-  const latestDeployment = Array.isArray(deployments?.deployments)
-    ? deployments.deployments[0]
-    : Array.isArray(deployments) ? deployments[0] : null;
+  const deploymentHistory = Array.isArray(deployments?.deployments)
+    ? deployments.deployments
+    : Array.isArray(deployments) ? deployments : [];
+  const latestDeployment = deploymentHistory[0] || null;
+  const recentDeployments = deploymentHistory.slice(0, 10).map((deployment) => {
+    const message = String(deployment.annotations?.['workers/message'] || '');
+    return {
+      id: deployment.id || null,
+      createdOn: deployment.created_on || null,
+      source: deployment.source || null,
+      strategy: deployment.strategy || null,
+      triggeredBy: deployment.annotations?.['workers/triggered_by'] || null,
+      messagePresent: Boolean(message.trim()),
+      messageMentionsRouteEnablement: /(?:enable|enabled|activate|activated).{0,40}(?:auth|workspace|route|document|billing|cashfree)|(?:auth|workspace|route|document|billing|cashfree).{0,40}(?:enable|enabled|activate|activated)/i.test(message),
+      versions: (Array.isArray(deployment.versions) ? deployment.versions : []).map((version) => ({
+        versionId: version.version_id || null,
+        trafficPercentage: version.percentage ?? null,
+      })),
+    };
+  });
   const latestVersion = Array.isArray(latestDeployment?.versions) ? latestDeployment.versions[0] : null;
   const supabaseUrlBinding = target.role === 'stable-preview' ? 'RECRUITOS_PREVIEW_SUPABASE_URL' : 'SUPABASE_URL';
   const supabaseHost = validSupabaseHost(vars.get(supabaseUrlBinding));
@@ -94,6 +111,8 @@ function summarizeWorker(target, settings, subdomain, deployments) {
     name: target.name,
     role: target.role,
     available: true,
+    deploymentHistoryCount: deploymentHistory.length,
+    recentDeployments,
     deployment: latestDeployment ? {
       id: latestDeployment.id || null,
       createdOn: latestDeployment.created_on || null,
@@ -165,7 +184,7 @@ async function fetchWorker(fetchImpl, apiToken, accountId, target) {
   const [settings, subdomain, deployments] = await Promise.all([
     cloudflareGet(fetchImpl, apiToken, `${prefix}/settings`),
     cloudflareGet(fetchImpl, apiToken, `${prefix}/subdomain`),
-    cloudflareGet(fetchImpl, apiToken, `${prefix}/deployments?per_page=1`),
+    cloudflareGet(fetchImpl, apiToken, `${prefix}/deployments?per_page=20`),
   ]);
   return summarizeWorker(target, settings, subdomain, deployments);
 }
@@ -235,6 +254,9 @@ export async function auditCloudflareWorkerConfig({ accountId, apiToken, fetchIm
   const blockers = evaluatePreviewSafety(preview, production);
   const warnings = [];
   if (production?.previewUrlsEnabled) warnings.push('production_worker_version_preview_urls_enabled');
+  if (preview?.recentDeployments?.some((deployment) => deployment.messageMentionsRouteEnablement)) {
+    warnings.push('stable_preview_deployment_history_contains_route_enablement_annotation');
+  }
   for (const worker of preservedWorkers) {
     if (!worker.available) warnings.push(`preserved_worker_unavailable:${worker.name}`);
     else if (worker.syntheticSupabaseHost && worker.secretBindingTypeMismatches.length) {
