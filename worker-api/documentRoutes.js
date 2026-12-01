@@ -133,25 +133,33 @@ async function protectDocumentFile(document, existing, files) {
   return protectedDocument;
 }
 
-function documentStoreWriteCommitted(persisted, expected, createdKeys = []) {
-  if (!Array.isArray(persisted) || !Array.isArray(expected) || persisted.length !== expected.length) return false;
-  const actualById = new Map(persisted.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
-  const persistedPrivateKeys = new Set(persisted
-    .filter((document) => document?.privateFile)
-    .map((document) => String(document.privateFileKey || document.id)));
-  if (!createdKeys.every((key) => persistedPrivateKeys.has(String(key)))) return false;
-  return expected.every((document) => {
-    const actual = actualById.get(String(document.id));
-    return actual
-      && actual.title === document.title
-      && actual.type === document.type
-      && actual.privateFile === document.privateFile
-      && actual.privateFileKey === document.privateFileKey
-      && actual.content === document.content
-      && actual.fileName === document.fileName
-      && actual.fileSize === document.fileSize
-      && actual.mimeType === document.mimeType;
-  });
+function stableDocumentValue(value) {
+  if (Array.isArray(value)) return value.map(stableDocumentValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort()
+      .filter((key) => value[key] !== undefined)
+      .map((key) => [key, stableDocumentValue(value[key])]));
+  }
+  return value;
+}
+
+function sameDocumentSnapshot(actual, expected) {
+  if (actual == null || expected == null) return actual == null && expected == null;
+  if (!Array.isArray(actual) || !Array.isArray(expected) || actual.length !== expected.length) return false;
+  const actualById = new Map(actual.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+  const expectedById = new Map(expected.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+  if (actualById.size !== actual.length || expectedById.size !== expected.length) return false;
+  return [...expectedById].every(([id, document]) => actualById.has(id)
+    && JSON.stringify(stableDocumentValue(actualById.get(id))) === JSON.stringify(stableDocumentValue(document)));
+}
+
+function documentStoreWriteCommitted(persisted, expected, createdKeys = [], previous = null) {
+  const persistedPrivateKeys = new Set(Array.isArray(persisted)
+    ? persisted.filter((document) => document?.privateFile).map((document) => String(document.privateFileKey || document.id))
+    : []);
+  if (sameDocumentSnapshot(persisted, expected) && createdKeys.every((key) => persistedPrivateKeys.has(String(key)))) return true;
+  if (sameDocumentSnapshot(persisted, previous)) return false;
+  throw new Error('Document persistence outcome is unknown; metadata differs from both the previous and expected snapshots.');
 }
 
 async function secureDocumentList(documents, files) {
@@ -256,7 +264,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         return { next };
       }, async (createdKeys) => {
         const persisted = await stores.readStore('documents');
-        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys), value: { next: expectedNext } };
+        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys, current), value: { next: expectedNext } };
       });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
@@ -287,7 +295,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         return { safe, next };
       }, async (createdKeys) => {
         const persisted = await stores.readStore('documents');
-        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys), value: { safe: expectedSafe, next: expectedNext } };
+        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys, current), value: { safe: expectedSafe, next: expectedNext } };
       });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
@@ -342,7 +350,13 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
     }
 
     return json({ error: 'Not found.' }, 404);
-  } catch {
+  } catch (error) {
+    if (String(error?.message || '').startsWith('Document persistence outcome is unknown')) {
+      return json({
+        error: 'Document storage outcome is unknown. Check the document library before retrying.',
+        code: 'DOCUMENT_PERSISTENCE_UNKNOWN',
+      }, 503);
+    }
     return json({ error: 'Document operation could not be completed. Try again.' }, 503);
   }
 }
