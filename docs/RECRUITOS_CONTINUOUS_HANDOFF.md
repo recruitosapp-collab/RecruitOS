@@ -341,3 +341,12 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 4. Obtain an already-available isolated Preview database without paid resource creation. The current Supabase project has zero development branches and is shared with Production.
 5. Prove two-tenant isolation, private document encryption/decryption, backup/restore and rollback before enabling database-backed Preview routes.
 6. Keep Production Worker, shared database, DNS and Render unchanged.
+
+
+### Final branch and validation checkpoint — 2026-12-01
+- The Storage postflight increment was created from Foundation review head 9bbf862c2a8376b296d95825da678373c7799494. Before this final handoff update, its head was c32734bf4f7c59bde5232c4613626b9f238778d2.
+- Compared with that parent, the increment changes only four files: scripts/platform-foundation-postflight.sql, server/platformFoundationPostflightSql.test.js, docs/RECRUITOS_PLATFORM_DATABASE_POSTFLIGHT.md, and this handoff.
+- Relative to canonical, the new review branch is 23 commits ahead and 0 behind before this final handoff update; merge base is exactly canonical HEAD cd1b014badfa050fdf91e8ed2acec613d41e069b.
+- Exact committed SQL and test files were materialized into /tmp/recruitos-postflight. Node.js v22.16.0 ran node --test server/platformFoundationPostflightSql.test.js: 6/6 passed.
+- The extended read-only Supabase postflight query returned 20 audit rows: 8 public tables, 2 Storage tables, 1 Storage bucket, 6 SECURITY DEFINER functions, and 3 roles.
+- This focused fixture is not a full repository test/lint/build. No GitHub Actions run, PR creation, merge, deployment, database write, migration, Storage mutation, Worker/DNS/Render change, or paid resource was performed.
