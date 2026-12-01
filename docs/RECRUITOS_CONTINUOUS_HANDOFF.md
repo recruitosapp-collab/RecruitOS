@@ -312,3 +312,45 @@ PR: https://github.com/recruitosapp-collab/RecruitOS/pull/299 (Draft; keep unmer
 - The invoice/payment registry must contain the exact Cashfree merchant `order_id` as `provider_order_reference`, `cf_payment_id` as `payment_reference`, and the merchant `refund_id` on the `refund_submitted` event. Otherwise the webhook is acknowledged as unmatched and does not mutate another tenant.
 - Configure only separate sandbox webhook settings after genuine Preview Supabase and tenant isolation are proven. Do not reuse Production Cashfree bindings or enable the route in shared Preview.
 - Decide whether refund requester and approver must be different actors before exposing any refund initiation workflow.
+
+
+## Owner-only Cashfree refund evidence read (2026-12-01)
+
+Branch: codex/cashfree-refund-evidence-read-20261201-r1  
+Parent: PR #299 head bbd686f57414677e79224112578f47ac83ba113e.  
+PR: https://github.com/recruitosapp-collab/RecruitOS/pull/300 (Draft; GitHub currently reports mergeability=false, so do not merge). Status: source-only successor; keep Draft until local tests/build/lint and disposable PostgreSQL replay/rollback pass.
+
+### Implemented
+
+- Added migration 20261201110000_recruitos_cashfree_refund_evidence_read.sql with service-role-only recruitos_billing_refund_provider_evidence_read(uuid,text,integer).
+- The RPC reasserts active Owner membership with recruitos_assert_subscription_owner inside the read transaction and filters by the configured tenant.
+- The read projection is limited to pending/conflict provider evidence and returns invoice number, provider status, outcome, integer-paise amount, INR currency and event/received timestamps only.
+- Provider order/payment/refund IDs, tenant/actor IDs, idempotency keys and raw payload hashes are not exposed. The provider evidence table keeps its existing no-direct-grants boundary.
+- Added GET /api/billing/refund-reconciliation?limit=50 under the existing billing-read route group. It rejects duplicate/unknown query parameters, enforces a 1–100 bound and repeats current Owner authorization through the repository RPC.
+- Added a read-only Billing attention section for pending provider statuses and conflicting terminal outcomes. It has no retry, reversal, approval or refund-initiation action.
+- The new route is reserved while the billing-read Worker flag is off and therefore fails closed; the feature flag remains default-off.
+
+### Tests authored
+
+- worker-api/billingRefundEvidenceRead.test.js
+- worker-api/billingRefundEvidenceReadRepository.test.js
+- worker-api/billingRefundEvidenceReadMigration.test.js
+- worker-api/billingRefundEvidenceReadRouteConfig.test.js
+- worker-api/billingRefundEvidenceReadUi.test.js
+
+These tests are authored but not yet executed by the repository Node test runner. No local checkout is mounted in this automation environment. Do not claim a full Node test, Vite build, oxlint or PostgreSQL result.
+
+### Safety
+
+- No migration was applied; no Production/shared-Preview data was read or changed.
+- No Worker deployment, feature-flag enablement, provider request, payment/refund, secret/DNS change or paid resource was used.
+- No write-capable Preview E2E was run. Stable Preview still shares Supabase with Production.
+- The endpoint is read-only. Refund initiation remains blocked pending requester/approver dual-control policy and the verified invoice/payment registry lifecycle.
+
+### Next
+
+1. Run the five new focused Node tests and the existing Cashfree refund parser/repository/migration tests in a complete local checkout.
+2. Run full Node tests, Vite build and oxlint; conserve GitHub Actions quota if the runner still returns empty steps/logs.
+3. Replay migrations through 20261201110000 in disposable PostgreSQL and verify RLS/grants, Owner revocation, pending/conflict filtering, stable pagination and two-tenant isolation.
+4. Reconcile invoice creation and verified Cashfree payment registration to the immutable invoice registry.
+5. Continue voice/video recording and transcription consent only after AI reservation and candidate-consent test gates pass.
