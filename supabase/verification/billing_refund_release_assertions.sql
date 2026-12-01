@@ -26,6 +26,8 @@ expected_triggers(trigger_name, table_name) as (
   values
     ('billing_invoices_append_only'::text, 'billing_invoices'::text),
     ('billing_payments_append_only', 'billing_payments'),
+    ('billing_refund_accounts_append_only', 'billing_refund_accounts'),
+    ('billing_refund_accounts_source_guard', 'billing_refund_accounts'),
     ('billing_refund_events_append_only', 'billing_refund_events'),
     ('billing_refund_events_dual_control', 'billing_refund_events'),
     ('billing_refund_events_source_guard', 'billing_refund_events'),
@@ -51,6 +53,7 @@ expected_functions(signature, security_definer) as (
   values
     ('public.recruitos_reject_billing_refund_mutation()'::text, false),
     ('public.recruitos_reject_billing_invoice_payment_mutation()', false),
+    ('public.recruitos_validate_billing_refund_account_source()', false),
     ('public.recruitos_enforce_billing_refund_dual_control()', true),
     ('public.recruitos_enforce_billing_refund_event_source()', false),
     ('public.recruitos_reconcile_cashfree_refund_webhook(text,text,text,text,text,bigint,text,text,timestamptz,text)', true)
@@ -72,6 +75,9 @@ expected_rpcs(signature) as (
   values
     ('public.recruitos_register_billing_invoice(uuid,uuid,text,text,integer,date,date,text,bigint,bigint,bigint,timestamptz,timestamptz,jsonb,uuid)'::text),
     ('public.recruitos_register_billing_payment(uuid,uuid,text,text,text,text,bigint,bigint,timestamptz,uuid,text)'),
+    ('public.recruitos_register_billing_refund_account(uuid,uuid,text,text,bigint,bigint,uuid)'),
+    ('public.recruitos_apply_billing_refund_event(uuid,uuid,text,uuid,text,bigint,text,uuid,text,text,text,text,text,text,text)'),
+    ('public.recruitos_prepare_cashfree_refund(uuid,text,uuid,bigint)'),
     ('public.recruitos_reconcile_cashfree_refund_webhook(text,text,text,text,text,bigint,text,text,timestamptz,text)')
 ),
 rpc_state as (
@@ -133,17 +139,17 @@ checks as (
   union all
   select
     'all append-only, dual-control and provenance triggers are enabled',
-    pg_catalog.count(*) = 6 and pg_catalog.bool_and(trigger_enabled)
+    pg_catalog.count(*) = 8 and pg_catalog.bool_and(trigger_enabled)
   from trigger_state
   union all
   select
     'trigger and webhook functions have expected security mode and pinned search_path',
-    pg_catalog.count(*) = 5 and pg_catalog.bool_and(function_security_valid)
+    pg_catalog.count(*) = 6 and pg_catalog.bool_and(function_security_valid)
   from function_state
   union all
   select
-    'invoice, payment and refund webhook RPCs are service_role-only',
-    pg_catalog.count(*) = 3 and pg_catalog.bool_and(service_role_only)
+    'invoice/payment registration and interactive/provider refund RPCs are service_role-only',
+    pg_catalog.count(*) = 6 and pg_catalog.bool_and(service_role_only)
   from rpc_state
   union all
   select
