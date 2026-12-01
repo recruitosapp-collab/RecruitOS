@@ -108,7 +108,7 @@ test('Cashfree Get Refund uses the fixed sandbox path and validates the exact re
     orderId, paymentReference, amountPaise: 5000, refundId,
   });
   assert.equal(captured.url, 'https://sandbox.cashfree.com/pg/orders/' + orderId + '/refunds/' + refundId);
-  assert.equal(captured.init.method, undefined);
+  assert.equal(captured.init.method, 'GET');
   assert.equal(result.refundStatus, 'SUCCESS');
   assert.equal(result.providerRefundId, '987654321');
 });
