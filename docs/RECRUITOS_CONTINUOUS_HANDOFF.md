@@ -413,3 +413,15 @@ The preceding PR #300 adds a read-only Owner-authorized pending/conflict evidenc
 - No SQL migration was applied; no Production/shared-Preview DB or customer data was changed.
 - No Worker deployment, route flag enablement, DNS/secret change, provider request, payment/refund or paid resource.
 - No write-capable Preview E2E. All relevant Worker feature flags remain default-off.
+
+
+### Latest PR #301 workflow evidence
+
+- PR #301 CI run #833 tested head babceab9a980cde46c59f55fe445f6f87a22cf53: npm ci succeeded; npm test executed 920 tests with 885 passing and 35 failing.
+- Quality checks run #1432 also stopped at the test step. Production build and lint steps were skipped in both workflows because the test step failed.
+- The prior workstream-specific failures for subscription period assertions, AI entitlement snapshot assertions, invalid-provider reservation release, billing registry grants and the new tax snapshot migration contract no longer appear in the latest failure list.
+- Remaining failures are in Data Migration source/migration tests, Worker fallback/native route integration, Team read/atomic persistence, Public API migrations/inbox schema and an owner-bootstrap test syntax error. These belong to the P0 Data Migration / Platform Foundation / Public API workstreams; do not silently change them in this AI Billing workstream.
+- PR #301 currently reports mergeable=true, remains Draft and unmerged. No further Actions rerun was requested.
+- Latest source-only checks do not constitute a green release: full suite remains red and build/lint have not run.
+
+The next AI Billing batch should reconcile signed Cashfree payment facts to the immutable invoice/payment registry only after the platform issuer identity, financial-year invoice-numbering policy and tenant bill-to requirements are explicitly configured. Do not invent legal invoice data. Voice/video recording and transcription consent/routes remain unimplemented.
