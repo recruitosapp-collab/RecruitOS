@@ -1,0 +1,105 @@
+name: Billing PostgreSQL migration verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: billing-postgres-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Disposable local Supabase migration replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_ACCESS_TOKEN: ""
+      SUPABASE_DB_PASSWORD: ""
+      SUPABASE_PROJECT_ID: ""
+    steps:
+      - name: Check out RecruitOS
+        uses: actions/checkout@v4
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
+        with:
+          version: 3.4.0
+
+      - name: Refuse linked projects and disable local seed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e supabase/.temp/project-ref ]]; then
+            echo "::error::A linked Supabase project reference is present; refusing database verification."
+            exit 1
+          fi
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID; do
+            if [[ -n "${!name:-}" ]]; then
+              echo "::error::Unexpected hosted Supabase credential/configuration is present; refusing database verification."
+              exit 1
+            fi
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("supabase/config.toml")
+          source = path.read_text()
+          match = re.search(r"(?ms)^\[db\.seed\]\s*\n(.*?)(?=^\[|\Z)", source)
+          if not match:
+              raise SystemExit("Could not locate [db.seed] in supabase/config.toml")
+          section = match.group(1)
+          updated, count = re.subn(r"(?m)^enabled\s*=\s*true\s*$", "enabled = false", section, count=1)
+          if count != 1:
+              raise SystemExit("Expected exactly one enabled local seed setting")
+          path.write_text(source[:match.start(1)] + updated + source[match.end(1):])
+          PY
+
+      - name: Start disposable local Supabase and replay migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/recruitos-supabase-start.log"
+          if ! supabase start --exclude studio,functions,analytics,pooler,realtime,mail >"$log" 2>&1; then
+            python3 - "$log" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          output = Path(sys.argv[1]).read_text(errors="replace")
+          output = re.sub(
+              r"(?i)(service[\s_-]*role[\s_-]*key|anon[\s_-]*key|jwt[\s_-]*secret|password|access[\s_-]*token)(\s*[:=]\s*|\s+)[^\s,;]+",
+              r"\1\2[redacted]",
+              output,
+          )
+          print(output[-12000:])
+          PY
+            exit 1
+          fi
+          echo "Disposable local Supabase stack started; migration replay completed."
+
+      - name: Record local migration status
+        run: supabase migration list --local
+
+      - name: Run read-only billing/refund postflights
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            supabase/verification/billing_invoice_refund_registry_postflight.sql \
+            supabase/verification/cashfree_refund_webhook_postflight.sql \
+            supabase/verification/billing_refund_dual_control_postflight.sql \
+            supabase/verification/billing_refund_terminal_source_guard_postflight.sql \
+            supabase/verification/billing_refund_release_assertions.sql
+          do
+            test -f "$file"
+            supabase db query --local --read-only --file "$file" --output json
+          done
+
+      - name: Stop and remove disposable local Supabase
+        if: always()
+        continue-on-error: true
+        run: supabase stop --no-backup
