@@ -25,7 +25,7 @@ function baseDependencies({ provider = { ready: false, mode: 'disabled' }, billi
   };
 }
 
-test('invoice refund projection exposes the stable refund ID but not actor or approval references', async () => {
+test('invoice detail does not require list capability and exposes no actor or approval references', async () => {
   const billingRegistry = {
     getInvoice: async () => ({
       id: invoiceId,
