@@ -43,7 +43,7 @@ function makeWorker(role, overrides = {}) {
   return {
     settings: { bindings },
     subdomain: { enabled: true, previews_enabled: false, ...(overrides.subdomain || {}) },
-    deployments: { deployments: [{ id: role + '-deployment', created_on: '2026-12-01T00:00:00Z', versions: [{ version_id: role + '-version', percentage: 100 }] }] },
+    deployments: { deployments: [{ id: role + '-deployment', created_on: '2026-12-01T00:00:00Z', source: 'api', annotations: { 'workers/message': role === 'stable-preview' ? 'Enable Preview auth-session routes after isolation' : '', 'workers/triggered_by': 'deployment' }, versions: [{ version_id: role + '-version', percentage: 100 }] }] },
   };
 }
 
@@ -97,6 +97,10 @@ test('read-only audit accepts an isolated health-only Preview and records deploy
   assert.equal(report.previewSafe, true);
   assert.deepEqual(report.blockers, []);
   assert.equal(report.stablePreview.deployment.versionId, 'stable-preview-version');
+  assert.equal(report.stablePreview.deploymentHistoryCount, 1);
+  assert.equal(report.stablePreview.recentDeployments[0].messageMentionsRouteEnablement, true);
+  assert.equal(JSON.stringify(report).includes('Enable Preview auth-session routes after isolation'), false);
+  assert.ok(report.warnings.includes('stable_preview_deployment_history_contains_route_enablement_annotation'));
   assert.equal(report.stablePreview.enabledRouteFamilies.length, 0);
   assert.equal(report.stablePreview.routeFamiliesWithoutExplicitValue.length, 0);
   assert.equal(report.stablePreview.productionTenantReferenceMatchesProduction, true);
