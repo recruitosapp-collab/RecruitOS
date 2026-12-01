@@ -50,7 +50,7 @@ function buildCfbWithWorkbook(workbook) {
   const dir = bytes.subarray(1024, 1536)
   function dirEntry(index, name, type, left, right, child, start, size) {
     const o = index * 128
-    const nameBytes = Buffer.from(name + '\\0', 'utf16le')
+    const nameBytes = Buffer.from(name + '\0', 'utf16le')
     nameBytes.copy(dir, o); dir.writeUInt16LE(nameBytes.length, o + 64)
     dir[o + 66] = type; dir[o + 67] = 1
     dir.writeUInt32LE(left, o + 68); dir.writeUInt32LE(right, o + 72); dir.writeUInt32LE(child, o + 76)
