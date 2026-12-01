@@ -1,0 +1,103 @@
+# RecruitOS Cloudflare Configuration Matrix
+
+Last read-only observation: 2026-12-01 12:05 IST
+Scope: the existing RecruitOS Cloudflare account and the RecruitOS Supabase project only.
+
+## Safety summary
+
+The stable Preview Worker is not safe for tenant-backed testing or a new deployment. Its current live settings enable authentication and workspace route families, enable version Preview URLs, and point to the same Supabase project as Production. Different tenant UUIDs do not create physical database isolation.
+
+No Worker setting, binding, secret, route, deployment, DNS record, Supabase object, migration, RLS policy or grant was changed during this inspection.
+
+## Observed Worker matrix
+
+| Worker | Role | Latest recorded version | workers.dev | Version Preview URLs |
+|---|---|---|---|---|
+| `recruitos` | Production | `825ce64e-25af-46d6-9c8c-82e3191fce39` | Enabled | Enabled |
+| `recruitos-platform-preview` | Stable Preview | `73d019df-cc4e-4f6d-9c8c-82e3191fce39` | Enabled | Enabled |
+| `recruitos-cutover-pr188-20261128-run11` | Preserved cutover artifact | Present | Enabled | Disabled |
+| `recruitos-cutover-staging-20261128-r11` | Preserved staging artifact | Present | Enabled | Disabled |
+
+Stable Preview deployment ID: `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (100% traffic; created `2026-11-30T09:17:59Z`).
+
+Production deployment ID: `4146ca2d-2405-4c8d-a228-719352364bbf` (100% traffic; version shown above).
+
+These are Cloudflare deployment metadata observations, not HTTP smoke-test evidence. No homepage or API response was tested in this inspection.
+
+## Stable Preview binding and route state
+
+- Health route: enabled.
+- Authentication/session routes: enabled.
+- Workspace routes: enabled.
+- Team, settings, document, Data Migration and Public API route flags: not explicitly present in the live binding list; runtime defaults must not be treated as an explicit safety control.
+- Platform Admin, billing-read, backup, local-AI compatibility, Gemini and Cashfree route families: disabled in the observed binding set.
+- Legacy API fallback: explicitly disabled.
+- Preview Supabase URL host: `smabksaqfsnycavanyyv.supabase.co`.
+- Production Supabase URL host: `smabksaqfsnycavanyyv.supabase.co`.
+- Preview and Production tenant identifiers are different; the Preview production-tenant reference matches the Production tenant identifier. This is not database isolation.
+- Preview Supabase service-key and setup-token bindings are `secret_text` bindings. Their values were not read or copied.
+- The Preview origin allowlist includes `https://recruitos-platform-preview.recruitos-app.workers.dev`.
+- Production-only Supabase, document-encryption, setup-token, Cashfree and AI binding names were not present on the stable Preview Worker.
+
+## Production state
+
+- Production Worker remains `recruitos`; no settings or deployment were changed.
+- Production still points to the same Supabase host as Preview.
+- Legacy API fallback remains enabled in Production; do not remove it before route parity, authentication, tenant isolation, backup/restore, rollback and Preview E2E pass.
+- Production version Preview URLs are enabled. This is recorded as a warning for a separately approved hardening change; it was not changed here.
+- Production Supabase service key, document encryption key and setup token are configured as secret bindings. No secret values were read.
+
+## Preserved cutover/staging Workers
+
+- Both historical cutover/staging Workers remain in the account and were not modified or deleted.
+- Their observed Supabase hosts use the reserved `.invalid` placeholder domain.
+- Some secret-named bindings on these preserved artifacts are `plain_text` synthetic placeholders rather than secret bindings. Their values are deliberately not recorded.
+- The staging artifact has several tenant-backed route flags enabled, but its upstream is the synthetic invalid host. Do not expose it, repurpose it, or delete it until code, configuration, data and rollback value are fully audited and preserved.
+
+## Supabase state rechecked
+
+- Project `RecruitOS`, ID `smabksaqfsnycavanyyv`, region `ap-south-1`, status `ACTIVE_HEALTHY`.
+- Applied migration ledger: 11 entries.
+- Supabase development branches: 0.
+- Preview and Production share this one physical project.
+- Private bucket `recruitos-private-documents`: `public=false`, 15 MiB size limit, `application/octet-stream` allowlist.
+- `storage.buckets` and `storage.objects`: RLS enabled, FORCE RLS disabled, zero policies.
+- `anon` and `authenticated` have table-level grants on those Storage tables, but no RLS policy permits row access. `service_role` has BYPASSRLS; Worker authorization and tenant/document ownership checks remain mandatory.
+- The read-only query accessed bucket configuration and PostgreSQL catalogs only; it did not read Storage object rows or candidate/document data.
+
+## New read-only audit and deployment gate
+
+`scripts/audit-cloudflare-worker-config.mjs` reads only the fixed four RecruitOS Worker names and makes only GET requests for script settings, workers.dev subdomain settings and recent deployment metadata. It reports binding names/types, non-secret route booleans, Supabase hostnames, tenant-reference equality, subdomain Preview state and deployment IDs/version IDs. It never emits binding values or reads secret values.
+
+Commands:
+
+```bash
+npm run worker:config-audit
+npm run worker:config-audit:strict
+```
+
+Strict mode blocks stable Preview readiness if any tenant route is enabled or lacks an explicit false value, if version Preview URLs are enabled, if Preview and Production share a Supabase host, if tenant references are missing/mismatched, if legacy fallback is not disabled, if Production-only bindings appear in Preview, if secret-named bindings are not secret bindings, or if required health/origin/secret checks fail.
+
+Preserved cutover Workers are reported as warnings; they are not deleted or mutated. Production version Preview URLs are reported as a warning and are not changed by this gate.
+
+The stable Preview deploy workflow runs this strict, read-only audit after build and before the existing health preflight and deployment. It uses the workflow's existing `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. No new secret is required. If the API token cannot read the required settings, the audit fails closed.
+
+Given the observed shared Supabase host, enabled auth/workspace routes, missing explicit route flags and enabled version Preview URLs, the strict gate is expected to fail today. That is intentional: do not bypass it or deploy until an isolated Preview database exists and the live Preview configuration has been safely corrected under the required approval.
+
+## Validation and limits
+
+- Local Node.js 22.16.0 fixture validation: `node --check scripts/audit-cloudflare-worker-config.mjs` passed; `node --test server/cloudflareWorkerConfigAudit.test.js` passed 10/10 in an isolated temporary fixture.
+- The fixture tests cover GET-only requests, shared-database detection, enabled/missing route flags, version Preview URL settings, Production tenant-reference matching, secret-binding type enforcement, secret-value non-disclosure, preserved synthetic Worker warnings, missing credentials and sanitized API errors.
+- The new Node script was not run with the real Cloudflare API token from this local fixture. Live state above was independently inspected through the connected RecruitOS Cloudflare account using read-only GET operations.
+- Full repository `npm test`, lint and Vite build were not run because a complete local RecruitOS checkout/dependency tree was unavailable.
+
+## Required next steps
+
+1. Do not run write-capable Preview tests or deploy while Preview and Production share the same Supabase project.
+2. Obtain an already-available isolated Preview database without paid resource creation.
+3. Safely correct stable Preview route flags and disable version Preview URLs only through an explicitly approved Preview-only configuration change; do not change Production.
+4. Run `npm run worker:config-audit:strict` and verify it reports `previewSafe=true` before the stable Preview deploy workflow is dispatched.
+5. Validate tenant isolation, private document encryption, backup/restore and rollback in isolated Preview before enabling any database-dependent route.
+6. Preserve both cutover/staging Workers until their code/config/data/rollback value is audited; keep Render fallback until all cutover gates pass.
+
+New spend: $0.
