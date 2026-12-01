@@ -431,9 +431,11 @@ export function preflightBiff8Workbook(input, options = {}) {
   if (bytes.length < 512 || bytes.length > maxFileBytes) fail('file size is outside the allowed 512-byte to 10-MiB range')
   for (let i = 0; i < CFB_SIGNATURE.length; i += 1) if (bytes[i] !== CFB_SIGNATURE[i]) fail('Compound File Binary signature is invalid')
   const header = viewOf(bytes)
+  const minorVersion = u16(header, 24)
   const majorVersion = u16(header, 26)
   const sectorShift = u16(header, 30)
   const miniSectorShift = u16(header, 32)
+  if (minorVersion !== 0x003e) fail('CFB minor version is unsupported')
   if (u16(header, 28) !== 0xfffe || !((majorVersion === 3 && sectorShift === 9) || (majorVersion === 4 && sectorShift === 12)) || miniSectorShift !== 6) fail('CFB byte order or sector geometry is unsupported')
   for (let i = 34; i < 40; i += 1) if (bytes[i] !== 0) fail('CFB reserved header bytes must be zero')
   const sectorSize = 2 ** sectorShift
