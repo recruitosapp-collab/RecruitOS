@@ -12,7 +12,7 @@ test('billing PostgreSQL verification is manual-only', () => {
 
 test('workflow uses a pinned Supabase CLI action and no hosted secrets', () => {
   assert.match(workflow, /uses: supabase\/setup-cli@[0-9a-f]{40}/);
-  assert.match(workflow, /version: 2\.84\.2/);
+  assert.match(workflow, /version: 3\.4\.0/);
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./);
 });
 
@@ -24,7 +24,7 @@ test('workflow refuses linked projects and disables local seed before startup', 
 });
 
 test('all database commands explicitly target the disposable local stack', () => {
-  assert.match(workflow, /supabase start --exclude/);
+  assert.match(workflow, /supabase start --exclude studio,functions,analytics,pooler,realtime,mail,rest/);\n  assert.doesNotMatch(workflow, /--exclude[^\\n]*\\b(?:auth|storage)\\b/);
   assert.match(workflow, /supabase migration list --local/);
   assert.match(workflow, /supabase db query --local --read-only --file/);
   assert.match(workflow, /supabase stop --no-backup/);
