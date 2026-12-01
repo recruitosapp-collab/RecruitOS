@@ -302,12 +302,30 @@ export async function auditCloudflareWorkerConfig({ accountId, apiToken, fetchIm
     warnings.push('stable_preview_deployment_history_contains_route_enablement_annotation');
   }
   for (const worker of preservedWorkers) {
-    if (!worker.available) warnings.push(`preserved_worker_unavailable:${worker.name}`);
-    else if (worker.syntheticSupabaseHost && worker.secretBindingTypeMismatches.length) {
+    if (!worker.available) {
+      warnings.push(`preserved_worker_unavailable:${worker.name}`);
+      continue;
+    }
+    if (worker.subdomainEnabled) {
+      warnings.push(`preserved_worker_workers_dev_subdomain_enabled:${worker.name}`);
+    }
+    if (worker.previewUrlsEnabled) {
+      warnings.push(`preserved_worker_version_preview_urls_enabled:${worker.name}`);
+    }
+    if (worker.syntheticSupabaseHost) {
+      warnings.push(`preserved_worker_synthetic_upstream:${worker.name}`);
+    }
+    for (const bindingName of worker.secretBindingTypeMismatches || []) {
+      warnings.push(`preserved_worker_secret_binding_not_secret:${worker.name}:${bindingName}`);
+    }
+    if (worker.syntheticSupabaseHost && worker.secretBindingTypeMismatches.length) {
       warnings.push(`preserved_worker_has_synthetic_upstream_and_plain_text_secret_named_bindings:${worker.name}`);
     }
-    if (worker.available && worker.enabledRouteFamilies.length) {
+    if (worker.enabledRouteFamilies.length) {
       warnings.push(`preserved_worker_has_enabled_route_families:${worker.name}`);
+      if (worker.subdomainEnabled) {
+        warnings.push(`preserved_worker_public_tenant_routes_enabled:${worker.name}`);
+      }
     }
   }
 

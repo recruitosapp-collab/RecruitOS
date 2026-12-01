@@ -35,7 +35,13 @@ function makeWorker(role, overrides = {}) {
     addPlain('RECRUITOS_SETUP_TOKEN', 'synthetic-placeholder');
     addPlain('RECRUITOS_DOCUMENT_ENCRYPTION_KEY', 'synthetic-placeholder');
     addPlain('RECRUITOS_DISABLE_LEGACY_API_FALLBACK', 'true');
-    addPlain('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', 'true');
+    if (role === 'preserved-staging') {
+      addPlain('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', 'true');
+      addPlain('RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED', 'true');
+      addPlain('RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED', 'true');
+      addPlain('RECRUITOS_WORKER_TEAM_ROUTES_ENABLED', 'true');
+      addPlain('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', 'true');
+    }
   }
   for (const [name, value] of Object.entries(overrides.bindings || {})) {
     const index = bindings.findIndex((binding) => binding.name === name);
@@ -186,6 +192,33 @@ test('preserved synthetic cutover Workers are reported without blocking a safe P
   assert.equal(report.preservedWorkers.length, 2);
   assert.ok(report.warnings.some((warning) => warning.includes('synthetic_upstream_and_plain_text_secret_named_bindings')));
   assert.ok(report.warnings.some((warning) => warning.includes('enabled_route_families')));
+});
+
+test('preserved workers.dev exposure, placeholder upstreams and plaintext secret bindings are explicit warnings', async () => {
+  const { fetchImpl } = mockFetch(fixtureSet());
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  const cutover = 'recruitos-cutover-pr188-20261128-run11';
+  const staging = 'recruitos-cutover-staging-20261128-r11';
+
+  assert.equal(report.previewSafe, true);
+  for (const name of [cutover, staging]) {
+    assert.ok(report.warnings.includes(`preserved_worker_workers_dev_subdomain_enabled:${name}`));
+    assert.ok(report.warnings.includes(`preserved_worker_synthetic_upstream:${name}`));
+    assert.ok(report.warnings.some((warning) => warning.startsWith(`preserved_worker_secret_binding_not_secret:${name}:`)));
+  }
+  assert.ok(report.warnings.includes(`preserved_worker_public_tenant_routes_enabled:${staging}`));
+  assert.equal(report.warnings.includes(`preserved_worker_public_tenant_routes_enabled:${cutover}`), false);
+  assert.equal(JSON.stringify(report).includes('synthetic-placeholder'), false);
+});
+
+test('preserved Worker version Preview URLs are surfaced without changing stable Preview readiness', async () => {
+  const fixtures = fixtureSet();
+  fixtures['recruitos-cutover-pr188-20261128-run11'].subdomain.previews_enabled = true;
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+
+  assert.equal(report.previewSafe, true);
+  assert.ok(report.warnings.includes('preserved_worker_version_preview_urls_enabled:recruitos-cutover-pr188-20261128-run11'));
 });
 
 test('unavailable preserved Workers are warnings and do not hide Preview readiness', async () => {

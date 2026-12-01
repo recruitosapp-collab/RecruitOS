@@ -130,3 +130,27 @@ A fresh SELECT-only PostgreSQL catalog query confirmed both functions referenced
 These hashes fingerprint the current live function definitions only. They do not prove the exact historical migration bodies, ordering, grants or other DDL that originally created the functions. Do not use them as a substitute for recovering the original SQL files. The source-only conditional search_path hardening migration remains unapplied.
 
 No function definition, grant, row or migration ledger entry was changed.
+
+
+## Read-only Cashfree legacy object inventory — 2026-12-02
+
+A fresh catalog-only query searched non-system schemas for Cashfree-named relations, constraints, indexes, triggers and policies, and inspected the two exact legacy function definitions. The query returned only the two functions below; it found no non-system relation, constraint, index, trigger or policy whose object name contains `cashfree`. This name-based inventory does not assert that the functions' underlying shared storage objects were created by those missing migrations.
+
+| Function | Return/language | Current `pg_get_functiondef` MD5 | SECURITY DEFINER | Current search path |
+|---|---|---|---:|---|
+| `public.recruitos_add_cashfree_pending_payment(uuid,jsonb)` | `jsonb / plpgsql` | `a7d39300ca9b465edc941f32792d5213` | true | `public` |
+| `public.recruitos_finalize_cashfree_payment(uuid,text,text,timestamptz,jsonb,jsonb)` | `jsonb / plpgsql` | `a64a0bc2f106ffdb48712ba652121f51` | true | `public` |
+
+Both deny EXECUTE to `anon` and `authenticated`, and grant EXECUTE to `service_role`.
+
+The deparsed function bodies show the same underlying storage contract:
+
+- Both operate on `public.workspace_stores` with the exact tenant predicate `tenant_id = p_tenant_id` and `store_key = 'settings'`.
+- Both lock the settings row with `FOR UPDATE`.
+- `recruitos_add_cashfree_pending_payment` inserts an empty settings row if absent, validates a pending order payload, deduplicates by `orderId`, and appends the pending payment to `billing.pendingPayments`.
+- `recruitos_finalize_cashfree_payment` validates the order/payment/subscription/invoice payload, updates the matching pending payment to paid, and updates the JSONB subscription, plan and invoice projections in the same settings document.
+- The deparsed bodies reference `public.workspace_stores` plus PostgreSQL JSONB functions; no other application table is named in either current body.
+
+This narrows the live-object evidence for the two missing migration entries but still does **not** recover their original migration SQL. The original files may also have included grants, helper functions, comments or other DDL not inferable from the current function definitions. Do not recreate the historical migrations from these function bodies or hashes. Keep both applied ledger entries unresolved until the original SQL or a complete independently verified migration artifact is recovered.
+
+The query used PostgreSQL catalogs and `pg_get_functiondef` only. It did not read workspace rows, payment records, customer data or secrets, and it performed no writes, migration, grant or function changes.

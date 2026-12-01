@@ -1,6 +1,6 @@
 # RecruitOS Cloudflare Configuration Matrix
 
-Last read-only observation: 2026-12-01 15:03 IST
+Last read-only observation: 2026-12-02 03:04 IST
 Scope: the existing RecruitOS Cloudflare account and the RecruitOS Supabase project only.
 
 ## Safety summary
@@ -59,6 +59,22 @@ These are Cloudflare deployment metadata observations, not HTTP smoke-test evide
 - Their observed Supabase hosts use the reserved `.invalid` placeholder domain.
 - Some secret-named bindings on these preserved artifacts are `plain_text` synthetic placeholders rather than secret bindings. Their values are deliberately not recorded.
 - The staging artifact has several tenant-backed route flags enabled, but its upstream is the synthetic invalid host. Do not expose it, repurpose it, or delete it until code, configuration, data and rollback value are fully audited and preserved.
+
+### Fresh preserved-worker exposure audit — 2026-12-02 03:04 IST
+
+A fresh RecruitOS Cloudflare API GET inspection confirmed the following for both preserved artifacts:
+
+- `workers.dev` subdomain is enabled, so each Worker has a public workers.dev hostname configured. No HTTP request was sent to either hostname.
+- Version Preview URLs are disabled on both preserved Workers.
+- Both have no custom route patterns in the returned script settings; this does not disable their workers.dev hostname.
+- Both use a synthetic `.invalid` Supabase upstream.
+- The secret-named bindings `SUPABASE_SECRET_KEY`, `RECRUITOS_SETUP_TOKEN`, and `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` are `plain_text` bindings. Their values were not recorded or copied.
+- `recruitos-cutover-pr188-20261128-run11` has no enabled tenant-backed route flags in the observed binding set.
+- `recruitos-cutover-staging-20261128-r11` has auth, document, settings, team and workspace route flags enabled while retaining the synthetic upstream and plain-text secret-named bindings.
+
+The read-only audit now emits separate warnings for workers.dev exposure, version Preview URLs, synthetic upstreams, each mismatched secret binding name, and public tenant routes. These warnings do not change stable Preview readiness and do not mutate, disable or delete preserved Workers. Keep both artifacts quarantined until their code, bindings, data and rollback value are reviewed.
+
+Production and stable Preview also currently have `workers.dev` and version Preview URLs enabled. Stable Preview still shares Production Supabase; its live environment marker and explicit Production-reference binding are missing. Production legacy API fallback remains enabled because its disable flag is `false`.
 
 ## Supabase state rechecked
 
