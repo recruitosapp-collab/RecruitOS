@@ -16,6 +16,16 @@ function actorId(value) {
   return actor;
 }
 
+const REFUND_STATUSES = new Set(['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANCELLED', 'ONHOLD', 'REJECTED']);
+
+function providerReference(value, pattern, maxLength, label) {
+  const reference = String(value ?? '').trim();
+  if (!reference || reference.length > maxLength || !pattern.test(reference) || /[\\r\\n\\u0000-\\u001f\\u007f]/.test(reference)) {
+    throw new TypeError(label + ' is invalid.');
+  }
+  return reference;
+}
+
 function orderId(value) {
   const order = String(value || '').trim();
   if (!/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(order)) {
@@ -210,6 +220,58 @@ export function createCashfreeBillingRepository({
         p_currency: currency,
         p_payload_sha256: payloadSha256,
       });
+    },
+
+    async reconcileCashfreeRefundWebhook({
+      orderId: order,
+      cfPaymentId,
+      merchantRefundId,
+      providerRefundId,
+      amountPaise,
+      currency,
+      status,
+      eventKind,
+      eventTime,
+      payloadSha256,
+    } = {}) {
+      const normalizedOrderId = providerReference(order, /^[A-Za-z0-9._:-]+$/, 160, 'Cashfree refund order reference');
+      const normalizedPaymentId = providerReference(cfPaymentId, /^\\d{1,32}$/, 32, 'Cashfree payment ID');
+      const normalizedMerchantRefundId = providerReference(merchantRefundId, /^[A-Za-z0-9_-]{3,40}$/, 40, 'Cashfree merchant refund ID');
+      const normalizedProviderRefundId = providerReference(providerRefundId, /^\\d{1,32}$/, 32, 'Cashfree provider refund ID');
+      const normalizedStatus = String(status || '').trim().toUpperCase();
+      const normalizedCurrency = String(currency || '').trim().toUpperCase();
+      const normalizedEventKind = String(eventKind || '').trim();
+      const normalizedEventTime = String(eventTime || '').trim();
+      const normalizedPayloadHash = String(payloadSha256 || '').trim().toLowerCase();
+      if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0
+        || !REFUND_STATUSES.has(normalizedStatus)
+        || normalizedCurrency !== 'INR'
+        || normalizedEventKind !== 'refund_status'
+        || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(normalizedEventTime)
+        || !/^[0-9a-f]{64}$/.test(normalizedPayloadHash)) {
+        throw new TypeError('Cashfree refund webhook projection is invalid.');
+      }
+      const data = await rpc('recruitos_reconcile_cashfree_refund_webhook', {
+        p_order_id: normalizedOrderId,
+        p_cf_payment_id: normalizedPaymentId,
+        p_merchant_refund_id: normalizedMerchantRefundId,
+        p_provider_refund_id: normalizedProviderRefundId,
+        p_refund_status: normalizedStatus,
+        p_amount_paise: amountPaise,
+        p_currency: normalizedCurrency,
+        p_event_kind: normalizedEventKind,
+        p_event_time: normalizedEventTime,
+        p_payload_sha256: normalizedPayloadHash,
+      });
+      if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.found !== 'boolean') {
+        throw new Error('Cashfree refund reconciliation response is invalid.');
+      }
+      if (data.found === false) return { found: false, ignored: true };
+      if (typeof data.duplicate !== 'boolean'
+        || !['pending', 'applied_success', 'applied_failure', 'duplicate', 'stale', 'conflict'].includes(data.outcome)) {
+        throw new Error('Cashfree refund reconciliation response is invalid.');
+      }
+      return { found: true, duplicate: data.duplicate, outcome: data.outcome };
     },
   });
 }
