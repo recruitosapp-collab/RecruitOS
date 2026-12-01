@@ -180,7 +180,7 @@ export default function Billing({ user }) {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Invoice details could not be loaded.')
-      if (result.invoice?.id !== invoiceId || !Array.isArray(result.payments) || !Array.isArray(result.refunds)) {
+      if (result.invoice?.id !== invoiceId || !Array.isArray(result.payments) || !Array.isArray(result.refunds) || !Array.isArray(result.providerRefundEvents)) {
         throw new Error('Invoice details could not be verified.')
       }
       setInvoiceDetails(result)
@@ -255,7 +255,7 @@ export default function Billing({ user }) {
           <div>
             <strong>{moneyPaise(invoice.totalAmountPaise)}</strong>
             <button type="button" className="secondary-button" disabled={invoiceBusyId === invoice.id} onClick={() => openInvoice(invoice.id)}>
-              {invoiceBusyId === invoice.id ? 'Loading…' : 'View payments & refunds'}
+              {invoiceBusyId === invoice.id ? 'Loading…' : 'View billing history'}
             </button>
           </div>
         </div>)}
@@ -281,7 +281,14 @@ export default function Billing({ user }) {
           <span>{refund.eventType.replace(/_/g, ' ')} · {refund.eventSource === 'cashfree_webhook' ? 'Cashfree' : 'Workspace owner'} · {refund.createdAt ? new Date(refund.createdAt).toLocaleString('en-IN') : 'Date unavailable'}{refund.reason ? ' · ' + refund.reason : ''}</span>
           <strong>{moneyPaise(refund.amountPaise)}</strong>
         </div>)}
-        {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}
+        <h4>Cashfree provider updates</h4>
+        {invoiceDetails.providerRefundEvents.length === 0 && <p className="muted-text">No Cashfree refund status updates are recorded for this invoice.</p>}
+        {invoiceDetails.providerRefundEvents.map((event) => <div className="billing-invoice-row" key={event.id}>
+          <span>Cashfree {event.providerStatus} · {event.outcome.replace(/_/g, ' ')} · {event.eventTime ? new Date(event.eventTime).toLocaleString('en-IN') : 'Date unavailable'}</span>
+          <strong>{moneyPaise(event.amountPaise)}</strong>
+          {event.attentionRequired && <small className="muted-text">Needs billing reconciliation review</small>}
+        </div>)}
+        {(invoiceDetails.truncated?.payments || invoiceDetails.truncated?.refunds || invoiceDetails.truncated?.providerRefundEvents) && <p className="muted-text">Some payment or refund history is truncated; request a full statement from the billing administrator.</p>}
       </div>}
     </section>
     {(!data?.invoiceRegistry?.invoices?.length) && data?.billingInvoices?.length > 0 && <section className="panel">
