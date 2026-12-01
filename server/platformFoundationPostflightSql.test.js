@@ -13,20 +13,20 @@ test('platform database postflight is one read-only catalog query', () => {
 
 test('postflight covers table RLS, policies, and browser/service-role grants', () => {
   for (const token of ['pg_class', 'pg_namespace', 'pg_policy', 'relrowsecurity', 'relforcerowsecurity', 'has_table_privilege']) {
-    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), \`missing catalog token: \${token}\`);
+    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), 'missing catalog token: ' + token);
   }
-  for (const role of ['anon', 'authenticated', 'service_role']) assert.ok(executableSql.includes(\`'\${role}'\`));
+  for (const role of ['anon', 'authenticated', 'service_role']) assert.ok(executableSql.includes("'" + role + "'"));
 });
 
 test('postflight covers SECURITY DEFINER function search paths and execute grants', () => {
   for (const token of ['pg_proc', 'prosecdef', 'proconfig', 'has_function_privilege', 'pg_get_function_identity_arguments']) {
-    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), \`missing function-audit token: \${token}\`);
+    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), 'missing function-audit token: ' + token);
   }
 });
 
 test('postflight reports RLS bypass and public/storage schema privileges without reading application rows', () => {
   for (const token of ['pg_roles', 'rolbypassrls', 'has_schema_privilege', 'storage_schema_create', 'storage_schema_usage']) {
-    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), \`missing role-audit token: \${token}\`);
+    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), 'missing role-audit token: ' + token);
   }
   assert.doesNotMatch(executableSql, /\b(?:workspace_stores|agencies|recruitos_sessions)\s*\b/i);
   assert.doesNotMatch(executableSql, /pg_get_functiondef/i);
@@ -48,7 +48,7 @@ test('postflight audits Storage bucket privacy, limits, table policies and all C
     'authenticated_delete',
     'service_role_delete',
   ]) {
-    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), \`missing Storage audit token: \${token}\`);
+    assert.ok(executableSql.toLowerCase().includes(token.toLowerCase()), 'missing Storage audit token: ' + token);
   }
 });
 
