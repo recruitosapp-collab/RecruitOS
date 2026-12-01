@@ -659,3 +659,10 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Executed `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **8/8 passed**.
 - This is the focused committed test file running against the exact fetched workflow/SQL snapshots. It is not the full RecruitOS `npm test` suite and does not execute SQL against PostgreSQL.
 - Docker, PostgreSQL server/client and Supabase CLI remain unavailable locally. No database replay/rollback or workflow dispatch is claimed.
+
+
+### Stable Preview route safety observation — 2026-12-02
+
+- Read-only Cloudflare environment settings also show `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED=true` and `RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED=true` on the stable Preview Worker, while its Billing Read, Cashfree, Gemini, Platform Admin and AI-generation flags are false.
+- The Preview Worker still points at the same Supabase endpoint as Production and retains a legacy `RECRUITOS_TENANT_ID` binding equal to Production, despite also having a distinct `RECRUITOS_PREVIEW_TENANT_ID` binding. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE` is true.
+- This does not prove that all auth/workspace writes are isolated. Do not run write-capable E2E, enable Billing/Cashfree routes or deploy DB-writing features until the Preview tenant resolution is inspected and an independently isolated Supabase project plus tenant isolation are proven. This run made no Worker setting changes.
