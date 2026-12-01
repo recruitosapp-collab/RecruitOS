@@ -1,6 +1,6 @@
 # RecruitOS Continuous Handoff — Platform Foundation
 
-Last reviewed: 2026-11-30 20:59 IST
+Last reviewed: 2026-12-01 12:05 IST
 Repository: `recruitosapp-collab/RecruitOS`
 Workstream: Platform Foundation
 
@@ -357,3 +357,71 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - The live private bucket's 15,728,640-byte limit exactly matches the Worker 15 MiB cap; its application/octet-stream allowlist matches the encrypted upload content type.
 - The current Worker document GET flow authenticates first, filters documents through the actor's module permissions, then hydrates/decrypts only the visible documents.
 - This is source/config alignment, not an encrypted-object round-trip or two-tenant E2E proof. Authorization, encryption, retention, backup/restore and rollback tests remain blocked on isolated Preview data.
+
+## Live Cloudflare configuration audit and fail-closed deploy gate — 2026-12-01 12:05 IST
+
+### Current canonical and review state
+- Canonical `codex/recruitos-clean-consolidation-20261129` remains at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; no canonical ref update was made.
+- Foundation work remains isolated on `codex/platform-foundation-storage-security-postflight-20261201`. Before this handoff append, review-branch HEAD was `3c22c68345780388ec70df66f7a02b092d6450b5`; it is based on the prior Storage postflight review line and remains 0 commits behind canonical.
+- Relevant open Draft PRs reviewed include #282 (Issue #281 Candidate Intake), #284 Billing Preview, #285 reporting, #288 document storage/encryption, and the #289–#301 Platform Admin/Billing/AI/demo integration chains. #288 is a separate canonical-based review and has not been merged. Current open issue search returned #281. No PR was merged/closed and no branch was deleted.
+- No new PR was opened for this increment because PR automation can consume Actions runner capacity and trigger the separate `recruitos/production/previews` branch-deployment path. The work remains reviewable on the existing Foundation branch.
+
+### New read-only Cloudflare Worker audit
+- Added `scripts/audit-cloudflare-worker-config.mjs`. It queries only the four fixed RecruitOS Worker names and uses only GET requests for Worker settings, workers.dev subdomain settings and recent deployment metadata.
+- It reports binding names/types, explicit route-flag booleans, Supabase hostnames, tenant-reference equality, secret-binding types, subdomain Preview state and latest deployment metadata. It never emits binding values or reads secret values.
+- Added `server/cloudflareWorkerConfigAudit.test.js` with coverage for GET-only behavior, shared Supabase detection, enabled/missing route flags, version Preview URL settings, Production tenant-reference matching, secret-binding type enforcement, secret-value non-disclosure, preserved synthetic Worker warnings, missing credentials and sanitized API errors.
+- Added package commands `worker:config-audit` and `worker:config-audit:strict`.
+- Added `docs/RECRUITOS_CLOUDFLARE_CONFIGURATION_MATRIX.md` with the actual non-secret Cloudflare/Supabase configuration snapshot and release requirements.
+- Updated `.github/workflows/recruitos-preview-deploy.yml` to run the strict read-only Cloudflare audit after build and before the existing health preflight and deployment. It uses the workflow's existing `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets; no new secret or Cloudflare mutation is required. The API token must have read access to Worker settings, subdomain settings and deployment metadata. Permission failure stops deployment.
+
+### Fresh actual RecruitOS Cloudflare state — read-only
+- Connected identity was the existing RecruitOS Cloudflare account. The account contained exactly four Worker scripts: `recruitos`, `recruitos-platform-preview`, `recruitos-cutover-pr188-20261128-run11`, and `recruitos-cutover-staging-20261128-r11`.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% traffic to version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`, created `2026-11-30T09:17:59Z`. workers.dev is enabled and version Preview URLs are enabled.
+- Production `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, 100% traffic to version `825ce64e-25af-46d6-9c8c-82e3191fce39`. Production version Preview URLs are enabled; legacy API fallback remains enabled. No Production setting was changed.
+- Stable Preview currently has auth and workspace route flags enabled. Team, settings, documents, Data Migration and Public API route flags were not explicitly present in the live binding list. Health is enabled; legacy fallback is disabled; billing, backup, Platform Admin, AI and Cashfree flags are disabled.
+- Preview and Production both point to `smabksaqfsnycavanyyv.supabase.co`. Their tenant UUIDs are distinct, and the Preview production-tenant reference matches Production, but both Workers still use the same physical database.
+- Preview version URLs are enabled. Stable Preview's Preview-specific Supabase service-key and setup-token are secret bindings; no secret values were read. No Production-only secret binding names were found on stable Preview.
+- The two preserved cutover/staging Workers remain. They use reserved `.invalid` upstream hostnames and contain secret-named plain-text synthetic placeholder bindings. The staging Worker has several route flags enabled. These are preserved artifacts, not approved stable Preview targets; do not repurpose or delete them until code/config/data/rollback value is audited.
+- The strict audit is expected to fail against the current stable Preview because of the shared Supabase project, enabled auth/workspace routes, missing explicit route flags and enabled version Preview URLs. This is intentional. Do not bypass the gate or deploy until a genuine isolated Preview database exists and the Preview-only configuration is safely corrected with required approval.
+- These are Cloudflare API metadata observations, not HTTP smoke-test evidence. No homepage or API request was made and no deployment occurred.
+
+### Fresh Supabase state — read-only
+- RecruitOS project `smabksaqfsnycavanyyv` remains `ACTIVE_HEALTHY` in `ap-south-1`; applied migrations=11; development branches=0.
+- Storage bucket `recruitos-private-documents` is private, 15 MiB maximum, and allows `application/octet-stream`.
+- `storage.buckets` and `storage.objects` both have RLS enabled, FORCE RLS disabled and zero policies. Read-only catalog checks show anon/authenticated have table-level SELECT/INSERT/UPDATE/DELETE grants; with zero policies, these grants do not create row access. `service_role` has BYPASSRLS, so Worker actor/tenant/document ownership checks remain mandatory.
+- The query read only bucket configuration and PostgreSQL catalogs; it did not read Storage object rows, candidate data or file contents. No database writes, migrations, grant or RLS changes were made.
+
+### Focused local validation actually run
+- Node.js v22.16.0 in an isolated temporary fixture.
+- `node --check scripts/audit-cloudflare-worker-config.mjs`: passed.
+- `node --test server/cloudflareWorkerConfigAudit.test.js`: 11/11 passed. Tests used mocked Cloudflare GET responses and synthetic Worker configuration; the script was not run from this fixture using the live API token.
+- The same audit conditions were independently checked against live Cloudflare account metadata using the connected RecruitOS account.
+- Full repository `npm test`, lint and Vite build were not run because a complete local RecruitOS checkout/dependency tree was unavailable. GitHub Actions was not dispatched or retried.
+
+### Exact commits in this increment
+- `450e4d83dda9297a9f324d40ea1016c864f45ded`: initial read-only Cloudflare Worker audit file.
+- `0cf6295131e1e8b9a1b8b218438ce9be7f77fb12`: corrected binding-name mapping.
+- `26aca898dbb9270fd63c61f201cc7ca1481d11c7`: initial regression test file.
+- `0c4aef5a405fc6bb81ac2bc51bf31733c8db5d6f`: corrected test fixture.
+- `8b254f1d083f626589fdb4cd33994dfa5d9fffbd`: Cloudflare configuration matrix documentation.
+- `368a260c1fea0b8ce2e5ce2adf9266a0d464a51e`: package commands.
+- `5ec2244c3a2beb2010914892f6a4cb5ca6a42923`: strict pre-deployment audit gate.
+- `6c622850cadf428a58df88ee6cdf58abca8d5167`: recognize `*_SECRET_KEY` binding names.
+- `3c22c68345780388ec70df66f7a02b092d6450b5`: test Preview Supabase service-key type enforcement.
+- This handoff update is the next commit on the same review branch.
+
+### Next actions
+1. Obtain an already-available isolated Preview Supabase database without paid resource creation; current project branch list is empty.
+2. Keep write-capable Preview E2E and database-dependent routes blocked while Preview and Production share Supabase.
+3. Under the required approval, correct stable Preview-only route flags and disable version Preview URLs; do not modify Production.
+4. Run `npm run worker:config-audit:strict` and require `previewSafe=true` before dispatching the stable Preview deployment workflow.
+5. Recover the two unresolved historical Cashfree source migrations and validate chronological migration replay/rollback in disposable PostgreSQL.
+6. Prove tenant isolation, encrypted document round-trip, backup/restore and rollback before enabling database-backed Preview routes.
+7. Preserve cutover/staging Workers and Render fallback until all code/config/data/rollback and E2E gates pass.
+
+### Safety
+- No Production/shared Supabase writes or migrations; no RLS/grant/Storage policy changes.
+- No Cloudflare Worker, binding, secret, DNS or Render changes.
+- No real payments/webhooks, candidate data or document objects used.
+- No GitHub Actions rerun and no paid resources created.
+- New spend: **$0**.
