@@ -240,6 +240,13 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
+      const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+      const submittedById = new Map(parsed.value.documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+      for (const existing of documents.filter((document) => document?.type === 'Candidate CV')) {
+        const submitted = submittedById.get(String(existing.id));
+        if (submitted && submitted.type !== 'Candidate CV') return json({ error: 'Candidate CV documents cannot be reclassified; use the retention-reviewed delete workflow.' }, 409);
+        if (submitted && !isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can replace an existing Candidate CV through the document-list save.' }, 403);
+      }
       let expectedNext = null;
       const { next } = await withPrivateFileWriteRollback(files, async (trackedFiles) => {
         let next;
@@ -247,8 +254,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
           const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
           next = await secureDocumentList(allowed, trackedFiles);
         } else {
-          const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !isWorkspaceOwner(actor)));
-          const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+          const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !submittedById.has(String(document.id))));
           const protectedResults = await Promise.allSettled(parsed.value.documents
             .filter((document) => documentAllowed(document, actor, roles, 'write'))
             .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, existingById.get(String(document.id)), actor), existingById.get(String(document.id)), trackedFiles)));
@@ -281,6 +287,8 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
+      if (existing && !documentAllowed(existing, actor, roles, 'write')) return json({ error: 'This role cannot manage the existing document type.' }, 403);
+      if (existing?.type === 'Candidate CV' && document.type !== 'Candidate CV') return json({ error: 'Candidate CV documents cannot be reclassified; use the retention-reviewed delete workflow.' }, 409);
       if (document.type === 'Candidate CV' && !isWorkspaceOwner(actor) && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
         return json({ error: 'Only the workspace owner can update candidate CV retention reviews.' }, 403);
       }
