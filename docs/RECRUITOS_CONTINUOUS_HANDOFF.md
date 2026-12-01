@@ -666,3 +666,12 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Read-only Cloudflare environment settings also show `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED=true` and `RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED=true` on the stable Preview Worker, while its Billing Read, Cashfree, Gemini, Platform Admin and AI-generation flags are false.
 - The Preview Worker still points at the same Supabase endpoint as Production and retains a legacy `RECRUITOS_TENANT_ID` binding equal to Production, despite also having a distinct `RECRUITOS_PREVIEW_TENANT_ID` binding. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE` is true.
 - This does not prove that all auth/workspace writes are isolated. Do not run write-capable E2E, enable Billing/Cashfree routes or deploy DB-writing features until the Preview tenant resolution is inspected and an independently isolated Supabase project plus tenant isolation are proven. This run made no Worker setting changes.
+
+
+### Refund idempotency and webhook replay release assertions — 2026-12-02
+
+- Extended the read-only PostgreSQL release query to verify four unique constraints covering tenant-scoped refund idempotency, transition uniqueness, sequence uniqueness and provider-evidence payload-hash idempotency.
+- Added checks for both partial unique indexes that reserve one merchant provider-refund ID and one provider idempotency key per tenant/submitted refund.
+- Added a catalog-backed source-contract check against `pg_get_functiondef(recruitos_reconcile_cashfree_refund_webhook)`: exact registered payment/order and merchant refund identity joins must be present; ambiguous matches must be rejected; the raw-payload SHA-256 replay key must be present.
+- Added a focused regression test for the unique constraints, partial indexes and webhook identity/replay source contract. These are release assertions only; no runtime migration or webhook behavior changed.
+- Source-contract checks in this run passed for the expected unique constraints, partial indexes, webhook identity/replay markers and read-only/no-DML form. The exact focused Node test file will be rerun after this commit; no PostgreSQL execution is claimed.
