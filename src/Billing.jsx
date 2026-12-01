@@ -342,6 +342,7 @@ export default function Billing({ user }) {
           <small>Webhook received {event.receivedAt ? new Date(event.receivedAt).toLocaleString('en-IN') : 'time unavailable'}</small>
           {event.invoiceNumber && <small>Existing invoice reference: {event.invoiceNumber}</small>}
           {event.subtotalPaise !== null && event.gstAmountPaise !== null && <small>Subtotal {moneyPaise(event.subtotalPaise)} · GST {moneyPaise(event.gstAmountPaise)}</small>}
+          {event.expectedAmountPaise !== null && event.expectedAmountPaise !== event.amountPaise && <small>Stored order amount {moneyPaise(event.expectedAmountPaise)} differs from captured payment.</small>}
           <small>No automatic invoice creation or payment-registry mutation is performed.</small>
         </div>
         <strong>{moneyPaise(event.amountPaise)}</strong>

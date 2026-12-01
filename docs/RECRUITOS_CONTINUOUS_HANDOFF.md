@@ -440,6 +440,8 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - No GitHub Actions workflow was triggered. No Preview request or deployment was made. The billing-read route flag remains default-off and the route is reserved while disabled.
 - No SQL migration was applied, no payment/refund/provider request was made, and no Production/Preview database, Worker, DNS, secret or paid resource was changed.
 
+- Follow-up source review before finalizing PR #302 found that a captured-amount mismatch must remain visible even when it differs from the valid stored tax-inclusive order amount. Added a separate safe `expectedAmountPaise` projection, adjusted the Billing UI to show the mismatch, and changed the webhook-event SQL alias to `webhook_event` to avoid keyword ambiguity. This is source-reviewed only; the Node tests remain unexecuted.
+
 ### Next AI Billing & Release actions
 
 1. Run the new focused Node tests and full test suite in an actual repository checkout; investigate the previously observed 35 unrelated Data Migration/Platform Foundation/Team/Public API failures without changing those workstreams' ownership.

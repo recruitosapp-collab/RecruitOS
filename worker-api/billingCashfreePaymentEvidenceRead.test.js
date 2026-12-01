@@ -17,6 +17,7 @@ const safeEvent = {
   billingInterval: 'monthly',
   subtotalPaise: 149900,
   gstAmountPaise: 27000,
+  expectedAmountPaise: 176900,
   amountPaise: 176900,
   currency: 'INR',
   receivedAt: '2026-12-01T10:01:00.000Z',
@@ -69,7 +70,7 @@ test('Cashfree payment evidence is current-Owner-authorized, bounded and redacts
   assert.deepEqual(h.calls.ownerAssertions, [owner.id]);
   assert.deepEqual(h.calls.evidenceReads, [{ actorId: owner.id, limit: 25 }]);
   assert.deepEqual(Object.keys(body.events[0]).sort(), [
-    'amountPaise', 'attentionRequired', 'billingInterval', 'currency', 'gstAmountPaise',
+    'amountPaise', 'attentionRequired', 'billingInterval', 'currency', 'expectedAmountPaise', 'gstAmountPaise',
     'invoiceNumber', 'outcome', 'reason', 'receivedAt', 'subtotalPaise',
   ].sort());
   assert.equal(body.events[0].attentionRequired, true);
@@ -87,6 +88,23 @@ test('payment registry conflicts are surfaced without exposing provider referenc
   assert.equal(body.events[0].outcome, 'conflict');
   assert.equal(body.events[0].invoiceNumber, 'INV-2026-004');
   assert.equal(body.truncated, true);
+});
+
+
+test('payment amount mismatch is surfaced with the stored expected amount instead of failing the whole read', async () => {
+  const response = await handleBillingReadRoute(request(), harness({
+    evidence: { events: [{
+      ...safeEvent,
+      amountPaise: 175000,
+      outcome: 'conflict',
+      reason: 'payment_amount_mismatch',
+    }], truncated: false },
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.events[0].amountPaise, 175000);
+  assert.equal(body.events[0].expectedAmountPaise, 176900);
+  assert.equal(body.events[0].outcome, 'conflict');
 });
 
 test('non-Owner and revoked Owner cannot read Cashfree payment evidence', async () => {

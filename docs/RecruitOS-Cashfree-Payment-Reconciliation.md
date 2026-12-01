@@ -21,8 +21,10 @@ The read projection returns only:
 
 - invoice number when a conflicting registry row already points to an invoice;
 - monthly/annual billing interval;
-- subtotal and GST only when the immutable tax snapshot is valid;
-- amount, INR currency, server receipt time, attention outcome and a fixed reason code.
+- subtotal, GST and the immutable expected order amount only when the tax snapshot is valid;
+- captured amount, INR currency, server receipt time, attention outcome and a fixed reason code.
+
+For an amount mismatch, the Owner can compare the captured amount with the stored expected order amount without seeing provider identifiers.
 
 It never returns merchant order IDs, Cashfree payment IDs, tenant/actor IDs, idempotency keys, raw webhook bodies or payload hashes.
 

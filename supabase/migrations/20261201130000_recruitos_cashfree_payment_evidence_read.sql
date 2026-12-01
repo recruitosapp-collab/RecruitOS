@@ -27,12 +27,12 @@ begin
 
   with candidates as (
     select
-      event.id as event_id,
-      event.created_at as received_at,
-      event.amount_paise,
-      event.currency,
+      webhook_event.id as event_id,
+      webhook_event.created_at as received_at,
+      webhook_event.amount_paise,
+      webhook_event.currency,
       order_intent.order_id,
-      event.payment_id,
+      webhook_event.payment_id,
       order_intent.billing_interval,
       order_intent.subtotal_paise,
       order_intent.gst_amount_paise,
@@ -44,22 +44,22 @@ begin
       payment.paid_amount_paise as registered_amount_paise,
       payment.gst_amount_paise as registered_gst_amount_paise,
       invoice.invoice_number
-    from public.cashfree_webhook_events event
+    from public.cashfree_webhook_events webhook_event
     join public.cashfree_order_intents order_intent
-      on order_intent.tenant_id = event.tenant_id
-     and order_intent.order_id = event.order_id
+      on order_intent.tenant_id = webhook_event.tenant_id
+     and order_intent.order_id = webhook_event.order_id
     left join public.billing_payments payment
-      on payment.tenant_id = event.tenant_id
+      on payment.tenant_id = webhook_event.tenant_id
      and payment.provider_code = 'cashfree'
-     and payment.payment_reference = event.payment_id
+     and payment.payment_reference = webhook_event.payment_id
     left join public.billing_invoices invoice
       on invoice.tenant_id = payment.tenant_id
      and invoice.id = payment.invoice_id
-    where event.tenant_id = p_tenant_id
-      and event.event_type = 'PAYMENT_SUCCESS'
-      and event.outcome = 'applied'
+    where webhook_event.tenant_id = p_tenant_id
+      and webhook_event.event_type = 'PAYMENT_SUCCESS'
+      and webhook_event.outcome = 'applied'
       and order_intent.status = 'paid'
-      and order_intent.payment_id = event.payment_id
+      and order_intent.payment_id = webhook_event.payment_id
   ),
   classified as (
     select *,
@@ -106,6 +106,7 @@ begin
           'billingInterval', billing_interval,
           'subtotalPaise', case when attention_reason = 'tax_snapshot_invalid' then null else subtotal_paise end,
           'gstAmountPaise', case when attention_reason = 'tax_snapshot_invalid' then null else gst_amount_paise end,
+          'expectedAmountPaise', case when attention_reason = 'tax_snapshot_invalid' then null else intent_amount_paise end,
           'amountPaise', amount_paise,
           'currency', currency,
           'receivedAt', received_at,

@@ -11,6 +11,7 @@ test('Billing requests and renders the read-only Cashfree payment reconciliation
   assert.match(source, /event\.outcome/);
   assert.match(source, /event\.reason/);
   assert.match(source, /event\.amountPaise/);
+  assert.match(source, /event\.expectedAmountPaise/);
   assert.match(source, /event\.receivedAt/);
   assert.match(source, /does not issue invoices, change payment state or grant credits/);
 });

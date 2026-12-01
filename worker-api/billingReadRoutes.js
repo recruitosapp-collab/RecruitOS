@@ -192,9 +192,11 @@ function projectCashfreePaymentEvidence(row) {
   const outcome = String(row?.outcome || '');
   const billingInterval = String(row?.billingInterval || '');
   const invoiceNumber = row?.invoiceNumber == null ? null : String(row.invoiceNumber);
+  const expectedAmountPaise = row?.expectedAmountPaise == null ? null : Number(row.expectedAmountPaise);
   const taxSnapshotValid = Number.isSafeInteger(subtotalPaise) && subtotalPaise > 0
     && Number.isSafeInteger(gstAmountPaise) && gstAmountPaise >= 0
-    && amountPaise === subtotalPaise + gstAmountPaise;
+    && Number.isSafeInteger(expectedAmountPaise)
+    && expectedAmountPaise === subtotalPaise + gstAmountPaise;
   if (!Number.isSafeInteger(amountPaise) || amountPaise < 1
     || row?.currency !== 'INR'
     || !Number.isFinite(receivedAt)
@@ -203,6 +205,7 @@ function projectCashfreePaymentEvidence(row) {
     || !['unregistered', 'conflict'].includes(outcome)
     || (reason === 'payment_registry_missing') !== (outcome === 'unregistered')
     || (reason !== 'tax_snapshot_invalid' && !taxSnapshotValid)
+    || (reason !== 'payment_amount_mismatch' && reason !== 'tax_snapshot_invalid' && amountPaise !== expectedAmountPaise)
     || (invoiceNumber !== null && !/^[A-Za-z0-9][A-Za-z0-9/-]{0,79}$/.test(invoiceNumber))) {
     throw new Error('Cashfree payment evidence projection is invalid.');
   }
@@ -211,6 +214,7 @@ function projectCashfreePaymentEvidence(row) {
     billingInterval,
     subtotalPaise: taxSnapshotValid && reason !== 'tax_snapshot_invalid' ? subtotalPaise : null,
     gstAmountPaise: taxSnapshotValid && reason !== 'tax_snapshot_invalid' ? gstAmountPaise : null,
+    expectedAmountPaise: taxSnapshotValid && reason !== 'tax_snapshot_invalid' ? expectedAmountPaise : null,
     amountPaise,
     currency: 'INR',
     receivedAt: new Date(receivedAt).toISOString(),
