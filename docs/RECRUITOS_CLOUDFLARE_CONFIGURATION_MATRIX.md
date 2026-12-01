@@ -22,6 +22,12 @@ Stable Preview deployment ID: `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (100% traff
 
 Production deployment ID: `4146ca2d-2405-4c8d-a228-719352364bbf` (100% traffic; version shown above).
 
+### Deployment history evidence
+- The read-only Cloudflare deployments endpoint returned 27 Production Worker deployment records and 12 stable Preview Worker deployment records.
+- Stable Preview deployment `41482bfd-f9de-403c-960e-ce56f24299a5` was created `2026-11-30T06:29:52.597058Z`, source `api`, with 100% traffic to version `d784f62f-e774-49f3-9d93-3a226056645b`. Its Cloudflare annotation was truncated but began `Enable Preview auth-session routes after isolat...`. This annotation is not proof that the database was isolated; the live Supabase host comparison still shows a shared project.
+- The latest stable Preview deployment is the later Wrangler deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` at `2026-11-30T09:17:59.859869Z`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`.
+- PR #288's Cloudflare bot comment also records a separate successful branch Preview for commit `5ac8c3e` at `https://b1bda260-recruitos.recruitos-app.workers.dev` (created `2026-11-30T19:02:33.125Z`); the later PR head `9f36dcf` had a build skipped. This is a branch Preview under the `recruitos/production/previews` service, not the stable Preview Worker and not a Production traffic change.
+- The new audit now requests up to 20 deployment records per fixed Worker and returns only IDs, dates, sources, trigger labels, version IDs/traffic and booleans indicating whether an annotation mentions route enablement. It never prints annotation text. It does not query the separate Cloudflare Builds/branch-Preview API; PR bot evidence must still be reviewed when integrating PRs.
 These are Cloudflare deployment metadata observations, not HTTP smoke-test evidence. No homepage or API response was tested in this inspection.
 
 ## Stable Preview binding and route state
