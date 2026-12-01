@@ -11,7 +11,7 @@ const paymentReference = '123456789';
 const orderId = 'rco_123e4567-e89b-42d3-a456-426614174001';
 
 function request(actor, body, { origin = 'https://recruitos.example', ownerAllowed = true, providerReady = true, context = {} } = {}) {
-  const calls = { context: [], reads: [], writes: [], provider: [] };
+  const calls = { context: [], reads: [], writes: [], provider: [], providerLookups: [] };
   const events = context.events || [];
   const billingRegistry = {
     async prepareCashfreeRefundContext(input) {
@@ -51,6 +51,11 @@ function request(actor, body, { origin = 'https://recruitos.example', ownerAllow
   const provider = {
     ready: providerReady,
     mode: providerReady ? 'sandbox' : 'disabled',
+    async getRefund(input) {
+      calls.providerLookups.push(input);
+      if (context.providerStatusError) throw new Error('provider status unavailable');
+      return context.providerRefund || null;
+    },
     async createRefund(input) {
       calls.provider.push(input);
       return { refundStatus: 'PENDING', providerRefundId: '987654321' };
@@ -168,6 +173,49 @@ test('retry after a persisted submission reuses the same provider identifiers wi
   assert.equal((await response.json()).awaitingWebhook, true);
   assert.equal(h.calls.writes.length, 0);
   assert.equal(h.calls.provider[0].idempotencyKey, refundId);
+  assert.equal(h.calls.providerLookups.length, 1);
+});
+
+test('existing provider refund is read before retry and never settled from the GET response', async () => {
+  const submitted = {
+    ...requestEvent(),
+    event_type: 'refund_submitted',
+    actor_id: ownerB.id,
+    provider_refund_id: 'rfr_' + refundId.replace(/-/g, ''),
+    provider_idempotency_key: refundId,
+  };
+  const h = request(ownerB, { action: 'submit', refundId }, {
+    context: {
+      events: [requestEvent(), approvalEvent(), submitted],
+      providerRefund: { refundStatus: 'SUCCESS', providerRefundId: '987654321' },
+    },
+  });
+  const response = await handleBillingReadRoute(h.req, h.deps);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.providerStatus, 'SUCCESS');
+  assert.equal(body.statusSource, 'provider_lookup');
+  assert.equal(body.awaitingWebhook, true);
+  assert.equal(h.calls.providerLookups.length, 1);
+  assert.equal(h.calls.provider.length, 0);
+  assert.equal(h.events.some((event) => event.event_type === 'refund_succeeded'), false);
+});
+
+test('provider status lookup failure never triggers another Create Refund request', async () => {
+  const submitted = {
+    ...requestEvent(),
+    event_type: 'refund_submitted',
+    actor_id: ownerB.id,
+    provider_refund_id: 'rfr_' + refundId.replace(/-/g, ''),
+    provider_idempotency_key: refundId,
+  };
+  const h = request(ownerB, { action: 'submit', refundId }, {
+    context: { events: [requestEvent(), approvalEvent(), submitted], providerStatusError: true },
+  });
+  const response = await handleBillingReadRoute(h.req, h.deps);
+  assert.equal(response.status, 503);
+  assert.equal(h.calls.providerLookups.length, 1);
+  assert.equal(h.calls.provider.length, 0);
 });
 
 test('refund mutations fail closed for missing Origin, non-Owner, revoked Owner and unreconciled payment', async () => {
