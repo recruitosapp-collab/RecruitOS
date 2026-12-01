@@ -45,8 +45,10 @@ export default function Billing({ user }) {
   const selectedPlan = plans.find((plan) => plan.id === planId)
   const subtotal = selectedPlan ? Number(interval === 'annual' ? selectedPlan.annualPriceInr : selectedPlan.monthlyPriceInr) : 0
   const selectedPlanCanCheckout = selectedPlan?.signupEnabled === true && Number.isFinite(subtotal) && subtotal > 0
-  const gst = Math.round(subtotal * 0.18)
-  const total = subtotal + gst
+  const subtotalPaise = Math.round(subtotal * 100)
+  const gstPaise = Math.floor((subtotalPaise * 18 + 5000) / 10000) * 100
+  const gst = gstPaise / 100
+  const total = (subtotalPaise + gstPaise) / 100
 
   const loadData = async () => {
     const response = await fetch('/api/billing/subscription', { credentials: 'same-origin' })
@@ -105,7 +107,7 @@ export default function Billing({ user }) {
         && Number.isSafeInteger(result.gstAmountPaise) && result.gstAmountPaise >= 0
         && result.gstRateBasisPoints === 1800
         && result.amountPaise === result.subtotalPaise + result.gstAmountPaise
-        && result.gstAmountPaise === Math.round((result.subtotalPaise / 100) * 0.18) * 100)
+        && result.gstAmountPaise === Math.floor((result.subtotalPaise * 18 + 5000) / 10000) * 100)
     if (result.orderId !== returnOrderId
       || !['subscription', 'ai_credit_topup'].includes(result.orderKind)
       || !['pending', 'paid', 'failed', 'expired'].includes(result.status)
@@ -168,7 +170,7 @@ export default function Billing({ user }) {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not start checkout.')
       const expectedSubtotalPaise = Math.round(subtotal * 100)
-      const expectedGstPaise = Math.round(subtotal * 0.18) * 100
+      const expectedGstPaise = Math.floor((expectedSubtotalPaise * 18 + 5000) / 10000) * 100
       if (result.mode !== 'sandbox' || typeof result.paymentSessionId !== 'string' || !result.paymentSessionId.trim()
         || result.subtotalPaise !== expectedSubtotalPaise
         || result.gstAmountPaise !== expectedGstPaise
