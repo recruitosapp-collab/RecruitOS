@@ -181,3 +181,11 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - The bounded preflight now requires the CFB minor version `0x003e` before reading allocation tables. Unsupported minor versions are rejected explicitly rather than being accepted solely because major-version/sector geometry is plausible.
 - Added a regression that mutates the synthetic valid CFB header minor version to `0x003d` and asserts rejection before allocation-table traversal.
 - This is strict format validation, not a third-party parser approval. The in-repository parser remains the only BIFF8 implementation; full current-head test/build/lint and isolated Preview acceptance remain outstanding.
+
+
+## CFB allocation-metadata overlap regression — 2026-12-02
+
+- Added a focused regression that mutates the synthetic valid CFB workbook's root mini-stream start sector to point at the FAT sector and, separately, the directory-stream sector.
+- Both cases must fail at the existing `walkChain` allocation-ownership boundary with an overlap error. The parser's `claimed` set includes FAT, DIFAT and directory sectors before the root mini-stream chain is traversed, so these metadata sectors cannot be reinterpreted as user stream data.
+- Regression test commit: `c4efd38c6a582e55d3b471f269afada4dc730c2b`.
+- The test is authored on the current PR #282 head but was **not executed** because this runtime has no local RecruitOS checkout/dependency tree and GitHub DNS resolution fails. No Node test pass is claimed. The parser remains Draft pending actual current-head regression, full repository test/build/lint and isolated Preview tenant/privacy acceptance.
