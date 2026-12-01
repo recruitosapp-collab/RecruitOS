@@ -100,13 +100,20 @@ export default function Billing({ user }) {
     })
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Could not read the Cashfree order status.')
+    const validSubscriptionTaxSnapshot = result.orderKind !== 'subscription'
+      || (Number.isSafeInteger(result.subtotalPaise) && result.subtotalPaise > 0
+        && Number.isSafeInteger(result.gstAmountPaise) && result.gstAmountPaise >= 0
+        && result.gstRateBasisPoints === 1800
+        && result.amountPaise === result.subtotalPaise + result.gstAmountPaise
+        && result.gstAmountPaise === Math.round((result.subtotalPaise / 100) * 0.18) * 100)
     if (result.orderId !== returnOrderId
       || !['subscription', 'ai_credit_topup'].includes(result.orderKind)
       || !['pending', 'paid', 'failed', 'expired'].includes(result.status)
       || result.paymentAuthority !== 'signed_webhook_projection'
       || result.paymentConfirmed !== (result.status === 'paid')
       || result.currency !== 'INR'
-      || !Number.isSafeInteger(result.amountPaise) || result.amountPaise <= 0) {
+      || !Number.isSafeInteger(result.amountPaise) || result.amountPaise <= 0
+      || !validSubscriptionTaxSnapshot) {
       throw new Error('Cashfree order status could not be verified safely.')
     }
     return result
@@ -160,8 +167,14 @@ export default function Billing({ user }) {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not start checkout.')
-      if (result.mode !== 'sandbox' || typeof result.paymentSessionId !== 'string' || !result.paymentSessionId.trim()) {
-        throw new Error('Cashfree sandbox did not return a valid payment session.')
+      const expectedSubtotalPaise = Math.round(subtotal * 100)
+      const expectedGstPaise = Math.round(subtotal * 0.18) * 100
+      if (result.mode !== 'sandbox' || typeof result.paymentSessionId !== 'string' || !result.paymentSessionId.trim()
+        || result.subtotalPaise !== expectedSubtotalPaise
+        || result.gstAmountPaise !== expectedGstPaise
+        || result.gstRateBasisPoints !== 1800
+        || result.amountPaise !== expectedSubtotalPaise + expectedGstPaise) {
+        throw new Error('Cashfree sandbox tax-inclusive order snapshot does not match the published plan. Refresh Billing before retrying.')
       }
       await loadCashfreeSdk()
       const cashfree = window.Cashfree({ mode: 'sandbox' })
