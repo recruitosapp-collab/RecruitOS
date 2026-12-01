@@ -443,3 +443,56 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Audit-history commits: `dffb5aca418c75e25407e39a155fec2b6f6c815e` (sanitized deployment history) and `641d25b5244429f93bec58eec38a053e9803c1d2` (tests). Documentation commit: `78b3b7e6b6b48e83a961a1fe764635c590d8390a`.
 - Focused local fixture validation after the history change: `node --check scripts/audit-cloudflare-worker-config.mjs` passed; `node --test server/cloudflareWorkerConfigAudit.test.js` passed 12/12. The local test uses mocked API responses and asserts the route-enable annotation text is not emitted.
 - The audit currently reviews the four fixed Worker scripts and their recent deployment records; it does not query Cloudflare's separate Builds API for every branch-preview event. Continue reviewing PR bot deployment comments before integrating any PR.
+## Platform Foundation run — 2026-12-01 15:03 IST
+
+### Verified repository state
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` remains at `cd1b014badfa050fdf91e8ed2acec613d41e069b`, 195 commits ahead of `main`, 0 behind.
+- Foundation review branch `codex/platform-foundation-storage-security-postflight-20261201` was at `e83d18d9bb7fc1f325e92a28b2e70cd659697363` before this source-only increment, 48 commits ahead of canonical and 0 behind. The current change is committed as a child of that exact head.
+- Canonical does not contain `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`; the maintained handoff remains on this Foundation review branch.
+- Current open-PR search returned up to 100 results. Relevant open Draft PRs include #23 (Preview runtime config), #137 (Worker-native health), #188 (consolidation), #282 (Candidate Intake), and #288 (document storage readiness/ambiguous writes). Issue #281 remains open for CV-assisted candidate intake. No PR was merged or closed and no branch was deleted.
+
+### Fresh Cloudflare read-only state
+- Connected Cloudflare identity is the RecruitOS account. Account ID used for GET-only inspection: `580d769765b42c5eded0b415a5e7ea02`.
+- Production Worker `recruitos`: 100% traffic on version `825ce64e-25af-46d6-9c8c-82e3191fce39`, deployment `4146ca2d-2405-4c8d-a228-719352364bbf`.
+- Stable Preview `recruitos-platform-preview`: 100% traffic on version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`, deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`.
+- Both Production and stable Preview have `workers.dev` enabled and `previews_enabled=true`.
+- Live stable Preview route flags: auth=true, workspace=true, health=true; billing, backup, Cashfree, Gemini, local-AI and Platform Admin=false. Team/settings/documents/Data Migration/Public API flags are absent rather than explicitly false.
+- Live Preview Supabase host and Production Supabase host are both `smabksaqfsnycavanyyv.supabase.co`. Preview has a distinct tenant UUID and requires a Production tenant reference, but that does not isolate the database.
+- Live Preview has no `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL` reference binding. The two preserved cutover/staging Workers still use synthetic `.invalid` upstreams and plain-text secret-named placeholder bindings. They were not modified or deleted.
+- No Worker settings, bindings, deployments, DNS or secret values were changed. Deployment metadata was verified; no HTTP smoke test was performed.
+
+### Fresh Supabase read-only state
+- RecruitOS project `smabksaqfsnycavanyyv`, region `ap-south-1`, `ACTIVE_HEALTHY`.
+- Applied migration ledger remains 11 entries; development branch list remains empty.
+- Security Advisor returned eight INFO-level RLS-enabled-without-policy findings for the eight public tables, plus three INFO-level unused-index findings. No warning/critical finding was returned by this query.
+- No database writes, migrations, RLS, grants or Storage changes were made.
+
+### New source-only runtime safety guard
+- Added `worker-api/previewDatabaseIsolation.js` and `worker-api/previewDatabaseIsolation.test.js`.
+- Worker now requires explicit `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL` and `RECRUITOS_PREVIEW_SUPABASE_URL` HTTPS origin references to be valid and distinct before any Preview API path other than configured Worker health and the non-data-plane edge diagnostics/liveness endpoints can proceed.
+- Static Preview frontend assets remain accessible while tenant-backed APIs fail closed with `PREVIEW_DATABASE_ISOLATION_NOT_PROVEN`; diagnostics expose only the reason code.
+- Added regression cases in `worker.test.js` for missing/equal Production references, preserved static UI/edge health, and health-only route availability.
+- Added the non-secret Production reference to `wrangler.preview.jsonc` and removed the unsupported `RECRUITOS_WORKER_AI_GENERATION_ROUTES_ENABLED` variable (the actual Worker route inventory has 13 flags; Gemini is the AI route flag).
+- Extended the Cloudflare strict audit to require the reference binding, compare it with the actual Production Worker host, and detect a Preview/Production collision independently.
+- The source changes have not been deployed. The live Preview still has the shared database and unsafe auth/workspace flags. Do not deploy until a real isolated Preview database exists and the strict audit passes.
+
+### Validation actually run
+- Node.js v22.16.0.
+- Local isolated fixture: `node --test test/previewDatabaseIsolation.test.js`: 6/6 passed for missing/invalid origins, missing/invalid Production reference, case-insensitive collision and distinct origins.
+- This was a standalone helper fixture, not a full RecruitOS checkout. The full Worker test file, Cloudflare audit test file, full `npm test`, lint and Vite build were not executed.
+- No GitHub Actions workflow was dispatched or retried. No deployment was attempted.
+
+### Next actions
+1. Keep Preview tenant-backed APIs blocked until a genuine isolated Supabase database is available; no paid branch/project creation.
+2. Once isolated Preview exists, set only the Preview Supabase URL to that project; retain `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL` as the Production reference.
+3. Re-run the live read-only Cloudflare strict audit and require `previewSafe=true`; then validate static UI, health and tenant API routes against synthetic isolated data.
+4. Continue recovery of the two unresolved historical Cashfree migration sources and disposable PostgreSQL replay/rollback.
+5. Reconcile PR #23/#137/#188 and #288 dependencies against canonical selectively; do not blind merge.
+6. Keep Production Worker, database, DNS, Render fallback and preserved cutover Workers untouched.
+
+### Safety and spend
+- No Production/shared Supabase writes or migrations.
+- No Cloudflare Worker setting/binding/deployment, DNS or Render change.
+- No secret values, customer data, candidate records, document objects or payment activity used.
+- No paid resource created; new spend **$0**.

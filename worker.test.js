@@ -130,6 +130,74 @@ test('Preview legacy API proxy requires and injects its dedicated tenant binding
 });
 
 
+test('keeps Preview UI and liveness available but blocks tenant APIs without an isolated database reference', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Preview must not call an upstream API'); };
+  const previewTenant = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
+  const productionTenant = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const env = {
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://smabksaqfsnycavanyyv.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-test-key',
+    RECRUITOS_PREVIEW_TENANT_ID: previewTenant,
+    RECRUITOS_TENANT_ID: productionTenant,
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: 'https://' + previewHost,
+    ASSETS: { fetch: async () => { assetCalls += 1; return new Response('<html>Preview</html>'); } },
+  };
+  try {
+    const api = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), env);
+    assert.equal(api.status, 503);
+    assert.deepEqual(await api.json(), {
+      error: 'Preview database isolation is not proven. Tenant-backed API access is blocked.',
+      code: 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN',
+      reason: 'PREVIEW_PRODUCTION_SUPABASE_REFERENCE_MISSING',
+    });
+    const page = await worker.fetch(new Request('https://' + previewHost + '/'), env);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Preview/);
+    const edgeHealth = await worker.fetch(new Request('https://' + previewHost + '/api/edge-health'), env);
+    assert.equal(edgeHealth.status, 200);
+    assert.equal((await edgeHealth.json()).status, 'ok');
+    const diagnostics = await worker.fetch(new Request('https://' + previewHost + '/api/edge-config-health'), env);
+    assert.equal(diagnostics.status, 200);
+    const diagnosticBody = await diagnostics.json();
+    assert.equal(diagnosticBody.isolationError, 'PREVIEW_PRODUCTION_SUPABASE_REFERENCE_MISSING');
+    assert.equal(diagnosticBody.tenantIsolationReady, false);
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('blocks Preview tenant APIs when the explicit Production database reference matches Preview', async () => {
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://smabksaqfsnycavanyyv.supabase.co',
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL: 'https://smabksaqfsnycavanyyv.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-test-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).reason, 'PREVIEW_SUPABASE_PROJECT_COLLISION');
+});
+
+test('keeps the configured Worker health route available while Preview database isolation is blocked', async () => {
+  const response = await worker.fetch(new Request('https://' + previewHost + '/api/health', {
+    headers: { Origin: 'https://' + previewHost },
+  }), {
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: 'https://' + previewHost,
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://smabksaqfsnycavanyyv.supabase.co',
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: 'ok' });
+});
+
 test('does not silently serve HTML for a successful upstream API response', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => new Response('<!doctype html><html>SPA fallback</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })

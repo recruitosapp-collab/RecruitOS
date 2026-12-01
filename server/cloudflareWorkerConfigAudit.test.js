@@ -18,6 +18,7 @@ function makeWorker(role, overrides = {}) {
     addSecret('RECRUITOS_SETUP_TOKEN');
   } else if (role === 'stable-preview') {
     addPlain('RECRUITOS_PREVIEW_SUPABASE_URL', 'https://preview.supabase.co');
+    addPlain('RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL', 'https://production.supabase.co');
     addPlain('RECRUITOS_PREVIEW_TENANT_ID', previewTenant);
     addPlain('RECRUITOS_TENANT_ID', productionTenant);
     addPlain('RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE', 'true');
@@ -208,4 +209,50 @@ test('required Worker API errors fail without echoing Cloudflare response bodies
       return true;
     },
   );
+});
+
+
+test('strict audit requires an explicit Production Supabase reference on stable Preview', async () => {
+  const fixtures = fixtureSet({
+    bindings: {
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL: {
+        name: 'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL',
+        type: 'secret_text',
+      },
+    },
+  });
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.ok(report.blockers.includes('stable_preview_production_supabase_reference_missing_or_invalid'));
+});
+
+test('strict audit blocks a Production Supabase reference that disagrees with the live Production Worker', async () => {
+  const fixtures = fixtureSet({
+    bindings: {
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL: {
+        name: 'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL',
+        type: 'plain_text',
+        text: 'https://wrong-production.supabase.co',
+      },
+    },
+  });
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.ok(report.blockers.includes('stable_preview_production_supabase_reference_mismatch'));
+});
+
+test('strict audit independently identifies a Preview-to-Production database reference collision', async () => {
+  const fixtures = fixtureSet({
+    bindings: {
+      RECRUITOS_PREVIEW_SUPABASE_URL: {
+        name: 'RECRUITOS_PREVIEW_SUPABASE_URL',
+        type: 'plain_text',
+        text: 'https://production.supabase.co',
+      },
+    },
+  });
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.ok(report.blockers.includes('stable_preview_database_isolation_reference_collision'));
+  assert.ok(report.blockers.includes('stable_preview_shares_production_supabase_project'));
 });

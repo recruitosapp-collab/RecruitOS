@@ -26,6 +26,7 @@ import { createCashfreeSandboxProvider } from './worker-api/cashfreeSandboxProvi
 import { handleCashfreeBillingRoute } from './worker-api/cashfreeBillingRoutes.js'
 import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { buildPreviewDiagnostics } from './worker-api/previewDiagnostics.js'
+import { previewDatabaseIsolationStatus } from './worker-api/previewDatabaseIsolation.js'
 import { hasPreviewApiOriginCollision, sameUrlOrigin, validApiOrigin } from './worker-api/apiOriginPolicy.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
@@ -104,6 +105,12 @@ export default {
     }
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
       && incomingUrl.hostname !== PRODUCTION_HOST;
+    const previewDatabaseIsolation = isPreviewHost
+      ? previewDatabaseIsolationStatus({
+        previewSupabaseUrl: env.RECRUITOS_PREVIEW_SUPABASE_URL,
+        productionSupabaseUrl: env.RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL,
+      })
+      : { ready: true, code: null };
 
     if (isPreviewHost && incomingUrl.pathname === '/api/edge-config-health') {
       if (request.method !== 'GET') {
@@ -115,7 +122,7 @@ export default {
       return Response.json(buildPreviewDiagnostics(
         env,
         incomingUrl.origin,
-        previewBindingCollision(env),
+        previewBindingCollision(env) || (previewDatabaseIsolation.ready ? '' : previewDatabaseIsolation.code),
         env.RECRUITOS_API_ORIGIN || '',
       ), { headers: { 'Cache-Control': 'no-store' } });
     }
@@ -153,6 +160,20 @@ export default {
       env,
       isPreview: isPreviewHost,
     });
+
+    const configuredWorkerHealthRoute = incomingUrl.pathname === '/api/health'
+      && routeConfig?.group === 'health'
+      && routeConfig.enabled;
+    // Keep the static Preview UI and liveness/config diagnostics available, but
+    // block every other API path until a distinct Production database reference
+    // proves that Preview is not pointed at the shared Production project.
+    if (isPreviewHost && !previewDatabaseIsolation.ready && isApiPath && !configuredWorkerHealthRoute) {
+      return Response.json({
+        error: 'Preview database isolation is not proven. Tenant-backed API access is blocked.',
+        code: 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN',
+        reason: previewDatabaseIsolation.code,
+      }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
 
     if (routeConfig?.group === 'data-migration' && !routeConfig.enabled) {
       return Response.json({

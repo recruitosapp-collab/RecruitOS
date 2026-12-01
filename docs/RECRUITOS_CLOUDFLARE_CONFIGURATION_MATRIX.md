@@ -1,6 +1,6 @@
 # RecruitOS Cloudflare Configuration Matrix
 
-Last read-only observation: 2026-12-01 12:05 IST
+Last read-only observation: 2026-12-01 15:03 IST
 Scope: the existing RecruitOS Cloudflare account and the RecruitOS Supabase project only.
 
 ## Safety summary
@@ -107,3 +107,15 @@ Given the observed shared Supabase host, enabled auth/workspace routes, missing 
 6. Preserve both cutover/staging Workers until their code/config/data/rollback value is audited; keep Render fallback until all cutover gates pass.
 
 New spend: $0.
+## Runtime database-isolation guard — source-only change (2026-12-01)
+
+The Worker now requires an explicit non-secret `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL` reference in addition to `RECRUITOS_PREVIEW_SUPABASE_URL`.
+
+- Both values must be valid HTTPS origins with no credentials, port, path, query or fragment.
+- Missing or malformed references fail closed.
+- If the Preview and Production origins match, the Worker blocks every Preview API path except the explicitly configured Worker `/api/health` route and the two non-data-plane diagnostics/liveness endpoints (`/api/edge-config-health` and `/api/edge-health`).
+- The static Preview frontend remains available so UI assets can still be inspected without enabling tenant-backed APIs.
+- The Preview diagnostics report the isolation reason without exposing either URL or any secret.
+- The stable Preview deploy audit independently compares the configured Production reference with the actual Production Worker Supabase host and blocks missing, mismatched or colliding references.
+- `wrangler.preview.jsonc` records the currently observed Production project URL as a non-secret comparison reference. When a genuinely isolated Preview project becomes available, only the Preview Supabase URL should differ; the Production reference must remain pointed at the Production Worker project.
+- The source change has not been deployed. Current live Preview still shares the Production project and has auth/workspace routes enabled; no write-capable test is safe. No Cloudflare Worker settings or bindings were changed.
