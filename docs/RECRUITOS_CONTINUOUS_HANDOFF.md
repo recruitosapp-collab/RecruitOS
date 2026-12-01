@@ -377,3 +377,19 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Fix only parser/import integration regressions; verify the positive fixture yields exactly two editable preview rows and malformed CFB/BIFF fixtures fail before staging.
 3. Run full npm test, Vite build and oxlint when a local checkout/dependency runtime is available; do not spend Actions quota on blind reruns.
 4. Keep PR #282 Draft until all tests and the isolated Preview database/security gates pass. Then continue document-save mocked route verification and the remaining CRM/ATS lifecycle parity audit.
+
+
+## Document persistence ambiguity hardening — 2026-12-01 06:51 IST
+
+- Continued independent Document Saving work on PR #288 branch codex/document-save-encryption-preflight-20261201. The Worker document write verifier now compares full persisted snapshots (all document metadata, including relatedRecordType/relatedRecordId, candidateIds/candidateId, clientId, vendorId, retention metadata and private file metadata) against both the expected and previous snapshots.
+- A readback equal to the expected snapshot confirms a lost-response commit. A readback equal to the previous snapshot is a definite non-commit and permits private-file cleanup. A partial/unknown snapshot throws an explicit unknown-outcome error; the rollback helper retains uploaded private files, and the route returns 503 DOCUMENT_PERSISTENCE_UNKNOWN so a client is not told the write failed cleanly or that it succeeded.
+- Added a mocked POST regression where the document store persists metadata but drops candidateId. Expected: HTTP 503 with DOCUMENT_PERSISTENCE_UNKNOWN, partial record remains inspectable, and the uploaded private file is retained (not deleted out from under the partial record).
+- Exact commits: route implementation 4296a5bd85e4ae765c76fc950f905c61a111bb74; route regression 9f36dcf84dad4cb85e49260d3e086661d8be64ec. PR #288 title is now “Harden document storage readiness and ambiguous write verification”; it remains Draft.
+- Local pure tri-state verification actually executed: node --test /tmp/recruitos-core-documents/documentWriteOutcome.test.js — 3/3 passed. The updated worker-api/documentRoutes.test.js has the corresponding route regression but was not executed in a full local repository checkout. No full npm test/build/lint or GitHub Actions run was performed.
+- No shared Supabase writes, write-capable E2E, migration, Preview/Production deployment, secret creation, paid resource or Render change.
+
+## Next independent core-module task
+
+1. Execute the current-head document route tests when a local RecruitOS checkout is available, especially the partial-metadata, pre-commit rollback and lost-response-after-commit cases.
+2. Return to Candidate Intake and execute the current-head BIFF8 preflight/import/fixture tests together. Keep PR #282 Draft until those and full test/build/lint plus privacy/ownership/tenant/partial-failure gates pass.
+3. Continue the remaining CRM/ATS lifecycle parity audit after the P0 intake and document-save verification gates.
