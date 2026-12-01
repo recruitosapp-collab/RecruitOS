@@ -139,3 +139,10 @@ The API returns no provider order/payment/refund IDs. Refund request and approva
 Migration: `20261201150000_recruitos_cashfree_refund_payment_context.sql`. Tests added: `cashfreeRefundInitiation.test.js`, `cashfreeRefundProvider.test.js`, `cashfreeRefundRepository.test.js`, `cashfreeRefundInitiationMigration.test.js` and `cashfreeRefundRouteConfig.test.js`.
 
 Release gates remain unchanged: run the complete billing migration chain in disposable PostgreSQL, verify cross-tenant uniqueness and concurrent dual-control behavior, execute the focused Node tests/full suite/build/lint, and prove separate Preview Supabase plus tenant isolation before enabling the route. The Worker flag remains default-off. No provider request, SQL application, deployment or write-capable Preview test occurred in this run.
+
+
+## Billing UI tax-review history compatibility
+
+The Owner refund workflow projection accepts the `refund_tax_reviewed` event already exposed by the Worker invoice projection. It validates source provenance (Owner for interactive transitions; Cashfree webhook for terminal outcomes) and treats a tax-review event without a successful provider refund as a conflict. This prevents a valid post-refund finance review from breaking invoice detail rendering, while keeping orphan or mis-sourced history non-actionable.
+
+Regression coverage: `server/billingRefundUi.test.js`. PR #307 adds the compatibility and provenance checks. This UI projection is not a substitute for the database refund ledger or tax policy.
