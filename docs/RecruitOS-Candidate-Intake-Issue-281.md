@@ -26,7 +26,7 @@ This review-first candidate intake change adds local CV text extraction and cont
 
 ## Bulk CSV / Excel import
 
-- CSV and .xlsx are parsed through the existing bounded data-migration parser.
+- CSV and .xlsx use the existing bounded data-migration parser; legacy binary BIFF8 .xls uses the bounded in-repository adapter described below.
 - File limit: 10 MB. Batch limit: 5,000 rows.
 - A header-only CSV template is available.
 - Column mapping covers name, email, phone, role, location, experience, skills, work history, education, recruiter assignment, vendor assignment and source.
