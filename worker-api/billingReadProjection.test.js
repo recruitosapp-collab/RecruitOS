@@ -174,7 +174,7 @@ test('billing catalogue migration requires owner authorization, published metada
   assert.match(sql, /add column if not exists display_name text/i);
   assert.match(sql, /new.display_name is null/i);
   assert.match(sql, /pv.display_name as name/i);
-  assert.match(sql, /coalesce\\(nullif\\(pg_catalog\\.btrim\\(v_plan\\.display_name\\), ''\\), p\\.name\\)/i);
+  assert.match(sql, /coalesce\(nullif\(pg_catalog\.btrim\(v_plan\.display_name\), ''\), p\.name\)/i);
   assert.match(sql, /add column if not exists is_public boolean not null default false/i);
   assert.match(sql, /add column if not exists signup_enabled boolean not null default false/i);
   assert.match(sql, /published_at is not null/i);
@@ -188,10 +188,10 @@ test('billing catalogue migration requires owner authorization, published metada
   assert.match(sql, /pv\.effective_at <= v_now/i);
   assert.match(sql, /revoke all on function public\.recruitos_billing_plan_catalogue_read\(uuid, text\) from public, anon, authenticated/i);
   assert.match(sql, /grant execute on function public\.recruitos_billing_plan_catalogue_read\(uuid, text\) to service_role/i);
-  assert.match(sql, /pv\\.signup_enabled = true/i);
-  assert.match(sql, /length\\(pg_catalog\\.btrim\\(pv\\.published_by\\)\\) between 3 and 320/i);
-  assert.match(sql, /recruitos_cashfree_create_order_intent[\\s\\S]*?pv\\.signup_enabled = true/i);
-  assert.match(sql, /recruitos_subscription_start_trial[\\s\\S]*?pv\\.signup_enabled = true/i);
-  assert.match(sql, /v_event\\.metadata ->> 'subscriptionRevision'/i);
+  assert.match(sql, /pv\.signup_enabled = true/i);
+  assert.match(sql, /length\(pg_catalog\.btrim\(pv\.published_by\)\) between 3 and 320/i);
+  assert.match(sql, /recruitos_cashfree_create_order_intent[\s\S]*?pv\.signup_enabled = true/i);
+  assert.match(sql, /recruitos_subscription_start_trial[\s\S]*?pv\.signup_enabled = true/i);
+  assert.match(sql, /v_event\.metadata ->> 'subscriptionRevision'/i);
   assert.doesNotMatch(sql, /insert into public\.(plans|plan_versions)/i);
 });
