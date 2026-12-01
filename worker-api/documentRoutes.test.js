@@ -243,3 +243,68 @@ test('POST audits replacement of a same-size private document file', async () =>
   assert.equal(h.data['audit-events'].length, 1);
   assert.ok(h.data['audit-events'][0].changedFields.includes('file'));
 });
+
+
+test('POST requires write access to the existing document type before reclassification', async () => {
+  const agreementEditor = { ...owner, roleId: 'agreement-editor', isOwner: false };
+  const initialRoles = [...roles, { id: 'agreement-editor', name: 'Agreement Editor', modules: ['Agreements'], canEdit: true, canManageTeam: false }];
+  const original = { id: 'cv-protected', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ actor: agreementEditor, users: [agreementEditor], initialRoles, docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'cv-protected', title: 'Agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 403);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].type, 'Candidate CV');
+});
+
+test('POST cannot reclassify a Candidate CV to bypass retention-reviewed deletion', async () => {
+  const original = { id: 'cv-reclassify', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'cv-reclassify', title: 'Agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 409);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].type, 'Candidate CV');
+});
+
+test('PUT preserves omitted Candidate CVs so deletion must use the retention-reviewed route', async () => {
+  const original = { id: 'cv-retained', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', { documents: [] }), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(h.data.documents, [original]);
+  assert.deepEqual(h.fileCalls.remove, []);
+});
+
+test('PUT rejects a non-owner attempt to replace an existing Candidate CV', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const original = { id: 'cv-owner-only', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ actor: recruiter, users: [recruiter], docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, fileData: 'data:text/plain;base64,aGVsbG8=' }],
+  }), h);
+  assert.equal(response.status, 403);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].privateFileKey, 'private-cv');
+});
+
+test('PUT cannot reclassify a Candidate CV even for the workspace owner', async () => {
+  const original = { id: 'cv-put-reclassify', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, type: 'Client Agreement' }],
+  }), h);
+  assert.equal(response.status, 409);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].type, 'Candidate CV');
+});
