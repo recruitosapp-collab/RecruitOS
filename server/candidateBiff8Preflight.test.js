@@ -323,7 +323,7 @@ test('decodes RK and MULRK numeric cell values', () => {
   const rkPayload = Buffer.alloc(10)
   rkPayload.writeUInt16LE(1, 0); rkPayload.writeUInt16LE(0, 2); rkPayload.writeUInt32LE((42 << 2) | 1, 6)
   const mulPayload = Buffer.alloc(12)
-  mulPayload.writeUInt16LE(1, 0); mulPayload.writeUInt16LE(1, 2); mulPayload.writeUInt16LE(0, 10)
+  mulPayload.writeUInt16LE(1, 0); mulPayload.writeUInt16LE(1, 2); mulPayload.writeUInt16LE(1, 10)
   mulPayload.writeUInt16LE(0, 4); mulPayload.writeUInt32LE((125 << 2) | 3, 6)
   const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x027e, rkPayload), record(0x00bd, mulPayload)]))
   const rows = preflightBiff8Workbook(workbook, { includeRows: true }).worksheets[0].rows
