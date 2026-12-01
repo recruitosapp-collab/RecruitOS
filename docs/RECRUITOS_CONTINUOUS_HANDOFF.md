@@ -514,3 +514,14 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - Latest PR #282-specific automatic runs visible: RecruitOS CI #837 and Quality checks #1436 on earlier head 78d8c789d0af986e3273eeff5cc435d12ce46ee3; both concluded failure. These are not checks for the current head. Other recent repository-wide failures belong to separate Cashfree branches and are not attributed to Candidate Intake.
 - No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render or Production change. No PR merge or branch deletion.
 - Next: run node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js on the exact new head when a local checkout is available; then full npm test, Vite build and oxlint. Review failures without weakening bounds. Keep PR #282 Draft until these and isolated Preview tenant/privacy acceptance are proven.
+
+
+## Independent Document Saving audit — automation run 11 (2026-12-01)
+
+- Re-inspected PR #288 and the current Worker-native document route, private-file adapter, route configuration and route regression tests. PR #288 remains open/Draft on codex/document-save-encryption-preflight-20261201.
+- Found an audit completeness gap in document file replacement: documentAuditDiff marked a file change when fileData, privateFile or fileSize changed, but did not compare privateFileKey, mimeType or fileName. Replacing a private object with a different key but the same file size and MIME type could therefore persist successfully without recording the file change in the document audit event.
+- Updated worker-api/documentRoutes.js so a change to privateFileKey, mimeType or fileName also records the safe changed-field marker 'file'. No file contents, object paths or secrets are added to audit values.
+- Added a mocked POST regression to worker-api/documentRoutes.test.js: replacing an existing same-size private object must persist the new key, remove the old object only after the metadata write is confirmed, and record the 'file' changed-field marker.
+- Source/test commit on PR #288: ab97d24facabf725f5d5ec4674b6cfb6ba7db7bf. The test is authored but not executed because the local RecruitOS checkout remains unavailable (github.com DNS resolution fails). Commit uses [skip ci]; no Actions rerun or test pass is claimed.
+- This is document audit correctness, not proof of full document-save E2E. Existing ambiguous-persistence tests remain authored in PR #288; no shared Supabase write, migration, write-capable E2E or deployment was performed.
+- Next: run node --test worker-api/documentRoutes.test.js and worker-api/routeConfig.test.js against the exact PR #288 head when a local checkout is available, then full npm test, Vite build and oxlint. Keep PR #288 Draft pending complete verification.
