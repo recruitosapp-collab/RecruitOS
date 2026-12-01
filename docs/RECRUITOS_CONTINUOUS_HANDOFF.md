@@ -574,3 +574,15 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Re-executed the exact committed `src/billingRefundUi.js` source in an isolated V8 harness after the fix: **12/12 passed**, covering integer/one-/two-decimal INR conversion, zero/exponent/grouped/over-precision rejection, request/approval/submission/retry states, signed terminal outcome and inconsistent-amount conflict.
 - This is actual execution of the pure helper source, not the repository Node test runner, React render tests, full suite, Vite build, oxlint or PostgreSQL.
 - PR #305 remains Draft. Its latest helper fix is source-only and does not change route flags or perform provider/database operations.
+
+
+## 2026-12-01 — Refund tax-review history projection fix (PR #307)
+
+- Branch: `codex/billing-refund-tax-review-ui-20261201-r1`, based on PR #305 head `9568ec6fe90c2487f48415f901c6009f7d85a81f`.
+- Reconciled the existing Worker projection and UI helper: `billingReadRoutes.js` already allowed `refund_tax_reviewed`, but `src/billingRefundUi.js` omitted it from its event allowlist. A successful refund with a later finance tax-review event could therefore throw during invoice detail projection and hide the refund workflow.
+- Added `refund_tax_reviewed` to the UI event allowlist. The projection now validates event provenance (interactive events must be `workspace_owner`; `refund_succeeded`/`refund_failed` must be `cashfree_webhook`) and marks a tax-review event without a successful provider refund as a conflict with no available actions.
+- Added regression tests for a valid successful refund with tax review, an orphan tax review, and a terminal event carrying Owner provenance.
+- Commits: helper `e8ec6b951815af68f59cdd118151f28e282dc233`; tests `03145d2cf490bc7b73b22050c6ffd5652d4440e5`.
+- Executed the exact committed helper and test file contents in an isolated temporary Node test harness: **10/10 tests passed**. This is the focused pure-helper Node test, not the full RecruitOS Node suite, React integration, Vite build, oxlint or PostgreSQL.
+- PR #307 is a Draft child of PR #305 and is independent of PR #306's database source guard. No Actions workflow was requested. No SQL migration, Worker flag, route, provider call, payment/refund, deployment, Production/shared-Preview write, secret, DNS or paid resource changed.
+- Existing release blockers remain: disposable PostgreSQL replay/rollback, full Node suite/build/lint, payment-to-invoice registry/legal issuer approval, and genuine Preview DB plus tenant isolation before write-capable Preview validation.
