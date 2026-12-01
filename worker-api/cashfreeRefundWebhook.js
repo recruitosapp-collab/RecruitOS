@@ -54,8 +54,9 @@ export function normalizeCashfreeRefundWebhook(event) {
     const currency = String(refund?.refund_currency || '').trim().toUpperCase();
     const status = String(refund?.refund_status || '').trim().toUpperCase();
     const typeValue = String(refund?.refund_type || '').trim().toUpperCase();
+    const autoEvent = String(refund?.event || '').trim().toUpperCase();
     if (!refund || typeof refund !== 'object' || Array.isArray(refund)
-      || !providerRefundId || !paymentId || !amountPaise || currency !== 'INR'
+      || autoEvent !== 'AUTO-REFUND' || !providerRefundId || !paymentId || !amountPaise || currency !== 'INR'
       || status !== 'SUCCESS' || !AUTO_REFUND_TYPES.has(typeValue) || !eventTime(event?.event_time)) {
       return invalid();
     }
