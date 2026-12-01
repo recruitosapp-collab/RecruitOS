@@ -130,7 +130,7 @@ export function createCashfreeSandboxProvider({
       if (!/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId || ''))
         || !/^[0-9]{1,32}$/.test(String(paymentReference || ''))
         || !Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > 100000000000
-        || !/^[A-Za-z0-9_-]{3,40}$/.test(String(refundId || ''))
+        || !/^[A-Za-z0-9]{3,40}$/.test(String(refundId || ''))
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(idempotencyKey || ''))) {
         throw Object.assign(new Error('Cashfree refund details are invalid.'), { status: 400, code: 'INVALID_CASHFREE_REFUND' });
       }
@@ -181,7 +181,7 @@ export function createCashfreeSandboxProvider({
       if (!/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(orderId || ''))
         || !/^[0-9]{1,32}$/.test(String(paymentReference || ''))
         || !Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > 100000000000
-        || !/^[A-Za-z0-9_-]{3,40}$/.test(String(refundId || ''))) {
+        || !/^[A-Za-z0-9]{3,40}$/.test(String(refundId || ''))) {
         throw Object.assign(new Error('Cashfree refund lookup details are invalid.'), { status: 400, code: 'INVALID_CASHFREE_REFUND_LOOKUP' });
       }
 
