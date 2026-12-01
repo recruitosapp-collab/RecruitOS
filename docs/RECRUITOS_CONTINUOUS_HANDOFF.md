@@ -45,19 +45,22 @@ The duplicate migration-version correction on the separate #289 stack renamed it
 
 ## Refund lifecycle security gate
 
-The existing `recruitos_apply_billing_refund_event` RPC requires an active Owner assertion for every event. Do not call it directly from a Cashfree webhook. Implement a separate service-role-only webhook reconciliation RPC that:
-- Resolves tenant from exact persisted Cashfree order/refund identifiers, never from client input.
-- Verifies provider refund ID, order ID, amount and currency against the submitted refund.
-- Uses deterministic idempotency keys and append-only terminal events for replay protection.
-- Does not require an interactive Owner session after a refund was validly submitted.
+The Owner-only `recruitos_apply_billing_refund_event` RPC remains reserved for interactive refund actions and is not called by provider webhooks.
 
-The current refund event RPC also does not enforce that requester and approver are different actors. Decide whether dual control is required before exposing refund initiation. Cashfree refund initiation must remain sandbox-only, fixed-origin, signed/replay-safe, and default-off. No provider request has been made.
+PR #299 adds a separate service-role-only `recruitos_reconcile_cashfree_refund_webhook` RPC and a Worker adapter for Cashfree's documented merchant-initiated refund-status envelope. It resolves exactly one tenant from persisted `order_id`, `cf_payment_id`, merchant `refund_id`, the verified Cashfree payment registry row and the submitted refund. It accepts no caller tenant or actor. Amount/currency must match the approved and submitted refund; the provider-generated `cf_refund_id` is stored separately.
+
+Provider evidence is append-only, tenant-scoped and idempotent by SHA-256 of the verified raw webhook body. Terminal outcomes append one `refund_succeeded` or `refund_failed` event with `event_source='cashfree_webhook'` and a null human actor; the Billing UI labels provider outcomes as Cashfree. Pending statuses do not settle the refund. Opposite terminal outcomes are durably recorded as conflicts and acknowledged without provider retry. Auto-refund webhooks are validated and acknowledged as ignored because they do not carry the merchant refund identity required by the invoice refund ledger.
+
+The official Cashfree refund envelope, field mapping, status set and raw-body signature contract were checked on 2026-12-01; see `docs/RecruitOS-Cashfree-Refund-Reconciliation.md`. The Worker route remains feature-flagged off. The existing Node webhook fallback is unchanged, so do not claim the new refund reconciliation is active in any deployed runtime.
+
+The current refund event RPC still does not enforce that requester and approver are different actors. Refund initiation remains unimplemented and must not be exposed until dual-control policy, payment-registry write flow and sandbox-only provider initiation are reviewed. No provider request has been made.
 
 ## Other existing work to reconcile
 
-- PR #257 contains a newer Node/Ollama durable AI reservation implementation, but it is based on a separate Data Migration branch (#256). Port it selectively to the canonical #279 chain; do not merge the old branch wholesale.
-- PR #248 is an older Node/Ollama reservation branch and should be treated as superseded unless a unique change is found.
-- No open PR was found for AI CV analysis/candidate matching or AI voice/video interview consent. Inspect existing Worker and UI modules before creating new implementations; avoid duplicating existing candidate AI or interview code.
+- PR #295 is the current canonical Node/Ollama durable reservation port. PR #257/#256 are divergent source branches; do not merge them wholesale. PR #248 is superseded unless a unique change is found.
+- PR #296 adds separate candidate AI-processing consent, local Ollama CV analysis and server-built candidate matching. It is Draft and still needs actual Node tests/build/lint and PostgreSQL/tenant validation.
+- The existing Interviews module schedules Video/Phone/In-person meetings only. It does not provide recording, transcription, voice analysis or candidate-facing recording consent. Do not infer consent from an interview type or scheduled meeting.
+- PRs #297/#298 are separate interview UI work; inspect their exact base and changes before any selective integration. Do not create duplicate interview scheduling flows.
 
 ## Safety and release gates
 
@@ -69,14 +72,14 @@ The current refund event RPC also does not enforce that requester and approver a
 
 ## Next priorities
 
-1. Finish reviewable invoice/payment/refund registry + order-status backend child PR on #279.
-2. Port PR #287 durable Billing read and immutable plan catalogue onto the same canonical chain.
-3. Port PR #289 Platform Admin plan publication/approval UI and APIs onto that chain.
-4. Replace legacy `verify_checkout` with Worker checkout and exact order-status readback; keep sandbox route flags default-off.
-5. Implement the service-role-only refund webhook reconciliation RPC, then sandbox refund initiation and provider outcome reconciliation.
-6. Port PR #257 Node/Ollama durable reserve/settle/release.
-7. Inspect and implement missing AI CV analysis/matching and consented voice/video interview routes only after checking existing modules.
-8. Run full local tests/build/lint and disposable PostgreSQL replay/rollback; only then consider isolated Preview acceptance.
+1. Run the authored Cashfree refund webhook, repository, migration and Billing projection tests in a complete local checkout; then run the full Node suite, Vite build and oxlint.
+2. Replay the complete migration chain chronologically in disposable PostgreSQL and verify grants, RLS, append-only triggers, refund-state idempotency and two-tenant ambiguity handling.
+3. Complete the invoice/payment registry write/reconciliation flow so `provider_order_reference` is Cashfree merchant `order_id`, `payment_reference` is `cf_payment_id`, and submitted refund `provider_refund_id` is merchant `refund_id`.
+4. Add a safe read-only Cashfree Get Refund reconciliation path for unmatched/late events; keep the webhook Worker flag default-off until isolated Preview and tenant isolation are proven.
+5. Decide dual-control rules for refund requester/approver before implementing sandbox refund initiation.
+6. Build candidate-facing voice/video recording and transcription consent, evidence, withdrawal and retention before adding any recording/AI interview route.
+7. Validate PR #295/#296 Node/Ollama reserve/settle/release and consent flows with concurrent two-tenant tests.
+8. Keep all Worker flags default-off and do not enable shared Preview writes; only consider isolated Preview acceptance after genuine Supabase isolation is evidenced.
 
 
 ## Canonical billing-read and published plan catalogue port (2026-12-01)
@@ -255,7 +258,7 @@ Parent: PR #295 head `1fc437c1241beaef879b36812bbb5f39a352e031`. This is a separ
 ### Next
 
 1. Run the new candidate AI consent/processing tests and the existing Node durable reservation tests in a complete local checkout; then full test/build/lint.
-2. Continue invoice/payment registry reconciliation and the Cashfree refund contract review; do not implement refund webhook processing until the exact current official event, status, signature and replay contract is verified.
+2. Validate the now-implemented Cashfree refund webhook adapter/RPC in disposable PostgreSQL; the official provider contract has been checked, but the Worker route remains default-off and no deployed runtime uses it yet.
 3. Design separate candidate-facing voice/video recording and transcription consent before adding any recording/AI interview routes. Do not infer consent from interview type or meeting scheduling.
 4. Keep cloud-backed Node deployment blocked until a distinct, verified tenant is configured; keep shared Preview read-only until separate Supabase isolation is proven.
 
@@ -272,3 +275,36 @@ Parent: PR #295 head `1fc437c1241beaef879b36812bbb5f39a352e031`. This is a separ
 
 User-only action: the workspace Owner must record candidate AI consent only after explicit candidate agreement and retain the referenced evidence. RecruitOS stores the reference but does not verify a digital signature. Before cloud-backed Node deployment, configure a distinct verified `RECRUITOS_TENANT_ID`; do not enable shared Preview writes.
 
+
+
+## Cashfree refund webhook reconciliation batch (2026-12-01)
+
+Branch: \`codex/cashfree-refund-webhook-reconciliation-current-billing-20261201-r1\`  
+Parent: PR #296 head \`213a091963a38bccda174804e586a0ae304db844\`.  
+PR: https://github.com/recruitosapp-collab/RecruitOS/pull/299 (Draft; keep unmerged pending validation).
+
+### Implemented
+
+- Added \`worker-api/cashfreeRefundWebhook.js\` to validate Cashfree's documented \`REFUND_STATUS_WEBHOOK\` envelope, merchant refund type, order/payment/refund references, integer-paise amount, INR currency, status and timestamp.
+- Reused the existing raw-body Cashfree signature verifier before JSON parsing. The route hashes the exact verified raw body and calls the new repository adapter; no tenant or actor is accepted from the webhook.
+- Added migration \`20261201100000_recruitos_cashfree_refund_webhook_reconciliation.sql\` with an append-only \`billing_refund_provider_events\` table, RLS/forced RLS, service-role SELECT-only table grant, append-only trigger and service-role-only \`recruitos_reconcile_cashfree_refund_webhook\` RPC.
+- The RPC resolves exactly one tenant using Cashfree merchant order ID, \`cf_payment_id\`, merchant \`refund_id\`, the persisted Cashfree payment registry row and the submitted refund event. It verifies amount/currency and approved request history. It accepts no \`p_tenant_id\` or \`p_actor_id\`.
+- Provider status mapping: \`SUCCESS\` → \`refund_succeeded\`; \`CANCELLED\`/\`REJECTED\` → \`refund_failed\`; \`PENDING\`/\`PENDING_APPROVAL\`/\`ONHOLD\` → provider evidence only. Same raw payload is idempotent; stale pending events do not regress terminal state; contradictory terminal outcomes are stored as conflicts.
+- Provider terminal events use \`event_source='cashfree_webhook'\` and a null human actor. Billing read projection and UI now distinguish Cashfree outcomes from workspace-owner events without exposing actor IDs, payment references or provider refund IDs.
+- Cashfree auto-refund envelopes are validated and acknowledged as ignored. They are not attached to the manual invoice-refund ledger without a merchant refund ID and exact persisted payment mapping.
+- Added read-only postflight SQL and documentation at \`docs/RecruitOS-Cashfree-Refund-Reconciliation.md\`.
+
+### Verification and release gates
+
+- Authored 13 webhook parser/route tests, 4 repository tests, 7 migration-contract tests and 1 Billing projection test. These tests are included by the existing \`node --test server/*.test.js worker.test.js worker-api/*.test.js\` script, but were not executed because no complete local RecruitOS checkout is mounted.
+- Source review confirms the route uses the existing signature verifier, hashes the raw body, passes no tenant/actor, and remains on the existing route registry. The Worker Cashfree flag remains \`false\` in \`wrangler.jsonc\`.
+- The route is not active in a deployed runtime. The existing route registry excludes the webhook path from disabled-route reservation so the legacy Node webhook fallback remains unchanged while the Worker flag is off. Do not claim invoice refund reconciliation is live.
+- No Node tests, Vite build, oxlint, PostgreSQL replay/rollback, Preview deployment, Worker smoke test or write-capable E2E was executed. No SQL migration was applied.
+- No Cashfree/Gemini provider request, payment/refund, secret/DNS change, Production/Preview mutation, deployment or paid resource was used.
+- Official Cashfree refund envelope/status/signature documentation was checked on 2026-12-01 and linked in the dedicated refund reconciliation document.
+
+### User-only prerequisites before sandbox validation
+
+- The invoice/payment registry must contain the exact Cashfree merchant \`order_id\` as \`provider_order_reference\`, \`cf_payment_id\` as \`payment_reference\`, and the merchant \`refund_id\` on the \`refund_submitted\` event. Otherwise the webhook is acknowledged as unmatched and does not mutate another tenant.
+- Configure only separate sandbox webhook settings after genuine Preview Supabase and tenant isolation are proven. Do not reuse Production Cashfree bindings or enable the route in shared Preview.
+- Decide whether refund requester and approver must be different actors before exposing any refund initiation workflow.
