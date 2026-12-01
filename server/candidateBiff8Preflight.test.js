@@ -358,3 +358,16 @@ test('decodes BOOLERR booleans and rejects Excel error cells', () => {
   const errorWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0205, booleanPayload)]))
   assert.throws(() => preflightBiff8Workbook(errorWorkbook, { includeRows: true }), /BOOLERR contains an Excel error/)
 })
+
+test('rejects malformed BOOLERR flags and non-boolean values', () => {
+  const invalidValue = Buffer.alloc(8)
+  invalidValue.writeUInt16LE(1, 0); invalidValue.writeUInt16LE(2, 2)
+  invalidValue[6] = 2; invalidValue[7] = 0
+  const valueWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0205, invalidValue)]))
+  assert.throws(() => preflightBiff8Workbook(valueWorkbook, { includeRows: true }), /BOOLERR boolean value is invalid/)
+
+  const invalidFlag = Buffer.from(invalidValue)
+  invalidFlag[6] = 0; invalidFlag[7] = 2
+  const flagWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0205, invalidFlag)]))
+  assert.throws(() => preflightBiff8Workbook(flagWorkbook, { includeRows: true }), /BOOLERR error flag is invalid/)
+})
