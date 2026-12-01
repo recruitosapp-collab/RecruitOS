@@ -264,14 +264,10 @@ begin
   from public.billing_refund_events
   where tenant_id = v_match.tenant_id and refund_id = v_match.refund_id
     and event_type = 'refund_succeeded';
-  if not found then v_success := null; end if;
-
   select * into v_failed
   from public.billing_refund_events
   where tenant_id = v_match.tenant_id and refund_id = v_match.refund_id
     and event_type = 'refund_failed';
-  if not found then v_failed := null; end if;
-
   if v_provider_id_conflict then
     v_outcome := 'conflict';
   elsif p_refund_status in ('PENDING', 'PENDING_APPROVAL', 'ONHOLD') then
