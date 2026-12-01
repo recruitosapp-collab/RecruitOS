@@ -41,7 +41,7 @@ const PRODUCTION_ONLY_BINDINGS = Object.freeze([
   'CASHFREE_WEBHOOK_SECRET',
 ]);
 
-const SECRET_BINDING_PATTERN = /(?:SECRET|TOKEN|ENCRYPTION_KEY|SIGNING_KEY|API_KEY)$/i;
+const SECRET_BINDING_PATTERN = /(?:SECRET(?:_KEY)?|TOKEN|ENCRYPTION_KEY|SIGNING_KEY|API_KEY)$/i;
 
 function bindingIndex(settings) {
   const bindings = Array.isArray(settings?.bindings) ? settings.bindings : [];
