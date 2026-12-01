@@ -116,3 +116,17 @@ Do not fabricate a historical file, rename a later migration to an earlier versi
 Repeatable catalog-only query: [`scripts/platform-foundation-postflight.sql`](../scripts/platform-foundation-postflight.sql). Usage and limitations: [`docs/RECRUITOS_PLATFORM_DATABASE_POSTFLIGHT.md`](RECRUITOS_PLATFORM_DATABASE_POSTFLIGHT.md).
 
 The exact query ran read-only against the shared RecruitOS project and returned 8 public tables, 6 SECURITY DEFINER functions and 3 roles. All eight tables have RLS enabled, zero policies and FORCE RLS disabled. The checked direct SELECT/INSERT/UPDATE privileges are false for anon/authenticated; service_role has BYPASSRLS=true. Two legacy Cashfree SECURITY DEFINER functions still use `search_path=public`; the source-only hardening migration is not applied. This is a diagnostic snapshot, not tenant-isolation proof.
+
+
+## Live legacy Cashfree function fingerprints — read-only (2026-12-01)
+
+A fresh SELECT-only PostgreSQL catalog query confirmed both functions referenced by the two unresolved applied migration-ledger entries still exist in the live RecruitOS database.
+
+| Function signature | Current definition MD5 | SECURITY DEFINER | search_path | anon/authenticated EXECUTE | service_role EXECUTE |
+|---|---|---|---|---|---|
+| recruitos_add_cashfree_pending_payment(uuid,jsonb) | a7d39300ca9b465edc941f32792d5213 | true | public | denied | granted |
+| recruitos_finalize_cashfree_payment(uuid,text,text,timestamptz,jsonb,jsonb) | a64a0bc2f106ffdb48712ba652121f51 | true | public | denied | granted |
+
+These hashes fingerprint the current live function definitions only. They do not prove the exact historical migration bodies, ordering, grants or other DDL that originally created the functions. Do not use them as a substitute for recovering the original SQL files. The source-only conditional search_path hardening migration remains unapplied.
+
+No function definition, grant, row or migration ledger entry was changed.
