@@ -272,3 +272,11 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - **Interview requirement selector:** current base previously showed only Active. PR #298 now ports the non-terminal lifecycle selection behavior to the canonical consolidation branch.
 - **Reporting/dashboard:** PR #285 retains the previous focused 11/11 test result; full repo tests/build/lint and isolated Preview remain open.
 - These audits do not change any billing, retention, consent, ownership or tenant-isolation product rules.
+
+
+## BIFF8 SST helper local smoke verification — 2026-12-01 06:23 IST
+
+- Copied the exact `createSstCursor` and `validateSharedStringTable` implementations from the committed `src/candidateBiff8Preflight.js` snapshot into a temporary Node ESM harness and exercised synthetic SST/CONTINUE record streams.
+- Ran `node --test /tmp/recruitos-core-tests/server/sstHarness.test.js`: **6/6 passed** (valid SST/LABELSST, compressed-to-wide continuation, inconsistent counts, truncated continuation, invalid continuation flags and out-of-range SST index).
+- Re-ran all isolated helper batches together with `node --test /tmp/recruitos-core-tests/server/requirementStages.test.js /tmp/recruitos-core-tests/server/financeValidation.test.js /tmp/recruitos-core-tests/server/sstHarness.test.js`: **19/19 passed** (9 finance, 4 interview selector, 6 SST helper tests).
+- Important limitation: the full CFB/BIFF preflight module and its 20-case repository test file were not executed as an integrated suite. The SST harness validates the copied helper logic only; it does not validate the CFB parser, existing LibreOffice positive fixture, or complete test-file wiring. Full `npm test`, Vite build and oxlint remain unexecuted.
