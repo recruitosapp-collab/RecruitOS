@@ -162,7 +162,8 @@ export function buildPreviewDiagnostics(env = {}, previewOrigin = '', isolationE
     && previewSupabaseUrlValid
     && previewSupabaseSecretConfigured
     && !collision;
-  const healthReady = healthRouteEnabled && previewAllowedOriginConfigured && !collision;
+  // Liveness stays available while tenant/data-plane readiness is blocked.
+  const healthReady = healthRouteEnabled && previewAllowedOriginConfigured;
   const authReady = authRoutesEnabled && tenantIsolationReady;
   const platformAdminReady = platformAdminRoutesEnabled && tenantIsolationReady;
   const documentsReady = documentRoutesEnabled && authReady && documentKeyValid;

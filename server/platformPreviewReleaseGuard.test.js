@@ -59,6 +59,8 @@ test('stable Preview deployment is manual, canonical-only and builds before depl
   assert.ok(workflow.includes("if: github.ref == 'refs/heads/codex/recruitos-clean-consolidation-20261129'"));
   assert.ok(workflow.includes('ref: codex/recruitos-clean-consolidation-20261129'));
   assert.ok(workflow.includes('npx --yes wrangler@4 deploy --config wrangler.preview.jsonc'));
+  assert.ok(workflow.includes('Refuse deployment unless the current stable Preview is health-only'));
+  assert.ok(workflow.indexOf('/tmp/preview-predeploy-config.json') < workflow.indexOf('npx --yes wrangler@4 deploy --config wrangler.preview.jsonc'));
   assert.equal((workflow.match(/wrangler@4 deploy/g) || []).length, 1);
 
   const orderedSteps = [
@@ -81,6 +83,7 @@ test('stable Preview health gate requires health-only mode and all data-plane fl
   assert.ok(command.includes('b.healthRouteEnabled !== true'));
   assert.ok(command.includes('b.healthReady !== true'));
   assert.ok(command.includes('b.tenantIsolationReady !== false'));
+  assert.ok(!command.includes('b.tenantConfigured !== false'));
   assert.ok(command.includes('b.productionBindingsPresent !== false'));
   for (const [, field] of routeFlags) assert.ok(command.includes(`b.${field} !== false`), field);
 });

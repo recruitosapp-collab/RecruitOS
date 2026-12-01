@@ -281,3 +281,13 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 4. Recover the two historical Cashfree migration bodies; keep both ledger entries unresolved until source-equivalent evidence exists.
 5. Validate migration chronology, tenant isolation, backup/restore and rollback in disposable PostgreSQL.
 6. Reconcile #276–#280 and #288–#296 selectively by exact ancestry/diff. Preserve all existing branches and Render rollback.
+
+
+### Follow-up: pre-deploy safety and health liveness — 2026-12-01
+- Stable Preview workflow now performs a read-only `/api/edge-config-health` check against the current stable Worker before deployment. It refuses to deploy unless health is live, legacy fallback is disabled, Production bindings are absent, tenant isolation is not marked ready, and every tenant-backed route flag is explicitly false.
+- The same health-only assertion remains after deployment. The preflight requires the new diagnostics fields; an older Worker that does not report them fails closed before the deploy step.
+- Removed the `tenantConfigured=false` requirement from the release gate. A Preview tenant UUID by itself is not a write capability; the authoritative safety checks are `tenantIsolationReady=false` plus all tenant-backed route flags false. This accommodates the existing tenant-reference binding without enabling database routes.
+- Corrected `healthReady` to represent liveness only (`healthRouteEnabled` + allowed origin). It no longer becomes false solely because the tenant/database isolation collision is detected. `tenantIsolationReady`, `isolationError` and `productionBindingsPresent` remain separate diagnostics and release gates.
+- Added a regression test proving health liveness remains available when Preview and Production tenant UUIDs collide while tenant-backed readiness remains false.
+- Focused Node fixture after correction: `node --check worker-api/previewDiagnostics.js` passed; `node --test worker-api/previewDiagnostics.test.js server/platformPreviewReleaseGuard.test.js` passed 9/9 in an isolated temporary fixture. This is not a full repository checkout or full `npm test`.
+- No Cloudflare Worker deployment or binding change was made. The pre-deploy workflow gate is source-only and will block if the current stable Worker still reports auth/workspace or other tenant-backed routes enabled.

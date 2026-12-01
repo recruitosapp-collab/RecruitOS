@@ -92,3 +92,19 @@ test('Preview diagnostics exposes opt-in workspace, team, settings, billing and 
   assert.equal(result.billingReadRoutesEnabled, true);
   assert.equal(result.backupReadRoutesEnabled, true);
 });
+
+
+test('Preview liveness remains available while tenant isolation is blocked', () => {
+  const tenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
+  const result = buildPreviewDiagnostics({
+    RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED: 'true',
+    RECRUITOS_PREVIEW_ALLOWED_ORIGINS: previewOrigin,
+    RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+    RECRUITOS_TENANT_ID: tenantId,
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+  }, previewOrigin);
+
+  assert.equal(result.tenantSource, 'production-tenant-collision');
+  assert.equal(result.tenantIsolationReady, false);
+  assert.equal(result.healthReady, true);
+});
