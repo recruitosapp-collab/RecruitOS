@@ -97,6 +97,75 @@ rpc_state as (
   left join pg_catalog.pg_proc proc_row
     on proc_row.oid = pg_catalog.to_regprocedure(expected.signature)
 ),
+expected_constraints(constraint_name, table_name, definition_fragment) as (
+  values
+    ('billing_refund_events_idempotency_uq'::text, 'billing_refund_events'::text, 'UNIQUE (tenant_id, idempotency_key)'::text),
+    ('billing_refund_events_transition_uq', 'billing_refund_events', 'UNIQUE (tenant_id, refund_id, event_type)'),
+    ('billing_refund_events_sequence_uq', 'billing_refund_events', 'UNIQUE (tenant_id, refund_id, sequence_no)'),
+    ('billing_refund_provider_events_idempotency_uq', 'billing_refund_provider_events', 'UNIQUE (tenant_id, idempotency_key)')
+),
+constraint_state as (
+  select
+    expected.constraint_name,
+    exists (
+      select 1
+      from pg_catalog.pg_constraint constraint_row
+      join pg_catalog.pg_class table_row on table_row.oid = constraint_row.conrelid
+      join pg_catalog.pg_namespace namespace_row on namespace_row.oid = table_row.relnamespace
+      where namespace_row.nspname = 'public'
+        and table_row.relname = expected.table_name
+        and constraint_row.conname = expected.constraint_name
+        and constraint_row.contype = 'u'
+        and pg_catalog.pg_get_constraintdef(constraint_row.oid) ilike '%' || expected.definition_fragment || '%'
+    ) as constraint_valid
+  from expected_constraints expected
+),
+expected_indexes(index_name, table_name, column_fragment, predicate_fragment) as (
+  values
+    ('billing_refund_events_provider_refund_uq'::text, 'billing_refund_events'::text, '(tenant_id, provider_refund_id)'::text, 'provider_refund_id IS NOT NULL'::text),
+    ('billing_refund_events_provider_key_uq', 'billing_refund_events', '(tenant_id, provider_idempotency_key)', 'provider_idempotency_key IS NOT NULL')
+),
+index_state as (
+  select
+    expected.index_name,
+    exists (
+      select 1
+      from pg_catalog.pg_index index_row
+      join pg_catalog.pg_class index_class on index_class.oid = index_row.indexrelid
+      join pg_catalog.pg_class table_row on table_row.oid = index_row.indrelid
+      join pg_catalog.pg_namespace namespace_row on namespace_row.oid = table_row.relnamespace
+      where namespace_row.nspname = 'public'
+        and table_row.relname = expected.table_name
+        and index_class.relname = expected.index_name
+        and index_row.indisunique
+        and index_row.indisvalid
+        and index_row.indisready
+        and pg_catalog.pg_get_indexdef(index_row.indexrelid) ilike '%' || expected.column_fragment || '%'
+        and coalesce(pg_catalog.pg_get_expr(index_row.indpred, index_row.indrelid), '') ilike '%' || expected.predicate_fragment || '%'
+        and coalesce(pg_catalog.pg_get_expr(index_row.indpred, index_row.indrelid), '') ilike '%refund_submitted%'
+    ) as index_valid
+  from expected_indexes expected
+),
+refund_webhook_function as (
+  select pg_catalog.pg_get_functiondef(
+    pg_catalog.to_regprocedure('public.recruitos_reconcile_cashfree_refund_webhook(text,text,text,text,text,bigint,text,text,timestamptz,text)')
+  ) as definition
+),
+refund_webhook_contract as (
+  select
+    coalesce(
+      pg_catalog.strpos(definition, 'join public.billing_refund_accounts account') > 0
+      and pg_catalog.strpos(definition, 'join public.billing_payments payment') > 0
+      and pg_catalog.strpos(definition, 'payment.provider_order_reference = trim(p_order_id)') > 0
+      and pg_catalog.strpos(definition, 'payment.payment_reference = trim(p_cf_payment_id)') > 0
+      and pg_catalog.strpos(definition, 'submitted.provider_refund_id = trim(p_merchant_refund_id)') > 0
+      and pg_catalog.strpos(definition, 'if v_match_count <> 1') > 0
+      and pg_catalog.strpos(definition, 'cashfree-refund-webhook:') > 0
+      and pg_catalog.strpos(definition, 'p_payload_sha256') > 0,
+      false
+    ) as identity_and_replay_valid
+  from refund_webhook_function
+),
 table_grants as (
   select pg_catalog.bool_and(
     not coalesce(pg_catalog.has_table_privilege('anon', table_row.oid, 'SELECT'), false)
@@ -151,6 +220,21 @@ checks as (
     'invoice/payment registration and interactive/provider refund RPCs are service_role-only',
     pg_catalog.count(*) = 6 and pg_catalog.bool_and(service_role_only)
   from rpc_state
+  union all
+  select
+    'refund idempotency and transition unique constraints exist',
+    pg_catalog.count(*) = 4 and pg_catalog.bool_and(constraint_valid)
+  from constraint_state
+  union all
+  select
+    'provider refund ID and provider idempotency partial unique indexes exist',
+    pg_catalog.count(*) = 2 and pg_catalog.bool_and(index_valid)
+  from index_state
+  union all
+  select
+    'refund webhook resolves exact tenant/payment/order identity and payload-hash replay key',
+    pg_catalog.coalesce(identity_and_replay_valid, false)
+  from refund_webhook_contract
   union all
   select
     'no direct public/authenticated table access or service_role table writes',
