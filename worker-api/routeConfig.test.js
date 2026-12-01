@@ -539,6 +539,14 @@ test('billing reads use a tenant-bound Worker family while credit adjustments re
   assert.equal(disabledInvoiceList.enabled, false);
   assert.equal(disabledInvoiceList.ready, false);
 
+  const disabledPaymentEvidence = resolveEnabledRouteConfig({
+    pathname: '/api/billing/cashfree-payment-reconciliation', method: 'GET', env: COMMON,
+  });
+  assert.equal(disabledPaymentEvidence.group, 'billing-read');
+  assert.equal(disabledPaymentEvidence.enabled, false);
+  assert.equal(disabledPaymentEvidence.pathSupported, true);
+  assert.equal(disabledPaymentEvidence.ready, false);
+
   const disabledAdjustment = resolveEnabledRouteConfig({
     pathname: '/api/billing/ai-ledger', method: 'POST', env: COMMON,
   });
@@ -556,6 +564,7 @@ test('billing reads use a tenant-bound Worker family while credit adjustments re
     ['/api/billing/ai-ledger', 'GET'],
     ['/api/billing/ai-ledger', 'POST'],
     ['/api/billing/invoices', 'GET'],
+    ['/api/billing/cashfree-payment-reconciliation', 'GET'],
     ['/api/billing/invoices/66666666-6666-4666-8666-666666666666', 'GET'],
   ]) {
     const config = resolveEnabledRouteConfig({ pathname, method, env: enabledEnv });
