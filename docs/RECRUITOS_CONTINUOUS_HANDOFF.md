@@ -500,3 +500,10 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Updated existing Preview proxy, legacy-fallback, native-auth and API-origin allowlist fixtures to supply distinct synthetic Preview/Production Supabase origins when those tests exercise post-isolation routing behavior.
 - Updated the stable Preview liveness test to expect `PREVIEW_DATABASE_ISOLATION_NOT_PROVEN` for `/api/auth/session` when no Preview Supabase project/reference is configured; `/api/health`, `/api/edge-health`, `/api/edge-config-health` and static assets remain independently testable.
 - These fixture edits are source-only. The full `worker.test.js` still requires the complete RecruitOS checkout and dependencies; it has not been run in this execution.
+### Final commit and verification correction — 2026-12-01
+- Runtime isolation implementation commit: `712782f17108bd914f6c7364dfc4f7edb6670034` (Worker guard, explicit Production Supabase reference, strict audit, config and docs).
+- Worker regression fixture follow-up: `acf955093752f274cd3d1f475cbcf16e4461c7b1` (existing Preview proxy/auth/allowlist tests now use explicit synthetic distinct origins where they test the post-isolation path; stable liveness expects the new fail-closed code).
+- Latest Foundation review branch HEAD: `acf955093752f274cd3d1f475cbcf16e4461c7b1`; 50 commits ahead of canonical, 0 behind; merge base remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Re-ran the exact committed helper/test content in an isolated local Node.js v22.16.0 fixture: `node --check worker-api/previewDatabaseIsolation.js` passed and `node --test worker-api/previewDatabaseIsolation.test.js` passed 6/6.
+- The three new `worker.test.js` integration cases and three Cloudflare audit tests are committed but not executed. Full repository tests, lint and Vite build remain unverified because there is no complete local RecruitOS checkout/dependency tree. GitHub Actions was not retried.
+- No Cloudflare deployment or live binding change followed this commit; the current live Preview still has shared Supabase and auth/workspace routes enabled. The source guard is not yet live.
