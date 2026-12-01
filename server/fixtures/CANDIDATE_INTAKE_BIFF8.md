@@ -4,9 +4,9 @@ These are synthetic, non-personal test fixtures for the remaining Issue #281 leg
 
 ## Fixture provenance
 
-- Positive workbook: created from a two-row synthetic Candidates sheet with LibreOffice 25.2.3.2 using the “MS Excel 97” export filter. It was reopened and round-tripped to XLSX with LibreOffice; the values were independently read back with openpyxl.
+- Positive workbook: created from a two-row synthetic Candidates CSV with LibreOffice 25.2.3.2 using the “MS Excel 97” export filter. It was reopened and round-tripped to XLSX with LibreOffice; the values were independently read back with openpyxl.
 - Container: CFB v3, 512-byte sectors, 64-byte mini-sectors.
-- Workbook stream: 2,165 bytes, BIFF8 BOF version `0x0600`, 113 bounded records and two EOF records (workbook globals and worksheet).
+- Workbook stream: 2,031 bytes, BIFF8 BOF version `0x0600`, 108 bounded records and two EOF records (workbook globals and worksheet).
 - The test fixture module stores zlib-compressed base64 to keep the binary fixtures reviewable as UTF-8 source.
 
 ## Malformed fixtures
@@ -18,9 +18,9 @@ These are synthetic, non-personal test fixtures for the remaining Issue #281 leg
 
 | Fixture | SHA-256 |
 |---|---|
-| Valid BIFF8 workbook | `f9d61368c345b7b8cfc3375136df768f66da50ad2897823b968a83a8fd7c1301` |
-| CFB MiniFAT self-loop | `c72888e4237d0acf8432ff274a45bbe25f8a497f962861c61a70ca011d439711` |
-| BIFF BOF length overflow | `cd9b44887c53512527825420510a216471b5d2e3f885ff529ff1a595fde95e5a` |
+| Valid BIFF8 workbook | `ee8218f4d3b77967f7a978ef56ab4f9030cf1f663f235077a77ffd8ee39c0838` |
+| CFB MiniFAT self-loop | `fb6659efa53f34e14d4e87670a9cc6e55badef07421de7998ea0d0777ebc8e75` |
+| BIFF BOF length overflow | `f1026f7fbe4e3e264732b26c155215f6657b3c8b9524a3cd4344cb0ce41be962` |
 
 ## Parser evaluation (not an approval)
 
