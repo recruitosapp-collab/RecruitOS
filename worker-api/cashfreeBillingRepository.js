@@ -237,7 +237,7 @@ export function createCashfreeBillingRepository({
       const normalizedOrderId = providerReference(order, /^[A-Za-z0-9._:-]+$/, 160, 'Cashfree refund order reference');
       const normalizedPaymentId = providerReference(cfPaymentId, /^\d{1,32}$/, 32, 'Cashfree payment ID');
       const normalizedMerchantRefundId = providerReference(merchantRefundId, /^[A-Za-z0-9_-]{3,40}$/, 40, 'Cashfree merchant refund ID');
-      const normalizedProviderRefundId = providerReference(providerRefundId, /^\\d{1,32}$/, 32, 'Cashfree provider refund ID');
+      const normalizedProviderRefundId = providerReference(providerRefundId, /^\d{1,32}$/, 32, 'Cashfree provider refund ID');
       const normalizedStatus = String(status || '').trim().toUpperCase();
       const normalizedCurrency = String(currency || '').trim().toUpperCase();
       const normalizedEventKind = String(eventKind || '').trim();
