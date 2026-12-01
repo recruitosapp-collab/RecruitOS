@@ -12,7 +12,7 @@ export function isPreviewDeployment({ hostname, deploymentEnvironment } = {}) {
 
   // Preserve automatic detection for ephemeral branch Preview Workers that do
   // not inherit the stable Preview Wrangler configuration.
-  const normalizedHostname = String(hostname || '').trim().toLowerCase().replace(/\\.$/, '');
+  const normalizedHostname = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
   return normalizedHostname.endsWith(WORKERS_DEV_SUFFIX)
     && normalizedHostname !== PRODUCTION_WORKER_HOST;
 }
