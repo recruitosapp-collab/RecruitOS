@@ -1299,3 +1299,20 @@ test('local Ollama compatibility routes never proxy to a configured legacy upstr
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('explicit Preview deployment mode protects custom-domain tenant APIs', async () => {
+  const response = await worker.fetch(new Request('https://preview.recruitos.example/api/auth/setup-status'), {
+    RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'preview',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    ASSETS: { fetch: () => Response.error() },
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: 'Preview database isolation is not proven. Tenant-backed API access is blocked.',
+    code: 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN',
+    reason: 'PREVIEW_SUPABASE_PROJECT_COLLISION',
+  });
+});
