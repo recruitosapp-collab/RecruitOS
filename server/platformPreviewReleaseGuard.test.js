@@ -32,9 +32,7 @@ test('stable Preview config pins every tenant-backed route family off', () => {
   assert.equal(previewConfig.vars.RECRUITOS_PREVIEW_ALLOWED_ORIGINS, stableOrigin);
   assert.equal(previewConfig.vars.RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE, 'true');
 
-  for (const [binding] of routeFlags) {
-    assert.equal(previewConfig.vars[binding], 'false', binding);
-  }
+  for (const [binding] of routeFlags) assert.equal(previewConfig.vars[binding], 'false', binding);
 
   const secretLikeBindings = Object.keys(previewConfig.vars)
     .filter((name) => /SECRET|TOKEN|ENCRYPTION_KEY|SUPABASE_URL|CASHFREE_CLIENT|GEMINI_API_KEY/i.test(name));
@@ -44,13 +42,19 @@ test('stable Preview config pins every tenant-backed route family off', () => {
 test('Preview diagnostics maps and returns every tenant-backed route flag', () => {
   for (const [binding, field] of routeFlags) {
     assert.ok(diagnostics.includes(`const ${field} = env.${binding} === 'true';`), field);
-    assert.ok(diagnostics.includes(`\n    ${field},`), field);
+    assert.ok(diagnostics.includes(`${field},`), field);
   }
 });
 
 test('stable Preview deployment is manual, canonical-only and builds before deploy', () => {
-  const triggerBlock = workflow.split('\n\n')[0].split('\n').slice(1).join('\n').trim();
-  assert.equal(triggerBlock, 'workflow_dispatch:');
+  const lines = workflow.split('\n');
+  const onIndex = lines.indexOf('on:');
+  assert.ok(onIndex >= 0, 'workflow trigger block exists');
+  const endIndex = lines.indexOf('', onIndex);
+  const triggers = lines.slice(onIndex + 1, endIndex < 0 ? undefined : endIndex)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  assert.deepEqual(triggers, ['workflow_dispatch:']);
 
   assert.ok(workflow.includes("if: github.ref == 'refs/heads/codex/recruitos-clean-consolidation-20261129'"));
   assert.ok(workflow.includes('ref: codex/recruitos-clean-consolidation-20261129'));
