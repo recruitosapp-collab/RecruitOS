@@ -143,6 +143,15 @@ test('secret-named Preview bindings must be secret_text and values are never inc
   assert.equal(JSON.stringify(report).includes('NEVER-EMIT-THIS-PLACEHOLDER'), false);
 });
 
+test('Preview Supabase service key must use a secret binding type', async () => {
+  const fixtures = fixtureSet({
+    bindings: { RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: { name: 'RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY', type: 'plain_text', text: 'DO-NOT-EMIT' } },
+  });
+  const { fetchImpl } = mockFetch(fixtures);
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+  assert.ok(report.blockers.includes('stable_preview_secret_binding_not_secret:RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY'));
+  assert.equal(JSON.stringify(report).includes('DO-NOT-EMIT'), false);
+});
 test('preserved synthetic cutover Workers are reported without blocking a safe Preview', async () => {
   const { fetchImpl } = mockFetch(fixtureSet());
   const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
