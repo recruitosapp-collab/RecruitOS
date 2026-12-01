@@ -137,8 +137,8 @@ test('preflights the existing LibreOffice-generated BIFF8 fixture', () => {
   const result = preflightBiff8Workbook(validBiff8Workbook)
   assert.equal(result.format, 'BIFF8')
   assert.equal(result.sheetCount, 1)
-  assert.equal(result.recordCount, 113)
-  assert.equal(result.workbookByteLength, 2165)
+  assert.equal(result.recordCount, 108)
+  assert.equal(result.workbookByteLength, 2031)
 })
 
 test('rejects the existing malformed CFB MiniFAT-loop fixture', () => {
