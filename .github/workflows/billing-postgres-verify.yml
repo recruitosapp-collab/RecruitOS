@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/recruitos-supabase-start.log"
-          if ! supabase start --exclude studio,functions,analytics,pooler,realtime,mail,rest >"$log" 2>&1; then
+          if ! supabase start --exclude studio,functions,analytics,pooler,realtime,mail >"$log" 2>&1; then
             python3 - "$log" <<'PY'
           from pathlib import Path
           import re
