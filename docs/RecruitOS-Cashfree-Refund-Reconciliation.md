@@ -122,7 +122,7 @@ The body supports three explicit actions:
 
 - `request`: an active Owner supplies only a client-generated refund UUID, integer paise amount and reason.
 - `approve`: a different active Owner supplies the same refund UUID and an internal approval reference. The database dual-control trigger remains authoritative.
-- `submit`: only the approving Owner may submit. The route appends `refund_submitted` before the provider call, then uses the same refund UUID as Cashfree's UUID idempotency key and derives a stable merchant refund ID as `rfr_` plus the UUID without hyphens.
+- `submit`: only the approving Owner may submit. The route appends `refund_submitted` before the provider call, then uses the same refund UUID as Cashfree's UUID idempotency key and derives a stable merchant refund ID as `rfr` plus the UUID without hyphens.
 
 The client cannot supply tenant, actor, payment reference, order reference, provider refund ID, amount at approval/submission, or provider idempotency key. The route derives payment identity from `recruitos_prepare_cashfree_refund`, which:
 
