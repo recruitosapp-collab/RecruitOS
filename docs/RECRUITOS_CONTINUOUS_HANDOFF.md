@@ -425,3 +425,21 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Inspect the post-fixture-fix CI result for the exact latest PR #282 head. Confirm all three Candidate Intake fixture/preflight tests now load and run.
 2. If the parser tests pass, address only Candidate Intake failures; keep the migration-prefix collision and billing entitlement expectation as separate blockers.
 3. Run the full current-head test suite, Vite build and oxlint when available. Preserve PR #282 as Draft until all Candidate Intake, privacy, duplicate, private-CV, recruiter/vendor ownership, tenant-boundary and partial-failure gates are verified.
+
+## Post-fixture-fix Candidate Intake CI result — 2026-12-01
+
+- Post-fix head `78d8c789d0af986e3273eeff5cc435d12ce46ee3` automatically ran RecruitOS CI `46571682807` and Quality checks `46571682804`. Both completed dependency installation and `npm test`; the suite reported **954 tests, 952 passed, 2 failed**. The two failing tests are unchanged and unrelated to Candidate Intake:
+  1. `server/migrationVersionUniqueness.test.js`: duplicate prefix `20261130100000` between `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`.
+  2. `worker-api/billingReadRoutes.test.js:65`: expected entitlement count 3, actual 0.
+- Candidate Intake fixture/parser/import tests now execute and pass in that full run, including the positive fixture integrity test, malformed CFB fixture integrity test, BIFF8 preflight against the LibreOffice fixture, exact two-row BIFF8 decode, BOOLERR validation, and positive BIFF8 candidate review-preview parse. The three earlier zlib import failures are resolved by the derived-byte fixture repair.
+- The new malformed BOOLERR test passed in CI. The exact parser source was also executed in an isolated V8 harness: valid BOOLERR accepted, invalid boolean payload rejected, invalid error flag rejected (3/3 targeted cases). The fixture bytes were checked with Node against all three expected SHA-256 values.
+- Build and lint steps were skipped because `npm test` still exits non-zero on the two unrelated failures. No full green CI result; Vite build and oxlint remain unverified. No manual workflow rerun was initiated.
+- A Cloudflare Workers Builds check appeared in progress on the latest commit; no deployment command or production change was initiated by this workstream. Treat its final status separately; it is not release approval.
+- Current Candidate Intake commits: BOOLERR source `1c515f923323c9bfee6b69e77aebbceade9c979e`; malformed BOOLERR regression `f663382da20a6da2dc842af441f20f52434a3be5`; fixture derivation fix `759109d56eda93656530839a0c0f1349f3269885`; previous handoff `78d8c789d0af986e3273eeff5cc435d12ce46ee3`.
+- PR #282 remains open and Draft. Issue #281 remains open. No shared Supabase writes, write-capable E2E, migration changes, deployment, secrets, paid resources, Production or Render changes.
+
+## Next highest-priority task
+
+1. Keep Candidate Intake as the P0 focus. Confirm all current-head parser/import acceptance tests remain green; add/execute any missing recruiter/vendor ownership, duplicate, private-CV-linking and partial-failure tests specifically against the BIFF8 preview path.
+2. Do not fix the migration timestamp collision by renaming either migration until migration-history/owner review; do not change billing entitlement semantics to satisfy the unrelated expected-3/actual-0 test without its contract owner.
+3. Obtain a green full test suite, then run Vite build and oxlint. Keep PR #282 Draft until the complete acceptance checklist and isolated Preview DB/security gates are satisfied.
