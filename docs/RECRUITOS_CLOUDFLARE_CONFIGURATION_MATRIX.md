@@ -123,3 +123,15 @@ The Worker now requires an explicit non-secret `RECRUITOS_PREVIEW_PRODUCTION_SUP
 - The Wrangler Preview config now explicitly keeps the stable `workers.dev` hostname enabled while setting `preview_urls: false` to disable public versioned/aliased version URLs on future approved deployments.
 - This does not alter the existing Cloudflare setting until a deployment applies the config. The live stable Preview currently reports `previews_enabled=true`; the strict audit continues to block deployment until the live setting is reconciled.
 - Cloudflare documents `preview_urls` as the Wrangler field for disabling versioned and aliased Preview URLs while `workers_dev` remains a separate setting: https://developers.cloudflare.com/workers/versions-and-deployments/preview-urls/.
+
+## Supabase project identity verification — source-only hardening (2026-12-01)
+
+Different HTTPS origins are not sufficient proof of separate Supabase databases: a custom domain can be an alias for the same underlying project. The Preview runtime gate and Cloudflare strict audit now accept only canonical Supabase project-reference hostnames matching the 20-character `<project-ref>.supabase.co` form.
+
+- Runtime isolation compares the extracted Preview and Production project references, not only URL origins.
+- Identical project references are blocked even if URL text/casing differs.
+- Custom domains, aliases, ports and other non-canonical Supabase hostnames are reported as unverifiable and fail closed.
+- The read-only Cloudflare audit checks the Preview URL, explicit Production reference and actual Production Worker project reference independently.
+- No project ID, URL or secret value is added to diagnostic responses; the audit report includes only the non-secret project reference needed for review.
+- This deliberately requires a standard Supabase project URL until a separately verifiable custom-domain-to-project identity source is implemented.
+- Source-only; no Worker deployment, binding update or database operation was performed.
