@@ -350,3 +350,10 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - Exact committed SQL and test files were materialized into /tmp/recruitos-postflight. Node.js v22.16.0 ran node --test server/platformFoundationPostflightSql.test.js: 6/6 passed.
 - The extended read-only Supabase postflight query returned 20 audit rows: 8 public tables, 2 Storage tables, 1 Storage bucket, 6 SECURITY DEFINER functions, and 3 roles.
 - This focused fixture is not a full repository test/lint/build. No GitHub Actions run, PR creation, merge, deployment, database write, migration, Storage mutation, Worker/DNS/Render change, or paid resource was performed.
+
+
+### Worker-to-Storage contract source review — 2026-12-01
+- Read-only source inspection confirmed worker-api/privateFileStorage.js uses a 15 * 1024 * 1024 byte input cap, AES-GCM with a 32-byte environment key and random 12-byte IV, a tenant-prefixed SHA-256-derived object path, and application/octet-stream for encrypted uploads.
+- The live private bucket's 15,728,640-byte limit exactly matches the Worker 15 MiB cap; its application/octet-stream allowlist matches the encrypted upload content type.
+- The current Worker document GET flow authenticates first, filters documents through the actor's module permissions, then hydrates/decrypts only the visible documents.
+- This is source/config alignment, not an encrypted-object round-trip or two-tenant E2E proof. Authorization, encryption, retention, backup/restore and rollback tests remain blocked on isolated Preview data.
