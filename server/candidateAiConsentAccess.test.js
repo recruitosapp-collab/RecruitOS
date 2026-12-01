@@ -5,6 +5,7 @@ import { preserveCandidateAiConsentFields } from './candidateAiConsentAccess.js'
 const existing = {
   id: 'c-1',
   consentStatus: 'Captured',
+  consentDate: '2026-11-21',
   aiProcessingConsentStatus: 'Captured',
   aiProcessingConsentDate: '2026-11-21',
   aiProcessingConsentEvidenceRef: 'SIGNED-CONSENT-001',

@@ -57,5 +57,7 @@ test('consent RPC execution is service-role-only and candidate references stay t
   assert.match(sql, /grant execute on function public\.recruitos_set_ai_processing_consent\([^;]+to service_role/);
   assert.match(sql, /revoke all on function public\.recruitos_read_ai_processing_consent\([^;]+from public, anon, authenticated, service_role/);
   assert.match(sql, /grant execute on function public\.recruitos_read_ai_processing_consent\([^;]+to service_role/);
-  assert.match(sql, /p_scope is distinct from 'tenant'/);
+  assert.match(sql, /p_scope not in \('tenant', 'candidate'\)/);
+  assert.match(sql, /p_scope = 'tenant' and p_subject_ref is not null/);
+  assert.match(sql, /p_scope = 'candidate' and p_subject_ref is null/);
 });

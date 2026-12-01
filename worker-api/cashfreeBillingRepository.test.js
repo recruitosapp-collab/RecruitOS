@@ -16,9 +16,9 @@ test('billing RPC repository pins every owner operation to its configured tenant
       calls.push({ url: String(url), payload: JSON.parse(init.body) });
       const name = String(url).split('/').pop();
       const data = name === 'recruitos_cashfree_create_order_intent'
-        ? { ok: true, orderId, amountPaise: 176900, currency: 'INR' }
+        ? { ok: true, orderId, subtotalPaise: 149900, gstAmountPaise: 27000, gstRateBasisPoints: 1800, amountPaise: 176900, currency: 'INR' }
         : name === 'recruitos_cashfree_resolve_webhook_order'
-          ? { found: true, tenantId, orderId, orderKind: 'subscription', amountPaise: 176900, currency: 'INR', providerOrderId: '123' }
+          ? { found: true, tenantId, actorId, orderId, orderKind: 'subscription', planVersionId: actorId, billingInterval: 'monthly', subtotalPaise: 149900, gstAmountPaise: 27000, gstRateBasisPoints: 1800, amountPaise: 176900, currency: 'INR', providerOrderId: '123' }
           : { ok: true };
       return { ok: true, status: 200, json: async () => data };
     },
@@ -28,6 +28,9 @@ test('billing RPC repository pins every owner operation to its configured tenant
   await repository.attachSubscriptionProviderOrder({ actorId, orderId, providerOrderId: '123' });
   const resolved = await repository.resolveWebhookOrder({ orderId });
   assert.equal(resolved.tenantId, tenantId);
+  assert.equal(resolved.subtotalPaise, 149900);
+  assert.equal(resolved.gstAmountPaise, 27000);
+  assert.equal(resolved.gstRateBasisPoints, 1800);
   const tenantScopedCalls = calls.filter((call) => call.payload.p_tenant_id !== undefined);
   assert.ok(tenantScopedCalls.length >= 3);
   assert.ok(tenantScopedCalls.every((call) => call.payload.p_tenant_id === tenantId));
@@ -80,6 +83,7 @@ test('order-status read is tenant-pinned and bound to the authenticated owner ac
       call = { url: String(url), payload: JSON.parse(init.body) };
       return { ok: true, status: 200, json: async () => ({
         found: true, orderId, orderKind: 'subscription', status: 'paid', amountPaise: 176900,
+        subtotalPaise: 149900, gstAmountPaise: 27000, gstRateBasisPoints: 1800,
         currency: 'INR', planVersionId: actorId, billingInterval: 'monthly', updatedAt: '2026-12-01T00:00:00.000Z',
       }) };
     },
@@ -111,3 +115,33 @@ test('order-status read rejects a malformed or mismatched projection', async () 
   await assert.rejects(repository.readOrderStatus({ actorId, orderId }));
 });
 
+
+
+test('subscription checkout repository rejects missing or arithmetically inconsistent tax snapshots', async () => {
+  for (const data of [
+    { ok: true, orderId, amountPaise: 176900, currency: 'INR' },
+    { ok: true, orderId, subtotalPaise: 149900, gstAmountPaise: 26982, gstRateBasisPoints: 1800, amountPaise: 176882, currency: 'INR' },
+  ]) {
+    const repository = createCashfreeBillingRepository({
+      supabaseUrl: 'https://recruitos-test.supabase.co',
+      serviceRoleKey: 'service-role-test',
+      tenantId,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => data }),
+    });
+    await assert.rejects(
+      repository.createSubscriptionOrderIntent({ actorId, planVersionId: actorId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123' }),
+      /tax snapshot is invalid/,
+    );
+  }
+});
+
+test('subscription webhook resolver rejects legacy orders without a tax snapshot', async () => {
+  const legacy = createCashfreeBillingRepository({
+    supabaseUrl: 'https://recruitos-test.supabase.co', serviceRoleKey: 'service-role-test', tenantId,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({
+      found: true, tenantId, actorId, orderId, orderKind: 'subscription', planVersionId: actorId,
+      billingInterval: 'monthly', amountPaise: 149900, currency: 'INR',
+    }) }),
+  });
+  await assert.rejects(legacy.resolveWebhookOrder({ orderId }), /tax snapshot is invalid/);
+});

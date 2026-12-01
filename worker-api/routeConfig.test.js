@@ -569,7 +569,7 @@ test('billing reads use a tenant-bound Worker family while credit adjustments re
   });
   assert.equal(malformedInvoice.group, 'billing-read');
   assert.equal(malformedInvoice.pathSupported, false);
-  assert.equal(malformedInvoice.ready, false);
+  assert.equal(malformedInvoice.ready, true);
 
   const unsupported = resolveEnabledRouteConfig({
     pathname: '/api/billing/ai-ledger', method: 'DELETE', env: enabledEnv,

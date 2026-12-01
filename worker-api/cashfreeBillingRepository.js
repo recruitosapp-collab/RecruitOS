@@ -26,6 +26,22 @@ function providerReference(value, pattern, maxLength, label) {
   return reference;
 }
 
+function normalizeSubscriptionTaxSnapshot(value) {
+  const subtotalPaise = Number(value?.subtotalPaise);
+  const gstAmountPaise = Number(value?.gstAmountPaise);
+  const gstRateBasisPoints = Number(value?.gstRateBasisPoints);
+  const amountPaise = Number(value?.amountPaise);
+  if (!Number.isSafeInteger(subtotalPaise) || subtotalPaise < 1
+    || !Number.isSafeInteger(gstAmountPaise) || gstAmountPaise < 0
+    || gstRateBasisPoints !== 1800
+    || !Number.isSafeInteger(amountPaise) || amountPaise !== subtotalPaise + gstAmountPaise
+    || gstAmountPaise !== Math.floor((subtotalPaise * 18 + 5000) / 10000) * 100
+    || amountPaise > 1_000_000_000) {
+    throw new Error('Cashfree subscription tax snapshot is invalid.');
+  }
+  return { subtotalPaise, gstAmountPaise, gstRateBasisPoints, amountPaise };
+}
+
 function orderId(value) {
   const order = String(value || '').trim();
   if (!/^rco_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(order)) {
@@ -94,7 +110,11 @@ export function createCashfreeBillingRepository({
         p_billing_interval: billingInterval,
         p_idempotency_key: idempotencyKey,
       });
-      return data;
+      if (!data || data.ok !== true || !/^rco_[0-9a-f-]{36}$/i.test(String(data.orderId || ''))
+        || data.currency !== 'INR') {
+        throw new Error('Cashfree subscription order intent is invalid.');
+      }
+      return { ...data, ...normalizeSubscriptionTaxSnapshot(data) };
     },
 
     async attachSubscriptionProviderOrder({ actorId: actor, orderId: order, providerOrderId }) {
@@ -135,22 +155,36 @@ export function createCashfreeBillingRepository({
     async resolveWebhookOrder({ orderId: order }) {
       const data = await rpc('recruitos_cashfree_resolve_webhook_order', { p_order_id: orderId(order) });
       if (!data || data.found !== true) return { found: false };
+      const orderKind = data.orderKind || 'subscription';
       if (!UUID.test(String(data.tenantId || '')) || data.orderId !== order
-        || !['subscription', 'ai_credit_topup'].includes(data.orderKind || 'subscription')
+        || !['subscription', 'ai_credit_topup'].includes(orderKind)
         || !Number.isSafeInteger(Number(data.amountPaise)) || Number(data.amountPaise) <= 0
         || data.currency !== 'INR') {
         throw new Error('Cashfree webhook order resolution is invalid.');
       }
-      return {
+      const result = {
         found: true,
         tenantId: String(data.tenantId).toLowerCase(),
         orderId: data.orderId,
-        orderKind: data.orderKind || 'subscription',
+        orderKind,
         amountPaise: Number(data.amountPaise),
         currency: data.currency,
         providerOrderId: data.providerOrderId == null ? null : String(data.providerOrderId),
         status: String(data.status || ''),
       };
+      if (orderKind === 'subscription') {
+        if (!UUID.test(String(data.actorId || '')) || !UUID.test(String(data.planVersionId || ''))
+          || !['monthly', 'annual'].includes(data.billingInterval)) {
+          throw new Error('Cashfree subscription order context is invalid.');
+        }
+        Object.assign(result, {
+          actorId: String(data.actorId).toLowerCase(),
+          planVersionId: String(data.planVersionId).toLowerCase(),
+          billingInterval: data.billingInterval,
+          ...normalizeSubscriptionTaxSnapshot(data),
+        });
+      }
+      return result;
     },
 
     async readOrderStatus({ actorId: actor, orderId: order } = {}) {
@@ -180,6 +214,7 @@ export function createCashfreeBillingRepository({
         }
         result.planVersionId = String(data.planVersionId).toLowerCase();
         result.billingInterval = data.billingInterval;
+        Object.assign(result, normalizeSubscriptionTaxSnapshot(data));
       } else {
         const credits = Number(data.credits);
         const validityDays = Number(data.validityDays);

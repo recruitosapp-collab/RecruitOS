@@ -30,7 +30,7 @@ function harness(overrides = {}) {
     async assertOwner(input) { events.push(['assertOwner', input]); },
     async createSubscriptionOrderIntent(input) {
       events.push(['createSubscriptionOrderIntent', input]);
-      return { ok: true, duplicate: false, orderId, amountPaise: 176900, currency: 'INR', status: 'intent' };
+      return { ok: true, duplicate: false, orderId, subtotalPaise: 149900, gstAmountPaise: 27000, gstRateBasisPoints: 1800, amountPaise: 176900, currency: 'INR', status: 'intent' };
     },
     async attachSubscriptionProviderOrder(input) { events.push(['attachSubscriptionProviderOrder', input]); return { ok: true }; },
     async createAiTopupIntent(input) {
@@ -40,7 +40,7 @@ function harness(overrides = {}) {
     async attachAiTopupProviderOrder(input) { events.push(['attachAiTopupProviderOrder', input]); return { ok: true }; },
     async resolveWebhookOrder(input) {
       events.push(['resolveWebhookOrder', input]);
-      return overrides.resolved || { found: true, tenantId, orderId, orderKind: 'subscription', amountPaise: 176900, currency: 'INR', providerOrderId: '987654' };
+      return overrides.resolved || { found: true, tenantId, actorId, orderId, orderKind: 'subscription', planVersionId, billingInterval: 'monthly', subtotalPaise: 149900, gstAmountPaise: 27000, gstRateBasisPoints: 1800, amountPaise: 176900, currency: 'INR', providerOrderId: '987654' };
     },
     async applyPaymentEvent(input) { events.push(['applyPaymentEvent', input]); return { ok: true, duplicate: false, outcome: 'applied' }; },
     async applyAiTopupPaymentEvent(input) { events.push(['applyAiTopupPaymentEvent', input]); return { ok: true, duplicate: false, outcome: 'ai_credits_granted' }; },
@@ -63,6 +63,9 @@ test('subscription checkout requires an authenticated owner and fresh database o
   const body = await response.json();
   assert.equal(response.status, 201);
   assert.equal(body.paymentSessionId, 'session-safe');
+  assert.equal(body.subtotalPaise, 149900);
+  assert.equal(body.gstAmountPaise, 27000);
+  assert.equal(body.gstRateBasisPoints, 1800);
   assert.equal(body.amountPaise, 176900);
   assert.equal(body.mode, 'sandbox');
   assert.equal(h.events.some(([name]) => name === 'assertOwner'), true);
@@ -138,7 +141,8 @@ test('signed webhook resolves tenant from the stored order and applies an idempo
 test('webhook apply tenant is derived from the resolved persisted order, not the Worker default tenant', async () => {
   const orderTenant = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
   const h = harness({ resolved: {
-    found: true, tenantId: orderTenant, orderId, orderKind: 'subscription',
+    found: true, tenantId: orderTenant, actorId, orderId, orderKind: 'subscription', planVersionId,
+    billingInterval: 'monthly', subtotalPaise: 149900, gstAmountPaise: 27000, gstRateBasisPoints: 1800,
     amountPaise: 176900, currency: 'INR', providerOrderId: '987654',
   } });
   const payload = {
@@ -287,6 +291,7 @@ test('owner can read the exact persisted order status without Cashfree provider 
   h.repository.readOrderStatus = async (input) => {
     h.events.push(['readOrderStatus', input]);
     return { found: true, orderId, orderKind: 'subscription', status: 'paid', amountPaise: 176900,
+      subtotalPaise: 149900, gstAmountPaise: 27000, gstRateBasisPoints: 1800,
       currency: 'INR', planVersionId, billingInterval: 'monthly', updatedAt: '2026-12-01T00:00:00.000Z' };
   };
   const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/orders/' + orderId, undefined, 'GET', {
@@ -328,3 +333,37 @@ test('cross-origin order-status reads are rejected when an Origin header is pres
   assert.equal(h.events.some(([name]) => name === 'readOrderStatus'), false);
 });
 
+
+
+test('subscription checkout rejects an inconsistent tax snapshot before creating a Cashfree order', async () => {
+  const h = harness();
+  h.repository.createSubscriptionOrderIntent = async () => ({
+    ok: true, duplicate: false, orderId, subtotalPaise: 149900, gstAmountPaise: 26982,
+    gstRateBasisPoints: 1800, amountPaise: 176882, currency: 'INR',
+  });
+  const response = await handleCashfreeBillingRoute(request('/api/billing/cashfree/checkout', {
+    planVersionId, billingInterval: 'monthly', idempotencyKey: 'checkout-key-123', customerPhone: '9876543210',
+  }, 'POST', { Cookie: 'recruitos_session=valid' }), h);
+  assert.equal(response.status, 503);
+  assert.equal(h.events.some(([name]) => name === 'providerCreateOrder'), false);
+});
+
+test('signed subscription webhook fails closed for a legacy order without an immutable tax snapshot', async () => {
+  const h = harness({ resolved: {
+    found: true, tenantId, actorId, orderId, orderKind: 'subscription', planVersionId,
+    billingInterval: 'monthly', amountPaise: 149900, currency: 'INR', providerOrderId: '987654',
+  } });
+  const payload = {
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: orderId, cf_order_id: 987654 },
+      payment: { cf_payment_id: 'legacy-payment', payment_status: 'SUCCESS', payment_amount: 1499, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 503);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
