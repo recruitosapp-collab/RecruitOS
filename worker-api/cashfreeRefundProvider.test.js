@@ -5,7 +5,7 @@ import { createCashfreeSandboxProvider } from './cashfreeSandboxProvider.js';
 
 const orderId = 'rco_123e4567-e89b-42d3-a456-426614174001';
 const paymentReference = '123456789';
-const refundId = 'rfr_55555555555545558555555555555555';
+const refundId = 'rfr55555555555545558555555555555555';
 const idempotencyKey = '55555555-5555-4555-8555-555555555555';
 
 function provider(fetchImpl, mode = 'sandbox') {
