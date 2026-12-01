@@ -1,6 +1,6 @@
 # RecruitOS Continuous Handoff — AI Billing & Release
 
-Last reconciled: 2026-12-01.
+Last reconciled: 2026-12-02.
 
 ## Canonical integration base
 
@@ -636,3 +636,17 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Created PR #308 from main with the exact same manual-only .github/workflows/billing-postgres-verify.yml (commit c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d). It adds no migration, provider route, secret, or DB write capability; the selected branch is checked out by actions/checkout when the workflow is dispatched.
 - PR #308 is Draft/open and mergeable. It must be reviewed and merged before the Actions UI/API can dispatch the workflow against PR #306. This merge is a user/reviewer action; no PR was merged in this run.
 - After PR #308 is merged, dispatch the workflow against codex/cashfree-refund-terminal-source-guard-20261201-r1 and review migration status plus all five read-only postflight outputs. This proves fresh disposable replay only; no rollback or live Preview isolation is proven.
+
+
+## 2026-12-02 — Expand billing/refund PostgreSQL release assertions
+
+- Re-reviewed the complete canonical billing migration chain from PRs #291–#306, rather than only the newest terminal-source migration. The release assertion had omitted two real refund-account triggers: `billing_refund_accounts_append_only` and `billing_refund_accounts_source_guard`. It also omitted the trigger function `recruitos_validate_billing_refund_account_source()` and the interactive refund RPCs that prepare and append refund state.
+- Expanded `supabase/verification/billing_refund_release_assertions.sql` to require all eight append-only/dual-control/provenance triggers across the seven asserted billing/refund tables, all six trigger/webhook functions with the expected SECURITY DEFINER/INVOKER mode and pinned search path, and six service-role-only invoice/payment/refund RPCs. Added explicit checks for `recruitos_register_billing_refund_account`, `recruitos_apply_billing_refund_event` and `recruitos_prepare_cashfree_refund`.
+- Extended `worker-api/billingPostgresVerificationWorkflow.test.js` to require the two refund-account guards, the source-validation trigger function, the expanded inventory counts and all three interactive refund RPC signatures.
+- This closes a verifier-coverage gap only; no migration or runtime implementation was changed. The SQL assertion remains one read-only query. No database was touched.
+- Exact source files were fetched from branch `codex/cashfree-refund-terminal-source-guard-20261201-r1`. The in-tool source-contract checks confirmed the new trigger/function/RPC inventories and that the prior invalid PostgreSQL catalog identifiers remain absent. The repository Node test runner and PostgreSQL execution have not been run in this environment; do not treat source-contract checks as SQL compilation.
+- GitHub PR #306 is still Open/Draft/Mergeable. Its current head before this batch was `9c787b304a2ef8c33538e813910057924e11a809`; the current-head PR workflow-run lookup returned no runs. PR #308 remains Open/Draft/Mergeable on `main`; it is the default-branch bootstrap required before the manual `workflow_dispatch` can run. Neither PR was merged.
+- Official Supabase CLI documentation confirms `supabase start` starts the local stack and applies migrations/seed, and `supabase db query --read-only --file` is supported. The workflow disables local seed in the ephemeral checkout before startup and uses only local-target flags. References: https://supabase.com/docs/guides/local-development/cli-workflows and https://supabase.com/docs/reference/cli/supabase-db-query.
+- Read-only Cloudflare inspection of the RecruitOS account: production Worker `recruitos` latest observed 100% deployment was version `825ce64e` created 2026-11-25 08:04 UTC; stable Preview Worker `recruitos-platform-preview` latest observed 100% deployment was version `73d019df` created 2026-11-30 09:17 UTC. The PR #306 and #308 Cloudflare bot comments report their builds as Skipped / Not deployed. No Worker settings were changed and no secret values were read.
+- Production and stable Preview settings both point their Supabase URL bindings at the same Supabase endpoint. Preview has a separate preview-tenant binding, but its legacy `RECRUITOS_TENANT_ID` binding still matches the production tenant binding. This is not genuine database isolation and is a concrete reason to keep Billing/Cashfree writes disabled. Preview Billing, Cashfree, Gemini and Platform Admin flags were read as false; AI generation was also false. No write-capable Preview test or deployment was performed.
+- Local execution environment has Node.js 22.16.0 but no Docker, PostgreSQL server/client or Supabase CLI. The manual workflow remains blocked on review/merge of PR #308; after that, dispatch it against the PR #306 branch and review all five postflight outputs. The workflow verifies fresh replay only; it does not prove rollback or Preview isolation.
