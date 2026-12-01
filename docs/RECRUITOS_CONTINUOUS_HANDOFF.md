@@ -752,3 +752,27 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - No GitHub Actions reruns.
 - New spend: **$0**.
 
+## Production Render-cutover visibility — 2026-12-02
+
+### Finding and source-only audit improvement
+- The latest saved read-only Cloudflare evidence reports Production `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`. The Production Worker therefore still permits the legacy API fallback path; this is an explicit Render cutover gate, not a Preview readiness condition.
+- Extended `scripts/audit-cloudflare-worker-config.mjs` to emit warning `production_legacy_api_fallback_not_disabled` whenever the Production Worker does not explicitly report `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`.
+- The warning is deliberately separate from Preview blockers. A safe health-only Preview must not be marked unsafe solely because Production still retains its rollback fallback, but the audit now makes the outstanding Production cutover requirement visible.
+- The warning clears only when the actual Production Worker settings report the explicit disable flag as true. No Worker setting was changed and the warning does not authorize Render removal.
+
+### Exact commits
+- `6834b514521fe41e8b9876fe9b7fbe68a36d56d4` — Production fallback warning in the read-only Cloudflare audit.
+- `da7526f1e7463550b45e08525d63fb1aac63db9e` — regression tests for warning present/cleared behavior.
+- `45a81d48e3918204192637b2a1976acc3f8d5526` — configuration matrix update.
+
+### Focused validation
+- Added two mocked Cloudflare audit tests:
+  - Production fallback false emits `production_legacy_api_fallback_not_disabled` while `previewSafe` remains true.
+  - Explicit Production fallback true clears that warning.
+- The repository audit test file was updated but not executed in this runtime because the complete audit script/test dependency fixture is not mounted as a full checkout. No GitHub Actions run was triggered.
+- A local Node v22.16.0 predicate smoke check was run against the exact warning condition: false emitted the warning; true did not. Both assertions passed. This is not the complete `server/cloudflareWorkerConfigAudit.test.js` suite.
+
+### Release boundary
+- Keep Production legacy fallback enabled until Worker API/adapter parity, existing-password authentication, two-tenant isolation, source/data reconciliation, private document encryption, backup/restore, and tested rollback are complete.
+- Do not remove or suspend Render services. No Production Worker settings, Supabase writes/migrations, DNS, secrets, provider calls or paid resources were changed.
+
