@@ -24,7 +24,7 @@ test('workflow refuses linked projects and disables local seed before startup', 
 });
 
 test('all database commands explicitly target the disposable local stack', () => {
-  assert.match(workflow, /supabase start --exclude studio,functions,analytics,pooler,realtime,mail,rest/);
+  assert.match(workflow, /supabase start --exclude studio,functions,analytics,pooler,realtime,mail/);
   assert.doesNotMatch(workflow, /--exclude[^\n]*\b(?:auth|storage)\b/);
   assert.match(workflow, /supabase migration list --local/);
   assert.match(workflow, /supabase db query --local --read-only --file/);
