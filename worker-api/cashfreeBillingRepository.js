@@ -20,7 +20,7 @@ const REFUND_STATUSES = new Set(['SUCCESS', 'PENDING', 'PENDING_APPROVAL', 'CANC
 
 function providerReference(value, pattern, maxLength, label) {
   const reference = String(value ?? '').trim();
-  if (!reference || reference.length > maxLength || !pattern.test(reference) || /[\\r\\n\\u0000-\\u001f\\u007f]/.test(reference)) {
+  if (!reference || reference.length > maxLength || !pattern.test(reference) || /[\r\n\u0000-\u001f\u007f]/.test(reference)) {
     throw new TypeError(label + ' is invalid.');
   }
   return reference;
@@ -235,7 +235,7 @@ export function createCashfreeBillingRepository({
       payloadSha256,
     } = {}) {
       const normalizedOrderId = providerReference(order, /^[A-Za-z0-9._:-]+$/, 160, 'Cashfree refund order reference');
-      const normalizedPaymentId = providerReference(cfPaymentId, /^\\d{1,32}$/, 32, 'Cashfree payment ID');
+      const normalizedPaymentId = providerReference(cfPaymentId, /^\d{1,32}$/, 32, 'Cashfree payment ID');
       const normalizedMerchantRefundId = providerReference(merchantRefundId, /^[A-Za-z0-9_-]{3,40}$/, 40, 'Cashfree merchant refund ID');
       const normalizedProviderRefundId = providerReference(providerRefundId, /^\\d{1,32}$/, 32, 'Cashfree provider refund ID');
       const normalizedStatus = String(status || '').trim().toUpperCase();
@@ -247,7 +247,7 @@ export function createCashfreeBillingRepository({
         || !REFUND_STATUSES.has(normalizedStatus)
         || normalizedCurrency !== 'INR'
         || normalizedEventKind !== 'refund_status'
-        || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(normalizedEventTime)
+        || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(normalizedEventTime)
         || !/^[0-9a-f]{64}$/.test(normalizedPayloadHash)) {
         throw new TypeError('Cashfree refund webhook projection is invalid.');
       }
