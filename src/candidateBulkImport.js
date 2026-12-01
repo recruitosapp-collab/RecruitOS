@@ -1,4 +1,6 @@
 import { parseCsv, parseXlsx } from '../worker-api/dataMigrationFormats.js'
+import { preflightBiff8Workbook } from './candidateBiff8Preflight.js'
+import { normalizeCandidateBiff8Rows } from './candidateBiff8Import.js'
 export const MAX_CANDIDATE_IMPORT_FILE_BYTES = 10 * 1024 * 1024
 export const MAX_CANDIDATE_IMPORT_ROWS = 5_000
 export const CANDIDATE_IMPORT_FIELDS = Object.freeze([
@@ -41,7 +43,12 @@ export async function parseCandidateImportFile(file) {
   else if (extension === 'xls') {
     const bytes = new Uint8Array(await file.arrayBuffer())
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) parsed = await parseXlsx(bytes)
-    else throw new Error('Legacy binary .xls workbooks are not supported yet. Save the workbook as .xlsx or CSV; no rows were imported.')
+    else if (bytes.length >= 8 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
+      && bytes[4] === 0xa1 && bytes[5] === 0xb1 && bytes[6] === 0x1a && bytes[7] === 0xe1) {
+      parsed = normalizeCandidateBiff8Rows(preflightBiff8Workbook(bytes, { includeRows: true }))
+    } else {
+      throw new Error('The selected .xls file is not a valid CFB/BIFF8 workbook. Save it as .xlsx or CSV; no rows were imported.')
+    }
   } else throw new Error('Choose a CSV, XLSX or XLS workbook.')
   if (!Array.isArray(parsed.headers) || !Array.isArray(parsed.records) || !parsed.headers.length) throw new Error('The selected file does not contain a header row and candidate records.')
   const normalizedHeaders = parsed.headers.map((header) => normalizeHeader(header)).filter(Boolean)
