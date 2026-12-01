@@ -425,3 +425,7 @@ The migration uniqueness test now also asserts that the owner-setup reconciliati
 - No real payments/webhooks, candidate data or document objects used.
 - No GitHub Actions rerun and no paid resources created.
 - New spend: **$0**.
+### Follow-up evidence corrections
+- Rechecked the exact Production Worker version identifier from the Cloudflare deployment response: `825ce64e-25af-46d2-b423-0546b0b0b0b8`. Corrected the matrix and handoff entries; no Worker was changed.
+- Correction commits: `864edd0e2e741fd895d18c806d3dfc2fc8c7df5a` (handoff) and `f33c039a5f2021d31fa030c16ce46db62f00d6c6` (configuration matrix).
+- Review-branch HEAD before this follow-up handoff correction: `f33c039a5f2021d31fa030c16ce46db62f00d6c6`; canonical remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
