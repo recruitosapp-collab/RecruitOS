@@ -141,3 +141,18 @@ The preflight now decodes BIFF8 SST strings after validating the SST structure:
 - Decoded strings are omitted from the default preflight result. Callers must explicitly pass `{ includeSharedStrings: true }` to receive the `sharedStrings` array, avoiding accidental PII propagation in routine validation/logging paths.
 
 The positive fixture test confirms the two synthetic candidate rows' names and email strings are present in the decoded SST. This is still not a cell-value/row decoder: LABELSST-to-cell mapping, NUMBER/RK values, header mapping, exactly two candidate preview rows and Candidate Intake integration remain pending. Binary .xls remains unsupported.
+
+
+## Bounded worksheet cell decoding — 2026-12-01
+
+Opt-in row decoding is now available after CFB, BIFF, SST and worksheet-bound validation:
+- `LABELSST` resolves only validated SST indexes.
+- `NUMBER` and `RK` decode finite numeric values; `MULRK` expands validated contiguous RK cells.
+- `BOOLERR` decodes boolean cells and rejects Excel error cells.
+- `BLANK` / `MULBLANK` produce empty cells.
+- Formula (`FORMULA`) and inline string (`LABEL`, `RSTRING`) records are rejected when row decoding is requested rather than silently dropped.
+- Duplicate cell coordinates are rejected.
+- Sparse row indexes are preserved separately in each worksheet result.
+- Decoded rows are omitted from default preflight output. Callers must explicitly request `{ includeRows: true }`.
+
+The LibreOffice positive fixture now decodes to exactly three rows (header + two synthetic candidates): Name / Email / Phone / Role, with the two expected names, email addresses, numeric phone cells and role values. This is parser-level preview data only; no Candidate Intake staging, review or save occurs.
