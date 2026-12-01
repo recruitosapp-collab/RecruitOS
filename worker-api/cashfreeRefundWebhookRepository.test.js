@@ -19,7 +19,7 @@ const input = {
 function repository(fetchImpl) {
   return createCashfreeBillingRepository({
     supabaseUrl: 'https://recruitos-test.supabase.co',
-    serviceRoleKey: 'test-only-service-role-key',
+    serviceRoleKey: 'test',
     tenantId,
     fetchImpl,
   });
