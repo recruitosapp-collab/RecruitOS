@@ -87,6 +87,13 @@ function requireTimestamp(value, label) {
   return value;
 }
 
+function projectTimestamp(value, label) {
+  if (typeof value !== 'string' || !value.trim()) throw new TypeError(label + ' is invalid.');
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) throw new TypeError(label + ' is invalid.');
+  return new Date(parsed).toISOString();
+}
+
 function requirePlainObject(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
@@ -446,8 +453,8 @@ export function createBillingRegistryRepository({
           throw new Error('Cashfree refund provider event projection is invalid.');
         }
         const amountPaise = requirePaise(row.amountPaise, 'Refund provider event amount');
-        const eventTime = requireTimestamp(row.eventTime, 'Refund provider event time');
-        const receivedAt = requireTimestamp(row.receivedAt, 'Refund provider receipt time');
+        const eventTime = projectTimestamp(row.eventTime, 'Refund provider event time');
+        const receivedAt = projectTimestamp(row.receivedAt, 'Refund provider receipt time');
         return { id: row.id, eventKind: row.eventKind, providerStatus: row.providerStatus, amountPaise, currency: row.currency, eventTime, outcome: row.outcome, receivedAt };
       });
       return { events, truncated: data.truncated };
