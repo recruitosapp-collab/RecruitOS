@@ -588,3 +588,22 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Run full `npm test`; do not alter the migration timestamp or billing entitlement contract without owner/schema evidence. Once tests are green, run Vite build and oxlint.
 3. Verify Candidate Intake private-CV retry, explicit confirmation, active recruiter/vendor ownership, duplicate detection, tenant boundary and batch-failure behavior on the exact head. Keep PR #282 Draft until every acceptance and isolated Preview database/security gate passes.
 4. Then execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 branch and review the retention-safe Candidate CV path, private-file rollback and ambiguous-write verification. Keep PR #288 Draft until full checks pass.
+
+
+## Automation run 11 — document-list duplicate ID guard (2026-12-01 21:20 IST)
+
+- Continued the independent Document Saving audit on PR #288 branch `codex/document-save-encryption-preflight-20261201` after preserving the Candidate Intake P0 header-validation batch.
+- Source review found that the Worker full-list `PUT /api/documents` route built a `Map` from submitted document IDs but did not reject duplicate IDs in the request. Two submitted records with the same ID could both proceed through private-file preparation and produce an ambiguous duplicate-ID document list.
+- Added an early duplicate-ID check using the same string normalization used by the route's existing ID maps. Duplicate IDs now return HTTP 400 before private file upload, metadata write, or cleanup begins.
+- Added a mocked route regression with two conflicting records sharing one ID. It asserts HTTP 400, the explicit duplicate-ID error, no private file write/removal, no store write, and unchanged existing document metadata.
+- Exact PR #288 commits:
+  - Route guard: `" + routeUpdate.result.commit_sha + "`
+  - Regression test: `" + testUpdate.result.commit_sha + "`
+- Tests actually run for this batch: none. The repository checkout/dependency tree is unavailable in this runtime; GitHub source snapshots were reviewed and edits were committed through the repository connector. The new `worker-api/documentRoutes.test.js` case is authored but not executed. No Node test pass, full suite, build or lint pass is claimed. Commits use `[skip ci]`; no Actions rerun was triggered.
+- No shared Supabase writes, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render/Production change, merge or branch deletion.
+
+## Next actions
+
+1. When a local checkout is available, run the Candidate Intake four-suite command and the new CFB minor-version regression on the exact PR #282 head, then full `npm test`, Vite build and oxlint. Keep PR #282 Draft.
+2. Run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 head, including duplicate document IDs, Candidate CV retention-safe PUT/POST, same-size private-file replacement audit, rollback and ambiguous-write cases.
+3. Do not perform write-capable E2E until an isolated Preview Supabase database is proven. Keep PR #288 Draft pending full checks and retention review.
