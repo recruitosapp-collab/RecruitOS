@@ -305,3 +305,38 @@ test('decodes UTF-16 SST strings and skips bounded rich-text and extension data'
   const richResult = preflightBiff8Workbook(buildCfbWithWorkbook(buildSstWorkbook([richPayload])), { includeSharedStrings: true })
   assert.deepEqual(richResult.sharedStrings, ['A'])
 })
+
+test('decodes the positive BIFF8 workbook into exactly two candidate rows', () => {
+  const result = preflightBiff8Workbook(validBiff8Workbook, { includeRows: true })
+  assert.deepEqual(result.worksheets[0].rows, [
+    ['Name', 'Email', 'Phone', 'Role'],
+    ['Riya Sharma', 'riya@example.com', 9876543210, 'Recruiter'],
+    ['Aman Verma', 'aman@example.com', 9876543211, 'Sourcer'],
+  ])
+})
+
+test('keeps decoded worksheet rows out of default preflight metadata', () => {
+  assert.equal(preflightBiff8Workbook(validBiff8Workbook).worksheets, undefined)
+})
+
+test('decodes RK and MULRK numeric cell values', () => {
+  const rkPayload = Buffer.alloc(10)
+  rkPayload.writeUInt16LE(1, 0); rkPayload.writeUInt16LE(0, 2); rkPayload.writeUInt32LE((42 << 2) | 1, 6)
+  const mulPayload = Buffer.alloc(12)
+  mulPayload.writeUInt16LE(1, 0); mulPayload.writeUInt16LE(1, 2); mulPayload.writeUInt16LE(0, 10)
+  mulPayload.writeUInt16LE(0, 4); mulPayload.writeUInt32LE((125 << 2) | 3, 6)
+  const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x027e, rkPayload), record(0x00bd, mulPayload)]))
+  const rows = preflightBiff8Workbook(workbook, { includeRows: true }).worksheets[0].rows
+  assert.deepEqual(rows[1], [42, 1.25])
+})
+
+test('rejects formula and inline LABEL cell records during row decoding', () => {
+  const formula = Buffer.alloc(22)
+  formula.writeUInt16LE(1, 0); formula.writeUInt16LE(0, 2)
+  const formulaWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0006, formula)]))
+  assert.throws(() => preflightBiff8Workbook(formulaWorkbook, { includeRows: true }), /unsupported formula or inline-string/)
+  const label = Buffer.alloc(8)
+  label.writeUInt16LE(1, 0); label.writeUInt16LE(0, 2)
+  const labelWorkbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()], 0, [record(0x0204, label)]))
+  assert.throws(() => preflightBiff8Workbook(labelWorkbook, { includeRows: true }), /unsupported formula or inline-string/)
+})
