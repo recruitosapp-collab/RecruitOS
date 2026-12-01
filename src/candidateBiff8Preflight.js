@@ -97,6 +97,7 @@ function createSstCursor(stream, continuationRecords) {
   function readU16() { return readByte() | (readByte() << 8) }
   function readU32() { return (readByte() + readByte() * 0x100 + readByte() * 0x10000 + readByte() * 0x1000000) >>> 0 }
   function readCharacters(count, wide) {
+    const units = []
     let remaining = count
     while (remaining > 0) {
       if (chunkIndex >= chunks.length) fail('SST character data is truncated')
@@ -115,10 +116,20 @@ function createSstCursor(stream, continuationRecords) {
       const fit = Math.floor(available / width)
       if (fit === 0) fail('SST UTF-16 character is split across a continuation boundary')
       const take = Math.min(remaining, fit)
-      offset += take * width
+      for (let i = 0; i < take; i += 1) {
+        if (wide) {
+          units.push(chunks[chunkIndex][offset] | (chunks[chunkIndex][offset + 1] << 8))
+          offset += 2
+        } else {
+          units.push(chunks[chunkIndex][offset++])
+        }
+      }
       remaining -= take
       if (remaining > 0 && offset !== chunks[chunkIndex].length) fail('SST character continuation boundary is inconsistent')
     }
+    let value = ''
+    for (let i = 0; i < units.length; i += 4096) value += String.fromCharCode(...units.slice(i, i + 4096))
+    return value
   }
   function assertEnd() {
     while (chunkIndex < chunks.length && offset === chunks[chunkIndex].length) {
@@ -135,7 +146,7 @@ function validateSharedStringTable(stream, records) {
   if (sstRecords.length > 1) fail('workbook contains more than one SST record')
   if (sstRecords.length === 0) {
     if (labelRecords.length > 0) fail('LABELSST records exist without a shared string table')
-    return
+    return []
   }
   const sst = sstRecords[0]
   if (sst.substreamType !== 0x0005 || sst.length < 8) fail('SST must be a complete workbook-globals record')
@@ -159,6 +170,7 @@ function validateSharedStringTable(stream, records) {
     references += 1
     if (references > total || references > MAX_BIFF_RECORDS) fail('LABELSST reference count exceeds the SST declaration')
   }
+  const sharedStrings = []
   for (let index = 0; index < unique; index += 1) {
     const characterCount = cursor.readU16()
     const flags = cursor.readByte()
@@ -166,11 +178,12 @@ function validateSharedStringTable(stream, records) {
     const richRunCount = (flags & 0x08) !== 0 ? cursor.readU16() : 0
     const extendedBytes = (flags & 0x04) !== 0 ? cursor.readU32() : 0
     if (richRunCount > MAX_SST_RICH_RUNS || extendedBytes > MAX_SST_EXT_BYTES) fail('SST rich-text or extension data exceeds the safety limit')
-    cursor.readCharacters(characterCount, (flags & 1) !== 0)
+    sharedStrings.push(cursor.readCharacters(characterCount, (flags & 1) !== 0))
     cursor.readRaw(richRunCount * 4)
     cursor.readRaw(extendedBytes)
   }
   cursor.assertEnd()
+  return sharedStrings
 }
 function validateWorksheetBounds(stream, records) {
   const view = viewOf(stream)
@@ -319,9 +332,9 @@ function parseBiff8Stream(stream) {
   }
   if (offset !== stream.length || openSubstream || worksheetCount < 1 || worksheetCount > MAX_SHEETS) fail('BIFF substreams are incomplete or unbalanced')
   if (boundSheets.length !== worksheetCount || boundSheets.some((sheet) => !sheetOffsets.has(sheet.offset))) fail('BIFF worksheet offsets do not match worksheet BOF records')
-  validateSharedStringTable(stream, records)
+  const sharedStrings = validateSharedStringTable(stream, records)
   validateWorksheetBounds(stream, records)
-  return { recordCount: records.length, sheetCount: worksheetCount }
+  return { recordCount: records.length, sheetCount: worksheetCount, sharedStrings }
 }
 
 /** Strict structural preflight only. It does not decode cell values or enable .xls import. */
@@ -497,5 +510,7 @@ export function preflightBiff8Workbook(input, options = {}) {
   }
   if (workbookCount !== 1 || !workbookStream) fail('CFB must contain exactly one Workbook stream')
   const biff = parseBiff8Stream(workbookStream)
-  return Object.freeze({ format: 'BIFF8', byteLength: bytes.length, workbookByteLength: workbookStream.length, ...biff })
+  const result = { format: 'BIFF8', byteLength: bytes.length, workbookByteLength: workbookStream.length, recordCount: biff.recordCount, sheetCount: biff.sheetCount }
+  if (options?.includeSharedStrings === true) result.sharedStrings = biff.sharedStrings
+  return Object.freeze(result)
 }
