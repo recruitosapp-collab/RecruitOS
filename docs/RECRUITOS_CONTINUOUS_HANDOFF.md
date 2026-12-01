@@ -1,21 +1,22 @@
 # RecruitOS Continuous Execution Handoff
 
-Last verified: 2026-12-01 00:15 IST (Asia/Kolkata)
+Last verified: 2026-12-01 12:17 IST (Asia/Kolkata)
 Scope: RecruitOS only
 Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
 PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
-PR head at start of this run: `5cabc6f5e06a31926ddd347f2142d3c5102c6ae2`
-Latest implementation commit before this handoff refresh: `ed2de0f7cd061a5be2d33187248713fb13dac979`
+PR head at start of this run: `ccb2710bd39f08756e5b0979db7991d6553c8079`
+Latest implementation commit before this handoff refresh: `a94675275f9a6c4637cd86a3d2f1ce6af8fa85b9`
+Current branch head before this handoff refresh: `7424281f36b15e39cc0dc1781edb889c96060ff1`
 
 ## Verified state
 
 - PR #282 remains open. Keep it Draft; do not mark ready or close Issue #281 until every parser, test, build, lint and isolated Preview acceptance gate passes.
 - Follow-on core-module regression PR [#285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) remains open and Draft on `codex/core-reporting-regressions-20261130`; last verified head `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`.
 - Existing intake supports PDF, DOCX, RTF and UTF-8 TXT CV extraction; CSV and XLSX bulk import; editable review/mapping; row validation; existing/in-upload duplicate checks; active recruiter/vendor assignment checks; explicit confirmation; private CV linking; and partial-failure reporting.
-- `src/candidateBulkImport.js` still explicitly rejects legacy binary BIFF8 `.xls` with a conversion message. Do not describe binary `.xls` as supported.
-- `package.json` still has no Excel/BIFF parser dependency. `worker-api/dataMigrationFormats.js` handles XLSX ZIP/XML, not BIFF8.
+- `src/candidateBulkImport.js` now routes CFB-wrapped BIFF8 `.xls` through the bounded in-repository parser and the existing review-only import preview. This is implemented but not release-accepted: current-head integration/ownership tests, full repository tests, Vite build, oxlint and isolated Preview database/security gates remain required. Do not call it production-ready or close Issue #281 yet.
+- `package.json` still has no third-party Excel/BIFF parser dependency. BIFF8 is handled by the in-repository bounded parser; `worker-api/dataMigrationFormats.js` continues to handle XLSX ZIP/XML.
 - Candidate Intake keeps consent at Not captured and retains the existing review/confirmation, tenant, ownership, private-file and partial-failure behavior.
 - Branch-scoped Cloudflare Preview build/deployment succeeded for commit `41c9a595` on 2026-11-30 at 12:10 UTC. Preview URL: `https://codex-candidate-intake-cv-bulk-281-recruitos.recruitos-app.workers.dev`. This does not establish database isolation: Preview and Production share Supabase, so no write-capable E2E or data mutation was performed.
 - No isolated Preview Supabase database has been proven. No migrations, RLS changes, shared Supabase writes, Production changes, DNS, credentials, Render or paid resources were touched.
