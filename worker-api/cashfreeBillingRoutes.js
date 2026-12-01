@@ -116,6 +116,19 @@ async function authenticateOwner(request, { sessions, stores, repository, now })
   return { actor };
 }
 
+function validSubscriptionTaxSnapshot(value) {
+  const subtotalPaise = Number(value?.subtotalPaise);
+  const gstAmountPaise = Number(value?.gstAmountPaise);
+  const gstRateBasisPoints = Number(value?.gstRateBasisPoints);
+  const amountPaise = Number(value?.amountPaise);
+  return Number.isSafeInteger(subtotalPaise) && subtotalPaise > 0
+    && Number.isSafeInteger(gstAmountPaise) && gstAmountPaise >= 0
+    && gstRateBasisPoints === 1800
+    && Number.isSafeInteger(amountPaise) && amountPaise === subtotalPaise + gstAmountPaise
+    && gstAmountPaise === Math.round((subtotalPaise / 100) * 0.18) * 100
+    && amountPaise <= 1_000_000_000;
+}
+
 function validIdempotencyKey(value) {
   return typeof value === 'string' && /^[A-Za-z0-9._:-]{8,128}$/.test(value);
 }
@@ -173,7 +186,7 @@ async function createCheckout(request, {
 
   if (!intent || intent.ok !== true || !/^rco_[0-9a-f-]{36}$/i.test(String(intent.orderId || ''))
     || !Number.isSafeInteger(Number(intent.amountPaise)) || Number(intent.amountPaise) <= 0
-    || intent.currency !== 'INR') {
+    || intent.currency !== 'INR' || (!topup && !validSubscriptionTaxSnapshot(intent))) {
     return json({ error: 'Billing intent response is invalid.', code: 'BILLING_INTENT_INVALID' }, 503);
   }
 
@@ -219,6 +232,11 @@ async function createCheckout(request, {
     amountPaise: Number(intent.amountPaise),
     currency: 'INR',
     mode: 'sandbox',
+    ...(!topup ? {
+      subtotalPaise: Number(intent.subtotalPaise),
+      gstAmountPaise: Number(intent.gstAmountPaise),
+      gstRateBasisPoints: Number(intent.gstRateBasisPoints),
+    } : {}),
     ...(topup ? { credits: Number(intent.credits), validityDays: Number(intent.validityDays) } : {}),
   }, intent.duplicate === true ? 200 : 201);
 }
@@ -257,7 +275,8 @@ async function readOrderStatus(request, { sessions, stores, repository, now }) {
     const status = projection.status === 'intent' || projection.status === 'provider_created'
       ? 'pending' : ['paid', 'failed', 'expired'].includes(projection.status) ? projection.status : '';
     if (!status || projection.orderId !== match[1] || !['subscription', 'ai_credit_topup'].includes(projection.orderKind)
-      || !Number.isSafeInteger(projection.amountPaise) || projection.amountPaise <= 0 || projection.currency !== 'INR') {
+      || !Number.isSafeInteger(projection.amountPaise) || projection.amountPaise <= 0 || projection.currency !== 'INR'
+      || (projection.orderKind === 'subscription' && !validSubscriptionTaxSnapshot(projection))) {
       return json({ error: 'Cashfree order status projection is invalid.', code: 'CASHFREE_ORDER_STATUS_INVALID' }, 503);
     }
     return json({
@@ -265,7 +284,13 @@ async function readOrderStatus(request, { sessions, stores, repository, now }) {
       amountPaise: projection.amountPaise, currency: 'INR',
       ...(projection.orderKind === 'ai_credit_topup'
         ? { credits: projection.credits, validityDays: projection.validityDays }
-        : { planVersionId: projection.planVersionId, billingInterval: projection.billingInterval }),
+        : {
+          planVersionId: projection.planVersionId,
+          billingInterval: projection.billingInterval,
+          subtotalPaise: projection.subtotalPaise,
+          gstAmountPaise: projection.gstAmountPaise,
+          gstRateBasisPoints: projection.gstRateBasisPoints,
+        }),
       updatedAt: projection.updatedAt,
       paymentAuthority: 'signed_webhook_projection',
       paymentConfirmed: status === 'paid',
@@ -344,6 +369,9 @@ async function handleWebhook(request, { repository, provider }) {
   try { resolved = await repository.resolveWebhookOrder({ orderId }); }
   catch { return json({ error: 'Cashfree order reconciliation is temporarily unavailable.' }, 503); }
   if (!resolved?.found) return json({ ok: true, ignored: true });
+  if (resolved.orderKind === 'subscription' && !validSubscriptionTaxSnapshot(resolved)) {
+    return json({ error: 'Cashfree subscription order has no verified immutable tax snapshot.', code: 'CASHFREE_TAX_SNAPSHOT_REQUIRED' }, 503);
+  }
 
   const providerOrderId = event?.data?.order?.cf_order_id;
   if (providerOrderId != null && resolved.providerOrderId != null
