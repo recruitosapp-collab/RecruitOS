@@ -50,3 +50,8 @@ These fixtures validate their own CFB/BIFF structure; they do **not** claim that
 ## Worksheet bounds added
 
 The structural preflight enforces at most 5,001 rows (including the header), 256 columns and 100,000 recognized cells per worksheet. It validates BIFF8 DIMENSION and ROW record lengths/ranges, recognized cell-record coordinates, FORMULA token lengths and MULRK/MULBLANK spans. The positive fixture's two candidate rows remain within the bounds. These checks do not decode values or enable binary .xls import.
+
+
+## Shared strings
+
+The preflight decodes the BIFF8 SST into plain strings only when the caller explicitly opts in with `includeSharedStrings: true`. It supports compressed and UTF-16LE characters, including CONTINUE record width switches; rich-text formatting and bounded extension payloads are validated/skipped. Default preflight output does not include candidate strings. This fixture contains the synthetic candidate names and emails used by the focused decoding tests.
