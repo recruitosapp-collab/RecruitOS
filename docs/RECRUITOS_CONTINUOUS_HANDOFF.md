@@ -684,3 +684,13 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **9/9 passed**.
 - The added test verifies the four tenant-scoped unique constraints, two provider refund/idempotency partial unique indexes and webhook order/payment/merchant-refund identity plus payload-hash replay source contract.
 - This is a focused Node test against exact fetched source snapshots. It is not the full RecruitOS test suite and does not execute the SQL against PostgreSQL.
+
+
+### Full CI result for the expanded release verifier — 2026-12-02
+
+- Current PR #306 head at the time of the run: `0abefa20698199eb1cc69cc10996ede051a92aff`.
+- RecruitOS CI run #865 (`46758755539`) and Quality checks run #1464 (`46758755560`) both completed with test-step failure. `npm ci` succeeded in both. The full test run reported **950 passed / 36 failed / 986 total**. Vite build and oxlint were skipped because the test step failed.
+- One failure is Billing-related: `invoice refund projection exposes the stable refund ID but not actor or approval references` in `worker-api/cashfreeRefundProjection.test.js`. The sibling PR #307 updates this projection/test for the invoice-detail capability split, `refund_tax_reviewed` and event-source validation. PR #306 remains based on PR #305; keep the stack base unchanged and merge/reconcile sibling PR #307 into the PR #305 base before final PR #306 validation.
+- The other 35 failures are outside this AI Billing & Release batch, in Data Migration, Worker/Platform Foundation, owner bootstrap, Team persistence, workspace import/export and receiver-inbox tests. The CI log also contains an existing syntax error in `worker-api/ownerBootstrapAtomicity.test.js` and an asynchronous ENOENT in `worker-api/teamAtomicPersistence.test.js`; these need their owning workstreams.
+- The exact focused verifier test file still passes **9/9** in the isolated Node 22.16.0 harness. This does not replace the failing full repository suite.
+- No PostgreSQL replay, rollback, Worker deployment or Preview write test was performed. PR #308 remains Open/Draft/Mergeable and must be reviewed/merged before manual workflow dispatch is available on the default branch.
