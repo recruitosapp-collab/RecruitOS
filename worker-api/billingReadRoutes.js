@@ -481,7 +481,7 @@ export async function handleBillingReadRoute(request, { sessions, stores, aiCred
   const refundMutationRequest = Boolean(invoiceRefundMatch) && request.method === 'POST';
   if (request.method !== 'GET' && !adjustmentRequest && !subscriptionMutationRequest && !refundMutationRequest) return json({ error: 'Method not allowed.' }, 405);
   if ((adjustmentRequest || subscriptionMutationRequest || refundMutationRequest) && !origin) return json({ error: 'Origin is not allowed.' }, 403);
-  if ((adjustmentRequest || subscriptionMutationRequest || refundMutationRequest) && !/^application\\/json(?:\\s*;|$)/i.test(request.headers.get('content-type') || '')) {
+  if ((adjustmentRequest || subscriptionMutationRequest || refundMutationRequest) && !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
     return json({ error: 'Content-Type must be application/json.' }, 415);
   }
 
