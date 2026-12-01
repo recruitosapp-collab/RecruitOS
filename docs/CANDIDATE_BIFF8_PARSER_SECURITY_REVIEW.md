@@ -100,3 +100,17 @@ This is deliberately **structural preflight only**, not a complete spreadsheet p
 Local isolated Node harness: 10/10 tests passed against a synthetic minimal BIFF8/CFB workbook and mutated malformed copies (partial sector, directory self-reference, FAT cycle, MiniFAT cycle, oversized BIFF record, over-limit file, multi-node directory cycle, invalid DIFAT sector and missing EOF / incorrect BOUNDSHEET offset). This is not the full repository test suite and does not yet prove the existing LibreOffice-generated positive fixture passes this preflight.
 
 Before integration, run the helper against the existing positive and malformed fixtures in the repository's real test runner; then add SST continuation and worksheet dimension/cell bounds. Keep \`.xls\` rejected until the combined parser produces exactly the expected two preview rows and all existing review, duplicate, private-CV, recruiter/vendor ownership, tenant and partial-failure gates pass.
+
+
+## SST / CONTINUE validation batch (2026-12-01)
+
+The structural preflight now validates the BIFF8 Shared String Table before returning a structurally valid workbook:
+
+- Exactly one SST is allowed, and it must belong to the workbook-globals substream.
+- Consecutive BIFF CONTINUE records are treated as SST continuation chunks; empty chunks and unconsumed trailing bytes are rejected.
+- Total/unique string counts are bounded to 100,000 and must be internally consistent.
+- Each XLUnicodeRichExtendedString header is checked for reserved flags, a 32,767-character limit, bounded rich-text runs and bounded extension bytes.
+- Character data is consumed with BIFF8 continuation-option semantics, including compressed-to-wide transitions. Missing continuation flags, invalid flags, split UTF-16 code units and truncated characters reject the workbook.
+- Every LABELSST record must be a worksheet record with the exact BIFF8 payload length and an index within the declared unique-string table.
+
+This is validation only: it does not decode candidate cell values or produce preview rows. Worksheet DIMENSION/ROW/cell coordinate and aggregate cell-count limits are still pending. The import path remains unchanged and binary .xls remains unsupported.
