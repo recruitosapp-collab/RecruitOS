@@ -299,3 +299,12 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 1. Run the exact 20-case CFB/BIFF/SST preflight test file against the regenerated positive/malformed fixtures. Confirm the positive LibreOffice workbook passes the strict CFB and SST validator and both malformed files reject.
 2. Fix only Candidate Intake regressions found by that run; keep the duplicate migration-prefix and billing-read failures separate until their migration/billing owners and current DB history are understood.
 3. Add worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count bounds, then bounded BIFF8 value decoding and exactly two candidate preview rows. Keep binary .xls unsupported until every acceptance gate passes.
+
+
+## Combined focused local regression harness — 2026-12-01 06:23 IST
+
+- After regenerating the BIFF8 fixtures, ran one combined temporary Node ESM harness:
+  `node --test /tmp/recruitos-core-tests/server/requirementStages.test.js /tmp/recruitos-core-tests/server/financeValidation.test.js /tmp/recruitos-core-tests/server/sstHarness.test.js /tmp/recruitos-core-tests/server/candidateBiff8Fixtures.test.js`
+- Result: **22/22 passed** — 3 regenerated CFB/BIFF fixture-integrity tests, 9 finance validation tests, 4 interview selector tests, and 6 copied SST helper tests. TAP reported zero failures.
+- The harness used the exact new fixture bytes and test expectations, plus copied exact helper/source snapshots for the focused finance, interview and SST checks. It did **not** execute the complete repository Candidate Intake preflight test module or the full application.
+- Latest Candidate Intake handoff commit before this combined test note: `7e1de5bab58f9f296204bda4342e9b4ffd2d5230`. The full preflight test file (20 cases), candidate import integration, full repository `npm test`, Vite build and oxlint still need verification.
