@@ -1,6 +1,16 @@
--- Tenant-owner read projection for restricted Cashfree refund webhook evidence.
+-- Tenant-owner read projection for restricted Cashfree refund provider evidence.
 -- Source-only migration. Do not apply to Production or shared Preview.
 -- The provider evidence table intentionally has no direct table grants; this RPC is the only read path.
+
+do $migration$
+begin
+  if pg_catalog.to_regclass('public.billing_refund_provider_events') is null
+    or pg_catalog.to_regclass('public.billing_invoices') is null
+    or pg_catalog.to_regprocedure('public.recruitos_assert_subscription_owner(uuid,text)') is null then
+    raise exception 'Apply Cashfree refund reconciliation, invoice registry and Owner assertion migrations first';
+  end if;
+end;
+$migration$;
 
 create or replace function public.recruitos_billing_refund_provider_events_read(
   p_tenant_id uuid,
@@ -37,21 +47,21 @@ begin
 
   with page as (
     select
-      event.id,
-      event.event_kind,
-      event.provider_status,
-      event.amount_paise,
-      event.currency,
-      event.event_time,
-      event.outcome,
-      event.received_at,
+      provider_event.id,
+      provider_event.event_kind,
+      provider_event.provider_status,
+      provider_event.amount_paise,
+      provider_event.currency,
+      provider_event.event_time,
+      provider_event.outcome,
+      provider_event.received_at,
       row_number() over (
-        order by event.event_time desc, event.received_at desc, event.id desc
+        order by provider_event.event_time desc, provider_event.received_at desc, provider_event.id desc
       ) as row_number,
       count(*) over () as total_count
-    from public.billing_refund_provider_events event
-    where event.tenant_id = p_tenant_id
-      and event.invoice_id = p_invoice_id
+    from public.billing_refund_provider_events provider_event
+    where provider_event.tenant_id = p_tenant_id
+      and provider_event.invoice_id = p_invoice_id
   )
   select
     coalesce(jsonb_agg(jsonb_build_object(
