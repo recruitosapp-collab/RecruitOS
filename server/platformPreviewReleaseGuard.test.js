@@ -43,22 +43,18 @@ test('stable Preview config pins every tenant-backed route family off', () => {
 
 test('Preview diagnostics maps and returns every tenant-backed route flag', () => {
   for (const [binding, field] of routeFlags) {
-    assert.match(diagnostics, new RegExp(`const ${field} = env\\.${binding} === 'true';`));
-    assert.match(diagnostics, new RegExp(`\\n\\s+${field},`));
+    assert.ok(diagnostics.includes(`const ${field} = env.${binding} === 'true';`), field);
+    assert.ok(diagnostics.includes(`\n    ${field},`), field);
   }
 });
 
 test('stable Preview deployment is manual, canonical-only and builds before deploy', () => {
-  const triggerMatch = workflow.match(/^on:\\r?\\n((?:[ \\t]+[^\\r\\n]*\\r?\\n)+)/m);
-  assert.ok(triggerMatch, 'workflow trigger block exists');
-  assert.deepEqual(
-    triggerMatch[1].split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean),
-    ['workflow_dispatch:'],
-  );
+  const triggerBlock = workflow.split('\n\n')[0].split('\n').slice(1).join('\n').trim();
+  assert.equal(triggerBlock, 'workflow_dispatch:');
 
-  assert.match(workflow, /if: github\\.ref == 'refs\\/heads\\/codex\\/recruitos-clean-consolidation-20261129'/);
-  assert.match(workflow, /ref: codex\\/recruitos-clean-consolidation-20261129/);
-  assert.match(workflow, /npx --yes wrangler@4 deploy --config wrangler\\.preview\\.jsonc/);
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/codex/recruitos-clean-consolidation-20261129'"));
+  assert.ok(workflow.includes('ref: codex/recruitos-clean-consolidation-20261129'));
+  assert.ok(workflow.includes('npx --yes wrangler@4 deploy --config wrangler.preview.jsonc'));
   assert.equal((workflow.match(/wrangler@4 deploy/g) || []).length, 1);
 
   const orderedSteps = [
@@ -73,14 +69,14 @@ test('stable Preview deployment is manual, canonical-only and builds before depl
 });
 
 test('stable Preview health gate requires health-only mode and all data-plane flags off', () => {
-  const command = workflow.split(/\\r?\\n/).find((line) => (
+  const command = workflow.split('\n').find((line) => (
     line.includes('node -e "const b=JSON.parse')
     && line.includes('/tmp/preview-config.json')
   ));
   assert.ok(command, 'configuration health assertion exists');
-  assert.match(command, /b\\.healthRouteEnabled !== true/);
-  assert.match(command, /b\\.healthReady !== true/);
-  assert.match(command, /b\\.tenantIsolationReady !== false/);
-  assert.match(command, /b\\.productionBindingsPresent !== false/);
+  assert.ok(command.includes('b.healthRouteEnabled !== true'));
+  assert.ok(command.includes('b.healthReady !== true'));
+  assert.ok(command.includes('b.tenantIsolationReady !== false'));
+  assert.ok(command.includes('b.productionBindingsPresent !== false'));
   for (const [, field] of routeFlags) assert.ok(command.includes(`b.${field} !== false`), field);
 });
