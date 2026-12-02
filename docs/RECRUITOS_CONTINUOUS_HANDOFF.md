@@ -1026,3 +1026,16 @@ Inspected the current PR #309 source branch after reconciling the existing AI co
 - PR #296 is candidate AI-processing consent for CV/matching; PR #298 is interview requirement-linking UI only. Neither implements media consent or recording routes.
 
 Do not infer media permission from an interview's `type=Video`, general candidate consent, or AI-processing consent. The next media-consent batch must use interview-session-scoped, separate recording and transcription permissions, candidate-facing purpose/provider disclosure, immutable evidence reference and timestamp, withdrawal state, tenant/workspace authorization, retention/deletion schedule, and fail-closed media routes. Recording/transcription provider and retention policy are still unapproved, so no media route or processing path should be enabled.
+
+
+## 2026-12-02 — Bind Preview isolation attestations to exact database and tenant identities
+
+A follow-up threat review found that the two boolean isolation attestations could remain set to `true` after an operator changed the Preview database URL or either tenant ID. The guard already checked that the current references were distinct and canonical, but the booleans were not bound to the exact identities that had been verified.
+
+The Preview write guard now also requires `RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING`, a version-1 JSON identity manifest containing exactly the current Preview/Production Supabase project references and Preview/Production tenant UUIDs. Missing, malformed, extra-field or stale/mismatched manifests fail closed with non-secret reason codes. This does not replace the two independent boolean attestations; it binds those attestations to the exact configuration identities so a later URL or tenant change cannot reuse stale approval.
+
+Regression coverage includes matching identity acceptance, missing and malformed manifests, extra fields, stale Preview and Production project identities, stale Preview and Production tenant identities, and confirmation that error results do not expose project or tenant identifiers. Positive Worker fallback fixtures now carry matching synthetic identity manifests.
+
+The identity manifest is a configuration consistency check, not a cryptographic signature or proof of isolation. It must only be populated after a separate Preview database has been provisioned and independent database/tenant-isolation evidence has been reviewed. The connected Supabase inventory currently contains only the RecruitOS Production project and zero development branches, so no live manifest or isolation attestation was configured.
+
+Focused local validation for this increment: Node.js v22.16.0 isolated predicate harness, `node --check` passed and `node --test` passed **13/13**. This is not the committed full route/Worker suite. No Worker deployment, Cloudflare setting, database operation, DNS or secret change was made. Keep PR #309 Draft and stacked on PR #306.

@@ -101,6 +101,13 @@ test('proxies API requests to configured preview API and preserves method, heade
       RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
       RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
       RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: JSON.stringify({
+        previewProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
+        previewTenantId: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+        productionProjectRef: 'bbbbbbbbbbbbbbbbbbbb',
+        productionTenantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        version: 1,
+      }),
       ASSETS: { fetch: () => Response.error() },
     })
     assert.equal(captured.url, 'https://preview-api.example.test/api/auth/setup-status?check=1')

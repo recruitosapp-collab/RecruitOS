@@ -38,6 +38,40 @@ function supabaseProjectRef(origin) {
   }
 }
 
+function previewIsolationIdentityBindingCode(env, identities) {
+  const raw = env.RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING;
+  if (!hasText(raw)) return 'PREVIEW_ISOLATION_IDENTITY_BINDING_MISSING';
+
+  let binding;
+  try {
+    binding = JSON.parse(raw);
+  } catch {
+    return 'PREVIEW_ISOLATION_IDENTITY_BINDING_INVALID';
+  }
+
+  const expectedKeys = [
+    'previewProjectRef',
+    'previewTenantId',
+    'productionProjectRef',
+    'productionTenantId',
+    'version',
+  ];
+  if (!binding || typeof binding !== 'object' || Array.isArray(binding)
+    || Object.keys(binding).sort().join('|') !== expectedKeys.join('|')
+    || binding.version !== 1
+    || expectedKeys.slice(0, 4).some((key) => typeof binding[key] !== 'string')) {
+    return 'PREVIEW_ISOLATION_IDENTITY_BINDING_INVALID';
+  }
+
+  const normalize = (value) => String(value || '').trim().toLowerCase();
+  const identityKeys = expectedKeys.slice(0, 4);
+  if (identityKeys.some((key) => !identities[key]
+    || normalize(binding[key]) !== normalize(identities[key]))) {
+    return 'PREVIEW_ISOLATION_IDENTITY_BINDING_MISMATCH';
+  }
+  return null;
+}
+
 export function previewWriteIsolationStatus(env = {}) {
   const productionUrlReference = supabaseOrigin(env.RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE);
   const previewUrl = supabaseOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL);
@@ -70,6 +104,13 @@ export function previewWriteIsolationStatus(env = {}) {
   if (productionTenantIdValid && previewTenantIdValid && productionTenantId === previewTenantId) {
     codes.push('PREVIEW_TENANT_COLLISION');
   }
+  const identityBindingCode = previewIsolationIdentityBindingCode(env, {
+    previewProjectRef,
+    previewTenantId,
+    productionProjectRef,
+    productionTenantId,
+  });
+  if (identityBindingCode) codes.push(identityBindingCode);
   if (env.RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED !== 'true') {
     codes.push('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED');
   }
@@ -428,6 +469,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
       'RECRUITOS_TENANT_ID',
       'RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED',
       'RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED',
+      'RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING',
     );
     invalidBindings.push(...previewWriteIsolationStatus(env).codes);
   }

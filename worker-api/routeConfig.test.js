@@ -11,6 +11,20 @@ const COMMON = {
 function enabled(flag, extra = {}) {
   return { ...COMMON, [flag]: 'true', ...extra };
 }
+function previewIsolationIdentityBinding({
+  previewProjectRef = 'aaaaaaaaaaaaaaaaaaaa',
+  previewTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  productionProjectRef = 'bbbbbbbbbbbbbbbbbbbb',
+  productionTenantId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+} = {}) {
+  return JSON.stringify({
+    previewProjectRef,
+    previewTenantId,
+    productionProjectRef,
+    productionTenantId,
+    version: 1,
+  });
+}
 
 test('all current main route families are disabled by default', () => {
   for (const pathname of [
@@ -514,6 +528,7 @@ test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
     RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
     RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
     RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: previewIsolationIdentityBinding(),
   };
   const missing = resolveEnabledRouteConfig({
     pathname: '/api/ai/gemini/generate', method: 'POST', env: { ...preview, GEMINI_API_KEY: 'production-key' }, isPreview: true,
@@ -614,6 +629,7 @@ test('Preview database-writing routes fail closed until both isolation layers ar
   assert.ok(config.invalidBindings.includes('PREVIEW_PRODUCTION_TENANT_REFERENCE_INVALID'));
   assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED'));
   assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED'));
+  assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING'));
   assert.ok(config.invalidBindings.includes('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED'));
   assert.ok(config.invalidBindings.includes('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED'));
 });
@@ -649,6 +665,7 @@ test('Preview database-writing routes become ready only with distinct database a
       RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
       RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
       RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: previewIsolationIdentityBinding(),
     }),
     isPreview: true,
   });
@@ -749,6 +766,7 @@ test('shared Preview write-isolation status accepts only distinct canonical data
     RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
     RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
     RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: previewIsolationIdentityBinding(),
   });
   assert.equal(status.ready, true);
   assert.deepEqual(status.codes, []);
@@ -792,4 +810,56 @@ test('shared Preview write-isolation status reports collision and missing attest
   assert.ok(status.codes.includes('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED'));
   assert.ok(status.codes.includes('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED'));
   assert.equal(JSON.stringify(status).includes('aaaaaaaaaaaaaaaaaaaa'), false);
+});
+
+
+test('Preview write-isolation identity binding must match the exact current database and tenant identities', () => {
+  const base = {
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_TENANT_ID: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+  };
+  const matchingBinding = previewIsolationIdentityBinding();
+  const accepted = previewWriteIsolationStatus({
+    ...base,
+    RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: matchingBinding,
+  });
+  assert.equal(accepted.ready, true);
+
+  const missing = previewWriteIsolationStatus(base);
+  assert.ok(missing.codes.includes('PREVIEW_ISOLATION_IDENTITY_BINDING_MISSING'));
+
+  const malformed = previewWriteIsolationStatus({
+    ...base,
+    RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: '{"version":',
+  });
+  assert.ok(malformed.codes.includes('PREVIEW_ISOLATION_IDENTITY_BINDING_INVALID'));
+
+  const extraField = previewWriteIsolationStatus({
+    ...base,
+    RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: JSON.stringify({
+      ...JSON.parse(matchingBinding),
+      approvedBy: 'unexpected',
+    }),
+  });
+  assert.ok(extraField.codes.includes('PREVIEW_ISOLATION_IDENTITY_BINDING_INVALID'));
+
+  for (const [label, overrides] of [
+    ['Preview project', { previewProjectRef: 'cccccccccccccccccccc' }],
+    ['Production project', { productionProjectRef: 'cccccccccccccccccccc' }],
+    ['Preview tenant', { previewTenantId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }],
+    ['Production tenant', { productionTenantId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }],
+  ]) {
+    const stale = previewWriteIsolationStatus({
+      ...base,
+      RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: previewIsolationIdentityBinding(overrides),
+    });
+    assert.ok(stale.codes.includes('PREVIEW_ISOLATION_IDENTITY_BINDING_MISMATCH'), label);
+  }
+
+  assert.equal(JSON.stringify(accepted).includes('aaaaaaaaaaaaaaaaaaaa'), false);
+  assert.equal(JSON.stringify(accepted).includes('6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43'), false);
 });
