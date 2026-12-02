@@ -731,3 +731,21 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Run full npm test, then Vite build and oxlint if green. Do not modify the two historical migration/billing failures without schema/contract evidence.
 3. Run node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js on the new PR #288 head, including both cross-module permission regressions, duplicate IDs, Candidate CV retention, rollback and ambiguous persistence.
 4. Keep PR #282 and PR #288 Draft until current-head test/build/lint and privacy/tenant gates pass. Continue with Collections, interview linking, reporting and remaining lifecycle modules afterward.
+
+## Automation run 15 final repository/CI reconciliation (2026-12-02 09:24 IST)
+
+- Repository `recruitosapp-collab/RecruitOS` is private; default branch is `main`. Issue #281 remains open.
+- PR #282 is open/Draft/mergeable. Its GitHub pull ref `refs/pull/282/head` is `307b06f689d33c2d81b6c89736552b9a5d51e2cb`; the source branch ref advanced one documentation-only commit later to `8dd4c2a889e997baa5ed9fcc585755a55a10503a` (Candidate Intake issue documentation now explicitly states that password-encrypted FILEPASS workbooks are unsupported). The code/test/security-review/handoff commit `2371e78e36cbae25be4ceba3b1b7be63ad84cf25` is an ancestor of the PR head. Do not treat the later docs-only branch commit as part of the PR diff until the hidden PR ref catches up.
+- PR #288 is open/Draft/mergeable at `43e78d241b29244ac8b3256dcbdc4af09da12085`. Its combined implementation/test commit is `50d8859da1be113c8c36bcc82568628e7857100b`.
+- PR #285 is open/Draft at `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`. Latest observed runs #46425245392 (RecruitOS CI) and #46425245447 (Quality checks) both concluded failure. Their jobs #141870403871 and #141870404011 reported no steps; fetching logs returned GitHub `404 BlobNotFound`. No source test failure can be inferred from these infrastructure-level runs.
+- PR #297 remains open/Draft at `a2dc0b3f8e7f025bd8642300a0160959272a790b`; PR #298 remains open/Draft at `8e3899d0f865baf45fc6864d6e6207d31f59bd7a`. Both had no combined status checks or PR-triggered workflow runs at inspection.
+- PR #282 and PR #288 current inspected heads had zero combined status checks and zero PR-triggered workflow runs. No Actions rerun was triggered to conserve quota.
+- Local checkout remains blocked: `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git refs/heads/codex/candidate-intake-cv-bulk-281` failed with `Could not resolve host: github.com`. No actual Node regression tests, full `npm test`, Vite build or oxlint were run in this automation execution.
+- All PRs remain Draft. No merge, branch deletion, shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render or Production change.
+
+## Next highest-priority actions
+
+1. Obtain a local checkout of the exact PR #282 hidden head and execute the four Candidate Intake Node suites, including the positive LibreOffice fixture, malformed CFB/BIFF, allocation overlap, early multi-sheet rejection, metadata and FILEPASS rejection.
+2. Run full `npm test`; then Vite build and oxlint if green. Resolve failures only with verified schema/contract evidence.
+3. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on PR #288, including both new cross-module permission-boundary regressions.
+4. Keep PR #282 and PR #288 Draft until all current-head tests, build/lint, privacy, ownership and isolated Preview database/tenant gates pass. Then continue Collections, interview linking, reporting and remaining core lifecycle.
