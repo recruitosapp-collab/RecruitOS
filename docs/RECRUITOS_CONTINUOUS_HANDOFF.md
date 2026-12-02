@@ -887,3 +887,18 @@ Reviewed the current branch's exact migration/function snapshots (read-only; no 
 Release validation still needs real disposable PostgreSQL execution for concurrent duplicates, cross-tenant collisions, same payment ID with different status event types, and late/out-of-order provider events against failed/expired intents. The subscription/top-up provider event key includes payment ID and event type; do not infer the provider's legal transition semantics from the key shape alone. Keep these cases as explicit DB acceptance gates before enabling Cashfree routes.
 
 This was static source inspection only. No migration replay, rollback, SQL query against a live database, payment, refund or Worker deployment occurred.
+
+
+## 2026-12-03 — Current PR #312 CI failure reconciliation
+
+Actual GitHub Actions runs were found for the exact PR #312 head `5eb76c4e9c5b471557448244accb5a3ea4f0a914`:
+
+- RecruitOS CI run [46950410835](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/46950410835): test step failed; 964 passed and 35 failed out of 999. Build and lint steps were skipped after the test failure.
+- Quality checks run [46950410941](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/46950410941): same 964/999 result; build and lint skipped.
+- The failures are predominantly in Data Migration, owner/team atomicity, legacy fallback/Worker routing, and existing test-contract fixtures. The current log does not show a Cashfree webhook test failure; this is not proof that all billing paths are correct.
+- Workstream-relevant Worker assertions that need reconciliation: test #975 expects obsolete code `WORKER_LEGACY_API_FALLBACK_DISABLED`, while the current helper emits `WORKER_LEGACY_FALLBACK_DISABLED`; test #978 expects 501 for encoded/noncanonical public API paths that the canonical-path guard intentionally rejects with 404; test #984 similarly expects 501 for malformed/case-variant API prefixes that the Worker rejects with 404 before fallback. Review and correct these expectations only after confirming the route contract; do not weaken the path guard.
+- Another failure (#645) is a brittle source-order assertion around the legacy fallback guard and settings dispatch; inspect actual dispatch ordering before changing implementation.
+- The run contains 35 failures overall, including 503 responses in native auth/setup/documents/workspace tests and numerous Data Migration/team tests. Do not attribute all failures to the billing PR or mask them with fixture-only edits. Full root-cause triage remains required.
+- No rerun was triggered to conserve Actions quota. No Worker, database, route flag, payment, secret or DNS was changed.
+
+Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are part of the failing full-suite run but none appears in the extracted failed-test list. The Node test suite as a whole is not green; Vite build and oxlint did not run. Keep the PR Draft until focused Cashfree tests, full suite, build/lint and disposable PostgreSQL acceptance pass.
