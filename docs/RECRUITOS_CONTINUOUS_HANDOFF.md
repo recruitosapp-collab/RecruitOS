@@ -867,3 +867,10 @@ PR #312 latest state:
 - This runtime has no mounted RecruitOS checkout and outbound GitHub DNS resolution is unavailable, so the committed Node test file could not be executed locally. No test pass is claimed.
 
 No Worker setting/deployment, Production/shared-Preview database write, SQL migration, payment/refund, secret, DNS or paid resource was changed.
+
+
+## 2026-12-03 — Payment/top-up regression syntax check
+
+- The exact newly authored parameterized payment/top-up digest regression block was copied into an isolated temporary Node.js 22.16.0 module with only minimal syntax stubs and passed `node --check`.
+- This verifies the new block's JavaScript syntax only. It does not execute the committed repository test, import the actual route, or prove the route assertions; the full committed Node test remains unexecuted because the RecruitOS checkout is not mounted and outbound GitHub DNS is unavailable.
+- Temporary syntax-check file was created under `/tmp` only and is not part of the repository.
