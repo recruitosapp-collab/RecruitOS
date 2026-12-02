@@ -874,3 +874,16 @@ No Worker setting/deployment, Production/shared-Preview database write, SQL migr
 - The exact newly authored parameterized payment/top-up digest regression block was copied into an isolated temporary Node.js 22.16.0 module with only minimal syntax stubs and passed `node --check`.
 - This verifies the new block's JavaScript syntax only. It does not execute the committed repository test, import the actual route, or prove the route assertions; the full committed Node test remains unexecuted because the RecruitOS checkout is not mounted and outbound GitHub DNS is unavailable.
 - Temporary syntax-check file was created under `/tmp` only and is not part of the repository.
+
+
+## 2026-12-03 — Static Cashfree SQL idempotency review
+
+Reviewed the current branch's exact migration/function snapshots (read-only; no SQL was executed):
+
+- Subscription payment reconciliation `recruitos_cashfree_apply_payment_event` scopes the order and webhook event by tenant, locks the tenant credit/payment transaction, and rejects an existing `provider_event_key` whose order, event type, payment ID, amount or payload hash differs.
+- AI top-up payment reconciliation `recruitos_cashfree_apply_ai_credit_topup_payment_event` applies the same tenant/event-key/payload conflict checks, verifies the purchase snapshot, and checks the existing `cashfree-ai-topup:<order_id>` ledger grant before marking the purchase paid.
+- Refund reconciliation `recruitos_reconcile_cashfree_refund_webhook` uses a tenant-scoped payload-hash idempotency key, an advisory lock over order/payment/merchant-refund identity, exact tenant joins across submitted refund/account/payment, approved-request checks, amount/currency checks and provider event-time ordering. Terminal refund rows are sourced only from `cashfree_webhook`.
+
+Release validation still needs real disposable PostgreSQL execution for concurrent duplicates, cross-tenant collisions, same payment ID with different status event types, and late/out-of-order provider events against failed/expired intents. The subscription/top-up provider event key includes payment ID and event type; do not infer the provider's legal transition semantics from the key shape alone. Keep these cases as explicit DB acceptance gates before enabling Cashfree routes.
+
+This was static source inspection only. No migration replay, rollback, SQL query against a live database, payment, refund or Worker deployment occurred.
