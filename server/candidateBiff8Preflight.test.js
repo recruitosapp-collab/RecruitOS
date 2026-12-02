@@ -446,6 +446,30 @@ test('rejects malformed BOOLERR flags and non-boolean values', () => {
 })
 
 
+test('rejects duplicate Workbook/Book aliases and empty workbook streams', () => {
+  const duplicate = Buffer.from(valid)
+  const directory = duplicate.subarray(1024, 1536)
+  const aliasOffset = 2 * 128
+  const aliasName = Buffer.from('Book\\0', 'utf16le')
+  aliasName.copy(directory, aliasOffset)
+  directory.writeUInt16LE(aliasName.length, aliasOffset + 64)
+  directory[aliasOffset + 66] = 2
+  directory[aliasOffset + 67] = 1
+  directory.writeUInt32LE(FREE, aliasOffset + 68)
+  directory.writeUInt32LE(FREE, aliasOffset + 72)
+  directory.writeUInt32LE(FREE, aliasOffset + 76)
+  directory.writeUInt32LE(EOC, aliasOffset + 116)
+  directory.writeUInt32LE(0, aliasOffset + 120)
+  directory.writeUInt32LE(2, 128 + 72)
+  assert.throws(() => preflightBiff8Workbook(duplicate), /duplicate Workbook streams/)
+
+  const empty = Buffer.from(valid)
+  const emptyDirectory = empty.subarray(1024, 1536)
+  emptyDirectory.writeUInt32LE(EOC, 128 + 116)
+  emptyDirectory.writeUInt32LE(0, 128 + 120)
+  assert.throws(() => preflightBiff8Workbook(empty), /CFB Workbook stream is empty/)
+})
+
 test('rejects root mini-stream chains that overlap CFB allocation metadata', () => {
   const fatOverlap = Buffer.from(valid)
   fatOverlap.writeUInt32LE(0, 1024 + 116)
