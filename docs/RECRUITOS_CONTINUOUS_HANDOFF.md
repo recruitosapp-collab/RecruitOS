@@ -837,3 +837,11 @@ These workflow results apply to the exact code heads above. The subsequent hando
   - Dashboard recent-activity de-duplication: 3/3.
 - These are isolated helper/snapshot tests, not the full repository test runner. The actual Candidate Intake CFB/BIFF parser and route integration are covered by the GitHub CI run #875, where all 16 previously failing BIFF8 tests now pass. The Document malformed-list route regression passed in GitHub CI run #874 as test #495.
 - Full repository CI remains 965/967 on Candidate Intake code head and 893/895 on Document Saving code head, both blocked only by the duplicate migration prefix `20261130100000` and billing entitlement expectation 3 vs actual 0. Build and lint were skipped after test failure.
+
+
+### Document POST record-validation parity (2026-12-02 15:24 IST)
+
+- Worker `POST /api/documents` now reuses the same `validDocumentListItem` guard as full-list PUT. Empty IDs, whitespace-only titles, unregistered document types and non-string `fileData` values reject with HTTP 400 before private-file writes or metadata persistence.
+- Added a mocked route regression covering four malformed POST records and asserting the pre-existing document list, private-file calls and store writes remain unchanged.
+- Exact route implementation commit: `ff44d46fbc6cb1cb7b4f6a26045d700453d5fe0c`; exact regression commit: `3c99c037a7218a1db38c806022a6e9e712b7ff64`.
+- Commits use `[skip ci]` to conserve Actions quota. No Node route suite was run locally in this environment; isolated exact-source validation remains pending. PR #288 stays Draft pending full route tests, full suite/build/lint and isolated Preview tenant/privacy acceptance.
