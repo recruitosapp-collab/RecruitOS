@@ -1,0 +1,732 @@
+# RecruitOS Continuous Execution Handoff
+
+Last verified: 2026-12-02 03:23 IST (Asia/Kolkata)
+Scope: RecruitOS only
+Repository: `recruitosapp-collab/RecruitOS`
+Working branch: `codex/candidate-intake-cv-bulk-281`
+PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
+PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
+PR head at start of automation run 13: `962d318b15096bb0fde0bce6c5b09ee051d6532d`
+Latest Candidate Intake parser commit before this handoff refresh: `67c703c2cb42b6b2b4b3ec0b14a8b3535f406828`; latest Candidate Intake regression commit: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`
+Current Candidate Intake branch head before this handoff refresh: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`
+
+## Verified state
+
+- PR #282 remains open. Keep it Draft; do not mark ready or close Issue #281 until every parser, test, build, lint and isolated Preview acceptance gate passes.
+- Follow-on core-module regression PR [#285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) remains open and Draft on `codex/core-reporting-regressions-20261130`; last verified head `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`.
+- Existing intake supports PDF, DOCX, RTF and UTF-8 TXT CV extraction; CSV and XLSX bulk import; editable review/mapping; row validation; existing/in-upload duplicate checks; active recruiter/vendor assignment checks; explicit confirmation; private CV linking; and partial-failure reporting.
+- `src/candidateBulkImport.js` now routes CFB-wrapped BIFF8 `.xls` through the bounded in-repository parser and the existing review-only import preview. This is implemented but not release-accepted: current-head integration/ownership tests, full repository tests, Vite build, oxlint and isolated Preview database/security gates remain required. Do not call it production-ready or close Issue #281 yet.
+- `package.json` still has no third-party Excel/BIFF parser dependency. BIFF8 is handled by the in-repository bounded parser; `worker-api/dataMigrationFormats.js` continues to handle XLSX ZIP/XML.
+- Candidate Intake keeps consent at Not captured and retains the existing review/confirmation, tenant, ownership, private-file and partial-failure behavior.
+- Branch-scoped Cloudflare Preview build/deployment succeeded for commit `41c9a595` on 2026-11-30 at 12:10 UTC. Preview URL: `https://codex-candidate-intake-cv-bulk-281-recruitos.recruitos-app.workers.dev`. This does not establish database isolation: Preview and Production share Supabase, so no write-capable E2E or data mutation was performed.
+- No isolated Preview Supabase database has been proven. No migrations, RLS changes, shared Supabase writes, Production changes, DNS, credentials, Render or paid resources were touched.
+
+## BIFF8 parser evaluation and source/security decision
+
+- Exact upstream source revision inspected: [TabularJS commit `9df4cda6933f8f98f28ac471246e127577a6d5d9`](https://github.com/jspreadsheet/tabularjs/commit/9df4cda6933f8f98f28ac471246e127577a6d5d9). Its package metadata declares `tabularjs@2.2.0`, MIT, with runtime dependencies `@lemonadejs/html-to-json` and `jszip`; optional `chardet` and `iconv-lite`.
+- **Decision: NO-GO for direct TabularJS 2.2.0 use on untrusted candidate uploads.** The package advertises BIFF8 support and 540 tests, but source inspection found concrete fail-open and denial-of-service behaviors incompatible with RecruitOS's all-or-nothing import contract.
+- `src/utils/cfb.js` `buildMiniFAT` follows an untrusted header-declared MiniFAT sector count without a visited-sector set or physical-sector bound. A cyclic chain can repeat reads for a very large declared count.
+- `src/utils/cfb.js` `buildPaths` recursively follows child/left/right directory links without a visited-node set. Multi-node directory cycles can recurse until stack exhaustion.
+- `readSector` zero-pads a partial final sector and `readChain` returns a readable prefix when a later sector is missing. Upstream `test/cfb-limits.test.js` explicitly expects a truncated Workbook chain to return partial bytes without throwing.
+- `src/parser/xls.js` `parseBIFFRecords` stops at a record whose declared length exceeds remaining bytes and returns the parsed prefix. It does not require exact stream consumption or balanced BOF/EOF substreams. `parseSST` catches truncation and returns strings parsed before the failure.
+- Full findings and exact source links: [Candidate BIFF8 parser security review](https://github.com/recruitosapp-collab/RecruitOS/blob/codex/candidate-intake-cv-bulk-281/docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md).
+- No parser dependency was installed and no runtime import was added. Do not use stale public npm `xlsx@0.18.5`, republished forks or runtime CDN imports. SheetJS CE remains unevaluated at exact source/artifact level.
+- The no-go decision is deliberate: a strict RecruitOS preflight or a different fully audited parser is required before any binary `.xls` input can be accepted.
+
+## Fixtures and guarded behavior
+
+- `server/fixtures/candidate-intake-biff8-fixtures.js`: compressed synthetic valid BIFF8 workbook plus malformed CFB MiniFAT self-loop and malformed BIFF BOF-length fixtures.
+- `server/candidateBiff8Fixtures.test.js`: three fixture-integrity tests. These validate fixture structure only; they do not claim a production parser passed the files.
+- `server/fixtures/CANDIDATE_INTAKE_BIFF8.md`: fixture generation provenance, hashes and acceptance gates.
+- Positive workbook was generated with LibreOffice 25.2.3.2, round-tripped to XLSX and read back with openpyxl as two synthetic candidate rows.
+- Malformed CFB fixture points MiniFAT entry 0 back to itself. LibreOffice recovered it as an empty sheet; RecruitOS must reject it rather than accept an empty/partial result. Malformed BIFF fixture sets the first BOF record length to `0xffff`, beyond the 2,165-byte Workbook stream.
+- New `server/candidateBiff8Unsupported.test.js` keeps the valid BIFF8 fixture and both malformed binary fixtures explicitly rejected by the current unsupported-`.xls` path until a hardened parser is approved. These are guard tests, not parser-success tests.
+- Earlier focused isolated Node fixture-integrity harness: 3/3 passed. This run did not execute the new test file or full repository test runner.
+
+## Known core-module defect audit
+
+- Document saving: the client uses `POST /api/documents`; Worker route configuration allows POST and `worker-api/documentRoutes.js` persists private metadata with rollback. `worker-api/documentRoutes.test.js` already covers encrypted upload, failed persistence cleanup and lost-response commit. Runtime verification remains pending; no code change was justified from source inspection alone.
+- Collections invoice selection: `WorkspaceModules.jsx` already renders an invoice dropdown and only offers `Sent`, `Partially Paid` or `Overdue` invoices. Draft invoices are intentionally not collectible until approved and sent. The earlier demo invoice was Draft, so its absence was expected; do not weaken this billing rule.
+- Interview-to-requirement linking: `Interviews.jsx` already has a Requirement selector bound to `requirementId`, populated from active requirements. Runtime verification remains pending.
+- Reporting: follow-on PR #285 extracts `calculateAverageTimeToHire` into `src/reportMetrics.js`, uses validated UTC calendar-day arithmetic, and returns a null average for missing/unlinked/invalid/negative dates. `scheduledInterviewsInPeriod` excludes undated scheduled rows. The existing `dedupeRecentActivities` helper is covered by a dedicated regression suite in PR #285. Previous focused Node tests: 11/11 passed across interview filtering, dashboard activity de-duplication and average time-to-hire, including invalid-createdAt fallback.
+- Duplicate dashboard activity: `App.jsx` applies `dedupeRecentActivities` before rendering; PR #285 adds tests for exact duplicate removal, invalid timestamps, ordering and limits.
+- Vendors sidebar badge: `App.jsx` derives the badge from `(workspaceData.Vendors || []).length`, not a stale hard-coded count.
+
+## Work performed in this run
+
+- Re-inspected Issue #281, PR #282, PR #285, the current handoff, Candidate Intake source/tests, parser package metadata and fixture source.
+- Audited exact TabularJS 2.2.0 source at commit `9df4cda6933f8f98f28ac471246e127577a6d5d9`, including CFB traversal, BIFF record framing, SST truncation handling and upstream truncated-chain tests. Recorded the no-go decision in `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md`.
+- Added `server/candidateBiff8Unsupported.test.js` to assert that the positive BIFF8 fixture and both malformed binary fixtures remain rejected until a hardened parser is approved.
+- Commits on the Candidate Intake branch in this run:
+  - `62a88d3845fee720bbbaa4b658fa108f82742a67` — document BIFF8 parser source/security review and no-go decision.
+  - `ed2de0f7cd061a5be2d33187248713fb13dac979` — add binary XLS unsupported guard tests for all three fixtures.
+- Attempted `git ls-remote` for the RecruitOS branch; the local environment could not resolve `github.com`. No local repository checkout or dependencies were available, so the new test file, full `npm test`, build and lint were not executed in this run.
+- No GitHub Actions were manually rerun to conserve quota. The latest previously observed PR #282 runs #806 (RecruitOS CI) and #1405 (Quality checks) failed before job steps (`steps=null`, `logs_url=null`); they provide no source-test result. PR #285 runs #804 and #1403 had the same pre-step failure. Full `npm test`, `npm run build` and `npm run lint` remain unverified on the current heads.
+- No parser dependency, application import path, Worker entrypoint, database migration, RLS or deployment configuration was changed.
+
+## Next concrete actions
+
+1. Implement or evaluate a strict CFB/BIFF preflight inside RecruitOS before any third-party parser is invoked. It must reject cycles, out-of-range sectors, malformed directory graphs, truncated chains, incomplete BIFF records/SST and missing or unbalanced EOF markers.
+2. Bound workbook size (10 MiB), physical sectors, sheet count, rows, columns, cells and BIFF record count before untrusted coordinates can drive allocations.
+3. Only after source review and preflight tests, run the positive fixture through the actual parser and require exactly two preview rows; malformed CFB and BIFF fixtures must reject before staging. Add truncated-chain and directory-cycle fixtures.
+4. Preserve explicit review/confirmation, duplicate detection, recruiter/vendor ownership, tenant boundaries, private CV linking and partial-failure reporting. Keep `.xls` rejection until all parser gates pass.
+5. Run focused Candidate Intake tests, then full `npm test`, `npm run build` and `npm run lint` locally when a checkout is available. Do not spend Actions quota on blind retries.
+6. Keep PR #285 Draft until full checks complete. Verify document/interview workflows only in an isolated environment; keep Collections limited to issued invoices.
+
+## Latest CI verification
+
+- After the parser review/test commits and handoff refresh, automatic PR checks for head `a895e6549ce5bc0aae0c4616f656d0b58fd94a7c` ran as RecruitOS CI #813 and Quality checks #1412.
+- Both jobs completed with failure before any steps: `verify` and `checks` each returned `steps=[]`, `logs_url=null`; log retrieval returned Azure `BlobNotFound`. These are GitHub Actions artifact/log infrastructure failures, not evidence of source test failures or passes.
+- No manual rerun was performed. The next handoff-only update uses `[skip ci]` to conserve Actions quota.
+ 
+## Safety gates
+
+- Do not apply migrations or write to the shared Supabase project.
+- Do not perform write-capable E2E while Preview shares Production Supabase.
+- Do not deploy to stable Preview or Production until database isolation, tenant isolation, backup and rollback are proven.
+- Do not change DNS, credentials, Render, paid resources or Production data.
+- Preserve all existing branches and PRs; no blind merges or deletions.
+- Keep all changes within `recruitosapp-collab/RecruitOS`.
+
+
+## Work performed in automation run 11 (2026-12-01 00:15 IST)
+
+- Re-inspected Issue #281, PR #282, PR #285 and this durable handoff before changing files. PR #282 was open/Draft/mergeable at start, head \`5cabc6f5e06a31926ddd347f2142d3c5102c6ae2\`, base \`codex/recruitos-clean-consolidation-20261129\`.
+- Added \`src/candidateBiff8Preflight.js\` as a dependency-free, bounded structural CFB/BIFF8 preflight prototype. It checks CFB v3/v4 geometry, physical sectors, FAT/DIFAT/MiniFAT counts and chains, directory graph cycles/duplicates/unreachable entries, stream chain sizes/overlaps, BIFF record framing, BOF/EOF balance and BOUNDSHEET worksheet offsets.
+- Added \`server/candidateBiff8Preflight.test.js\` with a synthetic valid BIFF8/CFB workbook and malformed variants covering partial CFB sector, directory self-reference, FAT cycle, MiniFAT cycle, oversized BIFF record, file-size limit, multi-node directory cycle, invalid DIFAT reference, missing EOF and incorrect BOUNDSHEET offset.
+- Updated \`docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md\` with the exact prototype scope and remaining gaps.
+- Code commit: \`ad6b494c919752d0da9b9f989796284425832514\` — “Add bounded BIFF8 structural preflight prototype”.
+- Focused local checks actually run against the exact source snapshot in a temporary \`/tmp/recruitos-core\` harness: \`node --check src/candidateBiff8Preflight.js\` and \`node --test server/candidateBiff8Preflight.test.js\`; **10/10 passed**.
+- This is not the full RecruitOS repository checkout or full \`npm test\`; Vite build and oxlint were not run. The environment still cannot resolve \`github.com\` for a local clone.
+- Important limitation: this is structural preflight only. It does not decode cell values, validate SST/CONTINUE payload semantics, or enforce row/column/cell-count bounds. It has not yet been run against the existing LibreOffice-generated positive fixture and is not wired into \`src/candidateBulkImport.js\`. Binary BIFF8 \`.xls\` remains unsupported; do not change the import path or claim support until the real positive and malformed repository fixtures pass this helper and a complete value parser is validated.
+- No new GitHub Actions run was manually triggered. No shared Supabase writes, migrations, write-capable E2E, deployment, secrets, paid resources, Production or Render changes were made.
+
+## Next highest-priority task
+
+1. Run \`preflightBiff8Workbook\` against the existing positive BIFF8 fixture and both existing malformed CFB/BIFF fixtures using the actual repository test runner. Resolve any incompatibility without weakening fail-closed checks.
+2. Add complete SST/CONTINUE validation and bounded worksheet dimensions/row/column/cell counts.
+3. Only then evaluate a value parser and integrate a preflight-plus-parser path; keep \`.xls\` unsupported until it produces exactly the expected two preview rows and preserves explicit confirmation, private CV linking, duplicate checks, recruiter/vendor ownership, tenant boundaries and partial-failure reporting.
+4. Keep PR #282 Draft. PR #285 remains a separate open Draft reporting-regression batch; do not merge either PR or deploy while CI/database isolation gates remain unproven.
+
+
+## Independent core-module audit — document saving (2026-12-01)
+
+- Re-inspected the current canonical \`worker.js\`, \`worker-api/routeConfig.js\`, \`worker-api/documentRoutes.js\`, \`worker-api/privateFileStorage.js\`, \`worker-api/tenantStore.js\`, \`worker-api/routeConfig.test.js\` and \`worker.test.js\`.
+- Confirmed the \`documents\` route is registered in the Worker dispatcher and remains behind \`RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED\`. Route readiness requires the environment-specific Supabase bindings and document encryption key; the document handler stores encrypted private files and tenant-scoped metadata. Existing route-level tests cover the POST/rollback path; the Worker integration test inspected here covers GET dispatch.
+- Found a configuration-validation gap: a non-empty but malformed AES-256 key passed route readiness because the documents branch checked presence only. \`createPrivateDocumentRepository\` validates/loads the key when an operation starts, so a bad value could surface as a generic document-operation 503 rather than a route-readiness configuration error.
+- Opened separate Draft PR #288: \`https://github.com/recruitosapp-collab/RecruitOS/pull/288\`. Branch \`codex/document-save-encryption-preflight-20261201\`, base \`codex/recruitos-clean-consolidation-20261129\`, commit \`5ac8c3e26c55d00bef21df3e793aaeba2300d5ca\`. It applies the existing canonical 32-byte base64 key validator to Production and Preview document bindings and adds tests for malformed Production, valid Production and malformed Preview values.
+- Local check actually run: Node predicate smoke test **3/3 passed** for valid 32-byte base64, malformed and empty values. The full \`worker-api/routeConfig.test.js\` was not run locally.
+- Automatic PR #288 checks: Quality checks run #46490642030 and RecruitOS CI run #46490642064 both failed with \`steps=null\` and \`logs_url=null\`; no source-level test result is available. No manual rerun.
+- This is configuration hardening, not proof that document saving works end-to-end. No Preview/Production write test was run because Preview and Production share Supabase and no isolated Preview DB is proven. No shared database write or deployment was performed.
+
+## Current core-module queue
+
+1. Candidate Intake remains P0 and PR #282 remains Draft. First validate the structural preflight against the existing LibreOffice-generated positive fixture and both malformed repository fixtures using the actual test runner; then complete SST/CONTINUE and worksheet dimension/cell bounds before considering any value parser.
+2. PR #288 remains Draft pending actual route-config tests and CI recovery; it only moves malformed encryption-key failures to readiness.
+3. Continue the remaining document-save acceptance work only in isolated local/mocked tests; then recheck Collections invoice eligibility, Interview requirement linkage, reporting/dashboard PR #285 and Vendors badge count without changing existing Draft-invoice collection policy.
+
+
+## Work performed in automation run 12 (2026-12-01 03:19 IST)
+
+- Re-inspected PR #282, PR #285, PR #288, recent repository PR activity, the Candidate Intake branch comparison and this durable handoff before changing files. PR #282 remains open/Draft. The Candidate Intake branch `codex/candidate-intake-cv-bulk-281` is 24 commits ahead and 0 behind `codex/recruitos-clean-consolidation-20261129` at the inspected comparison; no branch was deleted or merged.
+- Reviewed the complete current `src/candidateBiff8Preflight.js`, the existing synthetic preflight tests, the LibreOffice-generated positive fixture module, the fixture provenance document, and `src/candidateBulkImport.js`.
+- Added three regression cases to `server/candidateBiff8Preflight.test.js` that run the structural preflight against the repository's existing fixtures:
+  1. The positive LibreOffice-generated BIFF8 workbook must report BIFF8, one worksheet, 113 records and a 2,165-byte Workbook stream.
+  2. The malformed CFB MiniFAT self-loop must reject with a mini-sector-chain validation error.
+  3. The malformed BIFF BOF-length overflow must reject with a BIFF record-length validation error.
+- The import path in `src/candidateBulkImport.js` is unchanged: binary BIFF8 `.xls` remains explicitly unsupported. The preflight remains a structural validator only; no cell-value parser, SST/CONTINUE decoder, worksheet row/column/cell limits, or candidate staging integration has been added.
+- Commit for the fixture regression tests: `fd930bcf41b4cc01612fb35132c5cb06ca8029f7` — `[skip ci] Test BIFF8 preflight against repository fixtures`.
+- Local checkout/test limitation: attempted `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git`; the environment could not resolve `github.com`. The test additions were therefore **not executed** locally. No GitHub Actions rerun was triggered. No test pass is claimed for these three new cases.
+- Source review indicates the positive fixture's documented contract is 2,165 Workbook bytes, one worksheet and 113 BIFF records; the assertions intentionally make any mismatch visible in the next available test run. The malformed fixture mutations target the MiniFAT first entry and first BIFF BOF length respectively.
+- PR #282 remains Draft pending actual execution of the new fixture tests, complete SST/CONTINUE and worksheet dimension/cell bounds, a validated cell-value parser yielding exactly two preview rows, full regression/build/lint checks, and the isolated Preview/database acceptance gates.
+- No dependency was installed, no shared Supabase write or migration was performed, no write-capable E2E or deployment was run, and no secrets, paid resources, Production, Render, DNS or other projects were touched.
+
+## Next highest-priority task
+
+1. Obtain a working local checkout or a repository-attached test environment and run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Fixtures.test.js server/candidateBiff8Unsupported.test.js` against the exact branch head. Resolve any positive-fixture mismatch without weakening malformed-input rejection.
+2. Complete SST/CONTINUE validation and explicit worksheet dimension, row, column, cell and aggregate output bounds before evaluating any value parser.
+3. Keep binary `.xls` rejected until a pinned, source-reviewed parser yields exactly two preview rows and malformed CFB/BIFF fixtures reject before staging.
+4. Then resume the remaining Candidate Intake acceptance checks (explicit review/confirmation, duplicate detection, private CV linking, recruiter/vendor ownership, tenant boundaries and partial-failure reporting). PR #282 stays Draft.
+5. Continue PR #288 document-route tests and PR #285 reporting regression verification only in local/mocked environments; do not write to shared Supabase or run write-capable Preview E2E.
+
+
+## Independent core-module work — document encryption readiness regression (2026-12-01 03:19 IST)
+
+- Re-inspected Draft PR #288 and its exact route registry/test files on `codex/document-save-encryption-preflight-20261201` (at start: 1 commit ahead / 0 behind `codex/recruitos-clean-consolidation-20261129`).
+- Found an existing Preview document-route test still supplied the placeholder `preview-document-key` while asserting `ready === true`. The new route validator correctly rejects that non-Base64 placeholder, so the test expectation was stale and would fail under the stricter configuration contract.
+- Replaced the placeholder with a canonical 32-byte Base64 test key (`Buffer.alloc(32, 7).toString('base64')`).
+- Added a regression case proving noncanonical Base64 pad bits are rejected for both Production and Preview document encryption bindings.
+- Commit: `1a748696cfe5f012fc202a3af242798540db2a7a` — `[skip ci] Fix Preview document key regression fixture`.
+- Focused local Node predicate smoke test actually run: **3/3 passed** — canonical 32-byte Base64 accepted; noncanonical pad bits rejected; old placeholder rejected. This is not the full `worker-api/routeConfig.test.js` suite.
+- The full route-config test file, repository `npm test`, Vite build and oxlint remain unexecuted because the local environment cannot resolve `github.com` and has no repository checkout. No Actions rerun was triggered.
+- PR #288 remains open/Draft. This corrects a stale test fixture and adds coverage; it does not prove document upload/save E2E. No shared Supabase write, migration, Preview/Production write test, deployment or secret change was performed.
+
+## Next task after this batch
+
+1. Obtain a local repository checkout/test runner and execute `node --test worker-api/routeConfig.test.js` against the updated PR #288 head.
+2. Continue Candidate Intake P0: execute the newly added existing-fixture preflight tests, complete SST/CONTINUE validation and bounded worksheet row/column/cell checks, then evaluate a source-reviewed value parser. Keep `.xls` unsupported and PR #282 Draft.
+3. Continue the remaining document-save mocked rollback tests and the independent Collections/Interview/Reporting/Vendors regression checks without writing to shared Supabase.
+
+
+## Core Modules automation execution — 2026-12-01 06:23 IST
+
+- Re-inspected Issue #281, PR #282, PR #285, PR #288, the latest Candidate Intake handoff, the current Candidate Intake source and test files, and branch comparison before changing code.
+- PR #282 is still open/Draft/mergeable on `codex/candidate-intake-cv-bulk-281`, head at start `f8e2788bcca005d1ad0209a87548b5623b1648d8`, 27 commits ahead / 0 behind its base `codex/recruitos-clean-consolidation-20261129`. Issue #281 remains open. No current workflow runs or combined status checks were returned for the inspected head.
+- Added strict BIFF8 SST validation to `src/candidateBiff8Preflight.js`: one workbook-globals SST, bounded total/unique string counts, XLUnicodeRichExtendedString header validation, rich-run/extension bounds, compressed/wide character continuation handling, strict CONTINUE option flags, no truncated character data or trailing continuation bytes, and LABELSST index/substream/record-length validation.
+- Extended `server/candidateBiff8Preflight.test.js` with a variable-size synthetic CFB mini-stream builder and positive/malformed SST tests: normal SST/LABELSST, a string split over CONTINUE, compressed-to-wide continuation, inconsistent counts, truncated character data, invalid continuation flags and out-of-range LABELSST index.
+- Updated `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md` with the exact new validation scope and explicit remaining gaps.
+- Tests were authored but **not executed** in this environment: no local RecruitOS checkout or Node dependency tree is available, and previous GitHub DNS resolution failures remain the documented blocker. No GitHub Actions rerun was triggered to conserve quota. No test pass is claimed for this batch.
+- Important limitation: this remains structural/SST validation only. It does not decode cell values, enforce worksheet DIMENSION/ROW/cell-coordinate or aggregate cell-count bounds, or produce candidate preview rows. It is not connected to `src/candidateBulkImport.js`; binary BIFF8 `.xls` remains explicitly unsupported.
+- No parser dependency was installed. No shared Supabase write, migration, write-capable E2E, deployment, secret creation, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Next highest-priority actions
+
+1. Obtain a local repository test environment and run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Fixtures.test.js server/candidateBiff8Unsupported.test.js` against this exact branch head. Resolve positive-fixture incompatibilities without weakening malformed-input rejection.
+2. Add worksheet DIMENSION/ROW and cell-record coordinate validation, bounded row/column/cell counts, and explicit supported-record handling.
+3. Evaluate a source-reviewed BIFF8 value decoder only after those bounds are in place; require the positive fixture to yield exactly two preview rows and malformed CFB/BIFF/SST files to reject before staging.
+4. Keep PR #282 Draft and .xls unsupported until full candidate intake acceptance, full tests/build/lint, and isolated Preview/database gates pass.
+5. Continue the independent document-saving mocked route tests on PR #288, then re-verify Collections invoice eligibility, interview requirement linkage, reporting PR #285 and Vendors badge behavior without any shared Supabase writes.
+
+
+## BIFF8 SST validation follow-up — 2026-12-01 06:23 IST
+
+- Implemented bounded BIFF8 SST/CONTINUE structural validation in `src/candidateBiff8Preflight.js`.
+- Source commit: `100f3b02886d5c018e0104f9fb1e9f3a1ae72d2d`.
+- Added regression cases for a valid SST/LABELSST reference, a string continued across BIFF CONTINUE, compressed-to-wide continuation, inconsistent total/unique counts, truncated character data, invalid continuation option flags and out-of-range LABELSST indexes.
+- Test commits: `1cacaf062afddd35bd395eef40dd6e8c0bde45ec`, `f627256aeaa334b1fa6cfc139316267960aaffdd` (correct expected fail-closed truncation message), and `79074ee5dda713d369474bacca06cac712b59057` (fix synthetic CFB UTF-16 NUL terminators).
+- Security review update: `9ff8896b2f7dca8e5b226ca65d2ad0c55c0ce0d0`.
+- The synthetic test CFB builder now sizes the root mini-stream and MiniFAT chain for multi-sector Workbook streams, so SST tests exercise a valid variable-size compound file rather than overflowing the one-mini-sector fixture.
+- The test suite currently contains 20 preflight cases (13 existing structural/fixture cases plus 7 SST/CONTINUE cases). **No Node tests were executed in this run**: there is no local RecruitOS checkout or dependency tree, and the current GitHub head returned no workflow runs or combined status checks. No CI rerun was triggered. No pass is claimed.
+- Source-level review caught and corrected two test issues before handoff: the truncation assertion now expects the explicit missing-continuation error, and the synthetic directory entry uses an actual UTF-16 NUL terminator.
+- Remaining gaps: worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count limits, SST string value decoding, a complete bounded cell-value parser, exact two-row preview verification, and candidate-import integration. Binary BIFF8 `.xls` remains unsupported and PR #282 remains Draft.
+- No parser dependency, database write/migration, write-capable E2E, deployment, secret, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Next task
+
+1. Add worksheet DIMENSION/ROW and supported cell-record coordinate validation with explicit row, column and aggregate-cell caps; reject unsupported or inconsistent cell record layouts before any value parser runs.
+2. Run the full 20-case preflight suite against the exact branch head as soon as a local test checkout is available. Resolve positive LibreOffice fixture mismatches without weakening fail-closed checks.
+3. Only after bounds and exact source review, implement/evaluate BIFF8 cell value decoding and require exactly two preview rows from the positive fixture. Keep `.xls` rejected until all candidate review, duplicate, private CV, recruiter/vendor ownership, tenant and partial-failure gates pass.
+4. Continue document-save mocked tests on PR #288 and the remaining Collections/Interview/Reporting/Vendors checks without touching shared Supabase.
+
+
+## Independent Collections security follow-up — 2026-12-01 06:23 IST
+
+- Re-audited the Collections form and save path in `src/WorkspaceModules.jsx`. The invoice selector already filters selectable invoices to `Sent`, `Partially Paid` and `Overdue`; it fills invoice ID, client, due date and adjusted total. The save handler rechecks the same rule and preserves editing an existing receipt after its invoice becomes `Paid`. Draft invoice exclusion is intentional and remains unchanged.
+- Found a server-side gap in shared `server/financeValidation.js`: changed/new collection receipts were required to reference an existing invoice and stay under its gross total, but invoice issuance status was not checked. A direct Node or Worker workspace write could therefore add a receipt against a Draft/Pending/Approved invoice despite the UI filter.
+- Opened separate Draft PR [#297](https://github.com/recruitosapp-collab/RecruitOS/pull/297), branch `codex/collections-issued-invoice-guard-20261201`, based directly on `codex/recruitos-clean-consolidation-20261129` (base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`). It is 2 commits ahead / 0 behind and currently mergeable.
+- Code commit: `fecc4a77fb278fb46ac1ff84f2c3c4b531cb3f2b` — enforce that new/changed receipts reference `Sent`, `Partially Paid` or `Overdue` invoices. An existing receipt may still be edited when its invoice is `Paid`, matching the current UI behavior.
+- Test commit: `c9ea11d4a64370b71803e95838dd13e5f7e31504` — adds three Node regression cases for non-issued statuses, issued statuses and the existing-Paid-receipt edit exception.
+- Source-contract checks actually run against fetched branch files: **6/6 passed** (eligibility set, guard, Paid edit exception, non-issued status coverage, issued status coverage, Paid edit regression). These are static checks, not execution of the Node tests. No local checkout/dependency tree is available, so the new tests, full `npm test`, build and lint remain unexecuted. No GitHub Actions rerun was triggered.
+- Confirmed both `server/index.js` and `worker-api/workspaceRoutes.js` call the shared `validateFinanceWorkspace` validator, so the new guard applies to Node and Worker workspace writes.
+- No schema or migration change, payment, collection, shared Supabase write, write-capable E2E, deployment, secret, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Next task after this batch
+
+1. Resume Candidate Intake P0: run the current 20-case CFB/BIFF/SST preflight suite on a local checkout, then add worksheet DIMENSION/ROW/cell-coordinate and aggregate-cell bounds. Keep binary `.xls` unsupported and PR #282 Draft.
+2. Continue the independent Interviews requirement-linking regression audit, especially whether all non-closed requirement lifecycle statuses are selectable and persisted by `requirementId`.
+3. Keep PR #297 Draft until its three Node tests execute; then continue document-save mocked tests and remaining core-module acceptance checks without shared Supabase writes.
+
+
+## Interview requirement-linking follow-up — 2026-12-01 06:23 IST
+
+- Audited `src/Interviews.jsx` against the requirement lifecycle in `src/Requirements.jsx`. The current consolidation base only showed `Active` requirements in the interview selector, so requirements advanced to In Progress / Candidates Submitted / Interview / Offer could not be selected for a new interview.
+- Existing PR #52 has a similar change but is still open/Draft against `main`; it is not included in the current consolidation base. Opened a focused current-base PR [#298](https://github.com/recruitosapp-collab/RecruitOS/pull/298) on `codex/interview-requirement-lifecycle-20261201`, based on `codex/recruitos-clean-consolidation-20261129` SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- PR #298 commits: `5eaec11b9feadc7bad0a18560f0eeb5713fdad8b` (Interview selector/history), `76dd4544ebf338a679ea1bacad132d5846df65ee` (shared selector helper), `8e3899d0f865baf45fc6864d6e6207d31f59bd7a` (four regression tests). The selector now includes non-terminal lifecycle statuses, excludes Closed/Filled/Cancelled/On Hold/Inactive, preserves an already-selected terminal requirement while editing, and records requirementId changes in interview history.
+- Static source-contract checks actually run: **7/7 passed**. Four Node tests are authored but not executed; no local checkout/dependency tree is available. The package test script discovers `server/*.test.js`. No CI rerun was triggered.
+- No schema change, shared Supabase write, write-capable E2E, deployment, secret, paid resource, Production/Render/DNS change or other-project access occurred.
+
+## Current open review batches
+
+- [PR #282](https://github.com/recruitosapp-collab/RecruitOS/pull/282) Candidate Intake: Draft; latest handoff/code head will include this durable update. Binary BIFF8 `.xls` remains unsupported; SST/CONTINUE structural validation is authored but not executed; worksheet bounds, value decoding and candidate preview integration remain pending.
+- [PR #285](https://github.com/recruitosapp-collab/RecruitOS/pull/285) Reporting/dashboard: Draft; prior 11/11 focused local tests were reported against its earlier exact snapshot.
+- [PR #288](https://github.com/recruitosapp-collab/RecruitOS/pull/288) Document encryption readiness: Draft; route configuration and mocked document save/rollback tests are present; current full suite/build/lint remain unverified.
+- [PR #297](https://github.com/recruitosapp-collab/RecruitOS/pull/297) Collections issued-invoice server guard: Draft; six source-contract checks passed, three Node tests authored but not executed.
+- [PR #298](https://github.com/recruitosapp-collab/RecruitOS/pull/298) Interview requirement selector lifecycle: Draft; seven source-contract checks passed, four Node tests authored but not executed.
+- Existing PR #52 remains open/Draft against `main`; do not merge or import its unrelated changes wholesale.
+
+## Next execution order
+
+1. Candidate Intake P0: secure local checkout/test runtime, execute the 20-case CFB/BIFF/SST suite, then add worksheet DIMENSION/ROW/cell-coordinate and aggregate-cell bounds. Keep .xls unsupported until value decoding and exactly two preview rows pass.
+2. Execute the new Collections and Interview regression tests on their exact PR heads, then full npm test/build/oxlint if local dependencies are available.
+3. Continue document-save mocked route tests, then re-audit Clients/CRM, Requirements/Jobs, Candidates/Pipeline, Placements, Recruiter/Vendor operations, Agreements and Reports without shared Supabase writes.
+
+
+## Focused local Node verification follow-up — 2026-12-01 06:23 IST
+
+- Created a temporary local Node ESM harness from the exact committed source/test snapshots for PR #297 and PR #298; no repository checkout or dependency install was required.
+- Executed:
+  `node --test /tmp/recruitos-core-tests/server/requirementStages.test.js /tmp/recruitos-core-tests/server/financeValidation.test.js`
+- Result: **13/13 passed** — 9 finance validation cases (six existing plus three new issued-invoice eligibility cases) and 4 interview requirement-selector cases. TAP reported 0 failures.
+- This is focused isolated Node test evidence against copied exact snapshots, not a full repository `npm test` run. Vite/JSX build and oxlint remain unexecuted. The temporary harness does not prove integration through the full application runtime.
+- Updated PR #297 and PR #298 descriptions with the precise test evidence; both remain Draft. No GitHub Actions workflow was dispatched or rerun.
+
+## Next task
+
+Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains authored but unexecuted because the complete source/fixture harness has not yet been materialized locally. Next add worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count bounds, then execute the full preflight suite against the existing positive and malformed fixtures before considering any BIFF8 value decoding or candidate-import integration. Keep binary .xls unsupported and PR #282 Draft.
+
+
+## Remaining known-defect audit — 2026-12-01 06:23 IST
+
+- **Vendors sidebar badge:** current `src/App.jsx` already renders `(workspaceData.Vendors || []).length`; no hard-coded 24 remains. No code change needed.
+- **Document save error visibility:** current `src/Documents.jsx` surfaces the actual `writeDocument` / `updateDocumentRetention` error message with a safe fallback; it does not mask all failures with the old generic browser-only message. Worker POST/PUT rollback and lost-response tests exist in `worker-api/documentRoutes.test.js`. PR #288 additionally validates canonical 32-byte encryption key bindings before document route readiness. No live save test was run because Preview and Production share Supabase.
+- **Collections selector:** current UI already shows only issued invoices. PR #297 adds the missing shared server-side status guard so direct Node/Worker workspace writes cannot bypass that UI restriction.
+- **Interview requirement selector:** current base previously showed only Active. PR #298 now ports the non-terminal lifecycle selection behavior to the canonical consolidation branch.
+- **Reporting/dashboard:** PR #285 retains the previous focused 11/11 test result; full repo tests/build/lint and isolated Preview remain open.
+- These audits do not change any billing, retention, consent, ownership or tenant-isolation product rules.
+
+
+## BIFF8 SST helper local smoke verification — 2026-12-01 06:23 IST
+
+- Copied the exact `createSstCursor` and `validateSharedStringTable` implementations from the committed `src/candidateBiff8Preflight.js` snapshot into a temporary Node ESM harness and exercised synthetic SST/CONTINUE record streams.
+- Ran `node --test /tmp/recruitos-core-tests/server/sstHarness.test.js`: **6/6 passed** (valid SST/LABELSST, compressed-to-wide continuation, inconsistent counts, truncated continuation, invalid continuation flags and out-of-range SST index).
+- Re-ran all isolated helper batches together with `node --test /tmp/recruitos-core-tests/server/requirementStages.test.js /tmp/recruitos-core-tests/server/financeValidation.test.js /tmp/recruitos-core-tests/server/sstHarness.test.js`: **19/19 passed** (9 finance, 4 interview selector, 6 SST helper tests).
+- Important limitation: the full CFB/BIFF preflight module and its 20-case repository test file were not executed as an integrated suite. The SST harness validates the copied helper logic only; it does not validate the CFB parser, existing LibreOffice positive fixture, or complete test-file wiring. Full `npm test`, Vite build and oxlint remain unexecuted.
+
+
+## Candidate Intake fixture and full-CI failure follow-up — 2026-12-01 06:23 IST
+
+- Latest inspected PR #282 head before this fixture repair was `b51a5c4abe9a10b39294d12be1689aa23e19b6d3`. RecruitOS CI run #826 and Quality checks run #1425 both executed `npm ci` successfully, then `npm test` failed: **900 passed / 906 total / 6 failed**. Build and lint were skipped after the test step failed.
+- Three Candidate Intake test files failed at module import with `Error: invalid bit length repeat` because the prior compressed fixture payloads were corrupt. A fourth Candidate Intake assertion expected `/duplicate column headings/` while the actual parser message was `CSV headers must be unique.`.
+- Regenerated all three CFB/BIFF fixtures from a fresh LibreOffice 25.2.3.2 “MS Excel 97” export of a two-row synthetic Candidates CSV. Reopened the XLS with LibreOffice and round-tripped to XLSX; openpyxl independently read back the exact two candidate rows.
+- New positive fixture metadata: 5,632-byte CFB file; 2,031-byte Workbook stream at offset 2,048; 108 BIFF records; two EOF records. New SHA-256: `ee8218f4d3b77967f7a978ef56ab4f9030cf1f663f235077a77ffd8ee39c0838`.
+- New malformed fixture hashes: CFB MiniFAT self-loop `fb6659efa53f34e14d4e87670a9cc6e55badef07421de7998ea0d0777ebc8e75`; BIFF BOF-length overflow `f1026f7fbe4e3e264732b26c155215f6657b3c8b9524a3cd4344cb0ce41be962`.
+- Candidate Intake fixture repair commits: `1e09552a3bfae30f3d18ccb49019754d65f563cc` (compressed fixtures), `6ced80b87a5c25cb3618c992648b1a41fbb49ad1` (integrity hashes/length), `e26a3ecaf1ff6e8618562d8350146ad264f07111` (preflight expectations), `c80cb9c88f2cbe06a8a09bfbf6c70daa94b37c84` (duplicate-heading assertion), `78ca1701ec32bd95204a26f10c80e65ab137e62b` (fixture provenance docs).
+- Local focused test actually run against the regenerated fixture module and integrity test snapshot: **3/3 passed**. The six SST helper tests and 19/19 combined finance/interview/SST helper tests from the prior isolated harness also passed. The full 20-case CFB/BIFF/SST preflight test file has not yet been executed as an integrated suite.
+- The other two failures from the old full-suite run were unrelated to Candidate Intake: duplicate Supabase migration version prefix `20261130100000` (two migration files share it; do not rename without confirming migration-history state) and `worker-api/billingReadRoutes.test.js` expected 3 credits but received 0. No migration or billing code was changed in this batch.
+- The fixture/assertion corrections are committed after the failing CI head. **No post-fix full CI run has been triggered**; the latest branch head still needs focused/full verification. Build and lint remain unverified.
+
+## Next task
+
+1. Run the exact 20-case CFB/BIFF/SST preflight test file against the regenerated positive/malformed fixtures. Confirm the positive LibreOffice workbook passes the strict CFB and SST validator and both malformed files reject.
+2. Fix only Candidate Intake regressions found by that run; keep the duplicate migration-prefix and billing-read failures separate until their migration/billing owners and current DB history are understood.
+3. Add worksheet DIMENSION/ROW/cell-coordinate and aggregate cell-count bounds, then bounded BIFF8 value decoding and exactly two candidate preview rows. Keep binary .xls unsupported until every acceptance gate passes.
+
+
+## Combined focused local regression harness — 2026-12-01 06:23 IST
+
+- After regenerating the BIFF8 fixtures, ran one combined temporary Node ESM harness:
+  `node --test /tmp/recruitos-core-tests/server/requirementStages.test.js /tmp/recruitos-core-tests/server/financeValidation.test.js /tmp/recruitos-core-tests/server/sstHarness.test.js /tmp/recruitos-core-tests/server/candidateBiff8Fixtures.test.js`
+- Result: **22/22 passed** — 3 regenerated CFB/BIFF fixture-integrity tests, 9 finance validation tests, 4 interview selector tests, and 6 copied SST helper tests. TAP reported zero failures.
+- The harness used the exact new fixture bytes and test expectations, plus copied exact helper/source snapshots for the focused finance, interview and SST checks. It did **not** execute the complete repository Candidate Intake preflight test module or the full application.
+- Latest Candidate Intake handoff commit before this combined test note: `7e1de5bab58f9f296204bda4342e9b4ffd2d5230`. The full preflight test file (20 cases), candidate import integration, full repository `npm test`, Vite build and oxlint still need verification.
+
+
+## CFB name-offset fix and worksheet bounds — 2026-12-01 06:23 IST
+
+- Running the regenerated positive LibreOffice fixture against the exact preflight source uncovered a CFB directory-name offset bug. The validator had incorrectly treated the directory entry's `nameLength` as relative to the field at offset 64. Corrected the terminator check to use `entryOffset + nameLength - 2`, preserving UTF-16 NUL validation.
+- Added worksheet bounds to `src/candidateBiff8Preflight.js`: 5,001 rows (header included), 256 columns, 100,000 recognized cells per worksheet; DIMENSION/ROW record validation; coordinate and record-length validation for LABELSST, NUMBER, RK, BOOLERR, BLANK and FORMULA; FORMULA token-length validation; MULRK/MULBLANK span validation; and recognized cells/rows must fit DIMENSION when present.
+- Source commit for worksheet bounds: `8b3769969f563ea185834dc92145dde2b85a8b7e`. Test commit: `9ade3153e15419cc43f9da54ded7715f9a02ef99`. The CFB name-offset correction and its positive-fixture test are included in the preceding commits on the same branch.
+- The focused Candidate Intake preflight suite now contains **25 tests**. Local temporary Node ESM harness ran the exact committed preflight source/test snapshot and regenerated fixtures: **25/25 passed**. The combined focused harness ran **47/47 passed** across preflight (25), fixture integrity (3), finance validation (9), interview selector (4) and SST helper smoke (6). No failures.
+- This is not a full repository `npm test` run. The old full CI run on pre-fix head `b51a5c4` had 900/906 pass; the four Candidate Intake failures (three invalid compressed fixture imports and one stale duplicate-header expectation) have been repaired and their focused tests now pass. Two unrelated failures remain from that old run: duplicate migration version prefix `20261130100000` and billing-read entitlement test expected 3 but received 0. No post-fix full CI run has been triggered; full build/lint remain unverified.
+- Binary BIFF8 `.xls` remains unsupported. No value decoding, Candidate Intake preview/import integration, explicit review flow, private CV linking, duplicate/ownership/tenant/partial-failure end-to-end acceptance has been completed yet. Keep PR #282 Draft.
+
+## Next highest-priority task
+
+1. Implement bounded BIFF8 cell-value decoding for the explicitly supported record types, including SST string decoding with rich-text/extension validation, LABELSST, NUMBER and RK; reject unsupported cell records instead of silently dropping them.
+2. Verify the real positive fixture yields exactly the two expected candidate preview rows, with header mapping and partial-row validation; keep the current explicit review/confirmation flow.
+3. Only then connect the decoder to Candidate Intake import, preserving private CV linking, duplicate detection, recruiter/vendor ownership, tenant isolation and partial-failure reporting. Keep .xls disabled until full acceptance and post-fix full CI/test/build/lint gates pass.
+
+
+## BIFF8 shared-string decoding follow-up — 2026-12-01 06:23 IST
+
+- Implemented bounded SST character decoding in `src/candidateBiff8Preflight.js`. It returns decoded strings only when the caller explicitly passes `{ includeSharedStrings: true }`; default preflight metadata contains no candidate strings.
+- Supports compressed 8-bit and UTF-16LE strings, character continuation across CONTINUE records (including compressed-to-wide switches), and bounded rich-text/extension payload skipping. Existing SST count/flag/length/LABELSST-index validation remains in force.
+- Source commit: `fd73f29878443b74d795107c56c7b9ff82410102`. Test commits: `a9be1c1f3e9d412d744746d858fc3419a650b043` and `010be0a312b48b95f4de27e1bfd70e14194c34b7` (correct rich-text SST fixture header ordering).
+- The focused Candidate Intake preflight suite now has **29 tests**; all **29/29 passed** in the temporary local Node ESM harness against the exact current source/test snapshots and regenerated fixtures. The combined focused harness passed **51/51** across preflight (29), fixture integrity (3), finance (9), interview selector (4) and SST helper smoke (6).
+- No cell-value/row decoding has been implemented yet. The sharedStrings array is not connected to Candidate Intake import; no candidate preview rows are produced. Binary .xls remains unsupported. Explicit review, private CV linking, duplicate/ownership/tenant/partial-failure import acceptance remains pending.
+- Full repository `npm test`, Vite build, oxlint and post-fix GitHub Actions have not been run. The old CI run on pre-fix head `b51a5c4` had 900/906 tests pass and 6 failures; four Candidate Intake failures have focused post-fix tests, two unrelated blockers remain (migration timestamp collision and billing-read entitlement expectation). No CI rerun was triggered.
+
+## Next task
+
+1. Implement bounded worksheet cell-value decoding for supported BIFF8 records: LABELSST references into the opt-in sharedStrings array, NUMBER, RK, BOOLERR and blank cells; validate record lengths/coordinates and reject unsupported value records.
+2. Build row/column maps only after worksheet bounds pass. Verify the positive workbook yields exactly two candidate rows with the four expected headers/fields; ensure malformed references or unsupported records fail before preview staging.
+3. Integrate with Candidate Intake's explicit review/confirmation pipeline only after exact row preview tests pass. Preserve duplicate detection, private CV linking, recruiter/vendor ownership, tenant boundaries and partial-failure reporting. Keep .xls disabled until full acceptance and CI/build/lint gates pass.
+
+
+## BIFF8 bounded cell-value preview — 2026-12-01 06:23 IST
+
+- Added opt-in `decodeWorksheetRows` to `src/candidateBiff8Preflight.js`. It runs only when `preflightBiff8Workbook(bytes, { includeRows: true })` is requested; default preflight output contains neither candidate strings nor rows.
+- Supported records: LABELSST (validated SST lookup), NUMBER (finite IEEE double), RK (integer/IEEE with /100 flag), MULRK (bounded contiguous RK cells), BOOLERR (boolean; Excel error cells rejected), BLANK and MULBLANK. FORMULA, inline LABEL and RSTRING records are rejected during row decoding. Duplicate coordinates fail; sparse worksheet row indexes are preserved.
+- The real LibreOffice positive fixture now decodes to exactly three rows: header `Name, Email, Phone, Role`, then the two expected synthetic candidates with their emails, numeric phone cells and roles. This remains parser-only preview output, not Candidate Intake staging/import.
+- Latest decoder source correction commit: `aea5afa138759ffa5ad1f5ec7991f6252c7f7f6d`. Latest decoder test correction commit: `d5c877d6ef5c5bc4223638d3c0bee76c36456a27`.
+- The focused preflight suite now contains **35 tests**; **35/35 passed** in the temporary Node ESM harness using the current source/test snapshots and regenerated fixtures. Combined focused harness: **57/57 passed** across preflight (35), fixture integrity (3), finance validation (9), interview selector (4), and SST helper smoke (6). The full repository test command, Vite build and oxlint remain unverified.
+- Candidate Intake still does not call this decoder, stage candidates or create the explicit review/confirmation preview. Private CV linking, duplicate detection, recruiter/vendor ownership, tenant isolation and partial-failure import acceptance are not yet verified for .xls. Keep .xls unsupported and PR #282 Draft.
+
+## Next task
+
+1. Add header mapping and candidate row normalization on top of the opt-in worksheet rows, with strict required-column mapping, blank-row handling, phone/email normalization and bounded row/cell strings.
+2. Compare the normalized preview to the existing CSV/XLSX review pipeline without saving or staging anything. Confirm exactly two candidate preview rows from the fixture.
+3. Only after the preview contract matches, integrate .xls into the explicit review/confirmation flow and preserve private CV linking, duplicate detection, recruiter/vendor ownership, tenant boundaries and partial-failure reporting. Keep .xls disabled until all acceptance checks and full repository CI/build/lint pass.
+
+
+## BIFF8 candidate review-preview adapter — 2026-12-01 06:51 IST
+
+- Added src/candidateBiff8Import.js to normalize the opt-in BIFF8 worksheet row decoder output into the existing CSV/XLSX { headers, records } contract. It requires exactly one decoded worksheet and a row-1 header, rejects blank/duplicate/unmappable headings, preserves original Excel row numbers, skips blank rows, and rejects non-empty data beyond the header width.
+- Enforced a second import boundary: 5,000 candidate rows, 256 columns, 4,096 characters per cell, 1,000,000 aggregate text characters, finite numeric cells only, and no unsupported control characters. Numeric/boolean cells are converted deterministically to text for the existing preview validator.
+- Wired the .xls CFB signature path in src/candidateBulkImport.js to preflightBiff8Workbook(bytes, { includeRows: true }) and the adapter. ZIP-based XLSX content renamed as .xls still uses the existing XLSX parser. Invalid non-CFB/BIFF8 files fail before preview. No candidate persistence is called by the parser.
+- The existing Candidate Intake UI uses the same editable column mapping, row preview/correction, required name/role and email-or-phone validation, duplicate detection, active recruiter/vendor assignment, explicit confirmation and one-batch persistence. CV upload/private document linking is unchanged.
+- Added eight pure normalization regression cases in server/candidateBiff8Import.test.js and updated the BIFF fixture integration tests: the positive LibreOffice fixture must yield exactly two preview candidates; malformed CFB MiniFAT and BIFF BOF-length fixtures must reject before preview. Updated the old 8-byte truncated CFB assertion to expect structural rejection.
+- Exact commits on codex/candidate-intake-cv-bulk-281: helper a73f4c6dbf909a74c0bc54563ec7ffd18160a6ed; helper tests 83413f0f1d93d9f0b52d8f08dc4bc4a38e5a981f; importer wiring 3cab52ec7a545e8819e6a84fda76845a31f8d983; control/header hardening 4db5a509242fa1d70a47e2145a0c068964cb6801; extra helper regression 361dd6dede7069f94f1f453a93084ad7afe72d20; positive/malformed fixture integration tests a8687345707b8fd99fff1497394452da3067b157; truncated-CFB regression update 1a87f6cc72c1a0804bad6ede576fa328fdbb5aa6.
+- Local tests actually executed against the exact pure normalizer source/test snapshot in a temporary Node ESM harness: node --test /tmp/recruitos-core-biff8/candidateBiff8Import.test.js — 8/8 passed. This does not execute the CFB/BIFF parser or the new repository integration tests. Previously recorded current parser evidence remains 35/35 focused preflight and 57/57 combined focused tests on the earlier exact parser snapshot; no claim is made that those reran after this adapter integration.
+- New repository integration tests are authored but not executed in this run because there is no local RecruitOS checkout/dependency tree. Full repository npm test, Vite build, oxlint, and current-head GitHub Actions remain unverified. No workflow rerun was triggered to conserve quota.
+- The BIFF8 parser path is now implemented in the review-preview pipeline, but Issue #281 is not accepted. PR #282 stays Draft until current-head integration tests pass, full tests/build/lint pass, and the remaining ownership/privacy/tenant/partial-failure acceptance gates are verified. No shared Supabase writes, write-capable E2E, migrations or deployments.
+- Other known-defect state is unchanged: PR #285 reporting/dashboard, PR #288 document encryption readiness, PR #297 issued-invoice Collections guard and PR #298 interview requirement selector remain open/Draft. Previous focused evidence for PR #297/#298 is 13/13; Vendors badge is already derived from the workspace Vendors array; Draft invoices remain ineligible for Collections.
+
+## Next highest-priority task
+
+1. Execute the exact current-head server/candidateBiff8Preflight.test.js, server/candidateBiff8Import.test.js, server/candidateBiff8Unsupported.test.js and server/candidateIntake.test.js together against the regenerated fixtures.
+2. Fix only parser/import integration regressions; verify the positive fixture yields exactly two editable preview rows and malformed CFB/BIFF fixtures fail before staging.
+3. Run full npm test, Vite build and oxlint when a local checkout/dependency runtime is available; do not spend Actions quota on blind reruns.
+4. Keep PR #282 Draft until all tests and the isolated Preview database/security gates pass. Then continue document-save mocked route verification and the remaining CRM/ATS lifecycle parity audit.
+
+
+## Document persistence ambiguity hardening — 2026-12-01 06:51 IST
+
+- Continued independent Document Saving work on PR #288 branch codex/document-save-encryption-preflight-20261201. The Worker document write verifier now compares full persisted snapshots (all document metadata, including relatedRecordType/relatedRecordId, candidateIds/candidateId, clientId, vendorId, retention metadata and private file metadata) against both the expected and previous snapshots.
+- A readback equal to the expected snapshot confirms a lost-response commit. A readback equal to the previous snapshot is a definite non-commit and permits private-file cleanup. A partial/unknown snapshot throws an explicit unknown-outcome error; the rollback helper retains uploaded private files, and the route returns 503 DOCUMENT_PERSISTENCE_UNKNOWN so a client is not told the write failed cleanly or that it succeeded.
+- Added a mocked POST regression where the document store persists metadata but drops candidateId. Expected: HTTP 503 with DOCUMENT_PERSISTENCE_UNKNOWN, partial record remains inspectable, and the uploaded private file is retained (not deleted out from under the partial record).
+- Exact commits: route implementation 4296a5bd85e4ae765c76fc950f905c61a111bb74; route regression 9f36dcf84dad4cb85e49260d3e086661d8be64ec. PR #288 title is now “Harden document storage readiness and ambiguous write verification”; it remains Draft.
+- Local pure tri-state verification actually executed: node --test /tmp/recruitos-core-documents/documentWriteOutcome.test.js — 3/3 passed. The updated worker-api/documentRoutes.test.js has the corresponding route regression but was not executed in a full local repository checkout. No full npm test/build/lint or GitHub Actions run was performed.
+- No shared Supabase writes, write-capable E2E, migration, Preview/Production deployment, secret creation, paid resource or Render change.
+
+## Next independent core-module task
+
+1. Execute the current-head document route tests when a local RecruitOS checkout is available, especially the partial-metadata, pre-commit rollback and lost-response-after-commit cases.
+2. Return to Candidate Intake and execute the current-head BIFF8 preflight/import/fixture tests together. Keep PR #282 Draft until those and full test/build/lint plus privacy/ownership/tenant/partial-failure gates pass.
+3. Continue the remaining CRM/ATS lifecycle parity audit after the P0 intake and document-save verification gates.
+
+
+## BIFF8 BOOLERR value validation — 2026-12-01
+
+- Tightened the opt-in BIFF8 worksheet decoder: BOOLERR now rejects error-flag values outside {0,1}, rejects Excel error cells, and rejects boolean payload values outside {0,1} instead of coercing every non-zero byte to TRUE.
+- Added a focused malformed-cell regression covering an invalid boolean payload and invalid error flag. Existing valid BOOLERR and Excel-error-cell tests remain unchanged.
+- Commits: source `1c515f923323c9bfee6b69e77aebbceade9c979e`; regression test `f663382da20a6da2dc842af441f20f52434a3be5`.
+- Tests authored but not executed in this run: the local environment cannot resolve `github.com`, and no local RecruitOS checkout/dependency tree is available. No test pass is claimed; full repository tests/build/lint and the current-head BIFF8 integration tests remain pending.
+- PR #282 remains Draft. The parser adapter is connected to the review-preview contract, but Issue #281 is not release-accepted until the current-head parser/import suite, full regression/build/lint, and privacy/ownership/tenant/partial-failure acceptance gates pass. No shared Supabase write, write-capable E2E, migration or deployment was performed.
+
+## Next highest-priority task
+
+1. Obtain a local checkout/dependency tree when GitHub DNS is available and execute the complete Candidate Intake test set (preflight, BIFF8 adapter, malformed fixtures and candidate intake tests) on the exact PR head.
+2. Review any parser/import failures; do not change the shared migration history or billing entitlement blockers without separate owner/schema evidence.
+3. Verify document route mocked save/rollback tests, then continue the independent CRM/ATS parity audit. Keep all related PRs Draft until their actual test/build/security gates pass.
+
+## Candidate Intake CI fixture failure and BOOLERR hardening — 2026-12-01
+
+- Latest full GitHub Actions execution on pre-fixture-fix head `fcd3758e5e98979f2b570868090343a767da81d2`: RecruitOS CI run `46571432922` and Quality checks run `46571432861`. Both installed dependencies successfully, then `npm test` failed: **914 tests, 909 passed, 5 failed**; build and lint were skipped.
+- Three Candidate Intake test files failed during fixture-module import with `Error: invalid distance too far back` from `inflateSync`. The valid workbook compressed fixture is intact; the malformed CFB and BIFF fixtures had been mutated at the compressed-byte layer, which corrupts the zlib stream instead of creating malformed workbook bytes. This prevented all parser regression tests from loading.
+- Fixed `server/fixtures/candidate-intake-biff8-fixtures.js` in commit `759109d56eda93656530839a0c0f1349f3269885`: malformed fixtures are now derived from `Buffer.from(validBiff8Workbook)` and mutated after decompression (MiniFAT first entry at file offset 1536; BIFF BOF length at Workbook offset 2050). The exact expected SHA-256 values in `server/candidateBiff8Fixtures.test.js` remain unchanged. Independent byte-level verification confirmed the valid workbook is 5,632 bytes with SHA-256 `ee8218f4d3b77967f7a978ef56ab4f9030cf1f663f235077a77ffd8ee39c0838`; the two mutated byte arrays match expected malformed hashes `fb6659efa53f34e14d4e87670a9cc6e55badef07421de7998ea0d0777ebc8e75` and `f1026f7fbe4e3e264732b26c155215f6657b3c8b9524a3cd4344cb0ce41be962`.
+- The other two full-suite failures are separate and unchanged: migration prefix collision `20261130100000` between `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`; and `worker-api/billingReadRoutes.test.js` expected 3 but received 0. Do not rename/apply migrations or change billing entitlement behavior without schema-history and owner evidence.
+- Additional BIFF8 correctness hardening: source commit `1c515f923323c9bfee6b69e77aebbceade9c979e` rejects BOOLERR boolean payload bytes outside {0,1}, invalid error flags, and Excel error cells. Regression commit `f663382da20a6da2dc842af441f20f52434a3be5` covers malformed boolean values and error flags.
+- Exact current parser source executed in an isolated V8 harness against a synthetic CFB/BIFF8 workbook: valid BOOLERR decoded; invalid boolean payload rejected; invalid error flag rejected (**3/3 targeted runtime cases**). This is not the repository Node test runner. No full test/build/lint pass is claimed.
+- A local `git clone` was attempted but the container cannot resolve `github.com`; therefore the exact repository test files could not be run locally. The fixture source fix is committed, but its full CI verification is pending. PR #282 remains Draft.
+- No shared Supabase writes, write-capable E2E, migrations, deployment, secrets, paid resources, Production or Render changes.
+
+## Next highest-priority task
+
+1. Inspect the post-fixture-fix CI result for the exact latest PR #282 head. Confirm all three Candidate Intake fixture/preflight tests now load and run.
+2. If the parser tests pass, address only Candidate Intake failures; keep the migration-prefix collision and billing entitlement expectation as separate blockers.
+3. Run the full current-head test suite, Vite build and oxlint when available. Preserve PR #282 as Draft until all Candidate Intake, privacy, duplicate, private-CV, recruiter/vendor ownership, tenant-boundary and partial-failure gates are verified.
+
+## Post-fixture-fix Candidate Intake CI result — 2026-12-01
+
+- Post-fix head `78d8c789d0af986e3273eeff5cc435d12ce46ee3` automatically ran RecruitOS CI `46571682807` and Quality checks `46571682804`. Both completed dependency installation and `npm test`; the suite reported **954 tests, 952 passed, 2 failed**. The two failing tests are unchanged and unrelated to Candidate Intake:
+  1. `server/migrationVersionUniqueness.test.js`: duplicate prefix `20261130100000` between `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`.
+  2. `worker-api/billingReadRoutes.test.js:65`: expected entitlement count 3, actual 0.
+- Candidate Intake fixture/parser/import tests now execute and pass in that full run, including the positive fixture integrity test, malformed CFB fixture integrity test, BIFF8 preflight against the LibreOffice fixture, exact two-row BIFF8 decode, BOOLERR validation, and positive BIFF8 candidate review-preview parse. The three earlier zlib import failures are resolved by the derived-byte fixture repair.
+- The new malformed BOOLERR test passed in CI. The exact parser source was also executed in an isolated V8 harness: valid BOOLERR accepted, invalid boolean payload rejected, invalid error flag rejected (3/3 targeted cases). The fixture bytes were checked with Node against all three expected SHA-256 values.
+- Build and lint steps were skipped because `npm test` still exits non-zero on the two unrelated failures. No full green CI result; Vite build and oxlint remain unverified. No manual workflow rerun was initiated.
+- A Cloudflare Workers Builds check appeared in progress on the latest commit; no deployment command or production change was initiated by this workstream. Treat its final status separately; it is not release approval.
+- Current Candidate Intake commits: BOOLERR source `1c515f923323c9bfee6b69e77aebbceade9c979e`; malformed BOOLERR regression `f663382da20a6da2dc842af441f20f52434a3be5`; fixture derivation fix `759109d56eda93656530839a0c0f1349f3269885`; previous handoff `78d8c789d0af986e3273eeff5cc435d12ce46ee3`.
+- PR #282 remains open and Draft. Issue #281 remains open. No shared Supabase writes, write-capable E2E, migration changes, deployment, secrets, paid resources, Production or Render changes.
+
+## Next highest-priority task
+
+1. Keep Candidate Intake as the P0 focus. Confirm all current-head parser/import acceptance tests remain green; add/execute any missing recruiter/vendor ownership, duplicate, private-CV-linking and partial-failure tests specifically against the BIFF8 preview path.
+2. Do not fix the migration timestamp collision by renaming either migration until migration-history/owner review; do not change billing entitlement semantics to satisfy the unrelated expected-3/actual-0 test without its contract owner.
+3. Obtain a green full test suite, then run Vite build and oxlint. Keep PR #282 Draft until the complete acceptance checklist and isolated Preview DB/security gates are satisfied.
+
+## BIFF8 review-preview duplicate regression — 2026-12-01
+
+- Added `server/candidateBiff8Unsupported.test.js` coverage in commit `f0871f7e9c5015e59d070afa37beb3fe45808893`: the positive BIFF8 fixture is parsed to the existing review-preview contract, an existing-candidate email/phone match is flagged without merging or overwriting the preview row, and a distinct candidate remains clean.
+- Executed an isolated V8 harness against the exact committed `src/candidateBiff8Import.js` and `src/candidateBulkImport.js` source snapshots. Five checks passed: two normalized preview rows; existing duplicate flagged; duplicate candidate not merged; distinct candidate has no errors; in-upload duplicate flagged. This is helper-level runtime verification, not `node --test` and not a write/persistence test.
+- Current-head CI already confirmed all Candidate Intake tests pass on the preceding head (954 total / 952 pass / 2 unrelated fail); the new duplicate regression was added with `[skip ci]` to conserve Actions quota and has not yet run under the repository test runner.
+- Latest durable handoff update follows this commit. PR #282 remains Draft; full npm test is still blocked by the separate migration-prefix collision and billing entitlement expectation. Build/lint and private-CV/ownership/tenant/partial-failure acceptance remain pending.
+
+## Candidate Intake confirmation and ownership source audit — 2026-12-01
+
+- Re-inspected `src/CandidateIntake.jsx` after BIFF8 adapter integration. `handleBulkFile` only parses the selected file, sets headers/records/mapping/selection state and opens the review dialog; it does not call persistence.
+- `bulkPreviewRows` calls the existing `buildCandidateImportPreview` with the current workspace candidate, recruiter and vendor collections. Only active recruiter/vendor options are shown. `createCandidateRecord` resolves assignments against active workspace records before the batch write.
+- `commitBulkImport` asks `window.confirm` before it checks/calls `persistCandidates`; cancellation returns before persistence. The write uses the existing single `persistCandidateBatch` helper. A batch persistence failure reports zero imported rather than claiming partial success.
+- The separate CV-assisted path still uses `persistCandidateWithPrivateCv` and the existing private document writer. On an ambiguous CV attachment failure it keeps the candidate visible and requires an explicit attachment retry; it does not move the original CV into a public URL. No CV upload or database write was performed during this source audit.
+- Existing `server/candidateIntake.test.js` covers duplicate checks, active recruiter/vendor matching, candidate persistence failure and private-CV attachment partial failure. The new BIFF8-specific preview duplicate test additionally confirms the binary import path uses the same duplicate validator. These are source/test coverage observations, not a tenant-isolation E2E result.
+- No changes to ownership or persistence semantics were needed. Isolated Preview database proof remains absent, so no write-capable E2E was attempted.
+
+
+## Candidate Intake BIFF8 ownership and partial-failure regression batch — 2026-12-01 12:17 IST
+
+- Re-inspected repository metadata, Issue #281, PRs #282/#285/#288, the current Candidate Intake branch, and this durable handoff before changing code. PR #282 was open, Draft, mergeable, head `ccb2710bd39f08756e5b0979db7991d6553c8079`; Issue #281 remained open. PR #285 and PR #288 were also open/Draft.
+- Added BIFF8 review-preview regression coverage in `server/candidateBiff8Unsupported.test.js` (commit `a94675275f9a6c4637cd86a3d2f1ce6af8fa85b9`):
+  - Uses the actual positive BIFF8 fixture parse result and then the existing review-preview builder to verify active workspace recruiter/vendor resolution and rejection of inactive assignments. The fixture itself contains four candidate columns; the test adds assignment columns to the parsed in-memory rows for this downstream ownership-boundary test, so it does not claim the binary fixture encodes recruiter/vendor values.
+  - Verifies an edited BIFF8 preview row cannot bypass in-upload email/phone duplicate detection.
+  - Verifies separate existing email and phone matches remain an ambiguous duplicate and are not merged.
+  - Verifies a failed batch persistence attempt reports zero imported, both preview candidates failed, and the previous workspace candidate array is retained.
+- Existing `server/candidateIntake.test.js` continues to cover the separate CV-assisted private-document path, candidate persistence failure, and ambiguous private-CV attachment failure. Source audit in the prior handoff confirms the UI asks for explicit confirmation before bulk persistence. These are source/unit-test observations, not isolated tenant E2E proof.
+- Tests added in this commit were **not executed**: the current environment has no RecruitOS checkout/dependency tree, and container DNS lookup for github.com returned no address. No GitHub Actions workflow was triggered; the commit message includes `[skip ci]` to conserve quota. No test pass is claimed for the four new cases.
+- Current full-suite evidence remains the previous post-fixture-fix CI result: 954 tests, 952 passed, 2 failed. The unrelated failures remain the duplicate migration prefix `20261130100000` and billing read entitlement expected 3/actual 0. Vite build and oxlint were skipped after npm test failed. No new workflow runs or combined statuses were returned for the inspected PR head `ccb2710bd39f08756e5b0979db7991d6553c8079`.
+- No parser dependency was installed. The in-repository bounded BIFF8 parser remains the chosen path after the TabularJS direct-use NO-GO source review. PR #282's body records the parser/preview integration, but it is still not release-accepted.
+- No shared Supabase writes, write-capable E2E, migration edits/apply, Preview/Production deployment, secrets, paid resources, Render changes, blind merge or branch deletion. PR #282 remains Draft; Issue #281 remains open.
+
+## Next highest-priority task
+
+1. When a local checkout is available, run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` on the exact current PR head, including the four new BIFF8 ownership/duplicate/partial-failure cases.
+2. Verify the exact current-head private-CV retry and explicit-confirmation path tests, then run the full `npm test`, Vite build and oxlint. Do not change the unrelated migration timestamp or billing entitlement contract without owner/schema evidence.
+3. Keep PR #282 Draft until all parser/import, privacy, duplicate, private-CV, ownership, tenant, partial-failure, full test/build/lint and isolated Preview database/security gates pass. Continue the independent document-save mocked route verification after this P0 batch.
+
+
+## Collections invoice selector and finance eligibility parity — 2026-12-01 12:17 IST
+
+- Inspected PR #297 (open/Draft) and the actual Collections form on branch `codex/collections-issued-invoice-guard-20261201`. New receipts already showed only `Sent`, `Partially Paid` and `Overdue` invoices, matching the intentional issued-invoice rule. Draft/Pending Approval/Approved/Paid/Credited invoices must not be selectable for a new collection.
+- Found a separate edit-state defect: an existing receipt may be edited after its linked invoice becomes `Paid` (the finance validator explicitly permits this), but the disabled invoice select did not include that Paid invoice in its option list. The edit form could therefore render without its current selected option.
+- Added shared `src/collectionEligibility.js` and five regression tests in `server/collectionEligibility.test.js`. New receipts still receive only issued/outstanding statuses; editing retains only the already-linked Paid invoice by ID (or invoice number for legacy receipts); unrelated Paid and Credited invoices remain excluded; malformed collections return an empty list.
+- Wired `src/WorkspaceModules.jsx` to the shared selector and `server/financeValidation.js` to the same shared status predicate, preventing UI/server status drift.
+- Exact PR #297 commits: helper `c84608c1bef969e2934746e7b6f46d97daf85147`; tests `5b683076bb2a244ae2f37321d0a695369cb865eb`; UI `cf4666e481e03f11da0153c2d40bfe0e9e1dae37`; server validator `a2dc0b3f8e7f025bd8642300a0160959272a790b`.
+- Local Node regression execution against the exact helper/test snapshot: `node --test /tmp/recruitos-collections-test/server/collectionEligibility.test.js` — **5/5 passed**. This is a focused helper suite, not the full repository test suite. Commits use `[skip ci]`; no GitHub Actions run was triggered.
+- PR #298 was re-inspected: the requirement selector now includes non-terminal hiring statuses, excludes Closed/Filled/Cancelled/On Hold/Inactive, and retains the currently selected requirement when it later becomes terminal. Four focused selector tests are present. No additional change was needed in this batch.
+- The Vendors sidebar badge is already computed from `(workspaceData.Vendors || []).length` in `src/App.jsx`, not a hard-coded count. This source check does not prove runtime data-source parity with a live vendor directory; no shared-database E2E was attempted.
+- No invoice was created or changed, no collection was saved, no shared Supabase write, migration, deployment, secret, paid resource, Render change, merge or branch deletion was performed.
+
+## Next task
+
+1. Run the current PR #297 finance/selector tests in a local full checkout when available, then run its focused and full repository suites; keep Draft invoices excluded for new receipts.
+2. Verify PR #298 interview requirement form and history behavior with its focused tests.
+3. Return to P0 PR #282 and execute the current-head BIFF8 parser/import tests, including the newly added ownership, duplicate and partial-failure cases. Keep PR #282 Draft until all test/build/lint/privacy/ownership/tenant and isolated Preview gates pass.
+
+## Automation run 11 — Candidate BIFF8 decoder allocation hardening (2026-12-01 15:22 IST)
+
+- Re-inspected current PR #282, Issue #281, branch head, PR #285/#288/#297/#298, recent workflow runs, Candidate Intake source, parser tests and this handoff.
+- Current PR #282 state: open, Draft, mergeable; head c53e10dbb6ea49d5e71557f1cdc7149a7ff175dc; base codex/recruitos-clean-consolidation-20261129.
+- The branch already wires the in-repository bounded CFB/BIFF8 parser into .xls review-preview parsing. The adapter accepts exactly one decoded worksheet. The current source also preserves editable preview, duplicate checks, active recruiter/vendor resolution and explicit confirmation before the existing workspace batch write. CV-assisted intake uses the authenticated private document writer and retains retry state when attachment confirmation is unknown.
+- Source review found resource amplification in decodeWorksheetRows: each output row recomputed the maximum column by flattening every cell map on the sheet, then padded every row to that sheet-wide width. Sparse input could cause O(rows × cells) work and unnecessary dense allocation despite the 100,000-cell limit.
+- Updated the decoder to track each row's maximum populated column as cells are inserted and materialize only that row's width. This removes repeated whole-sheet scans and avoids padding unrelated sparse rows.
+- Added an early includeRows=true single-worksheet guard. Multi-sheet workbooks remain structurally inspectable in metadata-only mode, but candidate row decoding rejects them before row arrays are materialized. This matches the downstream adapter contract.
+- Added two regression cases: sparse rows retain their own width; a two-worksheet workbook with high-coordinate sparse cells rejects before row decoding.
+- Exact source/test/security-review commit: 828bab27e8f69e9d79c4c3a69820cbd2146d5f8c. The local RecruitOS checkout remains unavailable because git ls-remote failed with DNS resolution for github.com. Therefore no Node test runner, full npm test, Vite build or oxlint result is claimed. No GitHub Actions rerun was triggered; the source/test commit uses [skip ci].
+- Latest PR #282-specific automatic runs visible: RecruitOS CI #837 and Quality checks #1436 on earlier head 78d8c789d0af986e3273eeff5cc435d12ce46ee3; both concluded failure. These are not checks for the current head. Other recent repository-wide failures belong to separate Cashfree branches and are not attributed to Candidate Intake.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render or Production change. No PR merge or branch deletion.
+- Next: run node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js on the exact new head when a local checkout is available; then full npm test, Vite build and oxlint. Review failures without weakening bounds. Keep PR #282 Draft until these and isolated Preview tenant/privacy acceptance are proven.
+
+
+## Independent Document Saving audit — automation run 11 (2026-12-01)
+
+- Re-inspected PR #288 and the current Worker-native document route, private-file adapter, route configuration and route regression tests. PR #288 remains open/Draft on codex/document-save-encryption-preflight-20261201.
+- Found an audit completeness gap in document file replacement: documentAuditDiff marked a file change when fileData, privateFile or fileSize changed, but did not compare privateFileKey, mimeType or fileName. Replacing a private object with a different key but the same file size and MIME type could therefore persist successfully without recording the file change in the document audit event.
+- Updated worker-api/documentRoutes.js so a change to privateFileKey, mimeType or fileName also records the safe changed-field marker 'file'. No file contents, object paths or secrets are added to audit values.
+- Added a mocked POST regression to worker-api/documentRoutes.test.js: replacing an existing same-size private object must persist the new key, remove the old object only after the metadata write is confirmed, and record the 'file' changed-field marker.
+- Source/test commit on PR #288: ab97d24facabf725f5d5ec4674b6cfb6ba7db7bf. The test is authored but not executed because the local RecruitOS checkout remains unavailable (github.com DNS resolution fails). Commit uses [skip ci]; no Actions rerun or test pass is claimed.
+- This is document audit correctness, not proof of full document-save E2E. Existing ambiguous-persistence tests remain authored in PR #288; no shared Supabase write, migration, write-capable E2E or deployment was performed.
+- Next: run node --test worker-api/documentRoutes.test.js and worker-api/routeConfig.test.js against the exact PR #288 head when a local checkout is available, then full npm test, Vite build and oxlint. Keep PR #288 Draft pending complete verification.
+
+
+## Candidate Intake column-mapping integrity — 2026-12-01 18:17 IST
+
+- Re-inspected the current repository, Issue #281, PR #282, PRs #285/#288/#297/#298, and the durable handoff before changing code. PR #282 was open, Draft and mergeable on `codex/candidate-intake-cv-bulk-281`, head `1224bc0df67d14ac553a87b8db19540869474d50`; the latest head was a handoff-only commit.
+- Source review found that the editable column-mapping UI allowed one source heading to be assigned to multiple candidate fields. For example, mapping the same `Name` column to both Full name and Target role could produce a superficially valid but incorrect candidate preview.
+- Updated `src/candidateBulkImport.js` so `buildCandidateImportPreview` detects normalized source-column reuse and attaches a clear row validation error to every preview row. Row edits cannot bypass the mapping conflict; the user must correct the mapping before any row is eligible for confirmation.
+- Added a BIFF8-path regression in `server/candidateBiff8Unsupported.test.js` using the real positive fixture and an edited role value. It asserts that both rows remain blocked when `Name` is mapped to both Full name and Target role.
+- Exact commits: implementation `4ae95e2c70140dde5ba4b27c92c1425833ef2516`; regression test `d6960fcfe76d9f2be83965ba37bdfb99b0c27fbb`. Both use `[skip ci]` to conserve GitHub Actions quota.
+- Static source assertions passed in the GitHub edit script. The Node regression test was **not executed**: the environment still has no local RecruitOS checkout/dependency tree and GitHub DNS resolution is unavailable. No test pass is claimed and no Actions rerun was triggered.
+- PR #282 remains open/Draft. The in-repository BIFF8 parser is connected to review-preview, but full current-head integration tests, private-CV retry/confirmation verification, full `npm test`, Vite build, oxlint, and isolated Preview tenant/privacy acceptance remain outstanding. No shared Supabase write, migration, write-capable E2E, deployment, secret, paid resource, Render change, merge or branch deletion was performed.
+
+## Next highest-priority task
+
+1. Run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` against the exact current PR #282 head when a local checkout is available; include the new mapping-collision test.
+2. Verify explicit confirmation, active recruiter/vendor ownership, duplicate detection, private-CV retry and all-or-nothing/partial-failure behavior on that exact head.
+3. Run full `npm test`, then Vite build and oxlint. Do not weaken parser bounds to clear failures.
+4. Keep PR #282 Draft until parser/import, privacy, tenant, isolated Preview database and all regression/build/lint gates pass. Then continue the independent PR #288 document-route tests and the remaining Core Modules defects.
+
+
+## Document Saving retention-safe update paths — 2026-12-01 18:17 IST
+
+- Re-inspected PR #288 and its Worker-native document POST/PUT/DELETE handlers and mocked route tests. PR #288 was open/Draft on `codex/document-save-encryption-preflight-20261201`, head `ab97d24facabf725f5d5ec4674b6cfb6ba7db7bf`.
+- Found a retention-policy bypass in the document-list PUT route: an owner could omit a Candidate CV from the submitted list and have its private file removed without going through the DELETE route's candidate retention date and active-owner review checks. The same full-list path could let a non-owner submit an existing Candidate CV update despite the intended preservation filter. POST also authorized only against the incoming document type, allowing a caller with permission for a different module to attempt reclassification of an existing document.
+- Updated `worker-api/documentRoutes.js`:
+  - POST updates now require write permission for the existing document type as well as the requested type.
+  - Existing Candidate CV documents cannot be reclassified to another type through POST or PUT; the dedicated retention-reviewed DELETE route remains the removal path.
+  - PUT preserves an omitted existing Candidate CV even for the owner, so full-list saves cannot silently delete it.
+  - PUT rejects non-owner updates to an existing Candidate CV rather than silently accepting or replacing its private object.
+- Added five mocked route regressions covering existing-type authorization, POST/PUT reclassification rejection, owner omission preservation, and non-owner replacement rejection. The tests assert no private file upload/removal or metadata write occurs on rejected operations.
+- Exact commits: Worker route implementation `85046f29e88b3c7842488d8cb34c2ce110897412`; route regressions `fb85c275bbef047739141de8e26f8e81d0a768ef`. Both use `[skip ci]` to conserve Actions quota.
+- Static edit assertions passed. The Node route test suite was **not executed** because no local RecruitOS checkout/dependency tree is available and GitHub DNS resolution is unavailable. No test pass is claimed and no Actions rerun was triggered.
+- No shared Supabase write, migration, write-capable E2E, deployment, secret, paid resource, Render change, merge or branch deletion was performed. PR #288 remains Draft pending actual route/route-config tests, full repository tests, Vite build, oxlint and security review.
+
+## Next highest-priority task
+
+1. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 head when a local checkout is available; review the new retention-path cases and existing private-file rollback/ambiguous-write tests.
+2. Re-run the current PR #282 Candidate Intake parser/import suites, including the new duplicate-column mapping regression, then full `npm test`, Vite build and oxlint.
+3. Keep PR #282 and PR #288 Draft until all acceptance and isolated Preview database/security gates pass. Continue the remaining Collections, interview-linking, reporting and Vendors parity checks without shared-database writes.
+
+
+## Automation run 11 — strict CFB header version validation (2026-12-01 21:20 IST)
+
+- Re-inspected Issue #281, PR #282, PRs #285/#288/#297/#298, the current Candidate Intake handoff, current BIFF8 parser/importer and their regression suites, plus the separate Document Saving PR #288 branch. PR #282 remains open/Draft; Issue #281 remains open. PR #288 remains open/Draft. No merge or branch deletion.
+- The current bounded CFB preflight validated major version and sector geometry but did not validate the CFB minor-version field at header offset 24. The standard CFB minor version is `0x003e`; a malformed file with a different minor version could pass the header gate if the remaining geometry looked plausible.
+- Updated `src/candidateBiff8Preflight.js` to reject unsupported CFB minor versions before allocation-table traversal. Added `server/candidateBiff8Preflight.test.js` regression that mutates a valid synthetic CFB header from `0x003e` to `0x003d` and requires an explicit rejection.
+- Exact commits from this run:
+  - Parser: `22511dd959751d1441a976d9e40ed7e5797904cb`
+  - Regression: `35ebc1cc4e18e0e73ece727675d4a804e9b4fea6`
+  - Security review: `b39bec26bcd98b12ac2969ebc53e6af222d8c542`
+- Tests actually run in this execution: none. The GitHub connector was used to inspect the exact branch source and commit changes; this environment still has no local RecruitOS checkout/dependency tree, and GitHub DNS has previously failed. No Node test pass, full `npm test`, Vite build or oxlint pass is claimed. No Actions rerun was triggered; commits use `[skip ci]` to conserve quota.
+- The test fixture builder writes the standard `0x003e` minor version, so the new case isolates only the unsupported-minor-version condition. The new test is authored but remains unexecuted.
+- Current known full-suite blockers remain the duplicate migration version prefix `20261130100000` and the separate billing entitlement test (expected 3, actual 0) from the last recorded full run (954 tests, 952 passed). No migration rename/apply or billing contract change was made.
+- Source audit reconfirmed BIFF8 remains bounded and review-only: exactly one worksheet is decoded; row/cell/string/file limits are enforced; duplicate detection, active recruiter/vendor resolution, mapping conflict checks, explicit confirmation and the existing batch persistence path remain in place. Private CV handling remains on the existing authenticated private-document path. This is not isolated tenant E2E proof.
+- PR #288 retention-safe PUT logic was re-inspected on `codex/document-save-encryption-preflight-20261201`: omitted Candidate CVs are preserved, existing CV reclassification is rejected, and deletion remains on the retention-reviewed route. Its new route regressions are authored but not executed.
+- No shared Supabase writes, migrations, write-capable E2E, Preview/Production deployment, secrets, paid resources, Render/Production changes or DNS changes. No PR was marked ready or merged.
+
+## Next highest-priority actions
+
+1. Execute the current Candidate Intake suites on the exact latest branch head when a local checkout is available: `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js`. Include the new CFB minor-version regression and all positive/malformed fixture cases.
+2. Run full `npm test`; do not alter the migration timestamp or billing entitlement contract without owner/schema evidence. Once tests are green, run Vite build and oxlint.
+3. Verify Candidate Intake private-CV retry, explicit confirmation, active recruiter/vendor ownership, duplicate detection, tenant boundary and batch-failure behavior on the exact head. Keep PR #282 Draft until every acceptance and isolated Preview database/security gate passes.
+4. Then execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 branch and review the retention-safe Candidate CV path, private-file rollback and ambiguous-write verification. Keep PR #288 Draft until full checks pass.
+
+
+## Automation run 11 — document-list duplicate ID guard (2026-12-01 21:20 IST)
+
+- Continued the independent Document Saving audit on PR #288 branch `codex/document-save-encryption-preflight-20261201` after preserving the Candidate Intake P0 header-validation batch.
+- Source review found that the Worker full-list `PUT /api/documents` route built a `Map` from submitted document IDs but did not reject duplicate IDs in the request. Two submitted records with the same ID could both proceed through private-file preparation and produce an ambiguous duplicate-ID document list.
+- Added an early duplicate-ID check using the same string normalization used by the route's existing ID maps. Duplicate IDs now return HTTP 400 before private file upload, metadata write, or cleanup begins.
+- Added a mocked route regression with two conflicting records sharing one ID. It asserts HTTP 400, the explicit duplicate-ID error, no private file write/removal, no store write, and unchanged existing document metadata.
+- Exact PR #288 commits:
+  - Route guard: `cc7d196c021c25335f1cb5b6a1d132b439cbcf30`
+  - Regression test: `35ebc1cc4e18e0e73ece727675d4a804e9b4fea6`
+- Tests actually run for this batch: none. The repository checkout/dependency tree is unavailable in this runtime; GitHub source snapshots were reviewed and edits were committed through the repository connector. The new `worker-api/documentRoutes.test.js` case is authored but not executed. No Node test pass, full suite, build or lint pass is claimed. Commits use `[skip ci]`; no Actions rerun was triggered.
+- No shared Supabase writes, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render/Production change, merge or branch deletion.
+
+## Next actions
+
+1. When a local checkout is available, run the Candidate Intake four-suite command and the new CFB minor-version regression on the exact PR #282 head, then full `npm test`, Vite build and oxlint. Keep PR #282 Draft.
+2. Run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the exact PR #288 head, including duplicate document IDs, Candidate CV retention-safe PUT/POST, same-size private-file replacement audit, rollback and ambiguous-write cases.
+3. Do not perform write-capable E2E until an isolated Preview Supabase database is proven. Keep PR #288 Draft pending full checks and retention review.
+
+
+## Automation run 12 — CFB allocation-overlap regression and handoff correction (2026-12-02 00:16 IST)
+
+- Re-inspected Issue #281, PRs #282/#285/#288/#297/#298, the current Candidate Intake and Document Saving branch heads, and the durable handoff. PR #282 is open/Draft/mergeable at the start of this run (head `ba76aed9db27c49d9db3a9d5efa1bef7006506f8`); Issue #281 remains open. PR #288 is open/Draft/mergeable at head `d6cdb47dc99c5016f586f191c7dcf2237016c32d`. The other tracked PRs remain open/Draft. No merge or branch deletion.
+- Added a focused CFB allocation-isolation regression to `server/candidateBiff8Preflight.test.js`. It mutates the synthetic valid workbook's root mini-stream start sector to alias (a) the FAT sector and (b) the directory-stream sector. Both must reject with the existing allocation-overlap error before any BIFF parsing or candidate-row staging.
+- Exact commit for this test: `c4efd38c6a582e55d3b471f269afada4dc730c2b`. The test source was checked for both mutations and the expected rejection assertion before committing. **The Node test was not executed** because this runtime has no local RecruitOS checkout/dependency tree and `git ls-remote` fails with DNS resolution for github.com. No test pass is claimed. No Actions rerun was triggered; commit uses `[skip ci]`.
+- Corrected five malformed literal commit placeholders left in this handoff by an earlier automation edit. Recovered exact hashes from the current branch commit history:
+  - CFB parser minor-version guard: `22511dd959751d1441a976d9e40ed7e5797904cb`
+  - CFB minor-version regression: `35ebc1cc4e18e0e73ece727675d4a804e9b4fea6`
+  - Candidate parser security-review/handoff commit: `b39bec26bcd98b12ac2969ebc53e6af222d8c542`
+  - Document duplicate-ID route guard: `cc7d196c021c25335f1cb5b6a1d132b439cbcf30`
+  - Document duplicate-ID route regression: `d6cdb47dc99c5016f586f191c7dcf2237016c32d`
+- Current PR #282 head before this run had no combined status checks. The latest available PR-specific workflows (#837 RecruitOS CI and #1436 Quality checks) were triggered from an earlier branch head and concluded failure; they are not current-head test evidence. No current-head CI pass is claimed.
+- Current PR #288 head has no combined status checks. Its latest duplicate-ID route guard and test commits are `cc7d196c021c25335f1cb5b6a1d132b439cbcf30` and `d6cdb47dc99c5016f586f191c7dcf2237016c32d`. The route regression is authored but not executed.
+- Existing Candidate Intake implementation remains a dependency-free bounded CFB/BIFF8 parser connected to the review-only import adapter. It decodes the positive fixture into two candidate rows and rejects malformed CFB/BIFF fixtures in authored tests; however, the current-head integrated Node suites, full `npm test`, Vite build and oxlint have not been executed in this runtime. TabularJS direct integration remains NO-GO based on the source/security review; no third-party parser dependency was installed.
+- No shared Supabase writes, migration, write-capable E2E, Preview/Production deployment, secret creation, paid resource, Render/Production change, merge or branch deletion.
+
+## Next highest-priority actions
+
+1. Execute `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` against the exact new PR #282 head, including CFB minor-version and root mini-stream allocation-overlap mutations.
+2. Verify explicit confirmation, private-CV linking/retry, duplicate detection, active recruiter/vendor ownership, tenant boundaries and all-or-nothing/partial-failure behavior on that exact head. Do not claim isolated tenant proof while Preview and Production share Supabase.
+3. Run full `npm test`; inspect the two previously recorded unrelated failures (migration prefix collision `20261130100000` and billing entitlement expected 3/actual 0) without renaming/applying migrations or changing billing semantics without owner/schema evidence. If the full suite is green, run Vite build and oxlint.
+4. Run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` against PR #288 head, covering duplicate document IDs, Candidate CV retention, reclassification, ambiguous persistence, rollback and private-file replacement audit.
+5. Keep PR #282 and PR #288 Draft until all acceptance, full regression/build/lint, privacy/ownership and isolated Preview database/security gates pass.
+
+
+## Automation run 12 follow-up — security review and PR metadata reconciliation (2026-12-02 00:16 IST)
+
+- Appended the CFB root mini-stream allocation-overlap regression rationale to `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md`. Exact security-review commit: `74e0cc4053459d557a92048e5f045ec553276666`.
+- Exact new Candidate Intake regression commit: `c4efd38c6a582e55d3b471f269afada4dc730c2b`. It rejects root mini-stream reuse of both FAT sector 0 and directory sector 1 in the synthetic CFB fixture. The Node test remains authored but unexecuted.
+- Reconciled PR #282's description to remove stale contradictory wording and accurately describe the in-repository BIFF8 parser, bounded review-preview integration, TabularJS NO-GO decision, historical-only test evidence, current unexecuted regressions and remaining acceptance gates. PR #282 remains open/Draft/mergeable; current head before this handoff commit was `4a7de6c9642df4134ee44aeabacc5dc5bd461589`.
+- Reconciled PR #288's description with the actual current implementation: encryption-key readiness, full-snapshot write verification, ambiguous partial-write retention, private-file audit markers, Candidate CV retention/reclassification guards and duplicate document-ID rejection. PR #288 remains open/Draft/mergeable at `d6cdb47dc99c5016f586f191c7dcf2237016c32d`.
+- Current PR #282 and #288 combined status checks are empty. No CI rerun was triggered. The last available PR #282 runs (#837 and #1436) were on an earlier head and failed; they are not current-head verification.
+- Actual tests run in this follow-up: none. GitHub source snapshots and commit history were inspected; the container has no RecruitOS checkout and `git ls-remote` fails because github.com cannot be resolved. No Node test, full `npm test`, Vite build or oxlint pass is claimed.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+
+## Next execution
+
+1. First run the four Candidate Intake Node suites on the exact latest branch head, including the new root mini-stream overlap regression and all positive/malformed fixtures.
+2. Then run full `npm test`, resolve failures only with schema/contract evidence, and run Vite build plus oxlint if the full suite passes.
+3. Run the complete Document Saving route/route-config tests on PR #288.
+4. Keep PR #282 and #288 Draft until current-head test/build/lint and isolated Preview tenant/privacy gates pass. Issue #281 remains open.
+
+
+## Automation run 13 — early rejection of multi-sheet BIFF8 candidate workbooks (2026-12-02 03:23 IST)
+
+- Re-inspected Issue #281, PRs #282/#285/#288/#297/#298 and the durable handoff. Issue #281 remains open. PR #282 is open/Draft/mergeable at the start of this run, branch `codex/candidate-intake-cv-bulk-281`, head `962d318b15096bb0fde0bce6c5b09ee051d6532d`. PR #288 and the other tracked PRs remain open/Draft. No merge or branch deletion.
+- Inspected the actual current branch source for `src/candidateBiff8Preflight.js`, `src/candidateBiff8Import.js`, `src/candidateBulkImport.js`, `src/CandidateIntake.jsx`, `src/candidateIntakePersistence.js`, Candidate Intake tests and `package.json`. The branch does contain a CFB/BIFF8 `.xls` parser and a review-preview adapter; however, the code is **not release-accepted** because current-head integration/security tests, full test/build/lint and isolated Preview tenant acceptance remain outstanding. Do not describe legacy `.xls` as production-supported yet.
+- Source audit found the candidate-only one-worksheet rejection happened after `parseBiff8Stream` had parsed all worksheet substreams and run SST/worksheet validation. Candidate import accepts exactly one sheet, so a multi-sheet upload could cause unnecessary validation work for sheets that will always be rejected.
+- Changed `parseBiff8Stream(stream, options)` to accept a private `singleWorksheetOnly` flag. The `includeRows: true` candidate path sets it and rejects immediately on the second worksheet BOF, before validating/materializing later worksheet records. Metadata-only preflight retains the existing multi-sheet inspection behavior.
+- Added a regression workbook with two BOUNDSHEET entries and a second worksheet containing an intentionally over-limit DIMENSION. The candidate path must reject with the single-worksheet error before the later dimension error is reached.
+- Exact commits:
+  - Parser implementation: `67c703c2cb42b6b2b4b3ec0b14a8b3535f406828`.
+  - Regression test: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`.
+  - Security review documentation: `2886e19d61f801905352012f0a235097dd0bdfa2`.
+- Actual tests run: none. The container has no RecruitOS checkout/dependency tree. Re-attempted `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git refs/heads/codex/candidate-intake-cv-bulk-281`; it failed with `Could not resolve host: github.com`. GitHub source-contract checks confirmed the option is passed only for `includeRows: true`, the second-sheet guard occurs before increment/record parsing, and the new test asserts the early error. These source assertions are not Node tests. No test pass is claimed.
+- Current PR #282 head after code/test commits: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`. Its combined status and PR-triggered workflow runs are empty. No Actions rerun was triggered; commits use `[skip ci]` to conserve quota.
+- PR #282 remains open/Draft. Issue #281 remains open. The existing Candidate Intake contract remains unchanged: preview does not persist; final import requires explicit confirmation; duplicate detection, active workspace recruiter/vendor resolution, private CV linking and all-or-nothing batch failure reporting remain on the existing path.
+- The latest source review still does not prove isolated tenant boundaries: Preview and Production share Supabase and no isolated Preview DB is proven. No write-capable E2E was run.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+
+## Next highest-priority actions
+
+1. When a local checkout becomes available, run `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` against the exact latest PR #282 head. Include the new early multi-sheet rejection, CFB minor-version, FAT/directory overlap, positive LibreOffice fixture, malformed CFB/BIFF, duplicate mapping, ownership, duplicate and batch-failure tests.
+2. Run full `npm test`; resolve failures only with verified schema/contract evidence. Then run Vite build and oxlint.
+3. Verify explicit confirmation, private-CV linking/retry, active recruiter/vendor ownership, duplicate detection and partial-failure behavior on the exact head. Do not claim tenant isolation while Preview and Production share Supabase.
+4. Keep PR #282 Draft until every parser, integration, test, build, lint, privacy, tenant and isolated Preview database gate passes. Then continue the exact-head Document Saving route tests on PR #288.
+
+
+## Automation run 14 — strict BIFF8 substream and worksheet metadata (2026-12-02 06:19 IST)
+
+- Re-inspected Issue #281, PRs #282/#285/#288/#297/#298, the current Candidate Intake source and the durable handoff. Issue #281 remains open. PR #282 remains open/Draft; current branch before this batch was `codex/candidate-intake-cv-bulk-281` at `08e20620d6a10eaefe90a713561a1f9837cf8c68`. PR #282's current body correctly states that the in-repository BIFF8 path is not release-accepted. Current combined status checks for PR #282 and #288 are empty.
+- Source review found BIFF8 BOF validation accepted payload lengths greater than the fixed 16-byte BIFF8 BOF structure. It also accepted hidden/very-hidden worksheets, reserved BOUNDSHEET flag bits and worksheet names longer than the BIFF8 31-character limit.
+- Hardened `src/candidateBiff8Preflight.js`: BOF payload length must equal 16; candidate-import BOUNDSHEET entries must be visible worksheets; worksheet names must be 1–31 characters; only the defined high-byte name flag is allowed. Hidden-sheet rejection prevents an upload from silently selecting concealed worksheet data.
+- Added one focused test in `server/candidateBiff8Preflight.test.js` with five mutations: oversized BOF, hidden sheet, very-hidden sheet, reserved BOUNDSHEET flags and overlong worksheet name.
+- Exact commits: parser `61bbfea3bd23ea6803e5d33f6e401bc4a33f4d1f`; regression tests `512401c67586fd8abaa4bf3475618385ab161b76`; security review `0c9eb15215e8419f77615a67a9c9629268ab04d1`; durable handoff `940137cbf6e6463174bef65e90d0c36b6e2e4f31`. The four file updates were committed separately; no CI workflow was triggered (`[skip ci]`).
+- Actual tests run in this batch: none. The GitHub connector confirmed source updates and committed test assertions; this is not Node test execution. Local `git ls-remote` still fails with `Could not resolve host: github.com`, so no local checkout/dependency tree is available. No current-head test/build/lint pass is claimed.
+- Candidate Intake remains not release-accepted. Exact-head execution of the four Candidate Intake suites, full `npm test`, Vite build, oxlint, and isolated Preview tenant/privacy acceptance remain outstanding. TabularJS direct integration remains NO-GO; no third-party parser dependency was added.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+
+## Next highest-priority actions
+
+1. Execute `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` on the exact new PR #282 head. Verify the five new metadata mutations alongside all existing positive/malformed CFB/BIFF fixtures.
+2. Run full `npm test`; resolve failures only with verified schema/contract evidence. Then run Vite build and oxlint.
+3. Verify explicit confirmation, private-CV linking/retry, duplicate detection, active recruiter/vendor ownership and batch-failure behavior on the exact head. Do not claim tenant isolation while Preview and Production share Supabase.
+4. Keep PR #282 Draft until all parser, integration, test, build, lint, privacy, tenant and isolated Preview database gates pass. Then run PR #288 Document Saving route/route-config tests.
+
+
+## Automation run 15 — explicit rejection of password-encrypted BIFF8 workbooks (2026-12-02 09:24 IST)
+
+- Re-inspected repository metadata, Issue #281, PRs #282/#285/#288/#297/#298, the exact Candidate Intake branch ref and the durable handoff. Repository: `recruitosapp-collab/RecruitOS` (private; default branch `main`). Issue #281 remains open. PR #282 is open/Draft/mergeable at the start of this run, head `45753bd52638877e32f414a1c1e91703a2ea7d43`, base `codex/recruitos-clean-consolidation-20261129`. PR #288, #285, #297 and #298 remain open/Draft. No branch was deleted and no PR was merged.
+- Re-read the current BIFF8 parser, import adapter, fixtures, candidate review tests and parser security review. The bounded in-repository CFB/BIFF8 parser remains the selected implementation; direct TabularJS 2.2.0 integration remains NO-GO from the exact-source security audit. No parser dependency was added.
+- Source review found BIFF8 `FILEPASS` (record ID `0x002f`) was not explicitly rejected. Although encrypted bytes would usually fail later framing/row checks, relying on incidental parse failure is not a safe contract. Added an explicit fail-closed guard before any encrypted workbook content can be interpreted as candidate cells.
+- Added a synthetic CFB/BIFF8 workbook-globals fixture with a FILEPASS record and a regression asserting password-encrypted BIFF8 is rejected on the `includeRows: true` candidate path. Password-protected `.xls` remains unsupported; user must remove password protection or export a non-encrypted `.xlsx`/CSV copy.
+- Exact code/test change is committed in the parser hardening batch. The test is authored but **not executed**. Container checkout attempt `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git refs/heads/codex/candidate-intake-cv-bulk-281` failed with `Could not resolve host: github.com`; no local dependency tree is available. No Node test, full `npm test`, Vite build or oxlint pass is claimed.
+- No GitHub Actions rerun was triggered. No shared Supabase writes, migration, write-capable E2E, Preview/Production deployment, secrets, paid resources, Render/Production changes, blind merge or branch deletion.
+- PR #282 remains **Draft**. Issue #281 remains open. Preview and Production still share Supabase and no isolated Preview DB is proven; tenant-isolation E2E remains blocked.
+
+## Next highest-priority actions
+
+1. Run the four Candidate Intake suites on the exact latest branch head: `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js`. Include the positive LibreOffice fixture, malformed CFB/BIFF fixtures, CFB allocation overlap, multi-sheet early rejection, BIFF metadata and FILEPASS rejection.
+2. Verify explicit confirmation, private-CV linking/retry, duplicate detection, active recruiter/vendor ownership and batch-failure reporting on the exact head.
+3. Run full `npm test`; resolve any failure only with schema/contract evidence. Then run Vite build and oxlint.
+4. Prove an isolated Preview database and tenant/privacy acceptance before any write-capable Preview E2E. Keep PR #282 Draft until all parser, integration, full regression/build/lint and privacy/tenant gates pass.
+5. Then execute PR #288 document route/route-config tests on its exact head; continue with Collections, interview linking, reporting and the remaining Core Module lifecycle.
+
+## Automation run 15 follow-up — document PUT module-permission reclassification guard (2026-12-02 09:24 IST)
+
+- Continued the independent Document Saving review on PR #288 branch codex/document-save-encryption-preflight-20261201 after committing the Candidate Intake FILEPASS rejection. PR #288 was open/Draft/mergeable at head d6cdb47dc99c5016f586f191c7dcf2237016c32d; Issue #281 and PR #282 remain open/Draft.
+- Source audit of worker-api/documentRoutes.js found a full-list PUT authorization gap: a caller could submit an existing document ID with a different document type crossing module permissions. If the submitted type was editable but the original type was not, the old record was preserved while the submitted record was accepted, producing duplicate IDs. In the opposite direction, if the old type was editable but the submitted type was not, the old record could be omitted from both the allowed and preserved lists and silently disappear.
+- Added an early check for every submitted existing document ID. The route now compares write permission for the existing and submitted document types and rejects cross-module permission transitions with HTTP 403 before private-file upload, metadata writes or cleanup. Same-module updates and reclassification where both modules are writable retain existing behavior; Candidate CV retention-specific restrictions remain in force.
+- Added two mocked route regressions: recruiter with Candidates-only access cannot move an inaccessible Client Agreement into Candidate CV; Agreements-only editor cannot move an editable agreement into inaccessible Candidate CV (which previously could drop the existing record). Both assert 403, no file write/removal, no store writes and unchanged document metadata.
+- Exact implementation/test commits are recorded in the Document Saving PR branch. The tests are authored but NOT EXECUTED: local checkout/dependency tree is unavailable and git ls-remote fails because github.com cannot be resolved. No Node route tests, full npm test, Vite build or oxlint pass is claimed.
+- No GitHub Actions rerun was triggered. No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+- PR #288 remains Draft pending exact-head worker-api/documentRoutes.test.js and worker-api/routeConfig.test.js, full tests/build/lint, and isolated Preview database/tenant acceptance.
+
+## Next highest-priority actions
+
+1. Execute the four Candidate Intake suites on exact PR #282 head 2371e78e36cbae25be4ceba3b1b7be63ad84cf25, including positive LibreOffice, malformed CFB/BIFF, CFB allocation overlap, multi-sheet early rejection, metadata and FILEPASS tests.
+2. Run full npm test, then Vite build and oxlint if green. Do not modify the two historical migration/billing failures without schema/contract evidence.
+3. Run node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js on the new PR #288 head, including both cross-module permission regressions, duplicate IDs, Candidate CV retention, rollback and ambiguous persistence.
+4. Keep PR #282 and PR #288 Draft until current-head test/build/lint and privacy/tenant gates pass. Continue with Collections, interview linking, reporting and remaining lifecycle modules afterward.

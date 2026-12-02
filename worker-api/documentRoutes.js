@@ -244,6 +244,15 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
       const submittedById = new Map(parsed.value.documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+      for (const submitted of parsed.value.documents) {
+        const existing = existingById.get(String(submitted.id));
+        if (!existing) continue;
+        const existingWritable = documentAllowed(existing, actor, roles, 'write');
+        const submittedWritable = documentAllowed(submitted, actor, roles, 'write');
+        if (existingWritable !== submittedWritable) {
+          return json({ error: 'This role cannot change a document across module permissions.' }, 403);
+        }
+      }
       for (const existing of documents.filter((document) => document?.type === 'Candidate CV')) {
         const submitted = submittedById.get(String(existing.id));
         if (submitted && submitted.type !== 'Candidate CV') return json({ error: 'Candidate CV documents cannot be reclassified; use the retention-reviewed delete workflow.' }, 409);

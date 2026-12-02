@@ -310,6 +310,36 @@ test('PUT cannot reclassify a Candidate CV even for the workspace owner', async 
 });
 
 
+test('PUT rejects moving an inaccessible existing document into an editable module', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const original = { id: 'agreement-to-candidate', title: 'Agreement', type: 'Client Agreement' };
+  const h = harness({ actor: recruiter, users: [recruiter], docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, title: 'Candidate CV', type: 'Candidate CV' }],
+  }), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, 'This role cannot change a document across module permissions.');
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data.documents, [original]);
+});
+
+test('PUT rejects moving an editable existing document into an inaccessible module instead of dropping it', async () => {
+  const agreementEditor = { ...owner, roleId: 'agreement-editor', isOwner: false };
+  const initialRoles = [...roles, { id: 'agreement-editor', name: 'Agreement Editor', modules: ['Agreements'], canEdit: true, canManageTeam: false }];
+  const original = { id: 'agreement-to-candidate', title: 'Agreement', type: 'Client Agreement' };
+  const h = harness({ actor: agreementEditor, users: [agreementEditor], initialRoles, docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, title: 'Candidate CV', type: 'Candidate CV' }],
+  }), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, 'This role cannot change a document across module permissions.');
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data.documents, [original]);
+});
 test('PUT rejects duplicate document IDs before private uploads or metadata writes', async () => {
   const h = harness({ docs: [{ id: 'existing-agreement', title: 'Existing', type: 'Client Agreement' }] });
   const duplicate = { id: 'new-agreement', title: 'New agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' };
