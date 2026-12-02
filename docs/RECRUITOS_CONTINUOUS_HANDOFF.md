@@ -919,3 +919,17 @@ This intentionally means any future custom Production domain must be explicitly 
 The two implementation commits are `ee0ec20d51af2e9365a1e8f3ac3b3c3e40fd6de7` and `153bdeec05707aa0f38ffd13d8aab9daff2d7dc7`. PR #309 remains Draft and stacked on PR #306. No Worker deployment or live configuration change occurred.
 
 Handoff updates: `5725d505d48af7b5592bece57f79883aabaaca8d` recorded the fallback guard, and `a722497abe286e0fdaeb755c05fb1a4f47e24534` clarified that the Production marker is trusted only on the exact known Production hostname.
+
+
+## 2026-12-02 — Require explicit Production tenant identity before Preview writes
+
+Review of the Preview write guard found that distinct Supabase project references and a boolean tenant-isolation attestation did not independently require a concrete Production tenant identity to compare with the dedicated Preview tenant. The Worker already retains the Production tenant ID as `RECRUITOS_TENANT_ID` in the Preview environment, but the shared write-isolation helper did not require or validate it.
+
+Changes in this follow-up:
+- `previewWriteIsolationStatus(env)` now requires both `RECRUITOS_TENANT_ID` (the Production tenant reference available to the Preview Worker) and `RECRUITOS_PREVIEW_TENANT_ID` to be valid UUIDs.
+- The helper rejects equal IDs with `PREVIEW_TENANT_COLLISION`; missing/malformed Production references fail with `PREVIEW_PRODUCTION_TENANT_REFERENCE_INVALID`, and malformed Preview IDs fail with `PREVIEW_TENANT_ID_INVALID`.
+- Native Preview write-route readiness now requires the Production tenant reference binding in addition to the canonical distinct Supabase project reference and both isolation attestations.
+- Updated positive Preview route and legacy-fallback fixtures to use distinct synthetic Production and Preview tenant IDs. Added regressions for missing, malformed and colliding tenant identities.
+- The live Preview has a configured legacy Production tenant reference and a separate Preview tenant ID, but its Supabase project URL still matches Production. It remains blocked by database collision and missing isolation attestations; no binding or route was changed.
+
+This is source-only. Exact-source Node tests, full repository suite, Vite build, oxlint, PostgreSQL replay and GitHub Actions have not yet been run for this follow-up. PR #309 remains Draft and stacked on PR #306. No Worker deployment, Cloudflare setting change, database write, payment request, secret or DNS change was made.
