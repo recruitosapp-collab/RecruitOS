@@ -511,13 +511,17 @@ export function preflightBiff8Workbook(input, options = {}) {
   }
   for (const id of fatSectorIds) if (fat[id] !== FATSECT) fail('CFB FAT sector is not marked FATSECT')
   for (const id of difatSectorIds) if (fat[id] !== DIFSECT) fail('CFB DIFAT sector is not marked DIFSECT')
+  const declaredFatSectors = new Set(fatSectorIds)
+  const declaredDifatSectors = new Set(difatSectorIds)
   for (let i = 0; i < physicalCount; i += 1) {
     const value = fat[i]
     if (value !== FREE && value !== EOC && value !== FATSECT && value !== DIFSECT && value >= MAXREGSECT) fail('CFB FAT contains an unknown reserved marker')
     if (value < MAXREGSECT && value >= physicalCount) fail('CFB FAT contains an out-of-range sector pointer')
+    if (value === FATSECT && !declaredFatSectors.has(i)) fail('CFB FAT marks an undeclared FAT sector')
+    if (value === DIFSECT && !declaredDifatSectors.has(i)) fail('CFB FAT marks an undeclared DIFAT sector')
   }
 
-  const claimed = new Set([...fatSectorIds, ...difatSectorIds])
+  const claimed = new Set([...declaredFatSectors, ...declaredDifatSectors])
   const directoryChain = walkChain(fat, firstDirectorySector, physicalCount, 'directory stream', majorVersion === 4 ? numDirectorySectors : null, claimed)
   for (const id of directoryChain) claimed.add(id)
   const directoryBytes = readChainBytes(bytes, sectorSize, directoryChain, directoryChain.length * sectorSize)
