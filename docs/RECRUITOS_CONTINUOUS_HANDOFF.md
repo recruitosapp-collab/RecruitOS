@@ -862,3 +862,46 @@ Focused local validation actually run in Node.js v22.16.0 using an isolated RFS1
 Fresh Supabase read-only catalog checks also confirmed the eight existing public tables still have RLS enabled, FORCE RLS disabled and zero policies; the current table-grant inventory shows `service_role` grants only for those tables, with no `anon` or `authenticated` table grants. This is the current service-role-only Worker access model, not a claim that application-level tenant isolation has been independently proven.
 
 PR #288 remains Open/Draft and this branch is a review-only child of its current head. Do not merge or deploy it independently. Stable Preview and Production still share Supabase; no write-capable E2E was performed. Cloudflare live state could not be freshly inspected in this run because the connected browser context was unavailable; the last saved Cloudflare evidence in the PR #309 handoff remains historical, not a fresh deployment verification.
+
+## 2026-12-02 — Bound private-document downloads to the encrypted Storage object limit
+
+A fresh read-only Supabase query confirmed that `recruitos-private-documents` remains private, allows only `application/octet-stream`, and has a 15 MiB object limit (15,728,640 bytes). The earlier write-side fix caps plaintext at 15 MiB minus the 32-byte RFS1 envelope. A further source review found that both read adapters previously downloaded a complete object before checking its size, so a malformed or unexpectedly oversized stored object could cause unnecessary memory use before AES-GCM validation.
+
+Source-only read hardening on `codex/private-document-storage-overhead-guard-20261202-r1`, based on Document Saving PR #288 head `f4251d08f052973859932290a54e75359cd9a436`:
+- Node local-file reads now stat the encrypted object and reject sizes above 15 MiB before `readFile`; the resulting buffer length is checked again before decryption.
+- Node Supabase Storage reads reject an oversized Blob using its declared `size` before `arrayBuffer`, then validate the resulting Buffer length again.
+- Worker Storage reads reject an oversized numeric Content-Length before consuming the body and use a bounded stream reader that cancels as soon as cumulative bytes exceed 15 MiB. The non-stream fallback also validates the resulting ArrayBuffer length.
+- Both adapters return an internal 502 error for oversized stored objects before AES-GCM decryption. RFS1 format, encryption key handling, tenant-scoped object paths, and existing-object compatibility are unchanged.
+- Added Node local-file and Worker streamed/Content-Length regressions. The Worker test verifies the oversized stream is cancelled and AES-GCM decrypt is never called.
+- No Supabase bucket/object/database setting, migration, Worker deployment, DNS, secret, payment, or Render setting was changed.
+
+Exact commits:
+- Node bounded read implementation: `76d5645086efb1a8f979858bab768bad9cfbabfc`
+- Worker bounded read implementation (initial): `ebd4f1acc994c7a69d083a1c41c2c247939b9d74`
+- Node oversized-object regression: `6c63bcd99c7aff76eb5bc35feca68452b4023340`
+- Worker streamed/Content-Length regressions: `adf9a9b00ebf4a67b4b3589ed20570052c9c63e3`
+- Worker test WebCrypto fixture correction: `178253e47070370147788bbc59431da78dd51ef3`
+- Worker bounded-reader read-back correction: `fe27d859592ddcdcf33b82107fd61a8f594d91ba`
+
+Focused local validation actually run in the container with Node.js v22.16.0:
+- `node --check /tmp/recruitos-private-read-boundary.test.mjs` passed.
+- `node --test /tmp/recruitos-private-read-boundary.test.mjs` passed **5/5**: exact 15 MiB stream accepted; streamed 15 MiB + 1 rejected and cancelled; oversized Content-Length rejected before body consumption; non-stream ArrayBuffer fallback rejected above limit; Node stat boundary accepted/rejected as expected.
+- The harness reproduces the exact committed bounded-reader and size-predicate logic in a temporary test file. It is not execution of the committed `server/privateFileStorage.test.js` or `worker-api/privateFileStorage.test.js`, and does not replace the full RecruitOS test suite.
+- The two new repository test files are committed but have not been run with the repository's actual test command. Full `npm test`, Vite build, and oxlint remain unverified. No GitHub Actions rerun was triggered; the review branch head has no associated CI status.
+
+Fresh read-only Supabase state:
+- Only one RecruitOS Supabase project is returned: `smabksaqfsnycavanyyv`, ACTIVE_HEALTHY, region `ap-south-1`, PostgreSQL 17.12.
+- Applied migration ledger contains 11 entries; Supabase development branch inventory is empty.
+- The two original source files for applied migration versions `20261125063529_recruitos_cashfree_worker_payments` and `20261125063811_recruitos_cashfree_worker_payment_fix` remain unresolved.
+- Supabase Issues reports 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings; all three issue categories returned complete checks.
+- No database writes, migration applications, RLS/grant changes, Storage operations or paid development branches were created.
+
+GitHub state:
+- Canonical `codex/recruitos-clean-consolidation-20261129` remains at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Its README confirms the clean integration branch is not Production; `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` is not present on canonical (404), so this durable handoff remains on the review branch.
+- PR #288 remains Open/Draft, head `f4251d08f052973859932290a54e75359cd9a436`, based directly on canonical. Its combined commit status has no status entries; the only check-run record returned for that head is a skipped Cloudflare Workers Build. No current-head CI pass is claimed.
+- PR #309 remains Open/Draft at `4c3814a8d4ae6c4c5248c8167c6a474e9285175b`; PR #306 and #308 also remain Open/Draft. Open issue #281 remains.
+- The bounded-read branch is a review-only child of PR #288 and is not opened as a new PR, to avoid an unsafe automatic branch Preview deployment while stable Preview and Production still share Supabase.
+
+Cloudflare live state could not be freshly inspected in this run: the connected Browser tool reported that its originating browser context is unavailable, and no RecruitOS-specific Cloudflare API connection was available. The prior PR #309 live audit is historical evidence only; it reported the same Supabase project on stable Preview and Production, with Preview isolation attestations absent. No Worker configuration/deployment, DNS or traffic change was made.
+
+Next: execute the two committed storage adapter test files from a complete checkout; then review document-route integration and existing-password compatibility. Keep write-capable Preview tests blocked until a genuinely separate Preview database and tenant isolation are independently proven. Preserve Render until every cutover gate passes.
