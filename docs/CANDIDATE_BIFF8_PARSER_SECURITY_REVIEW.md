@@ -246,3 +246,10 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
   - [SheetJS CE v0.20.3 changelog](https://git.sheetjs.com/sheetjs/sheetjs/src/tag/v0.20.3/CHANGELOG.md)
   - [SheetJS CFB parser source](https://git.sheetjs.com/sheetjs/sheetjs/src/branch/master/xlsx.mjs)
   - [js-cfb issue #15: infinite loop in get_sector_list](https://github.com/SheetJS/js-cfb/issues/15)
+
+
+### Exact-release source-review limitation
+
+- The official SheetJS CDN metadata and license documentation were verified, and the public CFB source path was reviewed. The official Git source UI required sign-in and the exact `xlsx-0.20.3.tgz` artifact was not downloaded or inspected byte-for-byte in this runtime.
+- Therefore, the `get_sector_list` concern is a conservative upstream source-path risk signal, corroborated by the related `js-cfb` infinite-loop issue, not a claim that the exact 0.20.3 CDN artifact has been proven vulnerable.
+- Direct integration remains NO-GO until the exact release artifact is acquired, hash-pinned, source-reviewed and tested against malformed CFB/DIFAT cycles and resource limits. No SheetJS dependency or package-lock change was made.
