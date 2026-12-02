@@ -768,6 +768,13 @@ test('shared Preview write-isolation status rejects missing, malformed or collid
   const malformed = previewWriteIsolationStatus({ ...common, RECRUITOS_TENANT_ID: 'not-a-tenant-uuid' });
   assert.ok(malformed.codes.includes('PREVIEW_PRODUCTION_TENANT_REFERENCE_INVALID'));
 
+  const malformedPreview = previewWriteIsolationStatus({
+    ...common,
+    RECRUITOS_TENANT_ID: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    RECRUITOS_PREVIEW_TENANT_ID: 'not-a-preview-tenant-uuid',
+  });
+  assert.ok(malformedPreview.codes.includes('PREVIEW_TENANT_ID_INVALID'));
+
   const collision = previewWriteIsolationStatus({
     ...common,
     RECRUITOS_TENANT_ID: common.RECRUITOS_PREVIEW_TENANT_ID,
