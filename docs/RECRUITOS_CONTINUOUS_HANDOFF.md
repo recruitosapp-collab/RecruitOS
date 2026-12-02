@@ -863,3 +863,11 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - CRM inactive-status preservation is tracked in Draft PR #310, head `4633308cce36c3779c2094a149ebe9de3cdb34c2`; its isolated helper test passed 1/1.
 - Candidate Intake remains P0: PR #282 remains Draft. The latest Workbook/Book alias guard is committed, but its new malformed CFB regression has not been executed. Latest full parser CI evidence remains run #877 (966/968 with the duplicate migration prefix and billing entitlement failures).
 - Preview database/tenant isolation remains unproven; no write-capable E2E, shared Supabase write, deployment, secret/paid-resource change, merge or branch deletion.
+
+
+### CRM and Requirements CI verification update (2026-12-02)
+
+- PR #310 GitHub Actions run #879: the new Client CRM inactive-status test passed as test #341; full `npm test` was **880/882**. Only failures: duplicate migration prefix `20261130100000` and `billingReadRoutes.test.js` expected 3 entitlements/received 0. Build/lint skipped after test failure. Run: https://github.com/recruitosapp-collab/RecruitOS/actions/runs/46885441759.
+- PR #311 GitHub Actions run #880: all five new requirement TAT deadline tests passed as tests #670–#674; full `npm test` was **884/886**. The same two failures remained; build/lint skipped. Run: https://github.com/recruitosapp-collab/RecruitOS/actions/runs/46885755317.
+- Both PRs remain Draft and mergeable. Their PR comments record these exact CI outcomes. No CI rerun was requested.
+- The Candidate Intake Workbook/Book alias regression on PR #282 remains unexecuted. Its latest branch changes are documented; the last successful parser-specific CI evidence predates this alias regression. Do not treat PR #310/#311 full-suite runs as Candidate parser verification because those branches are based on the consolidation base, not PR #282.
