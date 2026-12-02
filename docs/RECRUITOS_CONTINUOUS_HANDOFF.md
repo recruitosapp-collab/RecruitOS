@@ -1189,3 +1189,16 @@ Account scope: RecruitOS Cloudflare account only. The audit returned deployment 
 - Provision a genuinely separate Preview Supabase project and independently verify tenant isolation before setting the two attestations or any identity manifest; do not set attestations merely to satisfy the guard.
 - Keep PR #309 Draft and stacked on #306. Do not deploy or change Worker settings. Keep Billing/Cashfree/AI-credit database-writing routes disabled until disposable PostgreSQL replay, tenant/idempotency checks and Preview isolation acceptance pass.
 - No Production/shared-Preview database write, Worker setting/deployment, DNS, secret, payment/refund request or paid resource was used.
+
+
+## 2026-12-02 — Cashfree webhook raw-body/digest fail-closed follow-up
+
+A separate reviewable follow-up [PR #312](https://github.com/recruitosapp-collab/RecruitOS/pull/312) was created from PR #306's current head to harden the existing Cashfree refund webhook path without changing its SQL reconciliation or tenant resolution.
+
+- The route now requires sandbox signature-verification and SHA-256 functions, catches verifier exceptions as HTTP 503, keeps ordinary invalid signatures at HTTP 401, and verifies the exact raw body before parsing/reconciliation.
+- SHA-256 output is validated as 64 lowercase hexadecimal characters. Exceptions or malformed digests fail closed before both refund and payment reconciliation.
+- Four regression tests were added for raw-body ordering/preservation, verifier exception, malformed/throwing digest, and duplicate replay response.
+- PR #312 base is PR #306 head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`; current head is `5459684e5c50b535e9e66593158d02990a2215f3`. It is Open/Draft/Mergeable.
+- Code commit: `eb81a0cf1db2799fce3477038b72ae8d72aacafb`; test commit: `fa0b80391150083d0030b33320221dbb56142d52`; handoff commit on #312 branch: `5459684e5c50b535e9e66593158d02990a2215f3`.
+- Exact fetched route and test sources passed an isolated V8 syntax parse after stripping ESM import/export declarations; six source-contract assertions passed. The actual Node test runner, full suite, Vite build, oxlint and PostgreSQL replay were not run.
+- No Cashfree provider request, payment/refund, database mutation, Worker deployment, secret, DNS or paid resource was used. Actual database replay/idempotency remains pending.
