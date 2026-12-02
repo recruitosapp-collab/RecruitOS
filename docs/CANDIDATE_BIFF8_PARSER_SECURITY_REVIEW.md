@@ -215,3 +215,11 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - Password-protected legacy workbooks remain unsupported. Users must remove workbook protection or export a non-encrypted `.xlsx`/CSV copy before import.
 - Added a synthetic CFB/BIFF8 workbook-globals fixture containing a FILEPASS record and a regression asserting rejection on the candidate row-decoding path.
 - Exact parser/test commit is recorded in `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`. The new Node test is authored but not executed in this runtime.
+
+
+## Workbook stream alias validation (2026-12-02)
+
+- The CFB directory scan now counts the BIFF8 stream aliases `Workbook` and `Book` before the empty-stream fast path. A second alias is rejected even if it declares zero bytes; a zero-length workbook stream is rejected explicitly.
+- This closes an ambiguity where an empty duplicate alias could previously be skipped before the parser counted workbook streams, allowing a separate non-empty alias to be selected.
+- Added a synthetic malformed directory-tree regression with an empty `Book` sibling beside the valid `Workbook` stream, plus a zero-length-only Workbook case.
+- The change is fail-closed and does not alter candidate preview, mapping, confirmation or persistence behavior. The repository Node test has been authored but was not executed in this runtime.
