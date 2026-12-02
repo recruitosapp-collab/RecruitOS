@@ -711,3 +711,24 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **10/10 passed** in an isolated Node.js 22.16.0 harness.
 - The tenth test checks the canonical owner guard for all three interactive refund RPCs, tenant-scoped invoice/payment/refund lookups and both tenant-equality joins in the signed refund webhook reconciliation function.
 - The previous GitHub CI runs #865/#1464 executed the preceding nine-test version and confirmed those nine tests passed; the new tenth tenant-scope test has not yet been run in GitHub Actions. The current PR head has no verified full-suite result.
+
+
+## 2026-12-02 — Reconcile refund projection fixes into PR #306
+
+PR #306's current-head GitHub Actions runs 46759692430 (RecruitOS CI) and 46759692597 (Quality checks) completed with 950 passed / 36 failed / 986 total. The only Billing-specific failure was the invoice refund projection test: the UI projection rejected the already-supported refund_tax_reviewed event, and the invoice detail route incorrectly required the separate listInvoices capability. The other 35 failing tests are outside AI Billing (Data Migration, Worker/Platform Foundation, owner bootstrap, Team persistence, workspace import/export, receiver-inbox and fallback routing). Build and lint were skipped after the test step failed.
+
+Selectively reconciled the exact four implementation/test files from sibling PR #307 into this PR #306 branch (same PR #305 parent; no unrelated files copied):
+- src/billingRefundUi.js and server/billingRefundUi.test.js: accept refund_tax_reviewed, validate event-source provenance, and mark orphan tax-review or Owner-sourced terminal events as non-actionable conflicts.
+- worker-api/billingReadRoutes.js and worker-api/cashfreeRefundProjection.test.js: separate invoice-list capability from invoice-detail capability; detail needs getInvoice, listInvoicePayments and listInvoiceRefundEvents, not listInvoices.
+
+The exact same four-file change is present in PR #307, whose GitHub Actions runs 46657273516 and 46657273496 completed with 939 passed / 35 failed / 974 total; the invoice-detail regression was no longer in the failure list. This is existing CI evidence for the copied source snapshot, not a new CI run on the updated PR #306 head. A [skip ci] reconciliation commit was used to conserve Actions quota. Do not claim current-head full-suite success; run the focused Billing tests and full suite after the stack is ready for a deliberate verification run.
+
+PR #307 remains open as a source/reference sibling; its code fixes are now included in PR #306. Do not merge both branches independently or duplicate these changes again.
+
+## 2026-12-02 — Live Worker and Preview configuration recheck (read-only)
+
+Read-only Cloudflare account inspection identified the Production Worker recruitos and stable Preview Worker recruitos-platform-preview. Latest observed deployments: Production 2026-11-25T08:04:02Z; Preview 2026-11-30T09:17:59Z. No deployment or setting change was made.
+
+The current Worker settings expose Production SUPABASE_URL and Preview RECRUITOS_PREVIEW_SUPABASE_URL; their values compare equal. The Preview tenant binding is distinct from Production, but the legacy Preview RECRUITOS_TENANT_ID matches Production and RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true. Therefore this is not a genuinely isolated Preview database. Preview Auth, Workspace and Health route flags are true; Billing Read, Cashfree, Gemini, AI generation, Local AI compatibility, Platform Admin and Backup Read flags are false. Production has no Cashfree/Gemini route credentials in its current Worker binding inventory. Keep all DB-writing billing/AI routes disabled and do not run write-capable Preview E2E.
+
+PR #308 remains open, Draft and mergeable; the manual verifier workflow is absent from main, so GitHub workflow dispatch is still blocked until PR #308 is reviewed/merged. This automation did not merge it. The local runtime has Node.js 22.16.0 but no Docker Engine, psql or Supabase CLI, so no PostgreSQL replay/rollback is claimed.

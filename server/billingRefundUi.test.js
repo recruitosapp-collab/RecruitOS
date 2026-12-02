@@ -97,3 +97,39 @@ test('duplicate or contradictory terminal events are marked as conflicts', () =>
   assert.equal(duplicate.status, 'conflict');
   assert.equal(contradictory.status, 'conflict');
 });
+
+test('a successful refund remains valid when its Owner tax-review event is present', () => {
+  const [workflow] = buildRefundWorkflows([
+    event('refund_requested', { actorId: ownerA, reason: 'Duplicate payment' }),
+    event('refund_approved', { actorId: ownerB }),
+    event('refund_submitted', { actorId: ownerB }),
+    event('refund_succeeded', { eventSource: 'cashfree_webhook' }),
+    event('refund_tax_reviewed', { eventSource: 'workspace_owner' }),
+  ]);
+  assert.equal(workflow.status, 'succeeded');
+  assert.equal(workflow.canRetry, false);
+});
+
+test('tax review without a successful provider refund is a conflict', () => {
+  const [workflow] = buildRefundWorkflows([
+    event('refund_requested', { actorId: ownerA, reason: 'Duplicate payment' }),
+    event('refund_approved', { actorId: ownerB }),
+    event('refund_submitted', { actorId: ownerB }),
+    event('refund_tax_reviewed', { eventSource: 'workspace_owner' }),
+  ]);
+  assert.equal(workflow.status, 'conflict');
+  assert.equal(workflow.canApprove, false);
+  assert.equal(workflow.canSubmit, false);
+  assert.equal(workflow.canRetry, false);
+});
+
+test('a terminal refund event with Owner provenance is a conflict', () => {
+  const [workflow] = buildRefundWorkflows([
+    event('refund_requested', { actorId: ownerA, reason: 'Duplicate payment' }),
+    event('refund_approved', { actorId: ownerB }),
+    event('refund_submitted', { actorId: ownerB }),
+    event('refund_succeeded', { eventSource: 'workspace_owner' }),
+  ]);
+  assert.equal(workflow.status, 'conflict');
+  assert.equal(workflow.canRetry, false);
+});

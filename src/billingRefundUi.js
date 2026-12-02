@@ -5,6 +5,7 @@ const REFUND_EVENT_TYPES = new Set([
   'refund_submitted',
   'refund_succeeded',
   'refund_failed',
+  'refund_tax_reviewed',
 ]);
 
 export function parseInrToPaise(value) {
@@ -45,15 +46,24 @@ export function buildRefundWorkflows(events) {
     const submitted = group.byType.get('refund_submitted') || null;
     const succeeded = group.byType.get('refund_succeeded') || null;
     const failed = group.byType.get('refund_failed') || null;
+    const taxReviewed = group.byType.get('refund_tax_reviewed') || null;
     const amounts = new Set(group.events.map((event) => event.amountPaise));
     const hasTerminal = Boolean(succeeded || failed);
+    const sourceConflict = group.events.some((event) => {
+      const expectedSource = event.eventType === 'refund_succeeded' || event.eventType === 'refund_failed'
+        ? 'cashfree_webhook'
+        : 'workspace_owner';
+      return event.eventSource !== expectedSource;
+    });
     const conflict = group.conflict === true
+      || sourceConflict
       || amounts.size !== 1
       || !requested
       || (approved && !requested)
       || (submitted && !approved)
       || (hasTerminal && !submitted)
-      || (succeeded && failed);
+      || (succeeded && failed)
+      || (taxReviewed && !succeeded);
     const status = conflict ? 'conflict'
       : succeeded ? 'succeeded'
         : failed ? 'failed'
