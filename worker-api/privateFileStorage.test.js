@@ -152,3 +152,60 @@ test('rejects one byte above the envelope-aware 15 MiB limit before contacting S
   )
   assert.equal(requests, 0)
 })
+
+test('rejects an oversized streamed Storage object before decryption and cancels the stream', async () => {
+  let decryptCalls = 0
+  let streamCancelled = false
+  const cryptoImpl = {
+    subtle: {
+      digest: (...args) => webcrypto.subtle.digest(...args),
+      importKey: (...args) => webcrypto.subtle.importKey(...args),
+      decrypt: (...args) => {
+        decryptCalls += 1
+        return webcrypto.subtle.decrypt(...args)
+      },
+    },
+  }
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(15 * 1024 * 1024 + 1))
+    },
+    cancel() {
+      streamCancelled = true
+    },
+  })
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    cryptoImpl,
+    fetchImpl: async () => new Response(body, { status: 200 }),
+  })
+
+  await assert.rejects(
+    repository.read(config.randomUUID(), 'application/octet-stream'),
+    (error) => error.status === 502,
+  )
+  assert.equal(decryptCalls, 0)
+  assert.equal(streamCancelled, true)
+})
+
+test('rejects an oversized Storage Content-Length before consuming the response body', async () => {
+  let streamCancelled = false
+  const body = new ReadableStream({
+    cancel() {
+      streamCancelled = true
+    },
+  })
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async () => new Response(body, {
+      status: 200,
+      headers: { 'Content-Length': String(15 * 1024 * 1024 + 1) },
+    }),
+  })
+
+  await assert.rejects(
+    repository.read(config.randomUUID(), 'application/octet-stream'),
+    (error) => error.status === 502,
+  )
+  assert.equal(streamCancelled, true)
+})
