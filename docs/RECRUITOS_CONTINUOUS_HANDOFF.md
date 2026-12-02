@@ -832,3 +832,33 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - Executed the exact fetched `worker-api/documentRoutes.js` source in an isolated V8 harness with stubbed auth/store/file adapters. Four malformed POST document cases (empty ID, blank title, unregistered type and object-valued `fileData`) each returned HTTP 400, preserved the existing document list and caused zero metadata writes, private-file writes or removals (**4/4 route-level harness cases passed**). This is not the committed Node route suite; the full Worker route suites remain pending.
 - Exact source blob tested: `e6c028f28a93b10b3ba0a55a45fed49c825e3d69`. Implementation and test commits remain `ff44d46fbc6cb1cb7b4f6a26045d700453d5fe0c` and `3c99c037a7218a1db38c806022a6e9e712b7ff64`.
 - Preview isolation remains a hard blocker: same-repository PR #309 (`codex/preview-shared-db-write-guard-20261202-r1`, head `759624bb6ec3f6a7b3dea6f22f3c62dcdd9e6b91`) is still Draft and stacked on PR #306 (head `81fc6601727686b04b6096a737e7e951008f6cad`). Its 2026-12-02 read-only live audit states the stable Preview Supabase URL still equals Production and both isolation attestations are absent/false; the guard is not deployed. Do not run write-capable Preview E2E or claim tenant isolation until a separate database is proven and the reviewed guard/identity evidence is in place.
+
+
+
+## 2026-12-02 — Align encrypted document payload with the live private Storage bucket limit
+
+Fresh read-only Supabase inspection of `storage.buckets` confirmed the existing `recruitos-private-documents` bucket is private, allows only `application/octet-stream`, and has `file_size_limit = 15728640` bytes (15 MiB). No bucket setting or object was changed.
+
+A source review found that both the Node and Cloudflare Worker RFS1 adapters accepted up to 15 MiB of plaintext, then added a 32-byte envelope (4-byte RFS1 prefix + 12-byte AES-GCM IV + 16-byte authentication tag). A maximum-size accepted plaintext therefore produced a 15 MiB + 32-byte encrypted object that the live Storage bucket must reject.
+
+Source-only fix on `codex/private-document-storage-overhead-guard-20261202-r1`, based on Document Saving PR #288 head `f4251d08f052973859932290a54e75359cd9a436`:
+- Both Node and Worker adapters now cap plaintext at `15 MiB - 32 bytes`, so the complete RFS1 encrypted object never exceeds the live bucket's 15 MiB limit.
+- Both adapters return HTTP 413 before key loading/encryption/network access when the envelope would exceed the bucket limit.
+- Added Node local-storage and Worker mocked-Storage boundary regressions for the exact maximum object size and one-byte-over rejection.
+- RFS1 wire format and Node/Worker compatibility are unchanged; existing stored objects remain readable.
+- No Supabase Storage setting, object, database row, migration, Worker deployment, DNS, secret or Render setting was changed.
+
+Exact commits:
+- Node adapter: `124e896336d24f22d04f462a95d97734b5184d28`
+- Worker adapter: `4d55a4233c458f707751a4c4400fcaae4b22c397`
+- Node boundary tests: `2d66f44f3433b6f31dd1f33fbe08c9f499b76b4a`
+- Worker boundary tests: `a4a5b730b4843c56f36e772d3a6c0dbcf31dfd27`
+
+Focused local validation actually run in Node.js v22.16.0 using an isolated RFS1 envelope harness:
+- `node --check` passed.
+- `node --test` passed **4/4**: 32-byte envelope calculation, Worker WebCrypto exact 15 MiB boundary, Node AES-256-GCM exact 15 MiB boundary, and one-byte-over rejection before encryption.
+- This is an isolated harness, not the committed `server/privateFileStorage.test.js` or `worker-api/privateFileStorage.test.js` suites. Full repository tests, build and lint remain unverified.
+
+Fresh Supabase read-only catalog checks also confirmed the eight existing public tables still have RLS enabled, FORCE RLS disabled and zero policies; the current table-grant inventory shows `service_role` grants only for those tables, with no `anon` or `authenticated` table grants. This is the current service-role-only Worker access model, not a claim that application-level tenant isolation has been independently proven.
+
+PR #288 remains Open/Draft and this branch is a review-only child of its current head. Do not merge or deploy it independently. Stable Preview and Production still share Supabase; no write-capable E2E was performed. Cloudflare live state could not be freshly inspected in this run because the connected browser context was unavailable; the last saved Cloudflare evidence in the PR #309 handoff remains historical, not a fresh deployment verification.
