@@ -975,3 +975,38 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - Stable Preview still shares Production Supabase and has auth/workspace routes enabled in live Cloudflare settings. The new source config remains health-only and is not deployed.
 - Keep database-dependent Preview routes disabled in future approved deployments until genuine database isolation and tenant isolation are proven.
 - Preserve Production fallback, preserved Workers and Render rollback.
+
+
+## Explicit Production deployment identity gate — 2026-12-02 08:56 IST
+
+### Verified starting state
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` was compared to itself; its verified HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- The existing Foundation review branch `codex/platform-foundation-storage-security-postflight-20261201` compares as 101 commits ahead and 0 behind canonical. The new isolated review branch is `codex/platform-foundation-production-env-marker-20261202`, created from that exact review branch; no existing branch was moved.
+- The handoff file is present on the Foundation review branch but absent from canonical (canonical fetch returned 404). This entry remains on the review branch; no canonical file was created.
+- Open PR inventory was refreshed (first 100 updated results); #288 document persistence, #308 manual disposable PostgreSQL workflow, #306 refund terminal provenance and #282 Candidate Intake remain open. Issue #281 remains the only open issue returned by the repository issue search.
+
+### Source-only implementation
+- `wrangler.jsonc` now declares the explicit Production marker `RECRUITOS_DEPLOYMENT_ENVIRONMENT=production`.
+- `evaluateProductionCutoverConfig` now adds `production_deployment_environment_not_production` unless the actual Worker audit observes exactly the plain-text value `production`.
+- Production audit fixtures now include the explicit marker. Added regression coverage for missing, empty, Preview, staging, shorthand `prod`, and whitespace/case-variant values; all are rejected by the strict Production gate.
+- Added a source-contract test that parses `wrangler.jsonc` and requires the exact Production marker.
+- Updated the Cloudflare configuration matrix. This is a source/review-branch change only; no Worker deployment or live binding update occurred.
+
+### Fresh Supabase state — read-only
+- Project inventory returned only RecruitOS: `smabksaqfsnycavanyyv`, `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL 17.12.
+- The live migration ledger still contains 11 entries, including unresolved historical Cashfree entries `20261125063529` and `20261125063811`; the other nine entries match the prior recorded list.
+- Supabase development branches: 0.
+- Security, performance and health issue checks completed. Findings: 8 INFO RLS-enabled tables without policies and 3 INFO unused indexes. No warning/critical findings were returned.
+- No SQL writes, migrations, grants, RLS or Storage changes were performed.
+
+### Cloudflare evidence boundary
+- The connected browser tool reported that access requires the originating browser context; no Cloudflare account API connector is available in this execution. Therefore no fresh live Worker bindings/deployments were verified in this run.
+- The last saved read-only Cloudflare evidence in this handoff is from 2026-12-02 06:01 IST: Production fallback-disable flag was false, Production and stable Preview shared the same Supabase project, stable Preview had Auth/Workspace routes enabled and no explicit Preview deployment marker, and both preserved cutover/staging Workers were public with synthetic upstreams and plain-text secret-named bindings.
+- Treat those Cloudflare observations as historical until a fresh read-only account inspection is available. No Worker, DNS, traffic, secret or Render operation was performed.
+
+### Validation and limitations
+- The new Production marker gate, Wrangler source marker and regression tests are committed on the isolated review branch. No live deployment was performed.
+- Full repository tests, lint, Vite build and the complete committed Cloudflare audit test file were not run in this environment. No GitHub Actions workflow was dispatched or rerun.
+- No write-capable Preview E2E, PostgreSQL replay/rollback, or historical Cashfree migration reconstruction was attempted.
+- Keep the stable Preview and Production shared-database boundary; keep Render fallback and all existing Workers untouched until the full release and rollback gates pass.
+- New spend: **$0**.
