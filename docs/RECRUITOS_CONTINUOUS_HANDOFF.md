@@ -1063,3 +1063,31 @@ The branch Preview deployed at commit 622c predates this read-route hardening. I
 
 
 Focused local validation after the all-Preview-API read guard: Node.js v22.16.0 isolated predicate harness passed `node --check` and `node --test` **11/11**. Cases cover Preview auth/workspace/document GETs, workspace PUT, health POST, safe health GET/HEAD/OPTIONS, API OPTIONS preflight, Production exemption and static-asset exemption. This does not execute the committed Worker integration suite. The all-Preview-API guard is source-only and was not deployed.
+
+
+## 2026-12-02 — Automation run 11: exact Preview classification test and live Worker audit
+
+Reconciled the actual GitHub state before continuing:
+- PR #306 is Open/Draft/Mergeable, head `81fc6601727686b04b6096a737e7e951008f6cad`, based on PR #305.
+- PR #309 is Open/Draft/Mergeable, head `759624bb6ec3f6a7b3dea6f22f3c62dcdd9e6b91`, based on that PR #306 head. Keep the stack relationship; do not merge #309 independently.
+- PR #308 remains Open/Draft/Mergeable, head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`, base `main`. The verifier workflow blob is identical on #306 and #308 branches (blob `dbebf5b0251204d9a72164931d377c32c7b977a8`) and absent from `main`; manual dispatch remains unavailable until #308 is reviewed/merged.
+- Current-head workflow-run lists and combined status checks for #306 and #309 were empty at inspection time.
+
+Focused exact-source test:
+- Re-fetched `worker-api/deploymentEnvironment.js` and `worker-api/deploymentEnvironment.test.js` from PR #309 head `759624bb6ec3f6a7b3dea6f22f3c62dcdd9e6b91`.
+- In an isolated temporary directory using Node.js v22.16.0, `node --check deploymentEnvironment.js` passed and `node --test deploymentEnvironment.test.js` passed **13/13**.
+- Coverage includes exact Production-host recognition, branch Preview hosts even with a Production marker, custom hostnames, unknown markers, normalization and fail-closed classification.
+- This does not execute the committed `worker.test.js` or `worker-api/routeConfig.test.js` suites. Full `npm test`, Vite build, oxlint and PostgreSQL replay remain unverified.
+
+Fresh read-only Cloudflare inspection used the RecruitOS account only. Secret values were not read or returned:
+- Production service `recruitos/production`: latest deployment observed `2026-11-25T08:04:02.587033Z`; deployed bundle length 111,767 characters. The deployed bundle does not contain the Billing Read, Cashfree, AI credit reservation, Cashfree refund webhook, Preview identity-manifest or all-Preview-API isolation-guard symbols checked. `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is explicitly false. The current binding inventory has no Billing/Cashfree/AI-credit route flags.
+- Stable Preview service `recruitos-platform-preview/production`: latest deployment observed `2026-11-30T09:17:59.859869Z`; deployed bundle length 1,493,734 characters. It contains Billing Read, Cashfree and AI credit reservation symbols, but not the Cashfree refund webhook reconciliation, Preview identity manifest or all-Preview-API isolation guard.
+- The dedicated Preview Supabase URL still resolves to the same project origin as Production. The legacy Preview tenant reference still matches Production, while the dedicated Preview tenant ID is valid and distinct. The Preview database and tenant-isolation attestations are false/absent and the identity manifest is absent.
+- Stable Preview flags: Auth=true, Workspace=true, Health=true; Billing Read=false, Cashfree=false, Gemini=false, AI Generation=false, Platform Admin=false and Backup Read=false. Preview legacy fallback is disabled; the Production-tenant-reference requirement is true. Production legacy fallback disable is false.
+- The PR #309 source guard is not deployed. The live Stable Preview still runs the older deployed bundle and must not be used for candidate/workspace/document/billing data or write-capable E2E.
+
+The PR #309 source now classifies every hostname other than the exact Production workers.dev hostname as Preview, even if a branch Preview inherits a `production` marker. It binds both isolation attestations to a version-1 identity manifest containing the exact Preview/Production project references and tenant UUIDs. The Worker blocks all Preview tenant-backed API requests, including GETs, until isolation is verified; only database-free edge health and safe health methods remain outside the gate. The manifest is a stale-configuration consistency check, not cryptographic proof or a substitute for independent isolation evidence.
+
+A historical branch Preview deployment record for commit `622c067287cc4104971f02c45184cbc787363247` reported Deployed but its Preview URL was unavailable; that deployment predates the all-API read guard and is not accepted as a safe test target. No current branch Preview data testing was performed.
+
+No Worker settings/deployments, Production or Preview database, DNS, secrets, Cashfree provider, payment, refund or paid resource was changed. Keep #309 Draft. Provision a separate Preview Supabase project and independently verify tenant isolation before setting any attestation or enabling tenant-backed Preview routes.
