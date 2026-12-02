@@ -846,7 +846,7 @@ These workflow results apply to the exact code heads above. The subsequent hando
 
 ### CRM client status edit regression — PR #310 (2026-12-02)
 
-- Source review found that the Client CRM status filter included `Inactive`, but the edit form offered only Lead, Active and Paused. Editing a persisted Inactive client could therefore leave the controlled select without a matching option and silently change its status on save.
+- Source review found that the Client CRM status filter included `Inactive`, but the edit form offered only Lead, Active and Paused. The controlled edit select therefore had no option matching a persisted Inactive record, so the current status could not be represented accurately and could mislead users while editing.
 - PR #310 adds `src/clientStatusOptions.js` with the shared persisted form statuses (Lead, Active, Paused, Inactive) and renders the shared options in `src/ClientsCRM.jsx`.
 - Added `worker-api/clientStatusOptions.test.js`. Focused isolated Node v22.16.0 execution of the exact helper/test source: **1/1 passed**. A GitHub source-contract inspection confirmed the component imports and renders the shared list. Full repository tests/build/lint were not run.
 - Reviewable Draft PR: https://github.com/recruitosapp-collab/RecruitOS/pull/310. Branch `codex/client-inactive-status-edit-20261202`, head `4633308cce36c3779c2094a149ebe9de3cdb34c2`. No schema, migration, tenant, ownership or persistence behavior changed.
