@@ -120,7 +120,7 @@ test('Preview isolation guard precedes tenant-backed handlers and fallback remai
   const settingsDispatch = source.lastIndexOf('handleSettingsRoute(request, { sessions, stores })');
   const fallbackGuard = source.indexOf('const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env)');
   const originValidation = source.indexOf('if (isApiPath && configuredApiOrigin && !validApiOrigin(configuredApiOrigin, allowedApiHost))');
-  const upstreamFetch = source.indexOf('const upstreamResponse = await fetch(upstreamRequest)');
+  const upstreamFetch = source.indexOf('const upstreamResponse = await fetch(forwardedRequest)');
   assert.ok(previewIsolationGuard >= 0 && settingsDispatch > previewIsolationGuard);
   assert.ok(fallbackGuard > settingsDispatch);
   assert.ok(originValidation > fallbackGuard);
