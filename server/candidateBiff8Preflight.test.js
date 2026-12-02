@@ -140,6 +140,7 @@ import {
 } from './fixtures/candidate-intake-biff8-fixtures.js'
 
 test('preflights the LibreOffice BIFF8 fixture including short CFB directory stream names', () => {
+  assert.equal(validBiff8Workbook.readUInt16LE(24), 0x003b)
   const result = preflightBiff8Workbook(validBiff8Workbook)
   assert.equal(result.format, 'BIFF8')
   assert.equal(result.sheetCount, 1)
