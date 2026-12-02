@@ -105,6 +105,17 @@ test('rejects unsupported CFB minor versions before reading allocation tables', 
   malformed.writeUInt16LE(0x003d, 24)
   assert.throws(() => preflightBiff8Workbook(malformed), /CFB minor version is unsupported/)
 })
+
+test('rejects non-contiguous CFB header DIFAT entries', () => {
+  const malformed = Buffer.from(valid)
+  const firstFatSector = malformed.readUInt32LE(76)
+  malformed.writeUInt32LE(FREE, 76)
+  malformed.writeUInt32LE(firstFatSector, 80)
+  assert.throws(
+    () => preflightBiff8Workbook(malformed),
+    /CFB header DIFAT contains a FAT sector after an unused slot/,
+  )
+})
 test('rejects a multi-node directory cycle without recursive traversal', () => {
   const malformed = Buffer.from(valid)
   const dir = malformed.subarray(1024, 1536)
