@@ -183,6 +183,26 @@ function buildSstWorkbook(chunks, stringIndex = 0, worksheetRecords = []) {
   return Buffer.concat([globals, sheet])
 }
 
+function buildEncryptedWorkbook() {
+  const globalBof = bof(0x0005)
+  const filePass = record(0x002f, Buffer.alloc(4))
+  const boundsPayload = Buffer.alloc(9)
+  const globalEof = record(0x000a, Buffer.alloc(0))
+  const sheetOffset = globalBof.length + filePass.length + 13 + globalEof.length
+  boundsPayload.writeUInt32LE(sheetOffset, 0)
+  boundsPayload[4] = 0; boundsPayload[5] = 0; boundsPayload[6] = 1; boundsPayload[7] = 0; boundsPayload[8] = 0x53
+  const globals = Buffer.concat([globalBof, filePass, record(0x0085, boundsPayload), globalEof])
+  const sheet = Buffer.concat([bof(0x0010), record(0x000a, Buffer.alloc(0))])
+  return buildCfbWithWorkbook(Buffer.concat([globals, sheet]))
+}
+
+test('rejects password-encrypted BIFF8 workbooks before candidate row decoding', () => {
+  assert.throws(
+    () => preflightBiff8Workbook(buildEncryptedWorkbook(), { includeRows: true }),
+    /encrypted BIFF8 workbooks are not supported/,
+  )
+})
+
 test('validates SST strings and their LABELSST references', () => {
   const workbook = buildCfbWithWorkbook(buildSstWorkbook([makeSstPayload()]))
   const result = preflightBiff8Workbook(workbook)

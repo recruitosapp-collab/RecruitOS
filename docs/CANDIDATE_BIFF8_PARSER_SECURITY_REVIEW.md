@@ -207,3 +207,11 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - BOUNDSHEET names are limited to the BIFF8 1–31 character range, the sheet type must be a worksheet, and only the defined high-byte encoding flag is accepted; reserved flag bits reject.
 - Regression coverage mutates the synthetic valid CFB/BIFF8 workbook to exercise an oversized BOF, hidden and very-hidden worksheet states, reserved BOUNDSHEET flags and an overlong worksheet name.
 - These checks are authored on the PR #282 branch. The Node test runner has not been executed in this environment; do not treat source assertions or committed tests as a passing runtime result.
+
+
+## Password-encrypted workbook rejection (2026-12-02)
+
+- BIFF8 `FILEPASS` record ID `0x002f` is now rejected explicitly before any worksheet cell decoding. The parser does not attempt to interpret encrypted workbook bytes as candidate values.
+- Password-protected legacy workbooks remain unsupported. Users must remove workbook protection or export a non-encrypted `.xlsx`/CSV copy before import.
+- Added a synthetic CFB/BIFF8 workbook-globals fixture containing a FILEPASS record and a regression asserting rejection on the candidate row-decoding path.
+- Exact parser/test commit is recorded in `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`. The new Node test is authored but not executed in this runtime.

@@ -694,3 +694,22 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Run full `npm test`; resolve failures only with verified schema/contract evidence. Then run Vite build and oxlint.
 3. Verify explicit confirmation, private-CV linking/retry, duplicate detection, active recruiter/vendor ownership and batch-failure behavior on the exact head. Do not claim tenant isolation while Preview and Production share Supabase.
 4. Keep PR #282 Draft until all parser, integration, test, build, lint, privacy, tenant and isolated Preview database gates pass. Then run PR #288 Document Saving route/route-config tests.
+
+
+## Automation run 15 — explicit rejection of password-encrypted BIFF8 workbooks (2026-12-02 09:24 IST)
+
+- Re-inspected repository metadata, Issue #281, PRs #282/#285/#288/#297/#298, the exact Candidate Intake branch ref and the durable handoff. Repository: `recruitosapp-collab/RecruitOS` (private; default branch `main`). Issue #281 remains open. PR #282 is open/Draft/mergeable at the start of this run, head `45753bd52638877e32f414a1c1e91703a2ea7d43`, base `codex/recruitos-clean-consolidation-20261129`. PR #288, #285, #297 and #298 remain open/Draft. No branch was deleted and no PR was merged.
+- Re-read the current BIFF8 parser, import adapter, fixtures, candidate review tests and parser security review. The bounded in-repository CFB/BIFF8 parser remains the selected implementation; direct TabularJS 2.2.0 integration remains NO-GO from the exact-source security audit. No parser dependency was added.
+- Source review found BIFF8 `FILEPASS` (record ID `0x002f`) was not explicitly rejected. Although encrypted bytes would usually fail later framing/row checks, relying on incidental parse failure is not a safe contract. Added an explicit fail-closed guard before any encrypted workbook content can be interpreted as candidate cells.
+- Added a synthetic CFB/BIFF8 workbook-globals fixture with a FILEPASS record and a regression asserting password-encrypted BIFF8 is rejected on the `includeRows: true` candidate path. Password-protected `.xls` remains unsupported; user must remove password protection or export a non-encrypted `.xlsx`/CSV copy.
+- Exact code/test change is committed in the parser hardening batch. The test is authored but **not executed**. Container checkout attempt `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git refs/heads/codex/candidate-intake-cv-bulk-281` failed with `Could not resolve host: github.com`; no local dependency tree is available. No Node test, full `npm test`, Vite build or oxlint pass is claimed.
+- No GitHub Actions rerun was triggered. No shared Supabase writes, migration, write-capable E2E, Preview/Production deployment, secrets, paid resources, Render/Production changes, blind merge or branch deletion.
+- PR #282 remains **Draft**. Issue #281 remains open. Preview and Production still share Supabase and no isolated Preview DB is proven; tenant-isolation E2E remains blocked.
+
+## Next highest-priority actions
+
+1. Run the four Candidate Intake suites on the exact latest branch head: `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js`. Include the positive LibreOffice fixture, malformed CFB/BIFF fixtures, CFB allocation overlap, multi-sheet early rejection, BIFF metadata and FILEPASS rejection.
+2. Verify explicit confirmation, private-CV linking/retry, duplicate detection, active recruiter/vendor ownership and batch-failure reporting on the exact head.
+3. Run full `npm test`; resolve any failure only with schema/contract evidence. Then run Vite build and oxlint.
+4. Prove an isolated Preview database and tenant/privacy acceptance before any write-capable Preview E2E. Keep PR #282 Draft until all parser, integration, full regression/build/lint and privacy/tenant gates pass.
+5. Then execute PR #288 document route/route-config tests on its exact head; continue with Collections, interview linking, reporting and the remaining Core Module lifecycle.

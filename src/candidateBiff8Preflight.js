@@ -376,6 +376,8 @@ function parseBiff8Stream(stream, options = {}) {
     let recordSubstreamType = activeSubstreamType
     let recordWorksheetIndex = activeWorksheetIndex
     if (length > MAX_BIFF_RECORD_BYTES || end > stream.length) fail('BIFF record length exceeds the available Workbook stream')
+    // BIFF FILEPASS means following workbook content is encrypted; never interpret ciphertext as candidate cells.
+    if (id === 0x002f) fail('encrypted BIFF8 workbooks are not supported')
     if (records.length === 0 && id !== 0x0809) fail('Workbook stream must begin with a BIFF8 BOF record')
     if (id === 0x0809) {
       if (openSubstream || length !== 16 || u16(view, offset + 4) !== 0x0600) fail('BIFF8 BOF record is malformed or nested')
