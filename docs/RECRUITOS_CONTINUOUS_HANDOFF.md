@@ -819,3 +819,17 @@ Verification boundary:
 - The repository Node test runner, Vite build, oxlint and PostgreSQL replay were not available/executed in this run. The four tests are authored but not claimed as passing.
 - No Cashfree request, payment or refund was sent. No database migration, Worker deployment, Production/shared-Preview write, secret, DNS or paid resource was changed.
 - The existing SQL payload-hash idempotency and tenant resolution remain unchanged; actual duplicate-row behavior still requires disposable PostgreSQL validation.
+
+
+## 2026-12-03 — Payment and AI top-up webhook digest regression
+
+A focused review of PR #312 found that the new digest guard was shared by both refund and payment webhook paths, but the added malformed/throwing digest regression exercised only the refund path. Added a parameterized route test covering both subscription payment reconciliation and AI credit top-up reconciliation.
+
+- For both order kinds, a throwing SHA-256 provider and an uppercase/malformed 64-character digest must return HTTP 503.
+- The tenant-scoped order lookup is allowed as a read, but the corresponding payment-application RPC adapter must not be invoked.
+- The subscription fixture includes an internally consistent 18% GST snapshot; the AI top-up fixture uses its own amount and currency projection.
+- No provider request, payment, refund, database write, migration, Worker deployment, secret, DNS or paid resource was used.
+- The new regression is authored but has not been executed: this runtime has no mounted repository checkout and outbound GitHub DNS is unavailable. No Node test pass is claimed for this new case.
+
+Exact commits:
+- Payment/top-up regression: `57fd3f800a11c480aadadb862400b89044896491`.
