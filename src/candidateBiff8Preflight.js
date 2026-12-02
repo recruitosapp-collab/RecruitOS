@@ -460,9 +460,14 @@ export function preflightBiff8Workbook(input, options = {}) {
 
   const fatSectorIds = []
   const headerDifat = new Set()
+  let headerDifatEnded = false
   for (let i = 0; i < 109; i += 1) {
     const id = u32(header, 76 + i * 4)
-    if (id === FREE) continue
+    if (id === FREE) {
+      headerDifatEnded = true
+      continue
+    }
+    if (headerDifatEnded) fail('CFB header DIFAT contains a FAT sector after an unused slot')
     if (!isSectorId(id, physicalCount) || headerDifat.has(id)) fail('CFB header DIFAT contains an invalid or duplicate FAT sector')
     headerDifat.add(id)
     fatSectorIds.push(id)
@@ -481,9 +486,14 @@ export function preflightBiff8Workbook(input, options = {}) {
     difatSectorIds.push(difatCurrent)
     const sector = viewOf(readSector(bytes, sectorSize, difatCurrent))
     const difatEntriesPerSector = sectorSize / 4
+    let difatEntriesEnded = false
     for (let j = 0; j < difatEntriesPerSector - 1; j += 1) {
       const id = u32(sector, j * 4)
-      if (id === FREE) continue
+      if (id === FREE) {
+        difatEntriesEnded = true
+        continue
+      }
+      if (difatEntriesEnded) fail('CFB DIFAT sector contains a FAT sector after an unused slot')
       if (!isSectorId(id, physicalCount)) fail('CFB DIFAT references an invalid FAT sector')
       fatSectorIds.push(id)
     }
