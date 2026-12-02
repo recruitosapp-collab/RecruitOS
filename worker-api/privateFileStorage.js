@@ -1,5 +1,8 @@
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const FILE_PREFIX = new Uint8Array([0x52, 0x46, 0x53, 0x31]);
+const MAX_STORAGE_OBJECT_BYTES = 15 * 1024 * 1024;
+const ENCRYPTED_FILE_OVERHEAD_BYTES = FILE_PREFIX.length + 12 + 16;
+// Supabase Storage applies its 15 MiB limit to the encrypted object, not the plaintext.
+const MAX_FILE_BYTES = MAX_STORAGE_OBJECT_BYTES - ENCRYPTED_FILE_OVERHEAD_BYTES;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function bytesToBase64(bytes) {
@@ -20,7 +23,7 @@ function parseDataUrl(value) {
   const match = /^data:([\w.+-]+\/[\w.+-]+)?;base64,([A-Za-z0-9+/]*={0,2})$/.exec(String(value || ''));
   if (!match) throw new Error('Uploaded file must be a base64 data URL.');
   const data = base64ToBytes(match[2]);
-  if (data.byteLength > MAX_FILE_BYTES) throw Object.assign(new Error('Uploaded file exceeds the 15 MB limit.'), { status: 413 });
+  if (data.byteLength > MAX_FILE_BYTES) throw Object.assign(new Error('Uploaded file exceeds the 15 MiB encrypted private-document storage limit.'), { status: 413 });
   return { mimeType: match[1] || 'application/octet-stream', data };
 }
 
