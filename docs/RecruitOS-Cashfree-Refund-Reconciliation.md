@@ -139,3 +139,23 @@ The API returns no provider order/payment/refund IDs. Refund request and approva
 Migration: `20261201150000_recruitos_cashfree_refund_payment_context.sql`. Tests added: `cashfreeRefundInitiation.test.js`, `cashfreeRefundProvider.test.js`, `cashfreeRefundRepository.test.js`, `cashfreeRefundInitiationMigration.test.js` and `cashfreeRefundRouteConfig.test.js`.
 
 Release gates remain unchanged: run the complete billing migration chain in disposable PostgreSQL, verify cross-tenant uniqueness and concurrent dual-control behavior, execute the focused Node tests/full suite/build/lint, and prove separate Preview Supabase plus tenant isolation before enabling the route. The Worker flag remains default-off. No provider request, SQL application, deployment or write-capable Preview test occurred in this run.
+
+
+## Terminal refund event provenance
+
+The append-only refund ledger now enforces the provider/human boundary at the database table:
+
+- `refund_requested`, `refund_approved`, `refund_submitted` and `refund_tax_reviewed` must be `event_source='workspace_owner'` with a non-null authenticated actor.
+- `refund_succeeded` and `refund_failed` must be `event_source='cashfree_webhook'`, have a null actor, and include the provider refund ID.
+- The generic Owner-authorized `recruitos_apply_billing_refund_event` RPC cannot create terminal outcomes. The signed, tenant-resolving `recruitos_reconcile_cashfree_refund_webhook` RPC remains the only supported terminal path.
+- A database `BEFORE INSERT` trigger enforces this boundary independently of Worker route/UI code. Existing historical rows are not rewritten; run the read-only `supabase/verification/billing_refund_terminal_source_guard_postflight.sql` to report any pre-existing source anomalies and trigger readiness.
+- Migration: `20261201160000_recruitos_billing_refund_terminal_source_guard.sql`. Source-contract tests: `worker-api/billingRefundTerminalSourceGuardMigration.test.js`.
+
+This is source-only until PostgreSQL replay/rollback and the focused Node test run pass in a disposable validation environment. Do not apply it to Production or shared Preview. The Worker Billing/Cashfree flags remain default-off.
+
+
+## Refund projection and invoice-detail regression reconciliation — 2026-12-02
+
+PR #306 now carries the reviewed fixes from sibling PR #307. The UI projection accepts the existing refund_tax_reviewed event, validates Owner versus Cashfree webhook provenance, and treats orphan tax-review or mis-sourced terminal events as conflicts. Invoice-detail reads no longer depend on the separate invoice-list method. Focused tests are included in server/billingRefundUi.test.js and worker-api/cashfreeRefundProjection.test.js.
+
+Existing CI evidence for these exact changes is PR #307 runs 46657273516 and 46657273496 (939 passed / 35 failed; no Billing-specific failures). PR #306's prior head still had one Billing-specific failure in run 46759692430 / 46759692597; the fix has been copied into PR #306 with Actions skipped to conserve quota. A new full-suite run on the reconciled PR #306 head has not been executed.

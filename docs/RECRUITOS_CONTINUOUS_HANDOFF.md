@@ -1,6 +1,6 @@
 # RecruitOS Continuous Handoff — AI Billing & Release
 
-Last reconciled: 2026-12-01.
+Last reconciled: 2026-12-02.
 
 ## Canonical integration base
 
@@ -574,3 +574,226 @@ The next AI Billing batch should reconcile signed Cashfree payment facts to the 
 - Re-executed the exact committed `src/billingRefundUi.js` source in an isolated V8 harness after the fix: **12/12 passed**, covering integer/one-/two-decimal INR conversion, zero/exponent/grouped/over-precision rejection, request/approval/submission/retry states, signed terminal outcome and inconsistent-amount conflict.
 - This is actual execution of the pure helper source, not the repository Node test runner, React render tests, full suite, Vite build, oxlint or PostgreSQL.
 - PR #305 remains Draft. Its latest helper fix is source-only and does not change route flags or perform provider/database operations.
+
+
+## 2026-12-01 — Enforce webhook-only terminal refund provenance (PR #306)
+
+- Branch: `codex/cashfree-refund-terminal-source-guard-20261201-r1`, based on PR #305 head `9568ec6fe90c2487f48415f901c6009f7d85a81f`.
+- Security review found that the generic Owner-authorized `recruitos_apply_billing_refund_event` RPC still accepted `refund_succeeded` and `refund_failed`. The table's existing actor/source check only paired `workspace_owner` with a non-null actor; it did not restrict terminal event types to the signed provider webhook. A future service-role Worker route could therefore accidentally treat a non-webhook Owner operation as a terminal provider outcome.
+- Added migration `20261201160000_recruitos_billing_refund_terminal_source_guard.sql`. A database `BEFORE INSERT` trigger now requires terminal `refund_succeeded`/`refund_failed` rows to have `event_source='cashfree_webhook'`, `actor_id IS NULL`, and a non-null provider refund ID. All other refund transitions require `event_source='workspace_owner'` and a non-null actor.
+- The existing signed `recruitos_reconcile_cashfree_refund_webhook` RPC already inserts terminal events with a null actor and `cashfree_webhook` source, so it remains the only accepted terminal path. The generic Owner RPC's terminal attempts now fail at the table trigger even though its legacy argument list still contains those event types.
+- Added `worker-api/billingRefundTerminalSourceGuardMigration.test.js` with six source-contract tests and `supabase/verification/billing_refund_terminal_source_guard_postflight.sql`, a read-only query that reports historical provenance anomalies and whether the guard trigger is enabled. Historical rows are not rewritten.
+- Commits: migration `8622a9f2576e82c69702888128dfe18d914933df`; test correction `8a59b3c7bb285ea4d418d95325750b607ea12793`; read-only postflight `49a9c70214003405b10b3bf136b48ba56935357c`. The initial test-file commit was `85214fa71538862ee85d324459aba9cb0e1aff0c` and was superseded by the corrected escaping commit.
+- The test file has not been executed with the repository Node test runner because this execution has no local RecruitOS checkout/dependency tree. Source-level V8 checks and GitHub read-back are the only validation planned for this run; no PostgreSQL replay/rollback is claimed.
+- PR #306 is a Draft child of PR #305. No SQL migration was applied, no Worker route/flag changed, no provider request/refund/payment occurred, and no Production/shared-Preview write, deployment, secret, DNS or paid-resource change was made.
+
+- GitHub Actions did run automatically after PR creation: RecruitOS CI run `46655748011` and Quality checks run `46655748125`. Both executed the repository test step; the six new `billingRefundTerminalSourceGuardMigration.test.js` cases passed in both. Full suite result was **941 passed / 36 failed / 977 total**. The 36 failures are existing Data Migration, Worker/Platform Foundation, Team persistence and receiver-inbox failures; Vite build and oxlint were skipped because the test step failed. No PostgreSQL replay/rollback was run.
+
+- Release gates remain: run the billing/refund migration chain in disposable PostgreSQL, verify that Owner RPC terminal attempts are rejected while signed webhook reconciliation succeeds, inspect the postflight historical counts, run the full Node suite/build/lint, and prove separate Preview Supabase plus tenant isolation before any write-capable Preview test or route enablement.
+
+- The same PR #306 CI runs also reported one inherited Billing refund invoice-detail projection test failure (503 because the detail route unnecessarily required `listInvoices`). That issue is fixed separately in sibling PR #307; the fix is not included in PR #306. The other 35 full-suite failures remain outside this refund-source-guard batch.
+
+
+## 2026-12-01 — Disposable local billing/refund PostgreSQL verification harness (PR #306)
+
+- Added `.github/workflows/billing-postgres-verify.yml` to PR #306. It is **manual-only** (`workflow_dispatch`); it has no `push`, `pull_request` or scheduled trigger, so it does not consume Actions quota on every change.
+- The workflow pins `supabase/setup-cli` to commit `45a513f8c64c0bc8e0e3dfe572b5c95be85f6359` (v3.0.1) and Supabase CLI `3.4.0` (released 2026-11-24). It uses the v3 service names to exclude `studio,functions,analytics,pooler,realtime,mail` while retaining `rest`, `auth` and `storage` for migration dependencies. The checked-in `supabase/config.toml` already uses the v3-compatible `[local_smtp]` section. It refuses a linked `supabase/.temp/project-ref`, clears hosted-project credentials, disables the local seed only in the ephemeral Actions checkout, starts a local Supabase stack, records local migration status, runs read-only postflight SQL, and removes local containers/volumes on exit. It contains no Supabase project ref, access token, database password or remote target.
+- The manual workflow runs these read-only postflights after a fresh local migration replay: `billing_invoice_refund_registry_postflight.sql`, `cashfree_refund_webhook_postflight.sql`, `billing_refund_dual_control_postflight.sql`, `billing_refund_terminal_source_guard_postflight.sql`, and `billing_refund_release_assertions.sql`.
+- Added `supabase/verification/billing_refund_release_assertions.sql`. Its single read-only query fails if the seven billing/refund tables are missing RLS/FORCE RLS, any of six append-only/dual-control/provenance triggers is disabled, any of five trigger/webhook functions has the wrong security mode or an unpinned search path, any of three invoice/payment/refund webhook RPCs is not service-role-only, direct table grants are too broad, or sensitive provider-event tables allow direct service-role reads.
+- Added `worker-api/billingPostgresVerificationWorkflow.test.js` with six source-contract tests. Both GitHub workflows executed the full Node test step on the earlier v2.84.2 draft and all six cases passed in both runs. After updating the workflow to CLI v3.4.0 and v3 service names, no new GitHub Actions run is associated with the current head yet.
+- Additional exact-source V8 checks for the workflow, SQL assertions, v3 service exclusions and test file: **10/10 passed**. `node --check` on the current test file also passed. PyYAML 6.0.3 parsed the current workflow YAML successfully and confirmed `workflow_dispatch` only, pinned CLI 3.4.0 and seven steps. The current test file also passed `node --check`. The committed Billing refund helper/test source was also fetched and run under Node.js `v22.16.0` in an isolated temporary harness: **7/7 tests passed**.
+- GitHub Actions on the pre-v3.4.0 PR #306 head `f568f8eee69caf34d5d5e66eb0db80acf79a2626`: RecruitOS CI run `46689866368` and Quality checks run `46689866409`. Both executed the full test step: **947 passed / 36 failed / 983 total**. All six new workflow-contract tests passed. One inherited Billing invoice-detail projection test still fails because PR #306 does not include sibling PR #307's detail-capability fix; the other 35 failures are in Data Migration, Worker/Platform Foundation, Team persistence and receiver-inbox. Vite build and oxlint were skipped after the test step failed.
+- PR #307 latest runs `46657273516` and `46657273496`: **939 passed / 35 failed / 974 total**; its invoice-detail regression is no longer among the failures. The remaining 35 failures are outside Billing. The current PR #306 code head before this handoff-only update is `69dae043d5f83731c5c465ed14c1678c3fe76cc5` (23 commits, 8 changed files, open/Draft/mergeable); it has no associated PR workflow run. The earlier code heads `0edfe3ab92fbd2a07768585af2d6fdba04cfc857` and `9d6c4970accaf7ff5de2a76f45738a05a43052c8` also had no run. No new manual PostgreSQL workflow run was dispatched.
+- The local runtime has Node.js `v22.16.0`, but no `psql`, Docker Engine or Supabase CLI. Therefore no PostgreSQL migration replay, rollback or database execution is claimed. The manual workflow is prepared but remains unexecuted; it is the next available route to validate the migrations on a disposable local Supabase stack without touching Production or shared Preview.
+- PR #306 head commits added in this batch: workflow `57544c403d652274114378b7ea573ed97fd5ce74`, workflow expression corrections `61325491b939a4e748441ddbdfaa0d2212ebfc48` and `fa1059fcb5a39113f964831ec488b432b6a1a5f7`, SQL assertions `0d536bbc52490692753fc46d82dbbd4275b8bba1` and `81597d3e081f0cc0230e8a87ff3616b0fb281cbd`, and initial Node test `f568f8eee69caf34d5d5e66eb0db80acf79a2626`; CLI v3.4.0/service-name update `59c96b62c044cf83d6b029b236b5f6977b513da7`; test update `bfd612eb7185c8d639cd694580b60fbf39eb9a8f`; final test syntax correction `0edfe3ab92fbd2a07768585af2d6fdba04cfc857`; handoff/CLI v3.4.0 correction `9d6c4970accaf7ff5de2a76f45738a05a43052c8`.
+- Worker configuration read from the PR #306 branch still has Public API, Data Migration, Gemini, Platform Admin, Billing Read and Cashfree route flags set to `false`. No Worker deployment, Preview deployment, SQL application, Cashfree/Gemini request, payment/refund, secret/DNS change, Production/shared-Preview write or paid resource was used.
+- Remaining gates: dispatch the manual workflow only on a review-approved PR branch; inspect postflight aggregate results and correct any migration errors in a disposable database; separately design/execute real PostgreSQL behavior tests for requester/approver separation, generic-Owner terminal rejection, signed-webhook terminal acceptance, idempotent replay and cross-tenant identity ambiguity; then rerun full Node/build/lint after the other workstreams resolve their 35 failures. No rollback/down migration is currently defined, so the workflow proves fresh replay and read-only postflight, not rollback.
+
+
+## Final superseding verification state — 2026-12-01
+
+- The current manual verifier is pinned to Supabase CLI **3.4.0** and excludes only v3 service names `studio,functions,analytics,pooler,realtime,mail`; it retains local `rest`, `auth` and `storage`. The SQL assertion catalog aliases are `table_row`, `namespace_row` and `proc_row`.
+- Current code head before this handoff-only update: `69dae043d5f83731c5c465ed14c1678c3fe76cc5` (23 commits, 8 files). The latest handoff-only commit before this update was `d38e8916633b0a8b1793d6a83c3c2646a7d23b30` (24 commits, 8 files). Neither has a GitHub Actions run; the prior **947 passed / 36 failed / 983 total** result is from the pre-v3.4.0 code head.
+- Final verification of the current fetched sources: **10/10 V8 source-contract checks passed**; PyYAML 6.0.3 parsed the workflow YAML and confirmed manual-only trigger, pinned CLI and seven steps; `node --check` passed for the committed workflow test file; isolated Node.js 22.16.0 run of the fetched Billing refund helper/test file passed **7/7**.
+- The manual PostgreSQL workflow has not been dispatched. No actual PostgreSQL migration replay, rollback, SQL execution or database behavior test is claimed. The current environment has no Docker Engine, `psql` or Supabase CLI.
+- Latest PR #307 CI remains `46657273516` and `46657273496`: **939 passed / 35 failed / 974 total**, with no Billing failure in that run. The remaining 35 are outside Billing. PR #306 still has the inherited invoice-detail test failure because it does not contain PR #307's sibling fix.
+- Additional final code commits after the initial verifier: SQL catalog alias correction `f1ba30f569c0368ae76ba03dc5d93d8efba54270`; v3 local-service exclusions `726215b193ad1e58ae3487636394f484c864621d`; matching Node test update `69dae043d5f83731c5c465ed14c1678c3fe76cc5`. Handoff-only commits `75a20bbc8698e39c36bc6dafdc98497c65d9caff` and `d38e8916633b0a8b1793d6a83c3c2646a7d23b30` record the intermediate verification state.
+- No Production/shared-Preview database access or writes, Worker/Preview deployment, Cashfree/Gemini provider request, payment/refund, secret/DNS change or paid resource was used. Worker route flags in the branch's `wrangler.jsonc` remain false.
+
+## 2026-12-02 — Correct PostgreSQL catalog references in billing release assertions
+
+- Reinspection of the exact PR #306 head found that the read-only billing_refund_release_assertions.sql still contained invalid catalog identifiers despite the earlier handoff saying the aliases had been corrected: pg_catalog.pg_namespace_row, table_row.relnamespace_row and pg_catalog.to_regproc_row.
+- Corrected these to the real PostgreSQL catalog relation/column and resolver names: pg_catalog.pg_namespace, table_row.relnamespace and pg_catalog.to_regprocedure. Existing pg_catalog.to_regclass calls were already correct.
+- Added a regression test to worker-api/billingPostgresVerificationWorkflow.test.js that requires the canonical catalog names and rejects the invalid identifiers.
+- Exact commits: SQL correction 34b70bed3733d971c4b462faad97e71218c538a0; regression test f9990c1c020f2b7e72a9940b2a7b0a82c953d1c9.
+- Validation performed in this run: fetched the exact committed SQL and test source; checked replacement counts and verified no invalid identifiers remain, all expected catalog resolvers are present, and the new regression test is present. This is source-level validation only. No PostgreSQL engine/CLI is available in this execution context, so the SQL was not executed and the manual workflow was not dispatched.
+- PR #306 remains Draft/open; do not merge until a disposable PostgreSQL run succeeds and the read-only postflights are reviewed. No migration was applied. No Production/shared-Preview database access or write, Worker/Preview deployment, provider request/payment/refund, secret/DNS change or paid resource was used.
+- Worker configuration on this branch keeps Public API, Data Migration, Gemini, Platform Admin, Billing Read and Cashfree flags false. No live Cloudflare Worker status was queried in this run; the checked evidence is the repository configuration only.
+
+## 2026-12-02 — Default-branch bootstrap for manual PostgreSQL verification (PR #308)
+
+- GitHub documents that workflow_dispatch is accepted only when the workflow file exists on the repository default branch. The verifier added in PR #306 is branch-only, and the same path is absent from main, so it cannot yet be dispatched to test PR #306 before merge.
+- Created PR #308 from main with the exact same manual-only .github/workflows/billing-postgres-verify.yml (commit c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d). It adds no migration, provider route, secret, or DB write capability; the selected branch is checked out by actions/checkout when the workflow is dispatched.
+- PR #308 is Draft/open and mergeable. It must be reviewed and merged before the Actions UI/API can dispatch the workflow against PR #306. This merge is a user/reviewer action; no PR was merged in this run.
+- After PR #308 is merged, dispatch the workflow against codex/cashfree-refund-terminal-source-guard-20261201-r1 and review migration status plus all five read-only postflight outputs. This proves fresh disposable replay only; no rollback or live Preview isolation is proven.
+
+
+## 2026-12-02 — Expand billing/refund PostgreSQL release assertions
+
+- Re-reviewed the complete canonical billing migration chain from PRs #291–#306, rather than only the newest terminal-source migration. The release assertion had omitted two real refund-account triggers: `billing_refund_accounts_append_only` and `billing_refund_accounts_source_guard`. It also omitted the trigger function `recruitos_validate_billing_refund_account_source()` and the interactive refund RPCs that prepare and append refund state.
+- Expanded `supabase/verification/billing_refund_release_assertions.sql` to require all eight append-only/dual-control/provenance triggers across the seven asserted billing/refund tables, all six trigger/webhook functions with the expected SECURITY DEFINER/INVOKER mode and pinned search path, and six service-role-only invoice/payment/refund RPCs. Added explicit checks for `recruitos_register_billing_refund_account`, `recruitos_apply_billing_refund_event` and `recruitos_prepare_cashfree_refund`.
+- Extended `worker-api/billingPostgresVerificationWorkflow.test.js` to require the two refund-account guards, the source-validation trigger function, the expanded inventory counts and all three interactive refund RPC signatures.
+- This closes a verifier-coverage gap only; no migration or runtime implementation was changed. The SQL assertion remains one read-only query. No database was touched.
+- Exact source files were fetched from branch `codex/cashfree-refund-terminal-source-guard-20261201-r1`. The in-tool source-contract checks confirmed the new trigger/function/RPC inventories and that the prior invalid PostgreSQL catalog identifiers remain absent. The repository Node test runner and PostgreSQL execution have not been run in this environment; do not treat source-contract checks as SQL compilation.
+- GitHub PR #306 is still Open/Draft/Mergeable. Its current head before this batch was `9c787b304a2ef8c33538e813910057924e11a809`; the current-head PR workflow-run lookup returned no runs. PR #308 remains Open/Draft/Mergeable on `main`; it is the default-branch bootstrap required before the manual `workflow_dispatch` can run. Neither PR was merged.
+- Official Supabase CLI documentation confirms `supabase start` starts the local stack and applies migrations/seed, and `supabase db query --read-only --file` is supported. The workflow disables local seed in the ephemeral checkout before startup and uses only local-target flags. References: https://supabase.com/docs/guides/local-development/cli-workflows and https://supabase.com/docs/reference/cli/supabase-db-query.
+- Read-only Cloudflare inspection of the RecruitOS account: production Worker `recruitos` latest observed 100% deployment was version `825ce64e` created 2026-11-25 08:04 UTC; stable Preview Worker `recruitos-platform-preview` latest observed 100% deployment was version `73d019df` created 2026-11-30 09:17 UTC. The PR #306 and #308 Cloudflare bot comments report their builds as Skipped / Not deployed. No Worker settings were changed and no secret values were read.
+- Production and stable Preview settings both point their Supabase URL bindings at the same Supabase endpoint. Preview has a separate preview-tenant binding, but its legacy `RECRUITOS_TENANT_ID` binding still matches the production tenant binding. This is not genuine database isolation and is a concrete reason to keep Billing/Cashfree writes disabled. Preview Billing, Cashfree, Gemini and Platform Admin flags were read as false; AI generation was also false. No write-capable Preview test or deployment was performed.
+- Local execution environment has Node.js 22.16.0 but no Docker, PostgreSQL server/client or Supabase CLI. The manual workflow remains blocked on review/merge of PR #308; after that, dispatch it against the PR #306 branch and review all five postflight outputs. The workflow verifies fresh replay only; it does not prove rollback or Preview isolation.
+
+
+### Focused Node verification follow-up — 2026-12-02
+
+- Copied the exact fetched PR #306 workflow, expanded read-only SQL assertion and workflow-contract test file into an isolated temporary harness under `/tmp/recruitos-billing-verification`; no repository checkout or other project was used.
+- Executed `node --check worker-api/billingPostgresVerificationWorkflow.test.js`: passed.
+- Executed `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **8/8 passed**.
+- This is the focused committed test file running against the exact fetched workflow/SQL snapshots. It is not the full RecruitOS `npm test` suite and does not execute SQL against PostgreSQL.
+- Docker, PostgreSQL server/client and Supabase CLI remain unavailable locally. No database replay/rollback or workflow dispatch is claimed.
+
+
+### Stable Preview route safety observation — 2026-12-02
+
+- Read-only Cloudflare environment settings also show `RECRUITOS_WORKER_AUTH_ROUTES_ENABLED=true` and `RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED=true` on the stable Preview Worker, while its Billing Read, Cashfree, Gemini, Platform Admin and AI-generation flags are false.
+- The Preview Worker still points at the same Supabase endpoint as Production and retains a legacy `RECRUITOS_TENANT_ID` binding equal to Production, despite also having a distinct `RECRUITOS_PREVIEW_TENANT_ID` binding. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE` is true.
+- This does not prove that all auth/workspace writes are isolated. Do not run write-capable E2E, enable Billing/Cashfree routes or deploy DB-writing features until the Preview tenant resolution is inspected and an independently isolated Supabase project plus tenant isolation are proven. This run made no Worker setting changes.
+
+
+### Refund idempotency and webhook replay release assertions — 2026-12-02
+
+- Extended the read-only PostgreSQL release query to verify four unique constraints covering tenant-scoped refund idempotency, transition uniqueness, sequence uniqueness and provider-evidence payload-hash idempotency.
+- Added checks for both partial unique indexes that reserve one merchant provider-refund ID and one provider idempotency key per tenant/submitted refund.
+- Added a catalog-backed source-contract check against `pg_get_functiondef(recruitos_reconcile_cashfree_refund_webhook)`: exact registered payment/order and merchant refund identity joins must be present; ambiguous matches must be rejected; the raw-payload SHA-256 replay key must be present.
+- Added a focused regression test for the unique constraints, partial indexes and webhook identity/replay source contract. These are release assertions only; no runtime migration or webhook behavior changed.
+- Source-contract checks in this run passed for the expected unique constraints, partial indexes, webhook identity/replay markers and read-only/no-DML form. The exact focused Node test file will be rerun after this commit; no PostgreSQL execution is claimed.
+
+
+### Focused verifier test after idempotency/replay assertions — 2026-12-02
+
+- Re-fetched the exact committed workflow, SQL assertion and Node test source after the idempotency/replay expansion; copied those snapshots into the same isolated temporary harness.
+- `node --check worker-api/billingPostgresVerificationWorkflow.test.js`: passed.
+- `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **9/9 passed**.
+- The added test verifies the four tenant-scoped unique constraints, two provider refund/idempotency partial unique indexes and webhook order/payment/merchant-refund identity plus payload-hash replay source contract.
+- This is a focused Node test against exact fetched source snapshots. It is not the full RecruitOS test suite and does not execute the SQL against PostgreSQL.
+
+
+### Full CI result for the expanded release verifier — 2026-12-02
+
+- Current PR #306 head at the time of the run: `0abefa20698199eb1cc69cc10996ede051a92aff`.
+- RecruitOS CI run #865 (`46758755539`) and Quality checks run #1464 (`46758755560`) both completed with test-step failure. `npm ci` succeeded in both. The full test run reported **950 passed / 36 failed / 986 total**. Vite build and oxlint were skipped because the test step failed.
+- One failure is Billing-related: `invoice refund projection exposes the stable refund ID but not actor or approval references` in `worker-api/cashfreeRefundProjection.test.js`. The sibling PR #307 updates this projection/test for the invoice-detail capability split, `refund_tax_reviewed` and event-source validation. PR #306 remains based on PR #305; keep the stack base unchanged and merge/reconcile sibling PR #307 into the PR #305 base before final PR #306 validation.
+- The other 35 failures are outside this AI Billing & Release batch, in Data Migration, Worker/Platform Foundation, owner bootstrap, Team persistence, workspace import/export and receiver-inbox tests. The CI log also contains an existing syntax error in `worker-api/ownerBootstrapAtomicity.test.js` and an asynchronous ENOENT in `worker-api/teamAtomicPersistence.test.js`; these need their owning workstreams.
+- The exact focused verifier test file still passes **9/9** in the isolated Node 22.16.0 harness. This does not replace the failing full repository suite.
+- No PostgreSQL replay, rollback, Worker deployment or Preview write test was performed. PR #308 remains Open/Draft/Mergeable and must be reviewed/merged before manual workflow dispatch is available on the default branch.
+
+
+### Tenant-scope release assertion extension — 2026-12-02
+
+- Added a read-only source-contract check for the three interactive refund RPCs: refund-account registration, refund event application and Cashfree refund preparation must call the canonical subscription-owner guard with the authenticated actor and must scope their payment/invoice/refund lookups by `p_tenant_id`.
+- Strengthened the webhook source-contract check to require both `billing_refund_accounts` and `billing_payments` joins to match the submitted refund's tenant, in addition to exact order/payment/merchant-refund identifiers, ambiguity rejection and payload-hash replay key.
+- Added one focused Node regression test for the actor/tenant guard markers and cross-table tenant joins. This is read-only release verification; no runtime implementation changed.
+- In-tool source-contract checks passed for all expected owner/tenant markers and the no-DML query form. PostgreSQL execution remains pending.
+
+
+### Focused Node verification after tenant-scope assertions — 2026-12-02
+
+- Re-fetched the exact current workflow, SQL assertion and test snapshots after adding owner/tenant source contracts.
+- `node --check worker-api/billingPostgresVerificationWorkflow.test.js`: passed.
+- `node --test worker-api/billingPostgresVerificationWorkflow.test.js`: **10/10 passed** in an isolated Node.js 22.16.0 harness.
+- The tenth test checks the canonical owner guard for all three interactive refund RPCs, tenant-scoped invoice/payment/refund lookups and both tenant-equality joins in the signed refund webhook reconciliation function.
+- The previous GitHub CI runs #865/#1464 executed the preceding nine-test version and confirmed those nine tests passed; the new tenth tenant-scope test has not yet been run in GitHub Actions. The current PR head has no verified full-suite result.
+
+
+## 2026-12-02 — Reconcile refund projection fixes into PR #306
+
+PR #306's current-head GitHub Actions runs 46759692430 (RecruitOS CI) and 46759692597 (Quality checks) completed with 950 passed / 36 failed / 986 total. The only Billing-specific failure was the invoice refund projection test: the UI projection rejected the already-supported refund_tax_reviewed event, and the invoice detail route incorrectly required the separate listInvoices capability. The other 35 failing tests are outside AI Billing (Data Migration, Worker/Platform Foundation, owner bootstrap, Team persistence, workspace import/export, receiver-inbox and fallback routing). Build and lint were skipped after the test step failed.
+
+Selectively reconciled the exact four implementation/test files from sibling PR #307 into this PR #306 branch (same PR #305 parent; no unrelated files copied):
+- src/billingRefundUi.js and server/billingRefundUi.test.js: accept refund_tax_reviewed, validate event-source provenance, and mark orphan tax-review or Owner-sourced terminal events as non-actionable conflicts.
+- worker-api/billingReadRoutes.js and worker-api/cashfreeRefundProjection.test.js: separate invoice-list capability from invoice-detail capability; detail needs getInvoice, listInvoicePayments and listInvoiceRefundEvents, not listInvoices.
+
+The exact same four-file change is present in PR #307, whose GitHub Actions runs 46657273516 and 46657273496 completed with 939 passed / 35 failed / 974 total; the invoice-detail regression was no longer in the failure list. This is existing CI evidence for the copied source snapshot, not a new CI run on the updated PR #306 head. A [skip ci] reconciliation commit was used to conserve Actions quota. Do not claim current-head full-suite success; run the focused Billing tests and full suite after the stack is ready for a deliberate verification run.
+
+PR #307 remains open as a source/reference sibling; its code fixes are now included in PR #306. Do not merge both branches independently or duplicate these changes again.
+
+## 2026-12-02 — Live Worker and Preview configuration recheck (read-only)
+
+Read-only Cloudflare account inspection identified the Production Worker recruitos and stable Preview Worker recruitos-platform-preview. Latest observed deployments: Production 2026-11-25T08:04:02Z; Preview 2026-11-30T09:17:59Z. No deployment or setting change was made.
+
+The current Worker settings expose Production SUPABASE_URL and Preview RECRUITOS_PREVIEW_SUPABASE_URL; their values compare equal. The Preview tenant binding is distinct from Production, but the legacy Preview RECRUITOS_TENANT_ID matches Production and RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true. Therefore this is not a genuinely isolated Preview database. Preview Auth, Workspace and Health route flags are true; Billing Read, Cashfree, Gemini, AI generation, Local AI compatibility, Platform Admin and Backup Read flags are false. Production has no Cashfree/Gemini route credentials in its current Worker binding inventory. Keep all DB-writing billing/AI routes disabled and do not run write-capable Preview E2E.
+
+PR #308 remains open, Draft and mergeable; the manual verifier workflow is absent from main, so GitHub workflow dispatch is still blocked until PR #308 is reviewed/merged. This automation did not merge it. The local runtime has Node.js 22.16.0 but no Docker Engine, psql or Supabase CLI, so no PostgreSQL replay/rollback is claimed.
+
+
+## 2026-12-02 — Focused local AI consent and credit reservation validation
+
+Re-fetched exact current PR #306 branch snapshots (which include the current PR #296 AI-consent chain and PR #295 Node reservation chain) and executed focused Node.js 22.16.0 tests in isolated temporary harnesses:
+- Candidate CV analysis/matching plus consent-access lifecycle: node --check passed for aiCandidateProcessing.js and candidateAiConsentAccess.js; aiCandidateProcessing.test.js + candidateAiConsentAccess.test.js: 15/15 passed. Coverage includes separate general/AI consent, evidence requirement, withdrawal, date validation, workspace-only candidate/requirement resolution, PII exclusion/redaction, duplicate IDs and bounded CV text.
+- Durable Node AI credit reservation client: node --check passed; aiCreditReservationClient.test.js: 8/8 passed. Coverage includes tenant pinning, explicit unmetered entitlements, reservation idempotency/duplicate distinction, bounded counts/TTL, actor UUID validation, successful settlement, failure release and fail-closed RPC/malformed responses.
+- Refund UI projection: node --check passed; server/billingRefundUi.test.js: 10/10 passed after the PR #307 projection fixes were ported into PR #306.
+These are focused executions of exact fetched source snapshots in isolated Node harnesses, not the full repository test suite, Worker integration tests, Vite build, oxlint or PostgreSQL. The initial scratch check against an older PR #296 test snapshot lacked the required general consentDate fixture; the current canonical PR #306 fixture includes that date and the exact current branch test passes. No repository file was changed for these local test runs.
+Source SHAs: shared/candidateAiConsent.js 9e2cf2e9cce022f33411d3e085308c23d5c0b643; server/aiCandidateProcessing.js 9fc2f5a548c80be6df07014292e45dce75956ea6; server/aiCandidateProcessing.test.js ffc25d50dbfda1afbee33c20c459374f911d69ab; server/candidateAiConsentAccess.js 81023a0d6f6680748cd3aa69a9cf28fdab221b3e; server/candidateAiConsentAccess.test.js acda9c8136d887ae7ae1046e0076c1620c596ef4; server/aiCreditReservationClient.js a7f68fedf22ded4fdaa1ebc14391f7f3e8d8b5e9; server/aiCreditReservationClient.test.js 2f9249f7291cb9c6405e438738e884ba0e8c670b; src/billingRefundUi.js bf589bd2959dc59bef711461bdd5d828aedb626f; server/billingRefundUi.test.js 540704c8d89a42bbde74d91702e63ad9c7b28a5b.
+
+
+## 2026-12-02 — Extend disposable PostgreSQL release assertions to AI credits and consent
+
+Expanded supabase/verification/billing_refund_release_assertions.sql so the existing manual disposable-Supabase workflow now verifies the AI credit ledger, reservation, entitlement, consent and Cashfree top-up foundations as well as subscription refunds:
+- 14 AI credit/consent/top-up tables with expected RLS and FORCE RLS mode (the legacy ai_credit_ledger table is intentionally checked for RLS enabled without FORCE; the remaining listed tables require FORCE).
+- 13 reservation/allocation/append-only/consent/top-up guard triggers, including the six append-only trigger names generated by the entitlement migration's dynamic loop.
+- 16 critical AI reservation, settlement, refund, admin adjustment, versioned entitlement, consent and Cashfree top-up RPCs with expected SECURITY DEFINER/INVOKER mode and pinned search_path.
+- 16 service_role-only execution grants; the RPC verifier now explicitly requires proc_row.oid is not null before privilege checks, fixing a null-ignoring bool_and gap where a missing function could otherwise be skipped.
+- 15 tenant-scoped reservation, entitlement, allocation, consent, purchase and top-up idempotency constraints, plus the AI ledger tenant/idempotency unique index.
+- Function-definition contracts for tenant advisory locks, generation row locking, owner-checked refunds/admin adjustments, exact tenant-scoped Cashfree top-up event identity and payload-hash replay, and AI consent owner/request-hash idempotency.
+- No direct anon/authenticated table access for these AI tables; direct service_role reads remain denied on consent-event and Cashfree top-up evidence tables that explicitly revoke those grants.
+
+Added four source-contract regression tests to worker-api/billingPostgresVerificationWorkflow.test.js. The exact updated test file passes node --check. A read-only static source audit cross-checked 14 table names, 13 trigger names (six generated by the migration loop plus seven literal triggers), 16 RPC names, 15 constraint fragments, the unique ledger index, function-existence guards and read-only SQL contract: 12/12 checks passed. This is source-level validation only; it is not PostgreSQL execution or migration replay.
+
+The current runtime still has no Docker Engine, psql or Supabase CLI. PR #308 remains the default-branch workflow-dispatch bootstrap and is still open Draft; no workflow was dispatched, no SQL was applied, and no database/Worker was changed. Run the expanded assertion only after PR #308 is reviewed/merged and the disposable local Supabase workflow can be dispatched safely.
+
+
+## 2026-12-02 — Read-only Cloudflare deployed Worker reconciliation
+
+A fresh read-only Cloudflare API inspection was performed against the RecruitOS account. No secret values were read or returned; only binding names, boolean comparisons and code-symbol presence were inspected.
+
+Actual services are separate:
+- Production service: `recruitos` / `production`.
+- Stable Preview service: `recruitos-platform-preview` / `production`. It is not the `preview` environment of the production `recruitos` service; that environment's content endpoint returns 404.
+
+Production `recruitos` observations:
+- The deployed Worker bundle is approximately 111,767 characters.
+- It contains the legacy Render API origin `https://recruitos-api.onrender.com`.
+- It does not contain `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED`, `RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED`, `recruitos_reconcile_cashfree_refund_webhook` or `recruitos_ai_credit_reserve`.
+- Its environment binding inventory has the legacy fallback-disable variable, but its boolean value is not `true`.
+- No Billing/Cashfree/AI-credit route cutover is evidenced on the current Production Worker. No Production setting or deployment was changed.
+
+Stable Preview `recruitos-platform-preview` observations:
+- The deployed Worker bundle is approximately 1,493,734 characters.
+- It contains Billing Read/Cashfree route groups and the AI credit reservation client, but not the Cashfree refund webhook reconciliation RPC symbol.
+- Dedicated `RECRUITOS_PREVIEW_SUPABASE_URL` and `RECRUITOS_PREVIEW_TENANT_ID` bindings are present.
+- The dedicated Preview Supabase URL compares equal to Production `SUPABASE_URL`; the Preview database is therefore not independently isolated.
+- The dedicated Preview tenant ID compares different from Production `RECRUITOS_TENANT_ID`, and the deployed bundle includes a resolver that requires the dedicated Preview bindings and rejects a Preview/Production tenant-ID collision.
+- The legacy `RECRUITOS_TENANT_ID` binding in Preview still compares equal to Production. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE` is true. This is a required production reference, not proof of isolated database writes.
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is true on Preview.
+- Preview flags: Auth=true, Workspace=true, Health=true; AI Generation=false, Backup Read=false, Billing Read=false, Cashfree=false, Gemini=false, Local AI Compatibility=false, Platform Admin=false.
+- The presence of a distinct tenant binding and tenant resolver is useful application-layer evidence, but it does not satisfy the explicit requirement for a separate Preview database. Do not run write-capable E2E or enable DB-writing Billing/Cashfree features.
+
+PR/deployment evidence:
+- PR #306 Worker-code snapshot inspected: `b59c6dd1c7ceb3e25c3b16644becb10b4ee5d4d9`; that commit's associated GitHub Actions workflow-run list is empty. A subsequent handoff-only documentation commit is `490c7b0d82f5562c9b61769a0133eed88985e774` (current PR head); it uses `[skip ci]` and does not change Worker code.
+- Cloudflare bot comment for PR #306 reports the Worker build as Skipped / Not deployed for that head.
+- PR #308 current head: `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`; Cloudflare bot also reports Skipped / Not deployed.
+- PR #308 remains open Draft, mergeable, base `main`. Its workflow file is byte-identical to the manual-only workflow on PR #306. It must be reviewed/merged before GitHub will allow dispatch of the workflow from the default branch.
+- No Cloudflare setting, Worker, database, DNS or secret was changed.
+
+Release consequence:
+- The Production Worker has not been cut over to the Billing/Cashfree/AI-credit route implementation in PR #306.
+- Stable Preview has the newer code but is still backed by the Production Supabase project, and its Billing/Cashfree flags are off.
+- Keep payment/refund and AI-credit DB-writing routes disabled until the disposable PostgreSQL replay is executed, the separate Preview database is provisioned, and both database and tenant isolation are independently verified.
