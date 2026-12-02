@@ -947,5 +947,5 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - Production gate regression tests: `3c2ffbdf1ea2d26fd9217a9f96f7dc01b93c5b40`.
 - Package command: `9b9d2b0eabc8189381858a71dde505bfcd235101`.
 - Configuration matrix: `1b11ff30f3689dcebe0e3049572ab771f68eb39c`.
-- Handoff commit: recorded as the current file update commit after this entry.
-- Prior review branch HEAD: `564dbd32a2cbdb52cbaee557f9e69894e88c4489`; this increment adds five commits. Recheck compare against canonical before any further branch operation.
+- Handoff update commits: `4c05f183c90ece3a3f183629b06409f6bdea389a` (initial evidence append) and `63df8d79314534ebc0e5bf32b86bd2b066ddfa5c` (exact commit/test evidence correction). The present commit is the final count correction.
+- Prior review branch HEAD: `564dbd32a2cbdb52cbaee557f9e69894e88c4489`; six commits were added across the audit, tests, package command, matrix and two handoff updates. The compare immediately before this count correction reported 96 ahead / 0 behind canonical; this final correction adds one commit. Recheck compare before any merge.
