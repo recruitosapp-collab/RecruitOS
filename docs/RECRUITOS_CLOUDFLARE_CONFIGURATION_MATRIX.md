@@ -179,3 +179,56 @@ The Worker no longer relies only on a `workers.dev` hostname to recognize Previe
 - The warning clears only when the Production Worker reports the explicit plain-text disable flag as `true`.
 - Production fallback remains unchanged in Cloudflare. Do not disable it until Worker API parity, existing-password authentication, tenant isolation, data reconciliation, backup/restore and rollback gates have all passed.
 
+
+
+## Production cutover configuration gate — 2026-12-02 06:01 IST
+
+A separate source-only Production configuration gate now complements the stable Preview gate. It is deliberately named **configuration readiness**, not full cutover readiness: passing it is necessary but does not prove API/adapter parity, password compatibility, tenant isolation, migration replay, private-document round-trip, backup/restore or rollback.
+
+New command:
+
+```bash
+npm run worker:config-audit:production-strict
+```
+
+The command exits non-zero unless all of these configuration checks pass:
+
+- Production Supabase URL resolves to a canonical 20-character Supabase project reference.
+- Production tenant ID is explicitly configured.
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is explicitly present and exactly `true`; missing and `false` are distinct blockers.
+- Production version Preview URLs are explicitly disabled.
+- The core Supabase service key, document-encryption key and setup token exist as `secret_text` bindings.
+- No secret-named Production binding is a plain-text binding.
+- Both preserved cutover/staging Workers are available for audit, have workers.dev and version Preview exposure disabled, use no synthetic `.invalid`/`.example` upstream, have no enabled tenant-backed routes, and contain no secret-named plain-text bindings.
+
+This gate is separate from `npm run worker:config-audit:strict`, which checks stable Preview safety. A Production configuration blocker does not change the Preview result, and a Preview blocker does not by itself decide Production configuration readiness.
+
+### Fresh read-only Cloudflare evidence — 2026-12-02 06:01 IST
+
+The connected Cloudflare identity was verified as the RecruitOS account. The account inventory returned exactly the four RecruitOS Workers in scope. All inspection calls were GET-only; no settings, secrets, deployments, traffic or DNS were changed.
+
+| Worker | Latest deployment | Latest version | workers.dev | Version Preview URLs |
+|---|---|---|---|---|
+| `recruitos` | `4146ca2d-2405-4c8d-a228-719352364bbf` | `825ce64e-25af-46d6-b423-0546b0b0b0b8` | Enabled | Enabled |
+| `recruitos-platform-preview` | `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` | `73d019df-cc4e-4f6d-9c8c-82e3191fce39` | Enabled | Enabled |
+| `recruitos-cutover-pr188-20261128-run11` | `f62733b3-cf88-4ed1-8564-28141b098da7` | `1ea98a58-dc6f-4fa1-84eb-76a08961ab34` | Enabled | Disabled |
+| `recruitos-cutover-staging-20261128-r11` | `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c` | `17dc47a0-ef63-4de7-9c07-81658e0e1ad2` | Enabled | Disabled |
+
+- Production fallback flag is `false`, so legacy fallback remains enabled.
+- Production and stable Preview both use `smabksaqfsnycavanyyv.supabase.co`.
+- Stable Preview has no explicit `RECRUITOS_DEPLOYMENT_ENVIRONMENT` marker and no `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL` binding.
+- Stable Preview auth and workspace route flags are explicitly `true`; team, settings, document, data-migration and public-API flags are absent; health is `true`; the remaining observed feature flags are `false`.
+- Stable Preview version Preview URLs are enabled. Its fallback-disable flag is `true`.
+- The preserved cutover Worker uses a synthetic `recruitos-staging.invalid` upstream, has workers.dev enabled, and has secret-named plain-text bindings.
+- The preserved staging Worker has the same synthetic upstream and binding-type issues, plus auth, document, settings, team and workspace routes explicitly enabled. Both preserved Workers remain untouched and must stay quarantined.
+
+The new gate is expected to fail against the current live configuration. That is intentional. Do not disable Production fallback, change Worker bindings, disable public hosts, deploy or remove Render as part of this audit-only increment.
+
+### Fresh Supabase evidence — 2026-12-02 06:01 IST
+
+- RecruitOS project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL 17.12.
+- Applied migration ledger: 11 entries; development branches: 0.
+- Supabase issue checks: 8 INFO findings for RLS-enabled public tables without policies and 3 INFO unused-index findings; security/performance/health checks completed.
+- The two historical Cashfree migration versions `20261125063529` and `20261125063811` remain applied but their original source files remain unrecovered.
+- No database writes, migrations, RLS/grant changes or Storage operations were performed.
+
