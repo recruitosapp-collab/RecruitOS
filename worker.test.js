@@ -1206,3 +1206,29 @@ test('Preview legacy fallback blocks non-GET API writes when isolation attestati
     assert.equal(upstreamCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('a Production marker inherited by a branch Preview cannot bypass the Preview write guard', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  let assetCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; throw new Error('Branch Preview write must fail before network access.'); };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/login', { method: 'POST' }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-service-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+      ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal(upstreamCalls, 0);
+    assert.equal(assetCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
