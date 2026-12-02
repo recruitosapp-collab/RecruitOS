@@ -898,3 +898,10 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - Security review of the CFB sector-walk source found a `get_sector_list` FAT-pointer loop without an explicit visited-sector/physical-sector-count termination check in the loop. Related SheetJS/js-cfb issue #15 documents an infinite loop on a damaged `.doc` file; DIFAT traversal is recursive. Direct integration is therefore **NO-GO** for untrusted CV uploads until exact-source boundedness is proven.
 - Decision: keep the dependency-free in-repository parser. SheetJS CE's license and BIFF8 support are acceptable, but the reviewed CFB traversal behavior is not accepted without additional wrappers/upstream fixes and adversarial tests.
 - Security-review update commit: `e6f52f03d89bb988c34163c483ab7176ab402754`. See `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md` for sources and the full decision.
+
+
+### SheetJS exact-artifact review limitation (2026-12-02)
+
+- The official CDN release metadata/license and public CFB source path were reviewed, but the exact `xlsx-0.20.3.tgz` artifact was not downloaded or inspected byte-for-byte in this runtime. The source concern is therefore a conservative upstream source-path signal, corroborated by js-cfb issue #15, not a proven vulnerability in that exact tarball.
+- Direct integration remains NO-GO until the exact artifact is hash-pinned and tested for CFB/DIFAT cycle and resource bounds. No dependency or lockfile change was made.
+- Security-review clarification commit: `1a00123efe8da3dfd01934842abc3601561defa9`.
