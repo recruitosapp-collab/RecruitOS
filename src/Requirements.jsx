@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
+import { requirementDeadline } from './requirementDeadline'
 
 const emptyForm = {
   role: '',
@@ -23,13 +24,6 @@ const emptyForm = {
   dueDate: '',
 }
 const openStages = ['Active', 'In Progress', 'Candidates Submitted', 'Interview', 'Offer']
-const requirementDeadline = (item) => {
-  if (item.dueDate) return item.dueDate
-  if (!item.createdAt || !Number(item.tatDays)) return ''
-  const date = new Date(String(item.createdAt).slice(0, 10) + 'T00:00:00')
-  date.setDate(date.getDate() + Number(item.tatDays))
-  return date.toISOString().slice(0, 10)
-}
 
 function Requirements({ requirements, setRequirements, candidates = [], recruiters = [], clients = [] }) {
   const [search, setSearch] = useState('')
@@ -163,7 +157,7 @@ function Requirements({ requirements, setRequirements, candidates = [], recruite
                 <label>Status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option>Active</option><option>In Progress</option><option>Candidates Submitted</option><option>Interview</option><option>Offer</option><option>On Hold</option><option>Filled</option><option>Closed</option><option>Cancelled</option></select></label>
                 <label>Assigned recruiter<select value={form.recruiterId || recruiters.find((person) => person.name === form.recruiter)?.id || ''} onChange={(event) => { const recruiter = recruiters.find((person) => String(person.id) === event.target.value); setForm({ ...form, recruiterId: recruiter?.id || '', recruiter: recruiter?.name || '' }) }}><option value="">Unassigned</option>{recruiters.filter((person) => person.status === 'Active' || String(person.id) === String(form.recruiterId)).map((person) => <option key={person.id} value={person.id}>{person.name} · {person.specialty || 'Recruiter'}</option>)}</select></label>
                 <label>Account manager<select value={form.accountManagerId || recruiters.find((person) => person.name === form.accountManager)?.id || ''} onChange={(event) => { const person = recruiters.find((item) => String(item.id) === event.target.value); setForm({ ...form, accountManagerId: person?.id || '', accountManager: person?.name || '' }) }}><option value="">Unassigned</option>{recruiters.filter((person) => person.status === 'Active' || String(person.id) === String(form.accountManagerId)).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-                <label>TAT (calendar days)<input type="number" min="0" value={form.tatDays || ''} onChange={(event) => setForm({ ...form, tatDays: event.target.value })} /></label>
+                <label>TAT (calendar days)<input type="number" min="0" step="1" value={form.tatDays || ''} onChange={(event) => setForm({ ...form, tatDays: event.target.value })} /></label>
                 <label>Target date<input type="date" value={form.dueDate || ''} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} /></label>
                 <label className="form-wide">Required skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="Required skills" /></label>
                 <label className="form-wide">Job description<textarea rows="3" value={form.description || ''} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Responsibilities and role details" /></label>
