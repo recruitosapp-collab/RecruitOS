@@ -178,7 +178,7 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 
 ## Additional CFB header strictness — 2026-12-01
 
-- The bounded preflight now requires the CFB minor version `0x003e` before reading allocation tables. Unsupported minor versions are rejected explicitly rather than being accepted solely because major-version/sector geometry is plausible.
+- The bounded preflight accepts only the two recognized CFB minor-version values exercised by the supported fixtures: `0x003e` (the standard synthetic CFB header) and `0x003b` (the checked-in LibreOffice BIFF8 export fixture). Other values, including `0x003d`, are rejected before allocation-table traversal. This keeps the compatibility exception narrow and fixture-backed rather than accepting arbitrary minor versions.
 - Added a regression that mutates the synthetic valid CFB header minor version to `0x003d` and asserts rejection before allocation-table traversal.
 - This is strict format validation, not a third-party parser approval. The in-repository parser remains the only BIFF8 implementation; full current-head test/build/lint and isolated Preview acceptance remain outstanding.
 
