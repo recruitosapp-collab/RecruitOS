@@ -975,3 +975,23 @@ Authenticated identity was verified as the RecruitOS Cloudflare connection. Read
 6. Existing RFS1 storage fixes and focused harnesses are historical evidence only; the exact committed Node/Worker repository test files and full test/build/lint gates still need execution in a complete checkout.
 
 No Production/Preview Worker change, shared Supabase write, migration, RLS/grant change, DNS change, Render change, secret access, GitHub Actions rerun, paid resource, merge or deletion occurred in this run.
+
+### Newly identified Node/Worker object-key incompatibility (2026-12-03)
+
+Static comparison of the exact storage adapter sources on this review branch found a cross-runtime persistence incompatibility that must be resolved before claiming Node/Worker storage parity:
+
+- Node `server/privateFileStorage.js` currently builds object keys as `${tenantId}/${safeFileName(id)}` (identifier-derived filename).
+- Worker `worker-api/privateFileStorage.js` computes SHA-256 of the document ID and stores `${tenantId}/${hexDigest}.enc`.
+- Both use the same bucket, tenant prefix and RFS1 AES-GCM envelope, but the object key differs for the same logical document ID. A document written by one adapter will not be found by the other adapter using its normal read path.
+- This finding is based on source inspection of the exact branch files fetched in this run; no object listing or customer-document read was performed.
+
+Do not change the key scheme with a blind rename. Next implementation must preserve existing objects:
+1. Define one canonical SHA-256 object-key derivation contract shared by both adapters.
+2. New writes should use the canonical key only after a compatibility design is approved.
+3. Reads must support the existing Node legacy key and Worker hashed key without returning different-tenant objects; fallback must be restricted to the exact same tenant prefix and validated document UUID.
+4. Delete/rollback must remove only the exact known key(s) after the document metadata transaction outcome is confirmed.
+5. Add cross-adapter tests: Node-write/Worker-read, Worker-write/Node-read, legacy Node-key read, legacy Worker-key read, tenant-prefix isolation, 404-only fallback, and no fallback on authorization/network errors.
+6. Confirm the actual live bucket object-key conventions through read-only metadata only if access is available; do not enumerate or download customer document contents.
+7. Run the committed Node/Worker storage suites locally before considering deployment. No Preview/Production deployment is permitted while Preview shares the Production database.
+
+This is a newly identified P0 adapter-parity blocker. No source code, Storage object, database record, Worker or deployment was modified for this finding.
