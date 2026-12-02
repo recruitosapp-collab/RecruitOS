@@ -301,3 +301,73 @@ test('replayed identical refund webhook payload is surfaced as a duplicate', asy
   assert.equal(h.calls.length, 2);
   assert.equal(h.calls[0].payloadSha256, h.calls[1].payloadSha256);
 });
+
+
+test('payment and AI top-up digest failures fail closed before payment application', async () => {
+  const cases = [
+    { orderKind: 'ai_credit_topup', amountPaise: 10081, paymentAmount: 100.81, applyMethod: 'applyAiTopupPaymentEvent' },
+    {
+      orderKind: 'subscription',
+      amountPaise: 11800,
+      paymentAmount: 118,
+      subtotalPaise: 10000,
+      gstAmountPaise: 1800,
+      gstRateBasisPoints: 1800,
+      applyMethod: 'applyPaymentEvent',
+    },
+  ];
+
+  for (const item of cases) {
+    for (const digestMode of ['throw', 'malformed']) {
+      const h = routeHarness();
+      let resolveCalls = 0;
+      let applyCalls = 0;
+      h.repository.resolveWebhookOrder = async ({ orderId: requestedOrderId }) => {
+        resolveCalls += 1;
+        assert.equal(requestedOrderId, orderId);
+        return {
+          found: true,
+          orderKind: item.orderKind,
+          tenantId,
+          providerOrderId: 'cf_order_123',
+          amountPaise: item.amountPaise,
+          currency: 'INR',
+          ...(item.orderKind === 'subscription' ? {
+            subtotalPaise: item.subtotalPaise,
+            gstAmountPaise: item.gstAmountPaise,
+            gstRateBasisPoints: item.gstRateBasisPoints,
+          } : {}),
+        };
+      };
+      h.repository[item.applyMethod] = async () => {
+        applyCalls += 1;
+        return { ok: true, outcome: 'applied' };
+      };
+      h.provider.sha256Hex = async () => {
+        if (digestMode === 'throw') throw new Error('digest unavailable');
+        return 'A'.repeat(64);
+      };
+
+      const event = {
+        type: 'PAYMENT_SUCCESS',
+        data: {
+          order: { order_id: orderId, cf_order_id: 'cf_order_123' },
+          payment: {
+            cf_payment_id: '918812',
+            payment_amount: item.paymentAmount,
+            payment_currency: 'INR',
+            payment_status: 'SUCCESS',
+          },
+        },
+      };
+      const response = await handleCashfreeBillingRoute(webhookRequest(event), {
+        repository: h.repository,
+        provider: h.provider,
+      });
+
+      assert.equal(response.status, 503);
+      assert.equal(resolveCalls, 1);
+      assert.equal(applyCalls, 0);
+    }
+  }
+});
