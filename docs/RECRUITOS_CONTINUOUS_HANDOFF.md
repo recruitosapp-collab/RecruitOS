@@ -933,3 +933,45 @@ Next: execute the two committed storage adapter test files from a complete check
 - The focused Node.js v22.16.0 parity harness passed **6/6** and its `node --check` passed. The complete committed `server/privateFileStorage.test.js` and `worker-api/privateFileStorage.test.js` have not been executed with the repository test runner; the harness is not a substitute for those suites.
 - The corrected regression cases assert malformed base64 rejects before any local directory/key or remote Storage request, valid unpadded base64 round-trips in both adapters, and invalid MIME types reject before key/storage access.
 - This follow-up is documentation/test-source only; no Worker, database, Storage, DNS, Render or secret changes.
+
+## Automation run 11 — fresh Cloudflare/Supabase control-plane reconciliation (2026-12-03 03:01 IST)
+
+Scope remained restricted to `recruitosapp-collab/RecruitOS`. This entry records read-only control-plane observations and does not authorize remediation by changing Worker settings.
+
+### GitHub reconciliation
+
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` exists and remains at base commit `cd1b014badfa050fdf91e8ed2acec613d41e069b` from the current branch comparison.
+- Review branch `codex/private-document-storage-overhead-guard-20261202-r1` compares as 41 commits ahead and 0 behind canonical. The comparison reports changes in the continuous handoff and Node/Worker document-storage plus document-route files. The known last handoff checkpoint is `ff4f8a52e937ee06b858440d5e3174e11f6cde79`; no newer code commit was established during this read-only pass.
+- PR #288 remains Open/Draft, head `f4251d08f052973859932290a54e75359cd9a436`, based on canonical. PR #309 and #312 remain Open/Draft; no merge, close, or branch deletion was performed.
+- Canonical does not contain `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` (GitHub contents API returned 404 at that ref). The durable handoff remains on the review branch.
+- The review branch's combined status query for `ff4f8a52e937ee06b858440d5e3174e11f6cde79` returned no status entries. No current-head CI pass is claimed.
+
+### Fresh Cloudflare read-only inspection (RecruitOS account only)
+
+Authenticated identity was verified as the RecruitOS Cloudflare connection. Read-only GETs inspected Worker settings, deployment histories and recent versions for four exact script names. No secret values or secret endpoints were read.
+
+- Production Worker `recruitos`: active deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, 100% on version `825ce64e-25af-46d2-b423-0546b0b0b0b8` (version 27; 2026-11-25). `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is the plain-text string `false`; the explicit `RECRUITOS_DEPLOYMENT_ENVIRONMENT` marker is absent. Supabase URL and tenant ID bindings are plain text; service-role, setup-token and document-encryption bindings are typed `secret_text`.
+- Stable Preview Worker `recruitos-platform-preview`: active deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% on version `73d019df-cc4e-4f6d-9c8c-82e3191fce39` (version 13; 2026-11-30). Legacy fallback disable is `true`. Preview URL, Preview tenant ID and Preview service key bindings exist, but the Production Supabase reference binding and the identity-bound isolation manifest are absent. The live Preview Supabase URL still resolves to the same RecruitOS project as Production. No database or tenant isolation is proven.
+- Preserved Worker `recruitos-cutover-pr188-20261128-run11`: active deployment `f62733b3-cf88-4ed1-8564-28141b098da7`, version `1ea98a58-dc6f-4fa1-84eb-76a08961ab34`. Secret-named bindings `SUPABASE_SECRET_KEY`, `RECRUITOS_SETUP_TOKEN` and `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` are typed `plain_text`. `workers.dev` exposure was not re-queried in this read; treat it as untrusted pending a separate hostname audit.
+- Preserved Worker `recruitos-cutover-staging-20261128-r11`: active deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`, version `17dc47a0-ef63-4de7-9c07-81658e0e1ad2`. The same three secret-named bindings are typed `plain_text`; Auth, Documents, Settings, Team and Workspace route flags are present. Do not use this Worker for real tenant or customer data.
+- The two preserved cutover Workers are not safe Production candidates. Their configuration requires controlled remediation and independent review. No Worker, secret, route, deployment, DNS, traffic, hostname or observability setting was changed in this run.
+- The Cloudflare API inspection did not retrieve secret values. Binding *types* and non-secret boolean markers only were recorded.
+
+### Fresh Supabase read-only inspection
+
+- Project `smabksaqfsnycavanyyv` is `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL 17.12.
+- Live migration ledger contains 11 versions, including `20261125063529_recruitos_cashfree_worker_payments` and `20261125063811_recruitos_cashfree_worker_payment_fix`. Their database ledger entries exist; the corresponding original repository SQL source files remain unreconciled in the handoff.
+- Development branch inventory is empty. No isolated Preview database exists in the returned inventory.
+- Supabase Issues checks completed for security, performance and health. Findings: 8 INFO RLS-enabled-without-policy and 3 INFO unused-index. These are not critical/warning findings, but the RLS state must not be misrepresented as tenant-isolation proof.
+- No SQL was executed, no migrations applied, no branch created, and no grants, policies, buckets, objects or data changed.
+
+### Safety decision and next work
+
+1. Treat Production cutover as blocked: legacy fallback is not disabled, Production environment marker is absent, and full Worker/runtime parity is not verified.
+2. Treat stable Preview tenant-backed APIs as unsafe for write-capable E2E because Preview and Production share the same Supabase project and Preview identity proof is absent.
+3. Quarantine the two preserved cutover Workers from use until their secret binding types and public exposure are remediated under an explicit approved change. This run only documented the finding.
+4. Recover and compare the original SQL for the two Cashfree migration versions before any disposable replay/rollback acceptance.
+5. Continue with local/static audit tooling and review-only code changes; do not create paid Supabase branches, deploy Workers, rotate secrets, alter DNS, write shared DB state, or remove Render.
+6. Existing RFS1 storage fixes and focused harnesses are historical evidence only; the exact committed Node/Worker repository test files and full test/build/lint gates still need execution in a complete checkout.
+
+No Production/Preview Worker change, shared Supabase write, migration, RLS/grant change, DNS change, Render change, secret access, GitHub Actions rerun, paid resource, merge or deletion occurred in this run.
