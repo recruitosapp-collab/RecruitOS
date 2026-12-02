@@ -831,7 +831,7 @@ The original Preview write guard compared normalized HTTPS origins only. That is
 ### Source changes
 
 - Added `worker-api/deploymentEnvironment.js` and its unit tests.
-- Worker Preview classification now uses `RECRUITOS_DEPLOYMENT_ENVIRONMENT` when present. Only the exact normalized value `production` opts out of Preview isolation; unknown non-empty markers fail closed as Preview.
+- Worker Preview classification uses `RECRUITOS_DEPLOYMENT_ENVIRONMENT` together with the hostname. Only the exact known Production workers.dev hostname is classified as Production; an absent marker preserves that exact-host fallback, and an explicit `production` marker is honored only on that hostname. Unknown/non-production markers and all other hostnames remain Preview.
 - When the marker is absent, only the exact known Production workers.dev hostname retains the legacy Production classification. Every other hostname, including unmarked custom domains, is treated as Preview.
 - `worker.js` now uses the shared classifier rather than a hostname-suffix-only check.
 - `wrangler.jsonc` declares the source-only Production marker `RECRUITOS_DEPLOYMENT_ENVIRONMENT=production`. This has not been deployed.
