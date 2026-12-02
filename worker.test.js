@@ -43,6 +43,12 @@ test('Preview rejects a production API origin before health, upstream, or asset 
       allowedHost: 'prod-api.example.test',
       productionOrigin: 'https://prod-api.example.test',
     },
+    {
+      // A custom Production origin must not hide the canonical Production fallback.
+      previewOrigin: 'https://recruitos-api.onrender.com',
+      allowedHost: 'recruitos-api.onrender.com',
+      productionOrigin: 'https://custom-production-api.example.test',
+    },
   ];
   try {
     for (const scenario of scenarios) {
