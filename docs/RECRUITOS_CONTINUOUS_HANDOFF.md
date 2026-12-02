@@ -1,6 +1,6 @@
 # RecruitOS Continuous Handoff — Platform Foundation
 
-Last reviewed: 2026-12-02 03:04 IST
+Last reviewed: 2026-12-02 08:56 IST
 Repository: `recruitosapp-collab/RecruitOS`
 Workstream: Platform Foundation
 
@@ -9,7 +9,7 @@ Workstream: Platform Foundation
 - Canonical working branch: `codex/recruitos-clean-consolidation-20261129`
 - Canonical HEAD at review-branch creation: `cd1b014badfa050fdf91e8ed2acec613d41e069b`
 - Production branch remains `main`; its last verified base SHA is `b714c7a6840ca05a1760b106e3437d2c2667beba`.
-- This handoff and migration-history correction are isolated on `codex/platform-foundation-migration-ledger-reconcile-20261130`.
+- This handoff is maintained on `codex/platform-foundation-production-env-marker-20261202`; it retains historical migration-reconciliation evidence from the earlier Foundation branch.
 - No canonical ref, Production ref, PR merge, or deployment was changed in this increment.
 
 ## Completed in this increment — source-only migration reconciliation
@@ -1010,3 +1010,25 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - No write-capable Preview E2E, PostgreSQL replay/rollback, or historical Cashfree migration reconstruction was attempted.
 - Keep the stable Preview and Production shared-database boundary; keep Render fallback and all existing Workers untouched until the full release and rollback gates pass.
 - New spend: **$0**.
+
+
+## Focused verification and exact commit record — 2026-12-02 08:56 IST
+
+- Production audit gate implementation: `4e6b9b2125ee55d9bb8a176b553278772d715778`.
+- Production Wrangler marker: `f3f2f79d24df6463e1f86f1dbf7ecc1457d5acb8`.
+- Regression tests and Production fixture marker: `9a14abe6c23bf54954690de312d63601c7c66974`.
+- Cloudflare configuration matrix: `e12c86413cff00601a91433cc587651f0754fe22`.
+- Initial handoff evidence append: `b2a2473cf547eec7720563ba8a1c6f0625dd9948`; this follow-up records the completed local fixture validation.
+
+### Local validation actually run
+- Node.js v22.16.0 in `/tmp/recruitos-foundation-check`.
+- `node --check production-marker.test.mjs`: passed.
+- `node --test production-marker.test.mjs`: **5/5 passed**.
+- The harness used the exact `evaluateProductionCutoverConfig` function body and the updated Production Wrangler configuration. It checked the explicit `production` marker, missing/empty marker, `preview`, `staging`, `prod`, uppercase and whitespace variants.
+- This was a focused temporary harness, not execution of the committed `server/cloudflareWorkerConfigAudit.test.js` file or the full RecruitOS test suite. Full `npm test`, oxlint, Vite build and live Cloudflare strict-audit invocation remain unrun.
+- Before this handoff follow-up, the new review branch compared as 106 commits ahead / 0 behind canonical. The parent Foundation branch compared as 101 ahead / 0 behind. The handoff update itself adds one further commit; re-run compare before any future integration.
+
+### Infrastructure verification boundary
+- Supabase was freshly re-read: one RecruitOS project, 11 applied migrations, zero development branches, 8 INFO RLS-without-policy findings and 3 INFO unused-index findings. No database writes or migrations.
+- Cloudflare was not freshly re-read because the connected browser context was unavailable. The last saved GET-only evidence at 06:01 IST remains historical, not a new deployment/configuration confirmation.
+- No GitHub Actions run, PR creation, Worker deployment, DNS change, Render change or paid resource occurred.
