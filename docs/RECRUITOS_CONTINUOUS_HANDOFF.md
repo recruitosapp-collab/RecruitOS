@@ -801,6 +801,8 @@ Release consequence:
 
 ## 2026-12-02 — Fail closed Preview database writes while Supabase is shared
 
+Reviewable implementation PR: [#309](https://github.com/recruitosapp-collab/RecruitOS/pull/309), Draft and not merged.
+
 A read-only Cloudflare check found that the stable Preview service `recruitos-platform-preview` has a dedicated Preview tenant ID and resolver, but its `RECRUITOS_PREVIEW_SUPABASE_URL` is the same Supabase project URL as Production. The Preview service does not expose the Production `SUPABASE_URL` binding; the existing `previewBindingCollision` comparison therefore cannot detect this shared-project condition at runtime. Preview Auth and Workspace flags are currently true, while Billing Read and Cashfree are false.
 
 Added a code-level guard in `worker-api/routeConfig.js`:
