@@ -917,3 +917,5 @@ This intentionally means any future custom Production domain must be explicitly 
 - The committed full `worker-api/routeConfig.test.js` and `worker.test.js` suites were not run. No full repository test, Vite build, oxlint, PostgreSQL replay or GitHub Actions run is claimed.
 
 The two implementation commits are `ee0ec20d51af2e9365a1e8f3ac3b3c3e40fd6de7` and `153bdeec05707aa0f38ffd13d8aab9daff2d7dc7`. PR #309 remains Draft and stacked on PR #306. No Worker deployment or live configuration change occurred.
+
+Handoff updates: `5725d505d48af7b5592bece57f79883aabaaca8d` recorded the fallback guard, and `a722497abe286e0fdaeb755c05fb1a4f47e24534` clarified that the Production marker is trusted only on the exact known Production hostname.
