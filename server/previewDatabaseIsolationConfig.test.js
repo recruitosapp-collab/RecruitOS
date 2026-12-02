@@ -18,7 +18,7 @@ test('explicitly disables all 13 tenant-backed route families in the Preview con
 
 test('keeps the audit inventory in parity with Worker diagnostics and Preview Wrangler vars', () => {
   const auditFlags = [...tenantRouteFlags].sort();
-  const diagnosticFlags = [...diagnosticsSource.matchAll(/env\\.(RECRUITOS_WORKER_[A-Z0-9_]+_ROUTES_ENABLED)\\s*===\\s*'true'/g)]
+  const diagnosticFlags = [...diagnosticsSource.matchAll(/env\.(RECRUITOS_WORKER_[A-Z0-9_]+_ROUTES_ENABLED)\s*===\s*'true'/g)]
     .map((match) => match[1]);
   const previewFlags = Object.keys(config.vars)
     .filter((name) => /^RECRUITOS_WORKER_[A-Z0-9_]+_ROUTES_ENABLED$/.test(name))
