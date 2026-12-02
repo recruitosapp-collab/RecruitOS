@@ -223,3 +223,12 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - This closes an ambiguity where an empty duplicate alias could previously be skipped before the parser counted workbook streams, allowing a separate non-empty alias to be selected.
 - Added a synthetic malformed directory-tree regression with an empty `Book` sibling beside the valid `Workbook` stream, plus a zero-length-only Workbook case.
 - The change is fail-closed and does not alter candidate preview, mapping, confirmation or persistence behavior. The repository Node test has been authored but was not executed in this runtime.
+
+
+## CFB v4 sector-geometry regression fixtures (2026-12-02)
+
+- The parser accepts CFB major version 4 with 4096-byte sectors and validates the v4 directory-sector count against the actual directory FAT chain. Prior fixtures exercised only the 512-byte CFB v3 path, leaving the v4 branch without a positive regression.
+- Generalized the synthetic CFB fixture builder to generate v3 and v4 containers without changing the BIFF8 Workbook stream.
+- Added a positive CFB v4 preflight case and a malformed v4 case whose header declares two directory sectors while the FAT chain contains one. The malformed case must reject at the exact directory-chain count check.
+- Exact fixture/test commit: `cc362c4b8c545d0eb06ee0878043b3d2b2629b38`.
+- These new repository Node tests are authored but **not executed** in this run. No current-head parser or full-suite test pass is claimed. Keep PR #282 Draft pending execution of all Candidate Intake suites, full repository tests, build/lint and isolated Preview tenant/privacy acceptance.
