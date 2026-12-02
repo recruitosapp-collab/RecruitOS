@@ -891,11 +891,11 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - Production configuration blockers remain separate from Preview blockers.
 
 ### Exact commits
-- `scripts/audit-cloudflare-worker-config.mjs`: pending commit recorded after update.
-- `server/cloudflareWorkerConfigAudit.test.js`: pending commit recorded after update.
-- `package.json`: pending commit recorded after update.
-- `docs/RECRUITOS_CLOUDFLARE_CONFIGURATION_MATRIX.md`: pending commit recorded after update.
-- `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`: this handoff commit.
+- `scripts/audit-cloudflare-worker-config.mjs`: `e27c531dfdd524624526c84e6b55196e8bc86cc0`.
+- `server/cloudflareWorkerConfigAudit.test.js`: `3c2ffbdf1ea2d26fd9217a9f96f7dc01b93c5b40`.
+- `package.json`: `9b9d2b0eabc8189381858a71dde505bfcd235101`.
+- `docs/RECRUITOS_CLOUDFLARE_CONFIGURATION_MATRIX.md`: `1b11ff30f3689dcebe0e3049572ab771f68eb39c`.
+- `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`: final handoff commit recorded below.
 
 ### Live Cloudflare evidence — read-only GET
 - Authenticated Cloudflare identity is RecruitOS; account name is `Recruitos.app Gmail.com's Account`.
@@ -933,3 +933,19 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - No GitHub Actions run.
 - New spend: **$0**.
 
+
+
+### Focused validation evidence — 2026-12-02 06:01 IST
+- A temporary Node.js v22.16.0 harness containing the exact newly added `evaluateProductionCutoverConfig` helper logic passed `node --check` and `node --test`: **6/6 passed**.
+- The six cases cover safe explicit Production configuration, missing/false fallback disable, missing/plain-text required secrets, invalid project identity/missing tenant/enabled version Preview URLs, unsafe public/synthetic/route-enabled preserved Workers, and unavailable preserved Workers.
+- This is a focused helper harness, not execution of the committed `server/cloudflareWorkerConfigAudit.test.js` file or the full RecruitOS test suite. The five new repository regression tests are committed but not executed.
+- `package.json` parsed successfully after the new command was added. Source inspection confirmed the audit report fields and CLI flag are present.
+- Full `npm test`, oxlint, Vite build, live invocation of the new strict command, PostgreSQL replay and Worker E2E were not run. No GitHub Actions workflow was triggered.
+
+### Exact increment commits and branch checkpoint
+- Production gate implementation: `e27c531dfdd524624526c84e6b55196e8bc86cc0`.
+- Production gate regression tests: `3c2ffbdf1ea2d26fd9217a9f96f7dc01b93c5b40`.
+- Package command: `9b9d2b0eabc8189381858a71dde505bfcd235101`.
+- Configuration matrix: `1b11ff30f3689dcebe0e3049572ab771f68eb39c`.
+- Handoff commit: recorded as the current file update commit after this entry.
+- Prior review branch HEAD: `564dbd32a2cbdb52cbaee557f9e69894e88c4489`; this increment adds five commits. Recheck compare against canonical before any further branch operation.
