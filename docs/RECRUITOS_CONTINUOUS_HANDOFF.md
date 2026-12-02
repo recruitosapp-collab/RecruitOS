@@ -990,3 +990,10 @@ The Preview tenant identity regression also covers a malformed dedicated Preview
 ### Preview tenant-reference value validation (read-only)
 
 A fresh binding comparison confirmed, without emitting tenant values, that Production `RECRUITOS_TENANT_ID` is a valid UUID; Preview `RECRUITOS_TENANT_ID` matches that Production reference and is also a valid UUID; Preview `RECRUITOS_PREVIEW_TENANT_ID` is a valid UUID and differs from Production; Preview Supabase URL still equals Production; both `RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED` and `RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED` are absent/false. Thus the new tenant-identity portion of PR #309 is compatible with current tenant bindings, while the shared-database collision and both missing attestations continue to fail closed. No values were printed and no setting was changed.
+
+
+### Worker fallback regression for missing Production tenant reference
+
+- Added a Worker-level test proving a Preview non-native PATCH is blocked before upstream fetch even when both database/tenant attestations and distinct canonical Supabase project references are present, if the Production tenant reference binding is missing.
+- The test expects HTTP 503 with `PREVIEW_PRODUCTION_TENANT_REFERENCE_INVALID` and zero upstream calls.
+- This committed Worker integration test is authored but has not been executed in the full `worker.test.js` suite. The isolated predicate harness remains 7/7.
