@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveEnabledRouteConfig } from './routeConfig.js';
+import { previewWriteIsolationStatus, resolveEnabledRouteConfig } from './routeConfig.js';
 
 const COMMON = {
   SUPABASE_URL: 'https://recruitos-test.supabase.co',
@@ -732,4 +732,28 @@ test('Preview write routes reject non-standard ports on Supabase project URLs', 
   });
   assert.equal(config.ready, false);
   assert.ok(config.invalidBindings.includes('PREVIEW_SUPABASE_URL_INVALID'));
+});
+
+
+test('shared Preview write-isolation status accepts only distinct canonical projects with both attestations', () => {
+  const status = previewWriteIsolationStatus({
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+    RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+  });
+  assert.equal(status.ready, true);
+  assert.deepEqual(status.codes, []);
+});
+
+test('shared Preview write-isolation status reports collision and missing attestations without exposing URLs', () => {
+  const status = previewWriteIsolationStatus({
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+  });
+  assert.equal(status.ready, false);
+  assert.ok(status.codes.includes('PREVIEW_SUPABASE_PROJECT_COLLISION'));
+  assert.ok(status.codes.includes('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED'));
+  assert.ok(status.codes.includes('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED'));
+  assert.equal(JSON.stringify(status).includes('aaaaaaaaaaaaaaaaaaaa'), false);
 });

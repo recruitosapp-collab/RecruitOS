@@ -38,6 +38,36 @@ function supabaseProjectRef(origin) {
   }
 }
 
+export function previewWriteIsolationStatus(env = {}) {
+  const productionUrlReference = supabaseOrigin(env.RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE);
+  const previewUrl = supabaseOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL);
+  const productionProjectRef = productionUrlReference ? supabaseProjectRef(productionUrlReference) : null;
+  const previewProjectRef = previewUrl ? supabaseProjectRef(previewUrl) : null;
+  const codes = [];
+
+  if (!productionUrlReference) codes.push('PREVIEW_PRODUCTION_SUPABASE_REFERENCE_INVALID');
+  if (!previewUrl) codes.push('PREVIEW_SUPABASE_URL_INVALID');
+  if (productionUrlReference && !productionProjectRef) {
+    codes.push('PREVIEW_PRODUCTION_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
+  }
+  if (previewUrl && !previewProjectRef) {
+    codes.push('PREVIEW_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
+  }
+  if ((productionUrlReference && previewUrl && productionUrlReference === previewUrl)
+    || (productionProjectRef && previewProjectRef && productionProjectRef === previewProjectRef)) {
+    codes.push('PREVIEW_SUPABASE_PROJECT_COLLISION');
+  }
+  if (env.RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED !== 'true') {
+    codes.push('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED');
+  }
+  if (env.RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED !== 'true') {
+    codes.push('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED');
+  }
+
+  const uniqueCodes = [...new Set(codes)];
+  return Object.freeze({ ready: uniqueCodes.length === 0, codes: Object.freeze(uniqueCodes) });
+}
+
 function validBase64Key(value) {
   const encoded = String(value || '').trim();
   // A canonical 32-byte base64 value is 43 alphabet characters plus one
@@ -380,33 +410,12 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   const previewWriteMethod = isPreview && route.group !== 'health'
     && pathSupported && safeAllowedMethods.includes(upperMethod) && upperMethod !== 'GET';
   if (previewWriteMethod) {
-    const productionUrlReference = supabaseOrigin(env.RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE);
-    const previewUrl = supabaseOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL);
-    const productionProjectRef = productionUrlReference ? supabaseProjectRef(productionUrlReference) : null;
-    const previewProjectRef = previewUrl ? supabaseProjectRef(previewUrl) : null;
     requiredBindings.push(
       'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE',
       'RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED',
       'RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED',
     );
-    if (!productionUrlReference) invalidBindings.push('PREVIEW_PRODUCTION_SUPABASE_REFERENCE_INVALID');
-    if (!previewUrl) invalidBindings.push('PREVIEW_SUPABASE_URL_INVALID');
-    if (productionUrlReference && !productionProjectRef) {
-      invalidBindings.push('PREVIEW_PRODUCTION_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
-    }
-    if (previewUrl && !previewProjectRef) {
-      invalidBindings.push('PREVIEW_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
-    }
-    if ((productionUrlReference && previewUrl && productionUrlReference === previewUrl)
-      || (productionProjectRef && previewProjectRef && productionProjectRef === previewProjectRef)) {
-      invalidBindings.push('PREVIEW_SUPABASE_PROJECT_COLLISION');
-    }
-    if (env.RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED !== 'true') {
-      invalidBindings.push('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED');
-    }
-    if (env.RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED !== 'true') {
-      invalidBindings.push('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED');
-    }
+    invalidBindings.push(...previewWriteIsolationStatus(env).codes);
   }
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';

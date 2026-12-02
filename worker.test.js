@@ -92,7 +92,16 @@ test('proxies API requests to configured preview API and preserves method, heade
   globalThis.fetch = async (request) => { captured = request; return Response.json({ setupRequired: false }) }
   try {
     const request = new Request('https://' + previewHost + '/api/auth/setup-status?check=1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': 'proxy' }, body: JSON.stringify({ value: 1 }) })
-    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test', RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43', ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(request, {
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+      RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+      ASSETS: { fetch: () => Response.error() },
+    })
     assert.equal(captured.url, 'https://preview-api.example.test/api/auth/setup-status?check=1')
     assert.equal(captured.method, 'POST')
     assert.equal(captured.headers.get('x-test'), 'proxy')
@@ -1151,5 +1160,49 @@ test('an unknown deployment marker on the Production hostname is treated as Prev
     assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test('Preview legacy fallback blocks non-GET API writes while database projects are shared', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/not-yet-native', { method: 'POST' }), {
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+      RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
+    assert.ok(body.reasons.includes('PREVIEW_SUPABASE_PROJECT_COLLISION'));
+    assert.equal(upstreamCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview legacy fallback blocks non-GET API writes when isolation attestations are missing', async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/not-yet-native', { method: 'PATCH' }), {
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+      RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
+    assert.ok(body.reasons.includes('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED'));
+    assert.ok(body.reasons.includes('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED'));
+    assert.equal(upstreamCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });

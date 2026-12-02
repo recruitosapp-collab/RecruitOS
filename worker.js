@@ -10,7 +10,7 @@ import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
-import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { previewWriteIsolationStatus, resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
 import { isPreviewDeployment } from './worker-api/deploymentEnvironment.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
@@ -471,6 +471,18 @@ export default {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
+      }
+    }
+
+    const previewWriteMethod = !['GET', 'HEAD', 'OPTIONS'].includes(String(request.method).toUpperCase());
+    if (isPreviewHost && isApiPath && previewWriteMethod) {
+      const isolation = previewWriteIsolationStatus(env);
+      if (!isolation.ready) {
+        return Response.json({
+          error: 'Preview API writes are blocked until database and tenant isolation are independently verified.',
+          code: 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN',
+          reasons: isolation.codes,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
     }
 
