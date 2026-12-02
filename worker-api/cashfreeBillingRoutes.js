@@ -241,6 +241,15 @@ async function createCheckout(request, {
   }, intent.duplicate === true ? 200 : 201);
 }
 
+async function webhookPayloadSha256(provider, rawBody) {
+  try {
+    const digest = await provider.sha256Hex(rawBody);
+    return typeof digest === 'string' && /^[0-9a-f]{64}$/.test(digest) ? digest : '';
+  } catch {
+    return '';
+  }
+}
+
 function normalizeEventType(event) {
   const hasDirectType = event !== null && typeof event === 'object'
     && Object.prototype.hasOwnProperty.call(event, 'type');
@@ -303,13 +312,20 @@ async function readOrderStatus(request, { sessions, stores, repository, now }) {
 
 async function handleWebhook(request, { repository, provider }) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
-  if (!provider?.ready || provider.mode !== 'sandbox') {
+  if (!provider?.ready || provider.mode !== 'sandbox'
+    || typeof provider.verifyWebhook !== 'function' || typeof provider.sha256Hex !== 'function') {
     return json({ error: 'Cashfree sandbox webhook verification is not configured.', code: 'CASHFREE_NOT_CONFIGURED' }, 503);
   }
   const body = await readBodyText(request, MAX_WEBHOOK_BODY);
   if (body.error) return json({ error: body.error === 'Request is too large.' ? 'Webhook is too large.' : body.error }, body.status);
   const rawBody = body.text;
-  if (!(await provider.verifyWebhook(request.headers, rawBody))) {
+  let signatureValid = false;
+  try {
+    signatureValid = await provider.verifyWebhook(request.headers, rawBody) === true;
+  } catch {
+    return json({ error: 'Cashfree webhook signature verification is temporarily unavailable.' }, 503);
+  }
+  if (!signatureValid) {
     return json({ error: 'Invalid Cashfree webhook signature.' }, 401);
   }
 
@@ -328,9 +344,10 @@ async function handleWebhook(request, { repository, provider }) {
     if (typeof repository?.reconcileCashfreeRefundWebhook !== 'function') {
       return json({ error: 'Cashfree refund reconciliation is not configured.', code: 'CASHFREE_REFUND_RECONCILIATION_UNAVAILABLE' }, 503);
     }
-    let payloadSha256;
-    try { payloadSha256 = await provider.sha256Hex(rawBody); }
-    catch { return json({ error: 'Cashfree refund reconciliation is temporarily unavailable.' }, 503); }
+    const payloadSha256 = await webhookPayloadSha256(provider, rawBody);
+    if (!payloadSha256) {
+      return json({ error: 'Cashfree refund reconciliation is temporarily unavailable.' }, 503);
+    }
     try {
       const result = await repository.reconcileCashfreeRefundWebhook({ ...refundEvent, payloadSha256 });
       if (!result || result.found !== true) return json({ ok: true, ignored: true });
@@ -382,7 +399,10 @@ async function handleWebhook(request, { repository, provider }) {
     return json({ error: 'Cashfree payment amount does not match the stored intent.' }, 409);
   }
 
-  const payloadSha256 = await provider.sha256Hex(rawBody);
+  const payloadSha256 = await webhookPayloadSha256(provider, rawBody);
+  if (!payloadSha256) {
+    return json({ error: 'Cashfree payment reconciliation is temporarily unavailable.' }, 503);
+  }
   const providerEventKey = 'cashfree:' + paymentId + ':' + eventType;
   try {
     const args = {
