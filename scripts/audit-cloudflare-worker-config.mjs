@@ -40,6 +40,12 @@ const PRODUCTION_ONLY_BINDINGS = Object.freeze([
   'CASHFREE_WEBHOOK_SECRET',
 ]);
 
+const PRODUCTION_REQUIRED_SECRET_BINDINGS = Object.freeze([
+  'SUPABASE_SECRET_KEY',
+  'RECRUITOS_DOCUMENT_ENCRYPTION_KEY',
+  'RECRUITOS_SETUP_TOKEN',
+]);
+
 const SECRET_BINDING_PATTERN = /(?:SECRET(?:_KEY)?|TOKEN|ENCRYPTION_KEY|SIGNING_KEY|API_KEY)$/i;
 
 function bindingIndex(settings) {
@@ -78,6 +84,7 @@ function summarizeWorker(target, settings, subdomain, deployments) {
   const bindings = bindingIndex(settings);
   const vars = new Map([...bindings].map(([name, binding]) => [name, plainValue(bindings, name)]));
   const deploymentEnvironment = vars.get('RECRUITOS_DEPLOYMENT_ENVIRONMENT') || null;
+  const legacyFallbackValue = vars.get('RECRUITOS_DISABLE_LEGACY_API_FALLBACK');
   const routeFlags = Object.fromEntries(TENANT_ROUTE_FLAGS.map(([group, name]) => {
     const value = vars.get(name);
     return [group, {
@@ -137,7 +144,15 @@ function summarizeWorker(target, settings, subdomain, deployments) {
     subdomainEnabled: subdomain?.enabled === true,
     previewUrlsEnabled: subdomain?.previews_enabled === true,
     previewUrlsExplicit: typeof subdomain?.previews_enabled === 'boolean',
-    legacyFallbackDisabled: vars.get('RECRUITOS_DISABLE_LEGACY_API_FALLBACK') === 'true',
+    legacyFallbackDisabled: legacyFallbackValue === 'true',
+    legacyFallbackDisableExplicit: legacyFallbackValue === 'true' || legacyFallbackValue === 'false',
+    tenantIdConfigured: Boolean(vars.get('RECRUITOS_TENANT_ID')),
+    requiredSecretBindingStates: target.role === 'production'
+      ? PRODUCTION_REQUIRED_SECRET_BINDINGS.map((name) => ({
+        name,
+        configured: bindings.get(name)?.type === 'secret_text',
+      }))
+      : [],
     healthRouteEnabled: vars.get('RECRUITOS_WORKER_HEALTH_ROUTE_ENABLED') === 'true',
     routeFlags,
     enabledRouteFamilies: Object.entries(routeFlags).filter(([, flag]) => flag.enabled).map(([name]) => name),
@@ -268,6 +283,44 @@ export function evaluatePreviewSafety(preview, production) {
   return [...new Set(blockers)].sort();
 }
 
+
+export function evaluateProductionCutoverConfig(production, preservedWorkers = []) {
+  const blockers = [];
+  if (!production?.available) return ['production_worker_unavailable'];
+  if (!production.supabaseHost || !production.supabaseProjectRef) {
+    blockers.push('production_supabase_project_reference_unverifiable');
+  }
+  if (!production.tenantIdConfigured) blockers.push('production_tenant_id_missing');
+  if (!production.legacyFallbackDisableExplicit) blockers.push('production_legacy_fallback_disable_flag_not_explicit');
+  if (!production.legacyFallbackDisabled) blockers.push('production_legacy_api_fallback_not_disabled');
+  if (!production.previewUrlsExplicit) blockers.push('production_version_preview_setting_missing');
+  if (production.previewUrlsEnabled) blockers.push('production_version_preview_urls_enabled');
+  for (const name of production.secretBindingTypeMismatches || []) {
+    blockers.push(`production_secret_binding_not_secret:${name}`);
+  }
+  for (const binding of production.requiredSecretBindingStates || []) {
+    if (!binding.configured) blockers.push(`production_required_secret_missing_or_not_secret:${binding.name}`);
+  }
+
+  for (const worker of preservedWorkers) {
+    if (!worker.available) {
+      blockers.push(`preserved_worker_unavailable:${worker.name}`);
+      continue;
+    }
+    if (worker.subdomainEnabled) blockers.push(`preserved_worker_public_workers_dev_enabled:${worker.name}`);
+    if (!worker.previewUrlsExplicit) blockers.push(`preserved_worker_version_preview_setting_missing:${worker.name}`);
+    if (worker.previewUrlsEnabled) blockers.push(`preserved_worker_version_preview_urls_enabled:${worker.name}`);
+    if (worker.syntheticSupabaseHost) blockers.push(`preserved_worker_synthetic_upstream:${worker.name}`);
+    for (const name of worker.secretBindingTypeMismatches || []) {
+      blockers.push(`preserved_worker_secret_binding_not_secret:${worker.name}:${name}`);
+    }
+    if (worker.enabledRouteFamilies?.length) {
+      blockers.push(`preserved_worker_enabled_tenant_routes:${worker.name}`);
+    }
+  }
+  return [...new Set(blockers)].sort();
+}
+
 export async function auditCloudflareWorkerConfig({ accountId, apiToken, fetchImpl = globalThis.fetch } = {}) {
   if (!String(accountId || '').trim()) throw new Error('CLOUDFLARE_ACCOUNT_ID is required.');
   if (!String(apiToken || '').trim()) throw new Error('CLOUDFLARE_API_TOKEN is required.');
@@ -295,6 +348,7 @@ export async function auditCloudflareWorkerConfig({ accountId, apiToken, fetchIm
   }
   if (production) delete production.tenantIdForComparison;
   const blockers = evaluatePreviewSafety(preview, production);
+  const productionCutoverConfigBlockers = evaluateProductionCutoverConfig(production, preservedWorkers);
   const warnings = [];
   if (production?.previewUrlsEnabled) warnings.push('production_worker_version_preview_urls_enabled');
   if (production && !production.legacyFallbackDisabled) warnings.push('production_legacy_api_fallback_not_disabled');
@@ -334,6 +388,8 @@ export async function auditCloudflareWorkerConfig({ accountId, apiToken, fetchIm
     observedAt: new Date().toISOString(),
     previewSafe: blockers.length === 0,
     blockers,
+    productionCutoverConfigReady: productionCutoverConfigBlockers.length === 0,
+    productionCutoverConfigBlockers,
     warnings,
     production,
     stablePreview: preview,
@@ -348,6 +404,7 @@ async function main() {
   });
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   if (process.argv.includes('--strict') && !report.previewSafe) process.exitCode = 1;
+  if (process.argv.includes('--strict-production-config') && !report.productionCutoverConfigReady) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
