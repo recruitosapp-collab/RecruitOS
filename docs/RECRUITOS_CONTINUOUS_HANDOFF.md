@@ -915,3 +915,11 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - Latest prior parser-specific GitHub CI evidence remains run #877 on the earlier DIFAT regression head: 966/968 full-suite tests passed, with only duplicate migration prefix `20261130100000` and billing entitlement expected 3 vs actual 0. That result does not include the new Workbook/Book alias, CFB v4 or SheetJS review changes.
 - PR #309 remains Open/Draft and mergeable, but its latest body still records Stable Preview sharing the Production Supabase project and the isolation guard not deployed. No isolated Preview DB is proven; no write-capable E2E is permitted.
 - Next: obtain a local checkout when network access returns, run all four Candidate Intake suites on exact head `49c183...`, validate CFB v3 LibreOffice and CFB v4 fixtures plus all malformed cases, then run full `npm test`, Vite build and oxlint. Keep PR #282 Draft until tests, private-CV/ownership/tenant/partial-failure acceptance and isolated Preview privacy gates all pass.
+
+
+### CFB fixture geometry smoke check (2026-12-02)
+
+- Executed a standalone Node.js v22.16.0 smoke check against the exact generalized CFB fixture-builder logic committed in `server/candidateBiff8Preflight.test.js`.
+- CFB v3 and v4 synthetic header/sector geometry assertions: **2/2 passed** (sector-size divisibility, major version, sector shift, directory-sector count, FAT/directory/MiniFAT starts and chain markers).
+- This was a standalone fixture-layout check only. It did **not** import or execute `src/candidateBiff8Preflight.js`, the repository `node --test` suites, or full CI. Do not count it as parser regression acceptance.
+- The repository Node tests remain unexecuted because the local RecruitOS checkout/dependency tree is unavailable and GitHub DNS resolution failed.
