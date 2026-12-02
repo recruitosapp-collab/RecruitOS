@@ -16,6 +16,18 @@ function hasText(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function supabaseOrigin(value) {
+  if (!hasText(value)) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password
+      || url.pathname !== '/' || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 function validBase64Key(value) {
   const encoded = String(value || '').trim();
   // A canonical 32-byte base64 value is 43 alphabet characters plus one
@@ -351,6 +363,32 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     }
   }
   const upperMethod = String(method).toUpperCase();
+
+  // Preview may share the Production Supabase project during development. Never
+  // allow a database-writing native route until both isolation layers have been
+  // explicitly verified and the dedicated Preview URL differs from Production.
+  const previewWriteMethod = isPreview && route.group !== 'health'
+    && pathSupported && safeAllowedMethods.includes(upperMethod) && upperMethod !== 'GET';
+  if (previewWriteMethod) {
+    const productionUrlReference = supabaseOrigin(env.RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE);
+    const previewUrl = supabaseOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL);
+    requiredBindings.push(
+      'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE',
+      'RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED',
+      'RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED',
+    );
+    if (!productionUrlReference) invalidBindings.push('PREVIEW_PRODUCTION_SUPABASE_REFERENCE_INVALID');
+    if (!previewUrl) invalidBindings.push('PREVIEW_SUPABASE_URL_INVALID');
+    if (productionUrlReference && previewUrl && productionUrlReference === previewUrl) {
+      invalidBindings.push('PREVIEW_SUPABASE_PROJECT_COLLISION');
+    }
+    if (env.RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED !== 'true') {
+      invalidBindings.push('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED');
+    }
+    if (env.RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED !== 'true') {
+      invalidBindings.push('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED');
+    }
+  }
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
     const webhookRotate = /^\/api\/integrations\/webhooks\/[0-9a-f-]{36}\/rotate-secret$/i.test(canonicalPath) && upperMethod === 'POST';
