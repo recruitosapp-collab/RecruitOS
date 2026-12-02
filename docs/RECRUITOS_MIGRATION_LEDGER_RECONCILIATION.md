@@ -154,3 +154,19 @@ The deparsed function bodies show the same underlying storage contract:
 This narrows the live-object evidence for the two missing migration entries but still does **not** recover their original migration SQL. The original files may also have included grants, helper functions, comments or other DDL not inferable from the current function definitions. Do not recreate the historical migrations from these function bodies or hashes. Keep both applied ledger entries unresolved until the original SQL or a complete independently verified migration artifact is recovered.
 
 The query used PostgreSQL catalogs and `pg_get_functiondef` only. It did not read workspace rows, payment records, customer data or secrets, and it performed no writes, migration, grant or function changes.
+
+
+## Fresh applied-ledger snapshot — 2026-12-02
+
+A new read-only Supabase `list_migrations` call on 2026-12-02 returned the same 11 version/name pairs as the previous 2026-11-30 snapshot. The metadata-only fixture has been refreshed to:
+
+`scripts/fixtures/recruitos-applied-migration-ledger-2026-12-02.json`
+
+The audit script now reads this dated snapshot. The previous 2026-11-30 fixture is retained as historical evidence and is no longer the default audit input.
+
+The refreshed snapshot preserves all 11 observed entries, including the two applied-but-source-unresolved Cashfree migrations:
+
+- `20261125063529 recruitos_cashfree_worker_payments`
+- `20261125063811 recruitos_cashfree_worker_payment_fix`
+
+This refresh changes only checked-in metadata. It does not alter migration SQL, the Supabase migration ledger, schema, data, grants or RLS. Strict audit remains expected to report unresolved historical source drift.
