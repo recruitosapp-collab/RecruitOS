@@ -777,3 +777,20 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - Security review updated to record this narrow, fixture-backed compatibility allowlist. No third-party parser or dependency was introduced.
 - Exact parser commit: `9d90e0352e234e7b8b49faaf809a3a4645f9e0e1`; exact regression commit: `6a610524e87ab8e2d2aea672b07dd1d9136b59f9`; exact security-review commit: `2b95f39e0c91c865df9863126ecf7b77c842f67d`.
 - Prior CI run #873 / #1472 failed 949/967 (18 failures): 16 BIFF8 tests were blocked at the same unsupported-minor-version guard; the two unrelated migration/billing failures remain. New final-head CI will be observed, not manually rerun.
+
+### Automation run 11 — current-head GitHub CI results (2026-12-02)
+
+#### Candidate Intake PR #282
+
+- Code head tested: `c77921fa6aaa5a06bd892874d2f8b9162732bb1c`; workflow runs: RecruitOS CI #875 (`46829434500`) and Quality checks #1474 (`46829434644`).
+- Full `npm test`: **965/967 passed, 2 failed**. All 16 BIFF8 fixture/integration tests that failed on the previous strict-minor head now pass, including the LibreOffice `0x003b` fixture, synthetic `0x003e` fixture, unsupported `0x003d` rejection, positive two-row review preview, malformed CFB/BIFF, FILEPASS, duplicate detection, recruiter/vendor ownership, ambiguous-match handling, partial-failure reporting and mapping-collision rejection.
+- The only two remaining failures are unrelated base-branch blockers: `server/migrationVersionUniqueness.test.js` reports duplicate migration prefix `20261130100000` for `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`; `worker-api/billingReadRoutes.test.js` expects 3 entitlements but receives 0. Neither was changed because migration history/billing semantics require their owners and verified contracts.
+- Vite build and oxlint were skipped by the workflow because `npm test` failed. Do not claim them as passed.
+
+#### Document Saving PR #288
+
+- Code head tested: `cd0ab911b99db9febd31d09db41320780f2b6018`; workflow runs: RecruitOS CI #874 (`46828982412`) and Quality checks #1473 (`46828982495`).
+- The new `PUT rejects malformed document list entries before deleting existing documents or touching files` route regression passed as test #495. Full `npm test`: **893/895 passed, 2 failed**, the same unrelated migration-prefix and billing-entitlement failures. Build/lint skipped.
+- The malformed-list route regression asserts HTTP 400, unchanged existing documents, no private-file write/removal and no store writes for null, missing ID, blank title, unknown type and non-string fileData cases.
+
+These workflow results apply to the exact code heads above. The subsequent handoff-only commits contain no runtime code changes and use `[skip ci]` to avoid duplicate Actions usage.
