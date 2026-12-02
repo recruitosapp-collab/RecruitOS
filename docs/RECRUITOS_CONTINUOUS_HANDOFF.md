@@ -787,3 +787,9 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 3. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the new PR #288 head, including malformed-list and prior persistence/retention/module-permission regressions.
 4. Keep PR #282 and #288 Draft until exact-head tests, full build/lint, privacy/ownership and isolated Preview database/tenant gates pass.
 5. Continue Collections invoice selection, interview-to-requirement linking, reporting/dashboard, Vendors count, then CRM/clients/requirements/jobs and ATS lifecycle.
+
+### Automation run 11 — isolated exact-source helper verification (2026-12-02 12:21 IST)
+
+- Reused the exact fetched source snapshot of `src/candidateBiff8Import.js` in a local Node v22.16.0 harness. **7/7 adapter tests passed**: valid BIFF8-shaped preview/row numbers; wrong format and multiple worksheets; duplicate normalized headers; row-index regression/range; values beyond headers; control characters and cell length; empty batches and malformed row metadata. This does not execute the CFB/BIFF parser or the repository Candidate Intake test suites.
+- Reused the exact `validDocumentListItem` helper from the current PR #288 route source in a local Node v22.16.0 harness. **5/5 helper tests passed**: all six registered types and finite IDs; null/array/primitive/missing object rejection; blank/invalid ID/title rejection; unknown/inherited type rejection; valid/invalid fileData types.
+- The PR #288 mocked route test with six malformed full-list cases remains authored but not executed. No full Worker route suite or full repository suite was run.
