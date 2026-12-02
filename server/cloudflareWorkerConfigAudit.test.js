@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { auditCloudflareWorkerConfig, evaluateProductionCutoverConfig, TENANT_ROUTE_FLAGS, WORKER_TARGETS } from '../scripts/audit-cloudflare-worker-config.mjs';
 
@@ -10,6 +11,7 @@ function makeWorker(role, overrides = {}) {
   const addPlain = (name, text) => bindings.push({ name, type: 'plain_text', text });
   const addSecret = (name) => bindings.push({ name, type: 'secret_text' });
   if (role === 'production') {
+    addPlain('RECRUITOS_DEPLOYMENT_ENVIRONMENT', 'production');
     addPlain('SUPABASE_URL', 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co');
     addPlain('RECRUITOS_TENANT_ID', productionTenant);
     addPlain('RECRUITOS_DISABLE_LEGACY_API_FALLBACK', 'false');
@@ -376,9 +378,40 @@ test('Production cutover configuration gate is separate from Preview readiness a
   assert.ok(report.productionCutoverConfigBlockers.includes('preserved_worker_enabled_tenant_routes:recruitos-cutover-staging-20261128-r11'));
 });
 
+test('Production Wrangler config explicitly pins the Production environment marker', async () => {
+  const config = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.equal(config.vars?.RECRUITOS_DEPLOYMENT_ENVIRONMENT, 'production');
+});
+
+test('Production cutover configuration gate requires an explicit Production environment marker', () => {
+  const production = {
+    available: true,
+    deploymentEnvironment: 'production',
+    supabaseHost: 'cccccccccccccccccccc.supabase.co',
+    supabaseProjectRef: 'cccccccccccccccccccc',
+    tenantIdConfigured: true,
+    legacyFallbackDisabled: true,
+    legacyFallbackDisableExplicit: true,
+    previewUrlsEnabled: false,
+    previewUrlsExplicit: true,
+    secretBindingTypeMismatches: [],
+    requiredSecretBindingStates: [
+      { name: 'SUPABASE_SECRET_KEY', configured: true },
+      { name: 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY', configured: true },
+      { name: 'RECRUITOS_SETUP_TOKEN', configured: true },
+    ],
+  };
+  assert.deepEqual(evaluateProductionCutoverConfig(production, []), []);
+  for (const deploymentEnvironment of [undefined, '', 'preview', 'staging', 'prod', 'PRODUCTION ']) {
+    const blockers = evaluateProductionCutoverConfig({ ...production, deploymentEnvironment }, []);
+    assert.ok(blockers.includes('production_deployment_environment_not_production'), String(deploymentEnvironment));
+  }
+});
+
 test('Production cutover configuration gate passes only for explicit fallback disable, canonical Supabase identity, tenant and required secrets', () => {
   const production = {
     available: true,
+    deploymentEnvironment: 'production',
     supabaseHost: 'cccccccccccccccccccc.supabase.co',
     supabaseProjectRef: 'cccccccccccccccccccc',
     tenantIdConfigured: true,
@@ -400,6 +433,7 @@ test('Production cutover configuration gate passes only for explicit fallback di
 test('Production cutover configuration gate rejects missing required secrets and implicit fallback state', () => {
   const production = {
     available: true,
+    deploymentEnvironment: 'production',
     supabaseHost: 'cccccccccccccccccccc.supabase.co',
     supabaseProjectRef: 'cccccccccccccccccccc',
     tenantIdConfigured: true,
@@ -425,6 +459,7 @@ test('Production cutover configuration gate rejects missing required secrets and
 test('Production cutover configuration gate rejects enabled or unverifiable preserved Workers', () => {
   const production = {
     available: true,
+    deploymentEnvironment: 'production',
     supabaseHost: 'cccccccccccccccccccc.supabase.co',
     supabaseProjectRef: 'cccccccccccccccccccc',
     tenantIdConfigured: true,
@@ -460,6 +495,7 @@ test('Production cutover configuration gate rejects enabled or unverifiable pres
 test('Production cutover configuration gate blocks version Preview URLs and missing Production identity', () => {
   const production = {
     available: true,
+    deploymentEnvironment: 'production',
     supabaseHost: null,
     supabaseProjectRef: null,
     tenantIdConfigured: false,
