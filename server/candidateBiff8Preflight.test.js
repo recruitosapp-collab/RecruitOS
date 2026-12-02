@@ -27,27 +27,31 @@ function buildWorkbook() {
   const sheet = Buffer.concat([bof(0x0010), record(0x000a, Buffer.alloc(0))])
   return Buffer.concat([globals, sheet])
 }
-function buildCfbWithWorkbook(workbook) {
+function buildCfbWithWorkbook(workbook, options = {}) {
+  const majorVersion = options.majorVersion ?? 3
+  if (![3, 4].includes(majorVersion)) throw new Error('Synthetic CFB major version must be 3 or 4.')
   if (workbook.length === 0 || workbook.length >= 4096) throw new Error('Synthetic workbook must fit the CFB mini stream.')
+  const sectorSize = majorVersion === 4 ? 4096 : 512
+  const sectorShift = majorVersion === 4 ? 12 : 9
   const miniSectorCount = Math.ceil(workbook.length / 64)
   const rootSize = miniSectorCount * 64
-  const rootSectorCount = Math.ceil(rootSize / 512)
+  const rootSectorCount = Math.ceil(rootSize / sectorSize)
   const physicalCount = 3 + rootSectorCount
-  const bytes = Buffer.alloc(512 * (physicalCount + 1))
+  const bytes = Buffer.alloc(sectorSize * (physicalCount + 1))
   const h = bytes.subarray(0, 512)
   Buffer.from('d0cf11e0a1b11ae1', 'hex').copy(h, 0)
-  h.writeUInt16LE(0x003e, 24); h.writeUInt16LE(3, 26); h.writeUInt16LE(0xfffe, 28)
-  h.writeUInt16LE(9, 30); h.writeUInt16LE(6, 32)
-  h.writeUInt32LE(0, 40); h.writeUInt32LE(1, 44); h.writeUInt32LE(1, 48)
+  h.writeUInt16LE(0x003e, 24); h.writeUInt16LE(majorVersion, 26); h.writeUInt16LE(0xfffe, 28)
+  h.writeUInt16LE(sectorShift, 30); h.writeUInt16LE(6, 32)
+  h.writeUInt32LE(majorVersion === 4 ? 1 : 0, 40); h.writeUInt32LE(1, 44); h.writeUInt32LE(1, 48)
   h.writeUInt32LE(4096, 56); h.writeUInt32LE(2, 60); h.writeUInt32LE(1, 64)
   h.writeUInt32LE(EOC, 68); h.writeUInt32LE(0, 72)
   h.writeUInt32LE(0, 76)
   for (let i = 1; i < 109; i++) h.writeUInt32LE(FREE, 76 + i * 4)
-  const fat = bytes.subarray(512, 1024)
-  for (let i = 0; i < 128; i++) fat.writeUInt32LE(FREE, i * 4)
+  const fat = bytes.subarray(sectorSize, sectorSize * 2)
+  for (let i = 0; i < sectorSize / 4; i++) fat.writeUInt32LE(FREE, i * 4)
   fat.writeUInt32LE(FATSECT, 0); fat.writeUInt32LE(EOC, 4); fat.writeUInt32LE(EOC, 8)
   for (let i = 0; i < rootSectorCount; i++) fat.writeUInt32LE(i + 1 < rootSectorCount ? 3 + i + 1 : EOC, (3 + i) * 4)
-  const dir = bytes.subarray(1024, 1536)
+  const dir = bytes.subarray(sectorSize * 2, sectorSize * 3)
   function dirEntry(index, name, type, left, right, child, start, size) {
     const o = index * 128
     const nameBytes = Buffer.from(name + '\0', 'utf16le')
@@ -58,10 +62,10 @@ function buildCfbWithWorkbook(workbook) {
   }
   dirEntry(0, 'Root Entry', 5, FREE, FREE, 1, 3, rootSize)
   dirEntry(1, 'Workbook', 2, FREE, FREE, FREE, 0, workbook.length)
-  const miniFat = bytes.subarray(1536, 2048)
-  for (let i = 0; i < 128; i++) miniFat.writeUInt32LE(FREE, i * 4)
+  const miniFat = bytes.subarray(sectorSize * 3, sectorSize * 4)
+  for (let i = 0; i < sectorSize / 4; i++) miniFat.writeUInt32LE(FREE, i * 4)
   for (let i = 0; i < miniSectorCount; i++) miniFat.writeUInt32LE(i + 1 < miniSectorCount ? i + 1 : EOC, i * 4)
-  workbook.copy(bytes, 2048)
+  workbook.copy(bytes, sectorSize * 4)
   return bytes
 }
 function buildCfb() { return buildCfbWithWorkbook(buildWorkbook()) }
@@ -72,6 +76,19 @@ test('preflights a bounded BIFF8 workbook with one worksheet', () => {
   assert.equal(result.format, 'BIFF8')
   assert.equal(result.sheetCount, 1)
   assert.equal(result.recordCount, 5)
+})
+
+test('preflights a CFB v4 BIFF8 workbook with 4096-byte sectors and a declared directory chain', () => {
+  const workbook = buildCfbWithWorkbook(buildWorkbook(), { majorVersion: 4 })
+  const result = preflightBiff8Workbook(workbook)
+  assert.equal(result.format, 'BIFF8')
+  assert.equal(result.sheetCount, 1)
+})
+
+test('rejects a CFB v4 directory chain whose sector count disagrees with the header', () => {
+  const malformed = buildCfbWithWorkbook(buildWorkbook(), { majorVersion: 4 })
+  malformed.writeUInt32LE(2, 40)
+  assert.throws(() => preflightBiff8Workbook(malformed), /directory stream sector count does not match its declared size/)
 })
 test('rejects truncated CFB physical sectors', () => {
   assert.throws(() => preflightBiff8Workbook(valid.subarray(0, valid.length - 1)), /partial sector/)
