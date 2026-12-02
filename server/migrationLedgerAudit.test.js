@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { auditMigrationLedger, hasStrictDrift, normalizeMigrationName, parseMigrationFilename } from '../scripts/audit-migration-ledger.mjs';
 
 const source = [
@@ -94,4 +95,15 @@ test('source versions absent from the applied snapshot remain visible without be
   });
   assert.deepEqual(report.sourceVersionsNotInLedger, ['20261119100000_future.sql']);
   assert.equal(hasStrictDrift(report), false);
+});
+
+
+test('checked-in migration ledger snapshot matches the freshly observed RecruitOS ledger', async () => {
+  const snapshot = JSON.parse(await readFile(
+    new URL('../scripts/fixtures/recruitos-applied-migration-ledger-2026-12-02.json', import.meta.url),
+    'utf8',
+  ));
+  assert.equal(snapshot.snapshotDate, '2026-12-02');
+  assert.equal(snapshot.sourceRef, 'codex/platform-foundation-production-env-marker-20261202');
+  assert.deepEqual(snapshot.appliedMigrations, applied);
 });
