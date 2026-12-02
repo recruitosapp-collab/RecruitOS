@@ -923,3 +923,21 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - CFB v3 and v4 synthetic header/sector geometry assertions: **2/2 passed** (sector-size divisibility, major version, sector shift, directory-sector count, FAT/directory/MiniFAT starts and chain markers).
 - This was a standalone fixture-layout check only. It did **not** import or execute `src/candidateBiff8Preflight.js`, the repository `node --test` suites, or full CI. Do not count it as parser regression acceptance.
 - The repository Node tests remain unexecuted because the local RecruitOS checkout/dependency tree is unavailable and GitHub DNS resolution failed.
+
+
+### Core Modules PR snapshot after run 11 — 2026-12-02
+
+All of the following PRs were read-only rechecked as Open, Draft and GitHub-mergeable at the time of this snapshot:
+
+| PR | Module | Exact head |
+|---|---|---|
+| #282 | Candidate Intake | `f87eb07703db06651cb2d165eee689fad47bcf9c` |
+| #285 | Reporting / Dashboard | `0fdf388c4d8d4df3338d6efab6749ccf801cc48b` |
+| #288 | Document Saving | `f4251d08f052973859932290a54e75359cd9a436` |
+| #297 | Collections | `a2dc0b3f8e7f025bd8642300a0160959272a790b` |
+| #298 | Interview requirement linking | `8e3899d0f865baf45fc6864d6e6207d31f59bd7a` |
+| #309 | Preview isolation gate | `4c3814a8d4ae6c4c5248c8167c6a474e9285175b` |
+| #310 | CRM client status | `4633308cce36c3779c2094a149ebe9de3cdb34c2` |
+| #311 | Requirements TAT | `839fdcc87f62576a886421ff5445f8e512f57d00` |
+
+PR #309's latest description still states that Stable Preview shares the Production Supabase project, isolation attestations/identity manifest are absent, and its guard is not deployed. It remains a hard no-write E2E gate. This snapshot does not imply that the other Draft PRs have passed full acceptance.
