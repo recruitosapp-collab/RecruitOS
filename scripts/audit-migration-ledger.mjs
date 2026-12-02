@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const migrationDirectory = resolve(root, 'supabase/migrations');
-const snapshotPath = resolve(root, 'scripts/fixtures/recruitos-applied-migration-ledger-2026-11-30.json');
+const snapshotPath = resolve(root, 'scripts/fixtures/recruitos-applied-migration-ledger-2026-12-02.json');
 
 export function parseMigrationFilename(filename) {
   const match = filename.match(/^(\d{14})_(.+)\.sql$/);
