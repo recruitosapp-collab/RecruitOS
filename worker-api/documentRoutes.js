@@ -44,6 +44,18 @@ function documentAllowed(document, user, roles, action = 'read') {
   return Boolean(module && roleCan(user, roles, module, action));
 }
 
+function validDocumentListItem(document) {
+  if (!document || typeof document !== 'object' || Array.isArray(document)) return false;
+  const validId = (typeof document.id === 'string' && document.id.trim().length > 0)
+    || (typeof document.id === 'number' && Number.isFinite(document.id));
+  return validId
+    && typeof document.title === 'string'
+    && document.title.trim().length > 0
+    && typeof document.type === 'string'
+    && Object.hasOwn(documentModule, document.type)
+    && (document.fileData == null || typeof document.fileData === 'string');
+}
+
 function preserveCandidateRetentionFields(document, existing, actor) {
   if (document.type !== 'Candidate CV' || isWorkspaceOwner(actor)) return document;
   const safe = { ...document };
@@ -238,6 +250,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
+      if (parsed.value.documents.some((document) => !validDocumentListItem(document))) return json({ error: 'Document list contains an invalid document record.' }, 400);
       const submittedIds = parsed.value.documents.filter((document) => document?.id != null).map((document) => String(document.id));
       if (new Set(submittedIds).size !== submittedIds.length) return json({ error: 'Document list contains duplicate IDs.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
