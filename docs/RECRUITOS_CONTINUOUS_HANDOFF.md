@@ -1,14 +1,14 @@
 # RecruitOS Continuous Execution Handoff
 
-Last verified: 2026-12-02 03:23 IST (Asia/Kolkata)
+Last verified: 2026-12-02 15:24 IST (Asia/Kolkata)
 Scope: RecruitOS only
 Repository: `recruitosapp-collab/RecruitOS`
 Working branch: `codex/candidate-intake-cv-bulk-281`
 PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
-PR head at start of automation run 13: `962d318b15096bb0fde0bce6c5b09ee051d6532d`
-Latest Candidate Intake parser commit before this handoff refresh: `67c703c2cb42b6b2b4b3ec0b14a8b3535f406828`; latest Candidate Intake regression commit: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`
-Current Candidate Intake branch head before this handoff refresh: `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`
+PR head before this execution's Candidate Intake commits: `fb134d0f816af007a3ff25d7166e0d29e95f21b0`
+Latest Candidate Intake parser commit in this execution: `13bd55efcc36737199fe568e5ff31cca8d4cfe20`; latest Candidate Intake regression commit: `83f3453c6a9981b49297e100bc985120984db7ef`
+Current Candidate Intake PR head before this handoff refresh: `c7294b80216c6f70e80bb99c60ccc53c65ce8d87`
 
 ## Verified state
 
@@ -810,9 +810,18 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - Full repository CI remains 965/967 on Candidate Intake code head and 893/895 on Document Saving code head, both blocked only by the duplicate migration prefix `20261130100000` and billing entitlement expectation 3 vs actual 0. Build and lint were skipped after test failure.
 
 
-### CFB DIFAT canonical-layout hardening (2026-12-02 15:24 IST)
+### CFB DIFAT canonical-layout hardening and current-head CI (2026-12-02 15:24 IST)
 
-- The bounded CFB parser now rejects a FAT sector ID appearing after the first unused `FREESECT` slot in the 109-entry header DIFAT array or in a DIFAT sector's FAT-entry array. This enforces the canonical contiguous FAT-sector listing and avoids accepting malformed allocation metadata with hidden holes.
-- Added a malformed synthetic CFB regression that moves the only valid FAT sector ID from header DIFAT slot 0 to slot 1, leaving slot 0 unused; preflight must reject before FAT traversal.
-- Exact implementation commit: `13bd55efcc36737199fe568e5ff31cca8d4cfe20`; exact regression commit: `83f3453c6a9981b49297e100bc985120984db7ef`.
-- No runtime parser test was executed in this automation environment; the new repository Node regression remains pending. Existing CI evidence remains limited to code head `c77921fa6aaa5a06bd892874d2f8b9162732bb1c` (965/967, two unrelated failures). No migration or billing semantics changed. Keep PR #282 Draft pending exact-head tests, full suite/build/lint and isolated Preview tenant/privacy acceptance.
+- The bounded CFB parser rejects a FAT sector ID appearing after the first unused FREESECT slot in the 109-entry header DIFAT array or in a DIFAT sector's FAT-entry array. This enforces the canonical contiguous FAT-sector listing.
+- Added a malformed synthetic CFB regression that moves the only valid FAT sector ID from header DIFAT slot 0 to slot 1, leaving slot 0 unused. Exact implementation commit: `13bd55efcc36737199fe568e5ff31cca8d4cfe20`; exact regression commit: `83f3453c6a9981b49297e100bc985120984db7ef`.
+- GitHub Actions runs #877 (RecruitOS CI, `46856331566`) and #1476 (Quality checks, `46856331567`) executed against the regression commit. `npm ci` succeeded. The new `rejects non-contiguous CFB header DIFAT entries` regression passed as test #62. Full suite: **966/968 passed**. The only failures remain duplicate migration prefix `20261130100000` and billing entitlement expectation 3 vs actual 0. Vite build and oxlint were skipped because `npm test` failed.
+- An isolated V8 harness against the exact fetched parser source also confirmed a valid synthetic CFB workbook parses as BIFF8 and the mutated DIFAT-gap workbook rejects with the expected error. This is supplementary and not a substitute for the GitHub Node test runner.
+- No migration or billing behavior was changed. Keep PR #282 Draft pending full-suite/build/lint and isolated Preview database/tenant/privacy acceptance.
+
+### Document POST record-validation parity (2026-12-02 15:24 IST)
+
+- Worker `POST /api/documents` now reuses the same `validDocumentListItem` guard as full-list PUT. Empty IDs, whitespace-only titles, unregistered document types and non-string `fileData` values reject with HTTP 400 before private-file writes or metadata persistence.
+- Added a mocked route regression covering four malformed POST records and asserting the pre-existing document list, private-file calls and store writes remain unchanged.
+- Exact route implementation commit: `ff44d46fbc6cb1cb7b4f6a26045d700453d5fe0c`; exact regression commit: `3c99c037a7218a1db38c806022a6e9e712b7ff64`.
+- An isolated V8 harness ran the exact fetched `validDocumentListItem` helper: **7/7 malformed values rejected and the valid document accepted**; it also verified the POST route calls this shared validator before permission checks and file persistence. The full mocked route test and Worker route suites were not executed locally. These two commits use `[skip ci]` to conserve Actions quota. Keep PR #288 Draft pending exact-head route suites, full suite/build/lint and isolated Preview tenant/privacy acceptance.
+
