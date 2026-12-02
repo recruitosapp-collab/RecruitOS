@@ -36,7 +36,9 @@ function buildCfbWithWorkbook(workbook, options = {}) {
   const miniSectorCount = Math.ceil(workbook.length / 64)
   const rootSize = miniSectorCount * 64
   const rootSectorCount = Math.ceil(rootSize / sectorSize)
-  const physicalCount = 3 + rootSectorCount
+  const extraSectors = options.extraSectors ?? 0
+  if (!Number.isInteger(extraSectors) || extraSectors < 0 || extraSectors > 4) throw new Error('Synthetic CFB extra-sector count must be between zero and four.')
+  const physicalCount = 3 + rootSectorCount + extraSectors
   const bytes = Buffer.alloc(sectorSize * (physicalCount + 1))
   const h = bytes.subarray(0, 512)
   Buffer.from('d0cf11e0a1b11ae1', 'hex').copy(h, 0)
@@ -149,6 +151,16 @@ test('rejects an out-of-range FAT sector declared by the header DIFAT', () => {
   const malformed = Buffer.from(valid)
   malformed.writeUInt32LE(99, 76)
   assert.throws(() => preflightBiff8Workbook(malformed), /header DIFAT/)
+})
+
+test('rejects FAT allocation markers that are not declared in the CFB header', () => {
+  const orphanFat = buildCfbWithWorkbook(buildWorkbook(), { extraSectors: 1 })
+  orphanFat.writeUInt32LE(FATSECT, 512 + 4 * 4)
+  assert.throws(() => preflightBiff8Workbook(orphanFat), /CFB FAT marks an undeclared FAT sector/)
+
+  const orphanDifat = buildCfbWithWorkbook(buildWorkbook(), { extraSectors: 1 })
+  orphanDifat.writeUInt32LE(0xfffffffc, 512 + 4 * 4)
+  assert.throws(() => preflightBiff8Workbook(orphanDifat), /CFB FAT marks an undeclared DIFAT sector/)
 })
 test('rejects BIFF streams with a missing EOF and mismatched worksheet offsets', () => {
   const outside = Buffer.from(valid)
