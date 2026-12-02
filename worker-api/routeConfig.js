@@ -43,6 +43,11 @@ export function previewWriteIsolationStatus(env = {}) {
   const previewUrl = supabaseOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL);
   const productionProjectRef = productionUrlReference ? supabaseProjectRef(productionUrlReference) : null;
   const previewProjectRef = previewUrl ? supabaseProjectRef(previewUrl) : null;
+  const productionTenantId = String(env.RECRUITOS_TENANT_ID || '').trim().toLowerCase();
+  const previewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim().toLowerCase();
+  const tenantIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const productionTenantIdValid = tenantIdPattern.test(productionTenantId);
+  const previewTenantIdValid = tenantIdPattern.test(previewTenantId);
   const codes = [];
 
   if (!productionUrlReference) codes.push('PREVIEW_PRODUCTION_SUPABASE_REFERENCE_INVALID');
@@ -56,6 +61,14 @@ export function previewWriteIsolationStatus(env = {}) {
   if ((productionUrlReference && previewUrl && productionUrlReference === previewUrl)
     || (productionProjectRef && previewProjectRef && productionProjectRef === previewProjectRef)) {
     codes.push('PREVIEW_SUPABASE_PROJECT_COLLISION');
+  }
+  // A separate database is not enough: require the existing Production tenant
+  // reference and the dedicated Preview tenant ID, validate both as UUIDs, and
+  // prove that they are different before any Preview write route is considered ready.
+  if (!productionTenantIdValid) codes.push('PREVIEW_PRODUCTION_TENANT_REFERENCE_INVALID');
+  if (!previewTenantIdValid) codes.push('PREVIEW_TENANT_ID_INVALID');
+  if (productionTenantIdValid && previewTenantIdValid && productionTenantId === previewTenantId) {
+    codes.push('PREVIEW_TENANT_COLLISION');
   }
   if (env.RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED !== 'true') {
     codes.push('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED');
@@ -412,6 +425,7 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   if (previewWriteMethod) {
     requiredBindings.push(
       'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE',
+      'RECRUITOS_TENANT_ID',
       'RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED',
       'RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED',
     );
