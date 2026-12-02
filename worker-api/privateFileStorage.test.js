@@ -157,6 +157,7 @@ test('rejects an oversized streamed Storage object before decryption and cancels
   let decryptCalls = 0
   let streamCancelled = false
   const cryptoImpl = {
+    getRandomValues: (...args) => webcrypto.getRandomValues(...args),
     subtle: {
       digest: (...args) => webcrypto.subtle.digest(...args),
       importKey: (...args) => webcrypto.subtle.importKey(...args),
