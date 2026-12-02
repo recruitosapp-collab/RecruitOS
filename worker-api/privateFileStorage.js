@@ -33,14 +33,14 @@ function oversizedStorageObjectError() {
 
 async function readBoundedResponse(response) {
   const declaredLength = response.headers?.get?.('content-length');
-  if (declaredLength != null && /^\\d+$/.test(declaredLength) && Number(declaredLength) > MAX_STORAGE_OBJECT_BYTES) {
+  if (declaredLength != null && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_STORAGE_OBJECT_BYTES) {
     try { await response.body?.cancel?.(); } catch {}
     throw oversizedStorageObjectError();
   }
 
   const reader = response.body?.getReader?.();
   if (!reader) {
-    const payload = await readBoundedResponse(response);
+    const payload = new Uint8Array(await response.arrayBuffer());
     if (payload.byteLength > MAX_STORAGE_OBJECT_BYTES) throw oversizedStorageObjectError();
     return payload;
   }
@@ -201,7 +201,7 @@ export function createPrivateDocumentRepository({
       if (!/^[\w.+-]+\/[\w.+-]+$/.test(String(mimeType))) throw new Error('Invalid private document MIME type.');
       const path = await objectPath(id);
       const response = await request(objectUrl(path), { method: 'GET' });
-      const payload = new Uint8Array(await response.arrayBuffer());
+      const payload = await readBoundedResponse(response);
       const data = await decryptFile(payload, await keyPromise, cryptoImpl);
       return `data:${mimeType};base64,${bytesToBase64(data)}`;
     },
