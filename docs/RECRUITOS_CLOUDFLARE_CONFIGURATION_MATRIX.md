@@ -244,3 +244,11 @@ The Preview configuration test now imports the authoritative `TENANT_ROUTE_FLAGS
 This prevents the audit, runtime diagnostics and Preview configuration from silently drifting to different route inventories. The test also continues to require all 13 tenant-backed Preview route flags to be explicitly `false`; missing flags are not accepted as safe.
 
 This is a source/test-only contract. It does not alter any live Worker route or setting.
+
+
+## Explicit Production deployment identity — source-only (2026-12-02 08:56 IST)
+
+- The Production Wrangler source now declares `RECRUITOS_DEPLOYMENT_ENVIRONMENT=production`. This matches the Worker runtime classifier's explicit marker contract; the live Production Worker is not changed by this source edit.
+- `evaluateProductionCutoverConfig` now requires the observed Production Worker binding to be exactly the normalized plain-text value `production`. Missing, Preview, staging, shorthand or whitespace-padded values block the Production configuration gate.
+- The production marker is read through the audit's plain-text binding inventory; a secret or non-plain-text binding is treated as missing and fails closed.
+- This is configuration readiness only. It does not authorize a Worker deployment, disable Render fallback, or replace API parity, existing-password, tenant-isolation, migration, document-encryption, backup/restore and rollback gates.
