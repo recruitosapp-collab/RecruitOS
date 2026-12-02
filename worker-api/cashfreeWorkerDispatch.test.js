@@ -3,11 +3,27 @@ import assert from 'node:assert/strict';
 import worker from '../worker.js';
 
 const previewHost = 'https://codex-cashfree-sandbox.recruitos-app.workers.dev';
+const previewIsolationEnv = {
+  RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+  RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+  RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  RECRUITOS_TENANT_ID: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+  RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+  RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+  RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: JSON.stringify({
+    previewProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
+    previewTenantId: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    productionProjectRef: 'bbbbbbbbbbbbbbbbbbbb',
+    productionTenantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    version: 1,
+  }),
+};
 
 test('disabled Worker checkout and top-up routes remain reserved and never fall through to Render', async () => {
   for (const pathname of ['/api/billing/cashfree/checkout', '/api/billing/cashfree/ai-topups']) {
     const response = await worker.fetch(new Request(previewHost + pathname, { method: 'POST' }), {
-      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      ...previewIsolationEnv,
     });
     assert.equal(response.status, 501, pathname);
     assert.equal((await response.json()).code, 'CASHFREE_ROUTES_DISABLED', pathname);
@@ -72,9 +88,7 @@ test('global legacy fallback kill switch still blocks the disabled Node-parity w
 
 test('enabled Cashfree routes fail closed before repository or provider construction when sandbox secrets are absent', async () => {
   const response = await worker.fetch(new Request(previewHost + '/api/billing/cashfree/webhook', { method: 'POST', body: '{}' }), {
-    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
-    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview-project.supabase.co',
-    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role',
+    ...previewIsolationEnv,
     RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'true',
   });
   assert.equal(response.status, 503);
