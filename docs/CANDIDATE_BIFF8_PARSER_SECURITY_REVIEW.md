@@ -198,3 +198,12 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - Added a two-sheet CFB/BIFF regression whose second worksheet has an intentionally over-limit DIMENSION. Candidate row decoding must return the single-worksheet rejection before reaching the second worksheet's invalid dimension. This makes the early-rejection boundary observable rather than merely asserting the final sheet count.
 - Exact commits: parser `67c703c2cb42b6b2b4b3ec0b14a8b3535f406828`; regression `6f89438c5894d4d4d681cdbb2f3c611a83623fe2`.
 - The new Node regression is authored but **not executed**. This runtime has no local RecruitOS checkout; `git ls-remote` fails because `github.com` cannot be resolved. No current-head test pass is claimed. PR #282 remains Draft pending exact-head tests, full repository test/build/lint and isolated Preview tenant/privacy acceptance.
+
+
+## BIFF8 substream and worksheet metadata strictness (2026-12-02)
+
+- BIFF8 BOF records are now required to have the exact 16-byte payload; oversized BOF payloads are rejected rather than treated as an extensible record.
+- Candidate row decoding rejects hidden and very-hidden worksheets. The only worksheet must be visible so an upload cannot silently import data from a hidden sheet.
+- BOUNDSHEET names are limited to the BIFF8 1–31 character range, the sheet type must be a worksheet, and only the defined high-byte encoding flag is accepted; reserved flag bits reject.
+- Regression coverage mutates the synthetic valid CFB/BIFF8 workbook to exercise an oversized BOF, hidden and very-hidden worksheet states, reserved BOUNDSHEET flags and an overlong worksheet name.
+- These checks are authored on the PR #282 branch. The Node test runner has not been executed in this environment; do not treat source assertions or committed tests as a passing runtime result.
