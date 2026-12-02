@@ -306,7 +306,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const document = parsed.value.document;
-      if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return json({ error: 'Document record is invalid.' }, 400);
+      if (!validDocumentListItem(document)) return json({ error: 'Document record is invalid.' }, 400);
       if (!documentAllowed(document, actor, roles, 'write')) return json({ error: 'This role cannot manage this document type.' }, 403);
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
