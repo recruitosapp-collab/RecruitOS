@@ -985,3 +985,8 @@ The Preview tenant identity regression also covers a malformed dedicated Preview
 - Exact isolated Node v22.16.0 predicate harness was re-run after that change: **7/7 passed**. Covered valid distinct database and tenant identities; missing and malformed Production tenant reference; malformed Preview tenant UUID; equal tenant IDs; shared Supabase project; missing database/tenant attestations; and no URL/tenant identifier leakage in error codes.
 - The harness is a focused local predicate harness, not the committed `worker-api/routeConfig.test.js` or `worker.test.js` suites. Those committed suites, full `npm test`, Vite build, oxlint, PostgreSQL replay and GitHub Actions remain unverified on this head.
 - The handoff and PR body were synchronized after the live Worker audit. The source branch remains Draft and no Worker/Cloudflare/DB/payment change was made.
+
+
+### Preview tenant-reference value validation (read-only)
+
+A fresh binding comparison confirmed, without emitting tenant values, that Production `RECRUITOS_TENANT_ID` is a valid UUID; Preview `RECRUITOS_TENANT_ID` matches that Production reference and is also a valid UUID; Preview `RECRUITOS_PREVIEW_TENANT_ID` is a valid UUID and differs from Production; Preview Supabase URL still equals Production; both `RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED` and `RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED` are absent/false. Thus the new tenant-identity portion of PR #309 is compatible with current tenant bindings, while the shared-database collision and both missing attestations continue to fail closed. No values were printed and no setting was changed.
