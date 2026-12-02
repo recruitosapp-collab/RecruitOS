@@ -353,3 +353,29 @@ test('PUT rejects duplicate document IDs before private uploads or metadata writ
   assert.deepEqual(h.writes, []);
   assert.deepEqual(h.data.documents, [{ id: 'existing-agreement', title: 'Existing', type: 'Client Agreement' }]);
 });
+
+
+test('PUT rejects malformed document list entries before deleting existing documents or touching files', async () => {
+  const original = {
+    id: 'agreement-1', title: 'Existing Agreement', type: 'Client Agreement',
+    privateFile: true, privateFileKey: 'agreement-private-key',
+  };
+  const invalidLists = [
+    [null],
+    [{}],
+    [{ id: '', title: 'Missing ID', type: 'Client Agreement' }],
+    [{ id: 'agreement-1', title: '   ', type: 'Client Agreement' }],
+    [{ id: 'agreement-1', title: 'Unknown type', type: 'Unregistered Document' }],
+    [{ id: 'agreement-1', title: 'Malformed file data', type: 'Client Agreement', fileData: { unexpected: true } }],
+  ];
+  for (const documents of invalidLists) {
+    const h = harness({ docs: [original] });
+    const response = await handleDocumentRoute(request('/api/documents', 'PUT', { documents }), h);
+    assert.equal(response.status, 400);
+    assert.deepEqual(h.data.documents, [original]);
+    assert.deepEqual(h.fileCalls.write, []);
+    assert.deepEqual(h.fileCalls.remove, []);
+    assert.deepEqual(h.writes, []);
+  }
+});
+
