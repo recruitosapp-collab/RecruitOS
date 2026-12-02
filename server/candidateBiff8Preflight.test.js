@@ -450,7 +450,7 @@ test('rejects duplicate Workbook/Book aliases and empty workbook streams', () =>
   const duplicate = Buffer.from(valid)
   const directory = duplicate.subarray(1024, 1536)
   const aliasOffset = 2 * 128
-  const aliasName = Buffer.from('Book\\0', 'utf16le')
+  const aliasName = Buffer.from('Book\0', 'utf16le')
   aliasName.copy(directory, aliasOffset)
   directory.writeUInt16LE(aliasName.length, aliasOffset + 64)
   directory[aliasOffset + 66] = 2
