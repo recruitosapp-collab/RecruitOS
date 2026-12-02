@@ -5,6 +5,28 @@ import worker from './worker.js'
 const productionHost = 'recruitos.recruitos-app.workers.dev'
 const previewHost = 'pr-123.recruitos.recruitos-app.workers.dev'
 
+function isolatedPreviewBindings(previewTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43') {
+  const previewProjectRef = 'aaaaaaaaaaaaaaaaaaaa';
+  const productionProjectRef = 'bbbbbbbbbbbbbbbbbbbb';
+  const productionTenantId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  return {
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://' + previewProjectRef + '.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+    RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
+    RECRUITOS_TENANT_ID: productionTenantId,
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://' + productionProjectRef + '.supabase.co',
+    RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: JSON.stringify({
+      previewProjectRef,
+      previewTenantId,
+      productionProjectRef,
+      productionTenantId,
+      version: 1,
+    }),
+  };
+}
+
 
 test('Preview health endpoints fail closed when production credentials are present', async () => {
   const originalFetch = globalThis.fetch
@@ -136,21 +158,21 @@ test('Preview legacy API proxy requires and injects its dedicated tenant binding
       RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
     });
     assert.equal(missingTenant.status, 503);
-    assert.equal((await missingTenant.json()).code, 'PREVIEW_TENANT_BINDING_MISSING');
+    assert.equal((await missingTenant.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
+    assert.equal(upstreamCalls, 0);
 
     const wrongTenant = await worker.fetch(new Request('https://' + previewHost + '/api/not-yet-native', {
       headers: { 'x-tenant-id': '9d2aa51c-c29c-4602-8d2c-60a19c482218' },
     }), {
+      ...isolatedPreviewBindings(),
       RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
       RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.example.test',
-      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
     });
     assert.equal(wrongTenant.status, 403);
     assert.deepEqual(await wrongTenant.json(), { error: 'Tenant context cannot be changed by the client.' });
     assert.equal(upstreamCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
-
 
 test('does not silently serve HTML for a successful upstream API response', async () => {
   const originalFetch = globalThis.fetch
@@ -203,11 +225,12 @@ test('blocks preview API access when no isolated preview API origin is configure
     const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), { ASSETS: { fetch: () => Response.error() } })
     assert.equal(response.status, 503)
     assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), { error: 'This RecruitOS preview is not connected to an isolated test API yet. Production API access is intentionally blocked.' })
+    const body = await response.json()
+    assert.equal(body.code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN')
+    assert.ok(body.reasons.includes('PREVIEW_PRODUCTION_SUPABASE_REFERENCE_INVALID'))
     assert.equal(called, false)
   } finally { globalThis.fetch = originalFetch }
-})
-
+});
 
 test('uses an explicitly configured production API origin instead of the legacy fallback', async () => {
   const originalFetch = globalThis.fetch
@@ -646,13 +669,11 @@ test('blocks unhandled preview API routes before the missing-preview-origin resp
       RECRUITOS_TENANT_ID: '11111111-1111-4111-8111-111111111111',
       RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
     })
-    assert.equal(response.status, 501)
-    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED')
+    assert.equal(response.status, 503)
+    assert.equal((await response.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN')
     assert.equal(upstreamCalls, 0)
   } finally { globalThis.fetch = originalFetch }
-})
-
-
+});
 
 test('reserves public API and integration paths from Render while the global rollback fallback remains available', async () => {
   const originalFetch = globalThis.fetch;
@@ -1014,8 +1035,8 @@ test('Preview API origin requires an exact Preview host allowlist', async () => 
   globalThis.fetch = async () => { called = true; return Response.json({ ok: true }); };
   try {
     for (const env of [
-      { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test' },
-      { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'other.example.test' },
+      { ...isolatedPreviewBindings(), RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test' },
+      { ...isolatedPreviewBindings(), RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'other.example.test' },
     ]) {
       const response = await worker.fetch(new Request('https://' + previewHost + '/api/allowlist-test'), {
         ...env,
@@ -1188,7 +1209,7 @@ test('an unmarked custom-domain Preview cannot bypass the shared-database write 
       ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
     });
     assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal((await response.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
@@ -1213,7 +1234,7 @@ test('an unknown deployment marker on the Production hostname is treated as Prev
       ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
     });
     assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal((await response.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
@@ -1305,7 +1326,7 @@ test('a Production marker inherited by a branch Preview cannot bypass the Previe
       ASSETS: { fetch: async () => { assetCalls += 1; return new Response('asset'); } },
     });
     assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'WORKER_ROUTE_CONFIGURATION_INCOMPLETE');
+    assert.equal((await response.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
