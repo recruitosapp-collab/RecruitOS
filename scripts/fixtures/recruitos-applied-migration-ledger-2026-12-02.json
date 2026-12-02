@@ -1,0 +1,51 @@
+{
+  "snapshotDate": "2026-12-02",
+  "sourceRef": "codex/platform-foundation-production-env-marker-20261202",
+  "source": "Fresh read-only Supabase migration ledger listing; metadata only",
+  "appliedMigrations": [
+    {
+      "version": "20261118131529",
+      "name": "recruitos_workspace_store"
+    },
+    {
+      "version": "20261120093942",
+      "name": "recruitos_ai_credit_ledger_atomic"
+    },
+    {
+      "version": "20261120094115",
+      "name": "recruitos_ai_credit_rpc_validation"
+    },
+    {
+      "version": "20261120095807",
+      "name": "recruitos_tenant_admin_foundation"
+    },
+    {
+      "version": "20261124092324",
+      "name": "platform_workspace_controls"
+    },
+    {
+      "version": "20261124094010",
+      "name": "recruitos_worker_sessions"
+    },
+    {
+      "version": "20261124115813",
+      "name": "recruitos_atomic_owner_setup"
+    },
+    {
+      "version": "20261124121244",
+      "name": "recruitos_atomic_user_updates"
+    },
+    {
+      "version": "20261125063529",
+      "name": "recruitos_cashfree_worker_payments"
+    },
+    {
+      "version": "20261125063811",
+      "name": "recruitos_cashfree_worker_payment_fix"
+    },
+    {
+      "version": "20261130084827",
+      "name": "recruitos_preview_atomic_owner_setup_rpc_reconcile"
+    }
+  ]
+}
