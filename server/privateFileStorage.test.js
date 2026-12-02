@@ -73,3 +73,15 @@ test('rejects one byte above the envelope-aware 15 MiB storage limit', async () 
   const oversized = Buffer.alloc(maximumStorageObjectBytes - envelopeOverheadBytes + 1).toString('base64')
   await assert.rejects(writePrivateFile(`data:application/pdf;base64,${oversized}`, directory), { status: 413 })
 })
+
+test('rejects an oversized encrypted local object before attempting decryption', async () => {
+  const directory = await temporaryDirectory()
+  const metadata = await writePrivateFile('data:text/plain;base64,aGVsbG8=', directory)
+  const path = join(directory, createHash('sha256').update(metadata.privateFileKey).digest('hex') + '.enc')
+  await writeFile(path, Buffer.alloc(15 * 1024 * 1024 + 1, 0x41))
+
+  await assert.rejects(
+    readPrivateFile(metadata.privateFileKey, directory, metadata.mimeType),
+    (error) => error.status === 502,
+  )
+})
