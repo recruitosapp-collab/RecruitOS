@@ -1091,3 +1091,19 @@ The PR #309 source now classifies every hostname other than the exact Production
 A historical branch Preview deployment record for commit `622c067287cc4104971f02c45184cbc787363247` reported Deployed but its Preview URL was unavailable; that deployment predates the all-API read guard and is not accepted as a safe test target. No current branch Preview data testing was performed.
 
 No Worker settings/deployments, Production or Preview database, DNS, secrets, Cashfree provider, payment, refund or paid resource was changed. Keep #309 Draft. Provision a separate Preview Supabase project and independently verify tenant isolation before setting any attestation or enabling tenant-backed Preview routes.
+
+
+## 2026-12-02 — Canonical Production API origin collision regression
+
+A fresh defense-in-depth review of the Preview legacy-proxy guard found that `previewBindingCollision` compared the Preview API origin only with `RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN`. If a custom Production API origin binding was present, it could mask the canonical Production fallback origin from this specific collision check. Tenant-backed Preview API requests remain blocked by the separate database/tenant isolation gate, but the proxy-origin guard should independently reject both known Production origins.
+
+- Updated `worker.js` to compare `RECRUITOS_PREVIEW_API_ORIGIN` against both the canonical Production fallback and any explicitly configured `RECRUITOS_API_ORIGIN`.
+- Extended the existing `worker.test.js` Production API collision scenario with a custom Production-origin override while the Preview API points at the canonical fallback.
+- Worker code commit: `f98677abb8e91a525a441c42c49c7fa35f130b71`.
+- Regression test commit: `470da66c96a55c03d7dbb4041e2d2a9bbbcd5614`.
+- Exact-source helper harness: **5/5 passed** for default Production fallback collision, explicit Production-origin collision, custom-origin masking regression, distinct Preview origin, and absent Preview origin. This harness evaluates the exact committed helper source with a URL-origin stub; it is not the committed Worker integration suite.
+- The new Worker integration test is authored but has not been run with `node --test worker.test.js`. Full repository tests, Vite build, oxlint and PostgreSQL replay remain unverified. No Actions run was intentionally triggered by the handoff-only follow-up.
+
+Read-only Cloudflare configuration recheck (RecruitOS account only): Production `recruitos` latest deployment remains `2026-11-25T08:04:02.587033Z`; Stable Preview `recruitos-platform-preview` remains `2026-11-30T09:17:59.859869Z`. Production legacy-fallback disable is false; Preview legacy-fallback disable is true. Production and Preview Supabase URL bindings still resolve to the same project. The dedicated Preview tenant ID is distinct, but the Preview legacy tenant binding still equals Production. Database/tenant attestations and the identity manifest are absent. Preview Auth, Workspace and Health flags remain true; Billing Read, Cashfree, Gemini, AI Generation, Platform Admin and Backup Read remain false. No Worker settings/deployment, database, DNS, secret, payment or paid resource was changed.
+
+PR #309 remains Open/Draft/Mergeable and stacked on PR #306. PR #308 remains Open/Draft/Mergeable on `main`; its manual-only PostgreSQL workflow is still absent from `main`, so manual dispatch remains blocked until reviewer merge. Do not merge #309 independently or enable Preview data routes before separate Supabase and tenant isolation are independently verified.
