@@ -48,9 +48,15 @@ function sameUrlOrigin(left, right) {
 }
 
 function previewBindingCollision(env) {
-  const productionApiOrigin = env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN;
+  // Always compare against the canonical Production fallback as well as any
+  // explicitly configured Production API origin. A custom override must not
+  // make the known Production origin look safe for a Preview proxy.
+  const productionApiOrigins = [
+    PRODUCTION_API_ORIGIN,
+    env.RECRUITOS_API_ORIGIN,
+  ].filter((origin, index, origins) => origin && origins.indexOf(origin) === index);
   if (env.RECRUITOS_PREVIEW_API_ORIGIN
-    && sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, productionApiOrigin)) {
+    && productionApiOrigins.some((origin) => sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, origin))) {
     return 'PREVIEW_API_ORIGIN_COLLISION';
   }
 
