@@ -842,3 +842,13 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - The most recent CI evidence for the prior Candidate Intake code includes run #877, with 966/968 full-suite tests passing and the new DIFAT regression passing. The two remaining failures are duplicate migration prefix `20261130100000` and billing entitlement expected 3/actual 0. This batch does not modify either blocker.
 - Preview isolation remains unproven: PR #309 reports Preview and Production still share the Supabase project, with isolation attestations absent. No write-capable E2E or database operation is permitted.
 - Keep PR #282 Draft until exact-head Candidate Intake suites, full repository tests, build/lint and isolated Preview tenant/privacy acceptance all pass.
+
+
+### CRM client status edit regression — PR #310 (2026-12-02)
+
+- Source review found that the Client CRM status filter included `Inactive`, but the edit form offered only Lead, Active and Paused. Editing a persisted Inactive client could therefore leave the controlled select without a matching option and silently change its status on save.
+- PR #310 adds `src/clientStatusOptions.js` with the shared persisted form statuses (Lead, Active, Paused, Inactive) and renders the shared options in `src/ClientsCRM.jsx`.
+- Added `worker-api/clientStatusOptions.test.js`. Focused isolated Node v22.16.0 execution of the exact helper/test source: **1/1 passed**. A GitHub source-contract inspection confirmed the component imports and renders the shared list. Full repository tests/build/lint were not run.
+- Reviewable Draft PR: https://github.com/recruitosapp-collab/RecruitOS/pull/310. Branch `codex/client-inactive-status-edit-20261202`, head `4633308cce36c3779c2094a149ebe9de3cdb34c2`. No schema, migration, tenant, ownership or persistence behavior changed.
+- Candidate Intake remains P0: PR #282 is still Draft. The latest Workbook/Book alias parser guard and malformed CFB regression are committed on its branch; the new regression has not been executed. The most recent full parser CI evidence is run #877 (966/968 with only the duplicate migration prefix and billing entitlement blockers).
+- No shared Supabase write, write-capable E2E, deployment, secret/paid-resource change, merge or branch deletion. Preview database/tenant isolation remains unproven; no write-capable Preview E2E is permitted.
