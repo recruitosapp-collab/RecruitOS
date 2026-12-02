@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { cloudPersistenceEnabled, privateDocumentsBucket, supabase, tenantId } from './cloudStore.js'
 
@@ -95,16 +95,27 @@ export async function writePrivateFile(dataUrl, directory) {
   return { privateFile: true, privateFileKey, fileSize: data.length, mimeType }
 }
 
+function assertEncryptedPayloadSize(size) {
+  if (!Number.isSafeInteger(size) || size < 0 || size > MAX_STORAGE_OBJECT_BYTES) {
+    throw Object.assign(new Error('Private document file exceeds the encrypted storage limit.'), { status: 502 })
+  }
+}
+
 export async function readPrivateFile(id, directory, mimeType = 'application/octet-stream') {
   const key = await loadKey(directory)
   let payload
   if (cloudPersistenceEnabled) {
     const { data, error } = await supabase.storage.from(privateDocumentsBucket).download(storagePath(id))
     if (error) throw new Error(`Could not read private document: ${error.message}`)
+    if (Number.isFinite(data?.size)) assertEncryptedPayloadSize(data.size)
     payload = Buffer.from(await data.arrayBuffer())
   } else {
-    payload = await readFile(join(directory, safeFileName(id)))
+    const path = join(directory, safeFileName(id))
+    const fileInfo = await stat(path)
+    assertEncryptedPayloadSize(fileInfo.size)
+    payload = await readFile(path)
   }
+  assertEncryptedPayloadSize(payload.length)
   const data = decrypt(payload, key)
   return `data:${mimeType};base64,${data.toString('base64')}`
 }
