@@ -749,3 +749,41 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Run full `npm test`; then Vite build and oxlint if green. Resolve failures only with verified schema/contract evidence.
 3. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on PR #288, including both new cross-module permission-boundary regressions.
 4. Keep PR #282 and PR #288 Draft until all current-head tests, build/lint, privacy, ownership and isolated Preview database/tenant gates pass. Then continue Collections, interview linking, reporting and remaining core lifecycle.
+
+## Automation run 11 — full-list document validation and Candidate Intake source verification (2026-12-02 12:21 IST)
+
+### Candidate Intake P0 — current repository audit
+
+- Re-inspected repository metadata, Issue #281, PRs #282/#285/#288/#297/#298, the Candidate Intake source branch, current parser/import adapter and durable handoff.
+- Repository: `recruitosapp-collab/RecruitOS`, private, default branch `main`. Issue #281 remains open. PR #282 remains open/Draft/mergeable at head `173db88a148f98a947005b2c13bfbed0db15f17a`; branch `codex/candidate-intake-cv-bulk-281`.
+- PR #282 head has no combined status checks and no PR-triggered workflow runs. No Actions rerun was requested.
+- Re-read `src/candidateBiff8Preflight.js`, `src/candidateBiff8Import.js`, `src/candidateBulkImport.js`, `server/candidateBiff8Preflight.test.js`, `server/candidateBiff8Unsupported.test.js` and `server/candidateIntake.test.js`. The candidate adapter remains bounded: one decoded worksheet, header row at index zero, at most 5,000 candidate rows, 256 columns, 4,096 characters per cell and 1,000,000 aggregate text characters. It preserves original worksheet row numbers and rejects duplicate normalized headers, malformed row metadata, unsafe controls, overlong cells and values outside mapped header columns.
+- Current parser source includes CFB sector/chain bounds, directory cycle/unreachable-entry checks, allocation overlap checks, strict BIFF BOF/BOUNDSHEET metadata, hidden-sheet rejection, FILEPASS rejection, SST/CONTINUE validation, worksheet coordinate/cell-count limits and early second-worksheet rejection before candidate rows are materialized.
+- An isolated Node v22.16.0 harness executed the exact fetched `src/candidateBiff8Import.js` adapter source: **7/7 passed**. Cases: valid normalized preview and original row numbers; non-BIFF8/multi-sheet rejection; duplicate normalized headings; invalid/out-of-range row indexes; non-empty cells beyond header columns; control characters/overlong cells; empty batches/malformed worksheet metadata. This is an isolated adapter harness, not the repository Node test runner or parser integration suite.
+- Full Candidate Intake test suites remain unexecuted because local `git ls-remote https://github.com/recruitosapp-collab/RecruitOS.git` still fails with `Could not resolve host: github.com`. No full `npm test`, Vite build or oxlint pass is claimed.
+- TabularJS direct integration remains NO-GO from the exact-source security review; the bounded in-repository parser remains selected. Password-encrypted BIFF8 `FILEPASS` files remain unsupported and are explicitly rejected. Do not advertise every legacy `.xls` variant as supported.
+
+### Document Saving — new malformed-list data-loss guard (PR #288)
+
+- Source review of `worker-api/documentRoutes.js` found the full-list PUT route validated only that `documents` was an array, then silently filtered unrecognized/non-object entries out of the writable set. For a workspace owner, a malformed list such as `[null]` could therefore be interpreted as an empty replacement and remove existing writable documents/private files.
+- Added `validDocumentListItem` before duplicate-ID checks, uploads, metadata writes or cleanup. Every submitted item must be a non-array object with a non-empty string or finite numeric ID, non-empty title, a registered document type from the existing document-module map, and either absent/null or string `fileData`.
+- Existing document type map remains unchanged: Client Agreement, Vendor Agreement, Job Description, Candidate CV, Placement Offer Letter and Invoice.
+- Added a mocked route regression covering six malformed lists: null item, empty object, blank ID, blank title, unknown type and non-string fileData. Every case expects HTTP 400, unchanged existing documents, no private-file write/removal and no store writes.
+- Exact implementation commit: `3bf5b939adaa3b4b3d39cdedf68d89e51235ae53`.
+- Exact regression commit: `d0b545872bc47aaf71849e492ed0c89c38aeedd5`.
+- The new route regression is authored but not executed: local repository checkout is unavailable. No test pass is claimed for PR #288.
+
+### Verification and safety
+
+- Actual local test: isolated Node adapter harness **7/7 passed** using the exact fetched adapter source snapshot.
+- Not run: four Candidate Intake repository suites, `worker-api/documentRoutes.test.js`, `worker-api/routeConfig.test.js`, full `npm test`, Vite build and oxlint.
+- Latest observed PR #282 and #288 combined status checks/workflow runs are empty. No Actions rerun was triggered to conserve quota.
+- Preview and Production share Supabase; no isolated Preview database is proven. No shared Supabase writes, migrations, write-capable E2E, Preview/Production deployment, secret/paid-resource changes, Render/Production changes, merge or branch deletion.
+
+### Next highest-priority actions
+
+1. Execute the four Candidate Intake suites on exact PR #282 head `173db88a148f98a947005b2c13bfbed0db15f17a`, including positive LibreOffice BIFF8, malformed CFB/BIFF, allocation-overlap, multi-sheet, metadata and FILEPASS cases.
+2. Run full `npm test`; if green, run Vite build and oxlint. Resolve failures only with verified schema/contract evidence.
+3. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on the new PR #288 head, including malformed-list and prior persistence/retention/module-permission regressions.
+4. Keep PR #282 and #288 Draft until exact-head tests, full build/lint, privacy/ownership and isolated Preview database/tenant gates pass.
+5. Continue Collections invoice selection, interview-to-requirement linking, reporting/dashboard, Vendors count, then CRM/clients/requirements/jobs and ATS lifecycle.
