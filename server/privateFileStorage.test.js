@@ -51,8 +51,25 @@ test('deletes a private document without accepting path-like identifiers', async
   await assert.rejects(readPrivateFile(metadata.privateFileKey, directory, 'text/plain'), { code: 'ENOENT' })
 })
 
-test('rejects files larger than the local 15 MB limit', async () => {
+test('keeps the maximum RFS1 encrypted object within the 15 MiB private-storage bucket limit', async () => {
   const directory = await temporaryDirectory()
-  const oversized = Buffer.alloc(15 * 1024 * 1024 + 1).toString('base64')
+  const maximumStorageObjectBytes = 15 * 1024 * 1024
+  const envelopeOverheadBytes = 4 + 12 + 16
+  const source = Buffer.alloc(maximumStorageObjectBytes - envelopeOverheadBytes, 0x41)
+  const dataUrl = `data:application/pdf;base64,${source.toString('base64')}`
+
+  const metadata = await writePrivateFile(dataUrl, directory)
+  const encrypted = await readFile(join(directory, createHash('sha256').update(metadata.privateFileKey).digest('hex') + '.enc'))
+
+  assert.equal(metadata.fileSize, source.length)
+  assert.equal(encrypted.length, maximumStorageObjectBytes)
+  assert.equal(await readPrivateFile(metadata.privateFileKey, directory, metadata.mimeType), dataUrl)
+})
+
+test('rejects one byte above the envelope-aware 15 MiB storage limit', async () => {
+  const directory = await temporaryDirectory()
+  const maximumStorageObjectBytes = 15 * 1024 * 1024
+  const envelopeOverheadBytes = 4 + 12 + 16
+  const oversized = Buffer.alloc(maximumStorageObjectBytes - envelopeOverheadBytes + 1).toString('base64')
   await assert.rejects(writePrivateFile(`data:application/pdf;base64,${oversized}`, directory), { status: 413 })
 })
