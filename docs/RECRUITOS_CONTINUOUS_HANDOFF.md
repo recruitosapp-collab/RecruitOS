@@ -997,3 +997,20 @@ A fresh binding comparison confirmed, without emitting tenant values, that Produ
 - Added a Worker-level test proving a Preview non-native PATCH is blocked before upstream fetch even when both database/tenant attestations and distinct canonical Supabase project references are present, if the Production tenant reference binding is missing.
 - The test expects HTTP 503 with `PREVIEW_PRODUCTION_TENANT_REFERENCE_INVALID` and zero upstream calls.
 - This committed Worker integration test is authored but has not been executed in the full `worker.test.js` suite. The isolated predicate harness remains 7/7.
+
+
+## 2026-12-02 — Disposable PostgreSQL workflow static safety review
+
+The manual verifier in PR #308 and the matching verifier in PR #306 are byte-identical at blob SHA `dbebf5b0251204d9a72164931d377c32c7b977a8`. A source-contract audit passed **10/10** checks:
+
+- `workflow_dispatch` only; no push, pull-request, schedule or workflow_run trigger.
+- Read-only repository contents permission.
+- Supabase CLI setup action pinned to a full commit SHA and CLI version 3.4.0.
+- Refuses a linked Supabase project reference and non-empty hosted Supabase credentials.
+- Starts only the disposable local Supabase stack.
+- Records local migration status.
+- Runs the five postflight SQL files with `supabase db query --local --read-only`.
+- Stops the local stack in an `always()` cleanup step.
+- No remote `supabase db push`, `supabase link` or `supabase migration up` command.
+
+All five referenced SQL files were fetched from the PR #306 branch and statically reviewed as SELECT-based postflights with no top-level mutation statements. The CLI `--read-only` option remains the runtime enforcement. This is static source review only: the workflow has not run, no PostgreSQL container was started, and no migration replay/rollback result is claimed. PR #308 remains Draft and must be reviewed/merged before the manual workflow can be dispatched from the default branch.
