@@ -576,6 +576,13 @@ export function preflightBiff8Workbook(input, options = {}) {
   let workbookCount = 0
   for (const entry of entries) {
     if (!entry || entry.type !== 2) continue
+    const isWorkbookStream = /^(workbook|book)$/i.test(entry.name)
+    if (isWorkbookStream) {
+      // Count both BIFF stream aliases before skipping empty streams; an empty duplicate must not hide ambiguity.
+      workbookCount += 1
+      if (workbookCount > 1) fail('CFB contains duplicate Workbook streams')
+      if (entry.size === 0) fail('CFB Workbook stream is empty')
+    }
     if (entry.size === 0) {
       if (entry.start !== EOC && entry.start !== FREE) fail('empty CFB stream has an allocated start sector')
       continue
@@ -611,9 +618,9 @@ export function preflightBiff8Workbook(input, options = {}) {
         cursor += length
       }
     }
-    if (/^(workbook|book)$/i.test(entry.name)) { workbookCount += 1; workbookStream = streamBytes }
+    if (isWorkbookStream) workbookStream = streamBytes
   }
-  if (workbookCount !== 1 || !workbookStream) fail('CFB must contain exactly one Workbook stream')
+  if (workbookCount !== 1 || !workbookStream) fail('CFB must contain exactly one non-empty Workbook stream')
   const biff = parseBiff8Stream(workbookStream, { singleWorksheetOnly: options?.includeRows === true })
   const result = { format: 'BIFF8', byteLength: bytes.length, workbookByteLength: workbookStream.length, recordCount: biff.recordCount, sheetCount: biff.sheetCount }
   if (options?.includeSharedStrings === true) result.sharedStrings = biff.sharedStrings
