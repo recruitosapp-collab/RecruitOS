@@ -787,7 +787,7 @@ Stable Preview `recruitos-platform-preview` observations:
 - The presence of a distinct tenant binding and tenant resolver is useful application-layer evidence, but it does not satisfy the explicit requirement for a separate Preview database. Do not run write-capable E2E or enable DB-writing Billing/Cashfree features.
 
 PR/deployment evidence:
-- PR #306 current head at this inspection: `b59c6dd1c7ceb3e25c3b16644becb10b4ee5d4d9`; associated GitHub Actions workflow-run list is empty.
+- PR #306 Worker-code snapshot inspected: `b59c6dd1c7ceb3e25c3b16644becb10b4ee5d4d9`; that commit's associated GitHub Actions workflow-run list is empty. A subsequent handoff-only documentation commit is `490c7b0d82f5562c9b61769a0133eed88985e774` (current PR head); it uses `[skip ci]` and does not change Worker code.
 - Cloudflare bot comment for PR #306 reports the Worker build as Skipped / Not deployed for that head.
 - PR #308 current head: `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`; Cloudflare bot also reports Skipped / Not deployed.
 - PR #308 remains open Draft, mergeable, base `main`. Its workflow file is byte-identical to the manual-only workflow on PR #306. It must be reviewed/merged before GitHub will allow dispatch of the workflow from the default branch.
