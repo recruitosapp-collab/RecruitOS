@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditCloudflareWorkerConfig, TENANT_ROUTE_FLAGS, WORKER_TARGETS } from '../scripts/audit-cloudflare-worker-config.mjs';
+import { auditCloudflareWorkerConfig, evaluateProductionCutoverConfig, TENANT_ROUTE_FLAGS, WORKER_TARGETS } from '../scripts/audit-cloudflare-worker-config.mjs';
 
 const productionTenant = '9d2aa51c-c29c-4602-8d2c-60a19c482218';
 const previewTenant = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
@@ -362,3 +362,117 @@ test('Production legacy fallback warning clears only when its explicit disable f
   assert.equal(report.warnings.includes('production_legacy_api_fallback_not_disabled'), false);
 });
 
+
+
+test('Production cutover configuration gate is separate from Preview readiness and blocks the observed unsafe preserved Workers', async () => {
+  const { fetchImpl } = mockFetch(fixtureSet());
+  const report = await auditCloudflareWorkerConfig({ accountId: 'test-account', apiToken: 'test-token', fetchImpl });
+
+  assert.equal(report.previewSafe, true);
+  assert.equal(report.productionCutoverConfigReady, false);
+  assert.ok(report.productionCutoverConfigBlockers.includes('production_legacy_api_fallback_not_disabled'));
+  assert.ok(report.productionCutoverConfigBlockers.includes('preserved_worker_public_workers_dev_enabled:recruitos-cutover-pr188-20261128-run11'));
+  assert.ok(report.productionCutoverConfigBlockers.includes('preserved_worker_secret_binding_not_secret:recruitos-cutover-pr188-20261128-run11:SUPABASE_SECRET_KEY'));
+  assert.ok(report.productionCutoverConfigBlockers.includes('preserved_worker_enabled_tenant_routes:recruitos-cutover-staging-20261128-r11'));
+});
+
+test('Production cutover configuration gate passes only for explicit fallback disable, canonical Supabase identity, tenant and required secrets', () => {
+  const production = {
+    available: true,
+    supabaseHost: 'cccccccccccccccccccc.supabase.co',
+    supabaseProjectRef: 'cccccccccccccccccccc',
+    tenantIdConfigured: true,
+    legacyFallbackDisabled: true,
+    legacyFallbackDisableExplicit: true,
+    previewUrlsEnabled: false,
+    previewUrlsExplicit: true,
+    secretBindingTypeMismatches: [],
+    requiredSecretBindingStates: [
+      { name: 'SUPABASE_SECRET_KEY', configured: true },
+      { name: 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY', configured: true },
+      { name: 'RECRUITOS_SETUP_TOKEN', configured: true },
+    ],
+  };
+
+  assert.deepEqual(evaluateProductionCutoverConfig(production, []), []);
+});
+
+test('Production cutover configuration gate rejects missing required secrets and implicit fallback state', () => {
+  const production = {
+    available: true,
+    supabaseHost: 'cccccccccccccccccccc.supabase.co',
+    supabaseProjectRef: 'cccccccccccccccccccc',
+    tenantIdConfigured: true,
+    legacyFallbackDisabled: false,
+    legacyFallbackDisableExplicit: false,
+    previewUrlsEnabled: false,
+    previewUrlsExplicit: true,
+    secretBindingTypeMismatches: ['RECRUITOS_DOCUMENT_ENCRYPTION_KEY'],
+    requiredSecretBindingStates: [
+      { name: 'SUPABASE_SECRET_KEY', configured: true },
+      { name: 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY', configured: false },
+      { name: 'RECRUITOS_SETUP_TOKEN', configured: true },
+    ],
+  };
+
+  const blockers = evaluateProductionCutoverConfig(production, []);
+  assert.ok(blockers.includes('production_legacy_fallback_disable_flag_not_explicit'));
+  assert.ok(blockers.includes('production_legacy_api_fallback_not_disabled'));
+  assert.ok(blockers.includes('production_secret_binding_not_secret:RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
+  assert.ok(blockers.includes('production_required_secret_missing_or_not_secret:RECRUITOS_DOCUMENT_ENCRYPTION_KEY'));
+});
+
+test('Production cutover configuration gate rejects enabled or unverifiable preserved Workers', () => {
+  const production = {
+    available: true,
+    supabaseHost: 'cccccccccccccccccccc.supabase.co',
+    supabaseProjectRef: 'cccccccccccccccccccc',
+    tenantIdConfigured: true,
+    legacyFallbackDisabled: true,
+    legacyFallbackDisableExplicit: true,
+    previewUrlsEnabled: false,
+    previewUrlsExplicit: true,
+    secretBindingTypeMismatches: [],
+    requiredSecretBindingStates: [
+      { name: 'SUPABASE_SECRET_KEY', configured: true },
+      { name: 'RECRUITOS_DOCUMENT_ENCRYPTION_KEY', configured: true },
+      { name: 'RECRUITOS_SETUP_TOKEN', configured: true },
+    ],
+  };
+  const preserved = [{
+    name: 'recruitos-cutover-staging-20261128-r11',
+    available: true,
+    subdomainEnabled: true,
+    previewUrlsExplicit: true,
+    previewUrlsEnabled: false,
+    syntheticSupabaseHost: true,
+    secretBindingTypeMismatches: ['SUPABASE_SECRET_KEY'],
+    enabledRouteFamilies: ['auth', 'workspace'],
+  }];
+
+  const blockers = evaluateProductionCutoverConfig(production, preserved);
+  assert.ok(blockers.includes('preserved_worker_public_workers_dev_enabled:recruitos-cutover-staging-20261128-r11'));
+  assert.ok(blockers.includes('preserved_worker_synthetic_upstream:recruitos-cutover-staging-20261128-r11'));
+  assert.ok(blockers.includes('preserved_worker_secret_binding_not_secret:recruitos-cutover-staging-20261128-r11:SUPABASE_SECRET_KEY'));
+  assert.ok(blockers.includes('preserved_worker_enabled_tenant_routes:recruitos-cutover-staging-20261128-r11'));
+});
+
+test('Production cutover configuration gate blocks version Preview URLs and missing Production identity', () => {
+  const production = {
+    available: true,
+    supabaseHost: null,
+    supabaseProjectRef: null,
+    tenantIdConfigured: false,
+    legacyFallbackDisabled: true,
+    legacyFallbackDisableExplicit: true,
+    previewUrlsEnabled: true,
+    previewUrlsExplicit: true,
+    secretBindingTypeMismatches: [],
+    requiredSecretBindingStates: [],
+  };
+
+  const blockers = evaluateProductionCutoverConfig(production, []);
+  assert.ok(blockers.includes('production_supabase_project_reference_unverifiable'));
+  assert.ok(blockers.includes('production_tenant_id_missing'));
+  assert.ok(blockers.includes('production_version_preview_urls_enabled'));
+});
