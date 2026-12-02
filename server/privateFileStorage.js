@@ -3,8 +3,11 @@ import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { cloudPersistenceEnabled, privateDocumentsBucket, supabase, tenantId } from './cloudStore.js'
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024
 const FILE_PREFIX = Buffer.from('RFS1')
+const MAX_STORAGE_OBJECT_BYTES = 15 * 1024 * 1024
+const ENCRYPTED_FILE_OVERHEAD_BYTES = FILE_PREFIX.length + 12 + 16
+// Supabase Storage applies its 15 MiB limit to the encrypted object, not the plaintext.
+const MAX_FILE_BYTES = MAX_STORAGE_OBJECT_BYTES - ENCRYPTED_FILE_OVERHEAD_BYTES
 
 async function loadKey(directory) {
   if (cloudPersistenceEnabled) {
@@ -53,7 +56,7 @@ function dataUriParts(value) {
   if (!match) throw new Error('Uploaded file must be a base64 data URL.')
   const mimeType = match[1] || 'application/octet-stream'
   const data = Buffer.from(match[2], 'base64')
-  if (data.length > MAX_FILE_BYTES) throw Object.assign(new Error('Uploaded file exceeds the 15 MB limit.'), { status: 413 })
+  if (data.length > MAX_FILE_BYTES) throw Object.assign(new Error('Uploaded file exceeds the 15 MiB encrypted private-document storage limit.'), { status: 413 })
   return { mimeType, data }
 }
 
