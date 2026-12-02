@@ -905,3 +905,10 @@ GitHub state:
 Cloudflare live state could not be freshly inspected in this run: the connected Browser tool reported that its originating browser context is unavailable, and no RecruitOS-specific Cloudflare API connection was available. The prior PR #309 live audit is historical evidence only; it reported the same Supabase project on stable Preview and Production, with Preview isolation attestations absent. No Worker configuration/deployment, DNS or traffic change was made.
 
 Next: execute the two committed storage adapter test files from a complete checkout; then review document-route integration and existing-password compatibility. Keep write-capable Preview tests blocked until a genuinely separate Preview database and tenant isolation are independently proven. Preserve Render until every cutover gate passes.
+
+### Bounded Worker read maximum-size round-trip regression — 2026-12-02
+
+- Extended the committed Worker storage maximum-object test to read/decrypt the exact 15 MiB RFS1 object after upload, proving the new read cap accepts the maximum valid encrypted payload rather than only rejecting oversized responses.
+- Exact test commit: `495c4afb5aac9f6896f0b4c35218dcf8f03dcf3c`.
+- An isolated Node.js v22.16.0 WebCrypto harness executed the same RFS1 layout, bounded stream reader and decrypt ordering: **3/3 passed** (maximum 15 MiB encrypted round-trip, streamed over-limit cancellation before decryption, and Content-Length over-limit rejection before body consumption). A separate bounded-reader/stat harness passed **5/5**.
+- These harnesses are not the committed Worker/Node test files. The actual repository test files remain unexecuted in this run; no full `npm test`, Vite build or oxlint result is claimed.
