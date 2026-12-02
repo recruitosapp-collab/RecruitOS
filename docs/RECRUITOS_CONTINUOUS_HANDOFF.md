@@ -1032,3 +1032,14 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - Supabase was freshly re-read: one RecruitOS project, 11 applied migrations, zero development branches, 8 INFO RLS-without-policy findings and 3 INFO unused-index findings. No database writes or migrations.
 - Cloudflare was not freshly re-read because the connected browser context was unavailable. The last saved GET-only evidence at 06:01 IST remains historical, not a new deployment/configuration confirmation.
 - No GitHub Actions run, PR creation, Worker deployment, DNS change, Render change or paid resource occurred.
+
+
+## Applied migration ledger snapshot refreshed — 2026-12-02
+
+- Re-read the RecruitOS Supabase migration ledger using the connected read-only listing action. The result contains exactly 11 entries, unchanged from the 2026-11-30 observation.
+- Added `scripts/fixtures/recruitos-applied-migration-ledger-2026-12-02.json` with the exact current 11 version/name pairs and metadata-only provenance.
+- Updated `scripts/audit-migration-ledger.mjs` to use the new dated snapshot by default. The previous 2026-11-30 fixture is retained as historical evidence.
+- Added a regression test in `server/migrationLedgerAudit.test.js` that compares the checked-in snapshot to the existing exact 11-entry expected ledger array.
+- The two Cashfree source entries remain unresolved; no replacement SQL or version renaming was attempted.
+- This is source metadata/test/documentation only. No Supabase write, migration, Worker change or deployment occurred.
+- The test addition is committed but was not executed against the complete repository checkout in this run; a focused isolated fixture check follows in the run report.
