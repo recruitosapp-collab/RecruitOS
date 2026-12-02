@@ -675,3 +675,22 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 2. Run full `npm test`; resolve failures only with verified schema/contract evidence. Then run Vite build and oxlint.
 3. Verify explicit confirmation, private-CV linking/retry, active recruiter/vendor ownership, duplicate detection and partial-failure behavior on the exact head. Do not claim tenant isolation while Preview and Production share Supabase.
 4. Keep PR #282 Draft until every parser, integration, test, build, lint, privacy, tenant and isolated Preview database gate passes. Then continue the exact-head Document Saving route tests on PR #288.
+
+
+## Automation run 14 — strict BIFF8 substream and worksheet metadata (2026-12-02 06:19 IST)
+
+- Re-inspected Issue #281, PRs #282/#285/#288/#297/#298, the current Candidate Intake source and the durable handoff. Issue #281 remains open. PR #282 remains open/Draft; current branch before this batch was `codex/candidate-intake-cv-bulk-281` at `08e20620d6a10eaefe90a713561a1f9837cf8c68`. PR #282's current body correctly states that the in-repository BIFF8 path is not release-accepted. Current combined status checks for PR #282 and #288 are empty.
+- Source review found BIFF8 BOF validation accepted payload lengths greater than the fixed 16-byte BIFF8 BOF structure. It also accepted hidden/very-hidden worksheets, reserved BOUNDSHEET flag bits and worksheet names longer than the BIFF8 31-character limit.
+- Hardened `src/candidateBiff8Preflight.js`: BOF payload length must equal 16; candidate-import BOUNDSHEET entries must be visible worksheets; worksheet names must be 1–31 characters; only the defined high-byte name flag is allowed. Hidden-sheet rejection prevents an upload from silently selecting concealed worksheet data.
+- Added one focused test in `server/candidateBiff8Preflight.test.js` with five mutations: oversized BOF, hidden sheet, very-hidden sheet, reserved BOUNDSHEET flags and overlong worksheet name.
+- Exact commits from this batch are recorded in the GitHub file history for `src/candidateBiff8Preflight.js`, `server/candidateBiff8Preflight.test.js`, this security review and this handoff. The code/test updates were committed separately; no CI workflow was triggered ([skip ci]).
+- Actual tests run in this batch: none. The GitHub connector confirmed source updates and committed test assertions; this is not Node test execution. Local `git ls-remote` still fails with `Could not resolve host: github.com`, so no local checkout/dependency tree is available. No current-head test/build/lint pass is claimed.
+- Candidate Intake remains not release-accepted. Exact-head execution of the four Candidate Intake suites, full `npm test`, Vite build, oxlint, and isolated Preview tenant/privacy acceptance remain outstanding. TabularJS direct integration remains NO-GO; no third-party parser dependency was added.
+- No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+
+## Next highest-priority actions
+
+1. Execute `node --test server/candidateBiff8Preflight.test.js server/candidateBiff8Import.test.js server/candidateBiff8Unsupported.test.js server/candidateIntake.test.js` on the exact new PR #282 head. Verify the five new metadata mutations alongside all existing positive/malformed CFB/BIFF fixtures.
+2. Run full `npm test`; resolve failures only with verified schema/contract evidence. Then run Vite build and oxlint.
+3. Verify explicit confirmation, private-CV linking/retry, duplicate detection, active recruiter/vendor ownership and batch-failure behavior on the exact head. Do not claim tenant isolation while Preview and Production share Supabase.
+4. Keep PR #282 Draft until all parser, integration, test, build, lint, privacy, tenant and isolated Preview database gates pass. Then run PR #288 Document Saving route/route-config tests.
