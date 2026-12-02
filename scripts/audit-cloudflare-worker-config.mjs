@@ -287,6 +287,7 @@ export function evaluatePreviewSafety(preview, production) {
 export function evaluateProductionCutoverConfig(production, preservedWorkers = []) {
   const blockers = [];
   if (!production?.available) return ['production_worker_unavailable'];
+  if (production.deploymentEnvironment !== 'production') blockers.push('production_deployment_environment_not_production');
   if (!production.supabaseHost || !production.supabaseProjectRef) {
     blockers.push('production_supabase_project_reference_unverifiable');
   }
