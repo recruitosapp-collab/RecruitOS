@@ -129,3 +129,79 @@ test('release assertions verify owner and tenant scoping in interactive refund R
     assert.ok(assertions.includes(token), token);
   }
 });
+
+
+test('release assertions cover AI credit, consent and Cashfree top-up table isolation and guard triggers', () => {
+  for (const token of [
+    'ai_credit_ledger',
+    'ai_credit_reservations',
+    'ai_credit_entitlement_snapshots',
+    'ai_credit_reservation_entitlement_links',
+    'ai_credit_reservation_audit_events',
+    'ai_credit_reservation_allocations',
+    'ai_processing_consent_events',
+    'cashfree_ai_credit_topup_order_intents',
+    'ai_credit_purchase_events',
+    'ai_credit_reservation_update_guard',
+    'ai_credit_reservation_allocations_append_only',
+    'ai_credit_purchase_ledger_link_guard',
+    'ai_processing_consent_events_append_only',
+    'ai_credit_topup_package_version_guard',
+    'AI credit/consent/top-up tables deny direct anon/authenticated access',
+  ]) assert.ok(assertions.includes(token), token);
+  assert.ok(assertions.includes('pg_catalog.count(*) = 14 and pg_catalog.bool_and(table_exists and rls_enabled and rls_mode_valid)'));
+  assert.ok(assertions.includes('pg_catalog.count(*) = 13 and pg_catalog.bool_and(trigger_enabled)'));
+});
+
+test('AI credit and consent RPC inventory checks function existence, security mode and service-role-only execution', () => {
+  for (const signature of [
+    'recruitos_ai_credit_reserve(uuid,text,text,text,integer,integer,boolean,text,integer)',
+    'recruitos_ai_credit_settle_reservation(uuid,text,text)',
+    'recruitos_ai_credit_refund(uuid,text,text,text,text)',
+    'recruitos_ai_credit_reserve_versioned(uuid,uuid,text,text,text,integer)',
+    'recruitos_ai_credit_settle_versioned(uuid,text,text)',
+    'recruitos_ai_credit_grant_admin(uuid,text,integer,text,text,timestamptz)',
+    'recruitos_ai_credit_revoke_admin(uuid,text,uuid,integer,text,text)',
+    'recruitos_cashfree_apply_ai_credit_topup_payment_event(uuid,text,text,text,text,bigint,text,text)',
+    'recruitos_set_ai_processing_consent(uuid,text,text,uuid,text,text,text,text,text,text)',
+    'recruitos_read_ai_processing_consent(uuid,text,uuid)',
+  ]) assert.ok(assertions.includes(signature), signature);
+  assert.ok(assertions.includes('pg_catalog.count(*) = 16 and pg_catalog.bool_and(function_security_valid)'));
+  assert.ok(assertions.includes('pg_catalog.count(*) = 16 and pg_catalog.bool_and(service_role_only)'));
+  const rpcState = assertions.slice(assertions.indexOf('rpc_state as ('), assertions.indexOf('expected_constraints'));
+  assert.match(rpcState, /proc_row\.oid is not null\s+and\s+proc_row\.prosecdef/);
+  const aiRpcState = assertions.slice(assertions.indexOf('ai_rpc_state as ('), assertions.indexOf('expected_ai_constraints'));
+  assert.match(aiRpcState, /proc_row\.oid is not null/);
+});
+
+test('AI credit reservation, settlement, refund and admin adjustments assert tenant locking and idempotency', () => {
+  for (const token of [
+    'ai_credit_ledger_tenant_id_uidx',
+    'UNIQUE (tenant_id, generation_id)',
+    'UNIQUE (tenant_id, reservation_id)',
+    'UNIQUE (tenant_id, idempotency_key)',
+    'pg_advisory_xact_lock',
+    'ai-generation:',
+    'recruitos_assert_ai_consent_owner(p_tenant_id, p_actor_id)',
+    'where l.tenant_id = p_tenant_id and l.generation_id = p_generation_id',
+    'where l.tenant_id = p_tenant_id and l.idempotency_key = p_idempotency_key',
+    'recruitos_assert_subscription_owner(p_tenant_id, p_actor_id)',
+    'where s.tenant_id = p_tenant_id and s.id = p_snapshot_id and s.actor_id = p_actor_id',
+    'AI reserve/settle/refund/admin RPCs serialize and scope mutations by tenant',
+  ]) assert.ok(assertions.includes(token), token);
+});
+
+test('Cashfree AI top-up and AI processing consent contracts are tenant-bound and replay-safe', () => {
+  for (const token of [
+    'cashfree-ai-topup:',
+    'p_provider_event_key',
+    'p_payload_sha256',
+    'p_amount_paise',
+    'p_currency',
+    'where o.tenant_id = p_tenant_id and o.order_id = p_order_id',
+    'p_request_hash',
+    'e.idempotency_key = p_idempotency_key',
+    'AI processing consent RPC rechecks Owner and tenant-scoped request idempotency',
+    'Sensitive AI consent and top-up tables deny direct service_role reads',
+  ]) assert.ok(assertions.includes(token), token);
+});
