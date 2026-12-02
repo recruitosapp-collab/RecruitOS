@@ -232,3 +232,17 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - Added a positive CFB v4 preflight case and a malformed v4 case whose header declares two directory sectors while the FAT chain contains one. The malformed case must reject at the exact directory-chain count check.
 - Exact fixture/test commit: `cc362c4b8c545d0eb06ee0878043b3d2b2629b38`.
 - These new repository Node tests are authored but **not executed** in this run. No current-head parser or full-suite test pass is claimed. Keep PR #282 Draft pending execution of all Candidate Intake suites, full repository tests, build/lint and isolated Preview tenant/privacy acceptance.
+
+
+## Alternative parser review — SheetJS Community Edition (2026-12-02)
+
+- Evaluated SheetJS Community Edition as a maintained, license-compatible alternative. Its official CDN identifies version **0.20.3** as the current release; the official license page identifies Community Edition as **Apache-2.0**, permitting commercial use subject to attribution and notice preservation. The project documentation lists legacy Excel 97–2004 BIFF8 `.xls` read support.
+- The npm-registry `xlsx` package line at 0.18.5 is not an acceptable substitute: the official installation guidance directs users to the authoritative SheetJS CDN for current releases. The 0.20.2 changelog records the ReDoS fix for CVE-2024-22363; 0.19.3 records the earlier prototype-pollution fix. Do not install the stale npm-registry build.
+- Source/security review found a material concern in the CFB sector-walk implementation: the reviewed `get_sector_list` loop advances through FAT pointers without an explicit visited-sector or physical-sector-count termination check in the loop itself. The related `SheetJS/js-cfb` issue #15 documents an infinite loop in `get_sector_list` on a damaged `.doc` container. The DIFAT traversal is also recursive. These behaviors are not acceptable for direct parsing of untrusted candidate uploads without additional bounded wrappers or a verified upstream fix.
+- Decision: **NO-GO for direct SheetJS CE integration in Candidate Intake at this time**, despite its acceptable license and BIFF8 format coverage. Keep the dependency-free in-repository parser with explicit sector, chain, record, worksheet and aggregate bounds. Reconsider only after reviewing the exact vendored release source and adding adversarial CFB/DIFAT cycle and resource-limit tests against that exact artifact.
+- References:
+  - [SheetJS CE official release CDN](https://cdn.sheetjs.com/)
+  - [SheetJS CE license](https://docs.sheetjs.com/docs/miscellany/license/)
+  - [SheetJS CE v0.20.3 changelog](https://git.sheetjs.com/sheetjs/sheetjs/src/tag/v0.20.3/CHANGELOG.md)
+  - [SheetJS CFB parser source](https://git.sheetjs.com/sheetjs/sheetjs/src/branch/master/xlsx.mjs)
+  - [js-cfb issue #15: infinite loop in get_sector_list](https://github.com/SheetJS/js-cfb/issues/15)
