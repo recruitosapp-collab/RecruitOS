@@ -832,3 +832,13 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - Executed the exact fetched `worker-api/documentRoutes.js` source in an isolated V8 harness with stubbed auth/store/file adapters. Four malformed POST document cases (empty ID, blank title, unregistered type and object-valued `fileData`) each returned HTTP 400, preserved the existing document list and caused zero metadata writes, private-file writes or removals (**4/4 route-level harness cases passed**). This is not the committed Node route suite; the full Worker route suites remain pending.
 - Exact source blob tested: `e6c028f28a93b10b3ba0a55a45fed49c825e3d69`. Implementation and test commits remain `ff44d46fbc6cb1cb7b4f6a26045d700453d5fe0c` and `3c99c037a7218a1db38c806022a6e9e712b7ff64`.
 - Preview isolation remains a hard blocker: same-repository PR #309 (`codex/preview-shared-db-write-guard-20261202-r1`, head `759624bb6ec3f6a7b3dea6f22f3c62dcdd9e6b91`) is still Draft and stacked on PR #306 (head `81fc6601727686b04b6096a737e7e951008f6cad`). Its 2026-12-02 read-only live audit states the stable Preview Supabase URL still equals Production and both isolation attestations are absent/false; the guard is not deployed. Do not run write-capable Preview E2E or claim tenant isolation until a separate database is proven and the reviewed guard/identity evidence is in place.
+
+
+### BIFF8 Workbook stream alias ambiguity guard (2026-12-02)
+
+- The CFB parser now counts `Workbook` and `Book` stream aliases before the zero-length stream fast path. Duplicate aliases are rejected even when one alias is empty, and a zero-length workbook stream is rejected explicitly.
+- Added a synthetic malformed CFB directory-tree regression with an empty `Book` stream sibling beside a valid `Workbook` stream, plus an empty-only Workbook regression.
+- Exact parser, regression and security-review changes are committed on `codex/candidate-intake-cv-bulk-281`; the new regression has not been executed by the repository Node test runner. No test pass is claimed.
+- The most recent CI evidence for the prior Candidate Intake code includes run #877, with 966/968 full-suite tests passing and the new DIFAT regression passing. The two remaining failures are duplicate migration prefix `20261130100000` and billing entitlement expected 3/actual 0. This batch does not modify either blocker.
+- Preview isolation remains unproven: PR #309 reports Preview and Production still share the Supabase project, with isolation attestations absent. No write-capable E2E or database operation is permitted.
+- Keep PR #282 Draft until exact-head Candidate Intake suites, full repository tests, build/lint and isolated Preview tenant/privacy acceptance all pass.
