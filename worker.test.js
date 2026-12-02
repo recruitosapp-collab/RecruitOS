@@ -829,30 +829,60 @@ test('enabled Worker route rejects unregistered subpaths before the legacy upstr
 });
 
 
-test('Preview native auth uses only the dedicated Preview Supabase project and tenant', async () => {
+test('Preview native auth remains blocked until database and tenant isolation are proven', async () => {
   const originalFetch = globalThis.fetch;
-  const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
-  const calls = [];
-  globalThis.fetch = async (url, init) => {
-    const target = new URL(url);
-    calls.push({ target, init });
-    if (target.pathname === '/rest/v1/workspace_stores') return Response.json([{ payload: [] }]);
-    throw new Error('unexpected Preview Supabase route');
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error('Preview auth must not read a shared or unverified database');
   };
   try {
     const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-service-key',
-      RECRUITOS_PREVIEW_TENANT_ID: tenantId,
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
       ASSETS: { fetch: () => Response.error() },
     });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { setupRequired: true });
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].target.origin, 'https://recruitos-preview.supabase.co');
-    assert.equal(calls[0].target.searchParams.get('tenant_id'), 'eq.' + tenantId);
-    assert.equal(calls[0].init.headers.Authorization, 'Bearer preview-only-service-key');
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
+    assert.ok(body.reasons.includes('PREVIEW_ISOLATION_IDENTITY_BINDING_MISSING'));
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Preview tenant-backed GET and write routes fail closed while edge health remains database-free', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error('Preview tenant-backed API must not contact Supabase or Node before isolation');
+  };
+  const env = {
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-service-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
+    ASSETS: { fetch: () => Response.error() },
+  };
+  try {
+    for (const [pathname, method] of [
+      ['/api/auth/session', 'GET'],
+      ['/api/workspace', 'GET'],
+      ['/api/workspace', 'PUT'],
+      ['/api/documents', 'GET'],
+    ]) {
+      const response = await worker.fetch(new Request('https://' + previewHost + pathname, { method }), env);
+      assert.equal(response.status, 503, pathname + ' ' + method);
+      assert.equal((await response.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN', pathname + ' ' + method);
+    }
+    const health = await worker.fetch(new Request('https://' + previewHost + '/api/edge-health'), env);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).runtime, 'cloudflare-workers');
+    assert.equal(calls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
 

@@ -1051,3 +1051,12 @@ No workflow was manually rerun. The follow-up commit uses `[skip ci]` to avoid c
 
 
 Focused validation after the fixture-alignment commit: Node.js v22.16.0 isolated predicate harness passed `node --check` and `node --test` **15/15**, including matching identity acceptance, all four stale identity dimensions, malformed/missing/extra fields, shared database and tenant collision, no identifier disclosure, the synthetic isolated Data Migration fixture, and the default-blocked Cashfree Preview write fixture. This harness is not the committed full Worker/route suite and does not clear the 39-failure CI baseline.
+
+
+## 2026-12-02 — Automatic branch Preview deployment evidence and read-route hardening
+
+The GitHub Cloudflare integration posted a bot deployment record for commit `622c067287cc4104971f02c45184cbc787363247`: it was deployed to the branch Preview URL `https://05da2abd-recruitos.recruitos-app.workers.dev`. This is a branch Preview deployment, not the stable Preview hostname or Production Worker. The later fixture/handoff commits use `[skip ci]` and have no associated Actions runs. No direct Cloudflare API mutation was made by this automation.
+
+A further security review found that the identity-bound guard at commit 622c blocked Preview writes but still allowed a potential read path if a branch Preview received a Preview Supabase URL/key pointing at the shared Production database. Source now blocks every Preview tenant-backed API request (GET/HEAD/POST/PUT/etc.) until the same independent database and tenant isolation status is ready. Only the database-free `/api/edge-health` endpoint and safe `/api/health` GET/HEAD/OPTIONS remain outside the gate; CORS OPTIONS preflights remain non-data requests. The Worker tests now assert that auth, workspace and document reads and a workspace write all fail closed while edge health remains available.
+
+The branch Preview deployed at commit 622c predates this read-route hardening. Its current live configuration and data access were not inspectable through an authorized RecruitOS Cloudflare control-plane session in this run. Do not use that branch Preview for candidate, recruiter, workspace, billing or document data. It should be disabled or replaced through an explicitly approved Cloudflare action before any further testing. This source hardening commit is marked `[skip ci]` and is not deployed. Stable Preview and Production remain untouched by manual operations.

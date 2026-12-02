@@ -152,6 +152,26 @@ export default {
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
+    // A separate Preview database is required for reads as well as writes:
+    // GET routes can expose Production candidate, recruiter, billing or document data.
+    // Keep only the explicitly database-free health endpoint outside this gate.
+    const previewMethod = String(request.method).toUpperCase();
+    const isReadOnlyHealthRequest = incomingUrl.pathname === '/api/health'
+      && ['GET', 'HEAD', 'OPTIONS'].includes(previewMethod);
+    const isPreviewTenantApiRequest = isApiPath
+      && previewMethod !== 'OPTIONS'
+      && !isReadOnlyHealthRequest;
+    if (isPreviewHost && isPreviewTenantApiRequest) {
+      const isolation = previewWriteIsolationStatus(env);
+      if (!isolation.ready) {
+        return Response.json({
+          error: 'Preview tenant-backed API access is blocked until database and tenant isolation are independently verified.',
+          code: 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN',
+          reasons: isolation.codes,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+    }
+
     const routeConfig = resolveEnabledRouteConfig({
       pathname: incomingUrl.pathname,
       method: request.method,
