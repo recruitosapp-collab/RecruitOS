@@ -229,7 +229,7 @@ test('rejects malformed base64 data URLs before contacting Storage', async () =>
   })
   for (const encoded of ['A', 'A=', 'AAAAA']) {
     await assert.rejects(
-      repository.write(\`data:text/plain;base64,\${encoded}\`),
+      repository.write(`data:text/plain;base64,${encoded}`),
       /Uploaded file must be a base64 data URL/,
     )
   }

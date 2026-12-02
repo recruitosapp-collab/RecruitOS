@@ -925,3 +925,11 @@ Next: execute the two committed storage adapter test files from a complete check
 - Review branch parent before this increment: `f47ad66380fe7aec338d22f294315a55ba8e9b93`; it was 14 commits ahead of PR #288 head `f4251d08f052973859932290a54e75359cd9a436`, 0 behind. Canonical remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`. PR #288, #309, #312, #306 and #308 remain Open/Draft; Issue #281 remains open. The handoff file is absent from the canonical branch and is maintained on this review branch.
 - No shared/Production Supabase writes, migrations, grants, RLS changes, Storage operations, write-capable Preview tests, Worker deployments, DNS changes, Render changes, secrets or paid resources were made.
 - Next: run the exact committed Node/Worker storage test files from a complete RecruitOS checkout; continue historical Cashfree migration recovery and isolated Preview database discovery. Keep Preview tenant-backed routes blocked and preserve Render until every cutover gate passes.
+
+### Exact commit and test-source correction — 2026-12-02
+
+- Adapter parity implementation and initial regression additions: `8e36965f49987003a096d59d885bbf349305d5d2`.
+- Corrected escaped template-literal delimiters in the two newly added malformed-base64 test loops before repository execution; no runtime implementation change was needed in this follow-up.
+- The focused Node.js v22.16.0 parity harness passed **6/6** and its `node --check` passed. The complete committed `server/privateFileStorage.test.js` and `worker-api/privateFileStorage.test.js` have not been executed with the repository test runner; the harness is not a substitute for those suites.
+- The corrected regression cases assert malformed base64 rejects before any local directory/key or remote Storage request, valid unpadded base64 round-trips in both adapters, and invalid MIME types reject before key/storage access.
+- This follow-up is documentation/test-source only; no Worker, database, Storage, DNS, Render or secret changes.

@@ -91,7 +91,7 @@ test('rejects malformed base64 data URLs before creating local storage state', a
   const directory = await temporaryDirectory()
   for (const encoded of ['A', 'A=', 'AAAAA']) {
     await assert.rejects(
-      writePrivateFile(\`data:text/plain;base64,\${encoded}\`, directory),
+      writePrivateFile(`data:text/plain;base64,${encoded}`, directory),
       /Uploaded file must be a base64 data URL/,
     )
   }
