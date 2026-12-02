@@ -215,7 +215,7 @@ test('team item IDs preserve Node-compatible case and reject non-Node identifier
 
 test('Preview routes require dedicated Supabase and tenant bindings, not production bindings', () => {
   const previewEnv = {
-    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
     RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
   };
@@ -244,7 +244,7 @@ test('Preview documents require a separate document encryption key', () => {
   const env = {
     ...COMMON,
     RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
-    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
     RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
   };
@@ -270,7 +270,7 @@ test('owner setup requires an environment-specific setup token', () => {
     pathname: '/api/auth/setup',
     method: 'POST',
     env: enabled('RECRUITOS_WORKER_AUTH_ROUTES_ENABLED', {
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
       RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
     }),
@@ -433,7 +433,7 @@ test('Public API webhook creation and rotation require environment-specific encr
     method: 'POST',
     isPreview: true,
     env: {
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
       RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
       RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true',
@@ -507,9 +507,12 @@ test('production AI generation requires a Gemini secret and tenant-bound Supabas
 test('Preview AI generation requires a dedicated Preview Gemini secret', () => {
   const preview = {
     RECRUITOS_WORKER_GEMINI_ROUTES_ENABLED: 'true',
-    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
     RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+    RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
   };
   const missing = resolveEnabledRouteConfig({
     pathname: '/api/ai/gemini/generate', method: 'POST', env: { ...preview, GEMINI_API_KEY: 'production-key' }, isPreview: true,
@@ -594,7 +597,7 @@ test('billing reads use a tenant-bound Worker family while credit adjustments re
 
 test('Preview database-writing routes fail closed until both isolation layers are verified', () => {
   const previewBindings = {
-    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
     RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
   };
@@ -613,7 +616,7 @@ test('Preview database-writing routes fail closed until both isolation layers ar
 });
 
 test('Preview database-writing routes reject a Production-equivalent Supabase project even with attestations', () => {
-  const previewUrl = 'https://shared.supabase.co';
+  const previewUrl = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
   const config = resolveEnabledRouteConfig({
     pathname: '/api/billing/ai-ledger',
     method: 'POST',
@@ -636,10 +639,10 @@ test('Preview database-writing routes become ready only with distinct database a
     pathname: '/api/workspace',
     method: 'PUT',
     env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', {
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
       RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
-      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://production.supabase.co',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
       RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
       RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
     }),
@@ -655,7 +658,7 @@ test('Preview read-only routes remain available without write-isolation attestat
     pathname: '/api/workspace',
     method: 'GET',
     env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', {
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
       RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
     }),
@@ -674,4 +677,59 @@ test('Production database-writing routes are unaffected by Preview isolation att
   });
   assert.equal(config.ready, true);
   assert.deepEqual(config.invalidBindings, []);
+});
+
+
+test('Preview write routes reject custom Preview Supabase domains as unverifiable', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'PUT',
+    env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', {
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview-db.recruitos.example',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    }),
+    isPreview: true,
+  });
+  assert.equal(config.ready, false);
+  assert.ok(config.invalidBindings.includes('PREVIEW_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE'));
+});
+
+test('Preview write routes reject custom Production Supabase reference domains as unverifiable', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'PUT',
+    env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', {
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://production-db.recruitos.example',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    }),
+    isPreview: true,
+  });
+  assert.equal(config.ready, false);
+  assert.ok(config.invalidBindings.includes('PREVIEW_PRODUCTION_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE'));
+});
+
+test('Preview write routes reject non-standard ports on Supabase project URLs', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'PUT',
+    env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', {
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co:8443',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    }),
+    isPreview: true,
+  });
+  assert.equal(config.ready, false);
+  assert.ok(config.invalidBindings.includes('PREVIEW_SUPABASE_URL_INVALID'));
 });

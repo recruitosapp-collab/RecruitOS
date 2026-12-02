@@ -11,6 +11,7 @@ import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
 import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { isPreviewDeployment } from './worker-api/deploymentEnvironment.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
 import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
@@ -25,7 +26,6 @@ import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { createPlatformAdminRepository } from './worker-api/platformAdminRepository.js'
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 
-const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
 
 function validApiOrigin(value, allowedHost) {
@@ -120,8 +120,10 @@ export default {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
-    const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
-      && incomingUrl.hostname !== PRODUCTION_HOST;
+    const isPreviewHost = isPreviewDeployment({
+      hostname: incomingUrl.hostname,
+      deploymentEnvironment: env.RECRUITOS_DEPLOYMENT_ENVIRONMENT,
+    });
 
     if (isPreviewHost) {
       const isolationError = previewBindingCollision(env);

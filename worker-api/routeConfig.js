@@ -20,9 +20,19 @@ function supabaseOrigin(value) {
   if (!hasText(value)) return null;
   try {
     const url = new URL(value.trim());
-    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password
+    if (url.protocol !== 'https:' || !url.hostname || url.port || url.username || url.password
       || url.pathname !== '/' || url.search || url.hash) return null;
     return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function supabaseProjectRef(origin) {
+  try {
+    const hostname = new URL(origin).hostname.toLowerCase();
+    const match = hostname.match(/^([a-z0-9]{20})\.supabase\.co$/);
+    return match?.[1] || null;
   } catch {
     return null;
   }
@@ -372,6 +382,8 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
   if (previewWriteMethod) {
     const productionUrlReference = supabaseOrigin(env.RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE);
     const previewUrl = supabaseOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL);
+    const productionProjectRef = productionUrlReference ? supabaseProjectRef(productionUrlReference) : null;
+    const previewProjectRef = previewUrl ? supabaseProjectRef(previewUrl) : null;
     requiredBindings.push(
       'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE',
       'RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED',
@@ -379,7 +391,14 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     );
     if (!productionUrlReference) invalidBindings.push('PREVIEW_PRODUCTION_SUPABASE_REFERENCE_INVALID');
     if (!previewUrl) invalidBindings.push('PREVIEW_SUPABASE_URL_INVALID');
-    if (productionUrlReference && previewUrl && productionUrlReference === previewUrl) {
+    if (productionUrlReference && !productionProjectRef) {
+      invalidBindings.push('PREVIEW_PRODUCTION_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
+    }
+    if (previewUrl && !previewProjectRef) {
+      invalidBindings.push('PREVIEW_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
+    }
+    if ((productionUrlReference && previewUrl && productionUrlReference === previewUrl)
+      || (productionProjectRef && previewProjectRef && productionProjectRef === previewProjectRef)) {
       invalidBindings.push('PREVIEW_SUPABASE_PROJECT_COLLISION');
     }
     if (env.RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED !== 'true') {
