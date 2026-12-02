@@ -147,7 +147,7 @@ test('release assertions cover AI credit, consent and Cashfree top-up table isol
     'ai_credit_purchase_ledger_link_guard',
     'ai_processing_consent_events_append_only',
     'ai_credit_topup_package_version_guard',
-    'AI credit/consent/top-up tables deny direct anon/authenticated access',
+    'AI credit, consent and top-up tables deny direct anon/authenticated access',
   ]) assert.ok(assertions.includes(token), token);
   assert.ok(assertions.includes('pg_catalog.count(*) = 14 and pg_catalog.bool_and(table_exists and rls_enabled and rls_mode_valid)'));
   assert.ok(assertions.includes('pg_catalog.count(*) = 13 and pg_catalog.bool_and(trigger_enabled)'));
