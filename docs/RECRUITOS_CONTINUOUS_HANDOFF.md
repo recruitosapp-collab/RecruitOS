@@ -768,3 +768,12 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 - Vendors sidebar badge is source-backed and dynamic: `(workspaceData.Vendors || []).length.toLocaleString('en-IN')`. The Dashboard Active Vendors metric uses the same workspace collection. This is source-level confirmation only; live runtime/directory parity was not tested.
 - These 20 tests ran from exact fetched source/test snapshots in a temporary Node harness, not from a complete repository checkout. No full repository `npm test`, Vite build or oxlint was run.
 - No shared Supabase write, migration, write-capable E2E, deployment, secret/paid-resource change, merge or branch deletion.
+
+### CI-discovered LibreOffice CFB minor-version compatibility (2026-12-02)
+
+- GitHub Actions on the prior PR #282 head `e2b70bae1a61af08d7b823f9ff272b0b90a3fd2b` exposed a real compatibility regression from the strict CFB minor-version guard: 16 BIFF8 fixture/integration tests failed because the checked-in LibreOffice export uses minor version `0x003b`, while the synthetic fixture uses `0x003e`. The other two full-suite failures remained the duplicate migration prefix `20261130100000` and billing entitlement expectation (expected 3, actual 0).
+- Decompressed the checked-in positive fixture locally with Node's built-in zlib and verified its CFB header: 5,632 bytes, major version 3, minor version `0x003b`, sector shift 9. This is the actual positive fixture consumed by the parser, not an inferred version.
+- Corrected the parser to accept only `0x003b` and `0x003e`; `0x003d` and all other minor versions remain rejected before allocation traversal. The LibreOffice regression now explicitly asserts the fixture's `0x003b` header and runs the full preflight; the existing `0x003d` negative test remains.
+- Security review updated to record this narrow, fixture-backed compatibility allowlist. No third-party parser or dependency was introduced.
+- Exact parser commit: `9d90e0352e234e7b8b49faaf809a3a4645f9e0e1`; exact regression commit: `6a610524e87ab8e2d2aea672b07dd1d9136b59f9`; exact security-review commit: `2b95f39e0c91c865df9863126ecf7b77c842f67d`.
+- Prior CI run #873 / #1472 failed 949/967 (18 failures): 16 BIFF8 tests were blocked at the same unsupported-minor-version guard; the two unrelated migration/billing failures remain. New final-head CI will be observed, not manually rerun.
