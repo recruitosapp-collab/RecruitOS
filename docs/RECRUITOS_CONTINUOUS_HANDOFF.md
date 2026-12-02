@@ -871,3 +871,12 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - PR #311 GitHub Actions run #880: all five new requirement TAT deadline tests passed as tests #670–#674; full `npm test` was **884/886**. The same two failures remained; build/lint skipped. Run: https://github.com/recruitosapp-collab/RecruitOS/actions/runs/46885755317.
 - Both PRs remain Draft and mergeable. Their PR comments record these exact CI outcomes. No CI rerun was requested.
 - The Candidate Intake Workbook/Book alias regression on PR #282 remains unexecuted. Its latest branch changes are documented; the last successful parser-specific CI evidence predates this alias regression. Do not treat PR #310/#311 full-suite runs as Candidate parser verification because those branches are based on the consolidation base, not PR #282.
+
+
+### Exact commit reconciliation and current PR heads (2026-12-02)
+
+- PR #282 Workbook/Book alias guard: parser `4177b776fc31d38e5e5a7c6c2cbf860d463cd5aa`; malformed CFB regression `df1f32b314171da1f28045a2dc7b60b1608a3aab`; security review `9bc2268d126b6dde3dcf0f197a6c2fb7e7e9b7d5`; fixture NUL terminator correction `9d737a3c2f39a9a645d6981bd7050ab57ff4870e`. The new alias regression has not been executed. Current PR #282 branch head before this handoff update: `ef78c827f6c1df0f1265eb16c4674fe087b2d54b`.
+- PR #310 current head `4633308cce36c3779c2094a149ebe9de3cdb34c2`; CI run #879 test #341 passed, full suite 880/882 with only migration-version uniqueness and billing-entitlement failures.
+- PR #311 current head `839fdcc87f62576a886421ff5445f8e512f57d00`; CI run #880 tests #670–#674 passed, full suite 884/886 with the same two failures.
+- PR #282, #285, #288, #297, #298, #309, #310 and #311 were rechecked open and Draft; GitHub reported them mergeable. PR #309 remains the Preview isolation gate and is not deployed. PR #310 and #311 remain Draft.
+- The latest PR #282 branch head after this documentation commit is the new handoff commit returned by GitHub; no code or parser test behavior changed in this commit.
