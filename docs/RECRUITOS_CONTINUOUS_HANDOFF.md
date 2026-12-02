@@ -1043,3 +1043,19 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - The two Cashfree source entries remain unresolved; no replacement SQL or version renaming was attempted.
 - This is source metadata/test/documentation only. No Supabase write, migration, Worker change or deployment occurred.
 - The test addition is committed but was not executed against the complete repository checkout in this run; a focused isolated fixture check follows in the run report.
+
+
+## Migration snapshot focused validation — 2026-12-02
+
+- Snapshot file commit: `6f1d1f4fe2926eb5e8cbf8593954bf5dfd4fd3e9`.
+- Audit script path update: `657b70824b10db07ba74edba94a75e68d4db2959`.
+- Snapshot regression test: `c21c51ab23fef4ec090e1a2233d64afb1593af07`.
+- Migration reconciliation report: `3f64dbb04491b4d72c0376486608f8c4dceafec2`.
+- Initial handoff update for the snapshot: `72cbbc72ae4c47ded254b7ff9494785a2c705f15`.
+
+Focused temporary Node.js v22.16.0 fixture:
+- `node --check migration-snapshot.test.mjs`: passed.
+- `node --test migration-snapshot.test.mjs`: **2/2 passed**.
+- The fixture verified all 11 exact version/name entries and retained the two unresolved Cashfree source classifications. It exercised a copied audit-function implementation with the exact refreshed snapshot, not the committed repository test file.
+- The full `server/migrationLedgerAudit.test.js`, `npm test`, lint, Vite build and PostgreSQL replay were not run.
+- The default migration audit now reads the 2026-12-02 snapshot. Strict mode is still expected to fail on the two unresolved applied Cashfree sources; no replacement SQL was created.
