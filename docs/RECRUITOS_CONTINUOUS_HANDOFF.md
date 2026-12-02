@@ -949,3 +949,29 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - Configuration matrix: `1b11ff30f3689dcebe0e3049572ab771f68eb39c`.
 - Handoff update commits: `4c05f183c90ece3a3f183629b06409f6bdea389a` (initial evidence append) and `63df8d79314534ebc0e5bf32b86bd2b066ddfa5c` (exact commit/test evidence correction). The present commit is the final count correction.
 - Prior review branch HEAD: `564dbd32a2cbdb52cbaee557f9e69894e88c4489`; six commits were added across the audit, tests, package command, matrix and two handoff updates. The compare immediately before this count correction reported 96 ahead / 0 behind canonical; this final correction adds one commit. Recheck compare before any merge.
+
+
+## Worker route-flag inventory parity — 2026-12-02
+
+### Implementation
+- Updated `server/previewDatabaseIsolationConfig.test.js` to import the authoritative `TENANT_ROUTE_FLAGS` from `scripts/audit-cloudflare-worker-config.mjs` rather than maintaining a separate duplicated list.
+- Added a contract test that compares the audit inventory with all Worker-native route flag references in `worker-api/previewDiagnostics.js` and all route variables in `wrangler.preview.jsonc`.
+- The existing test still requires every one of the 13 tenant-backed Preview route flags to be explicitly `false`. The new parity test rejects missing or extra route flags in either diagnostics or Preview config.
+- This is source/test-only. No Worker route, setting, binding, deployment or database was changed.
+
+### Exact commits
+- Route parity test implementation: `a778bf16b28e410b981a75fcb7ba50ce7bdb7c88`.
+- Regex escaping correction after source read-back: `b6c45385ee55b439f01d76d5811192ef982d02c1`.
+- Configuration matrix documentation: recorded in the commit immediately preceding this handoff update.
+
+### Focused validation
+- Node.js v22.16.0 isolated fixture with the committed test source, Preview Wrangler config and exact route-flag references from Worker diagnostics.
+- `node --check server/previewDatabaseIsolationConfig.test.js`: passed.
+- `node --test server/previewDatabaseIsolationConfig.test.js`: **6/6 passed**.
+- This fixture used a minimal stub exporting the same authoritative 13-entry audit inventory; it is not a full repository checkout or full `npm test` run.
+- Full Worker tests, full repository test suite, oxlint and Vite build remain unrun. No GitHub Actions run was triggered.
+
+### Release boundary
+- Stable Preview still shares Production Supabase and has auth/workspace routes enabled in live Cloudflare settings. The new source config remains health-only and is not deployed.
+- Keep database-dependent Preview routes disabled in future approved deployments until genuine database isolation and tenant isolation are proven.
+- Preserve Production fallback, preserved Workers and Render rollback.
