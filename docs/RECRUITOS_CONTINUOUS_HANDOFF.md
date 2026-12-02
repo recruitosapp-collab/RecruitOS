@@ -1150,3 +1150,42 @@ Four native Production-host auth/session, first-owner setup, documents and works
 Read-only Cloudflare metadata recheck (RecruitOS account only): Production `recruitos` deployment `4146ca2d-2405-4c8d-a228-719352364bbf` at `2026-11-25T08:04:02.587033Z`; Stable Preview `recruitos-platform-preview` deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` at `2026-11-30T09:17:59.859869Z`. Production legacy fallback disable remains false; Preview remains true. Production and Preview Supabase URL bindings still identify the same project. The dedicated Preview tenant differs, but the Preview legacy tenant binding still equals Production; database/tenant attestations and the identity manifest remain absent. Preview Auth, Workspace and Health remain on; Billing Read, Cashfree, Gemini, AI Generation, Platform Admin and Backup Read remain off. No Worker setting or deployment was changed. The Worker content endpoint returned no source body in this recheck, so no new deployed-bundle symbol claim is made.
 
 No database migration/replay, Production/Preview DB write, payment/refund, DNS change, secret change or paid resource was used. PR #309 stays Draft and must not be merged independently of #306. Do not enable Preview data routes until separate Supabase and tenant isolation are independently proven.
+
+
+## 2026-12-02 — Fresh repository, PR and live Worker reconciliation
+
+This entry supersedes the earlier PR-head snapshot in this handoff. Read-only GitHub and Cloudflare checks were repeated on 2026-12-02. No deployment or database mutation was performed.
+
+### Canonical repository and PR state
+
+- Repository: `recruitosapp-collab/RecruitOS`; default branch: `main`.
+- The handoff file is present on this PR branch but `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` returned 404 on `main`; this branch currently carries the durable copy.
+- PR #305: Open/Draft/Mergeable; head `9568ec6fe90c2487f48415f901c6009f7d85a81f`.
+- PR #306: Open/Draft/Mergeable; base #305 at `9568ec6fe90c2487f48415f901c6009f7d85a81f`; head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`.
+- PR #307: Open/Draft/Mergeable; sibling of #306, also based on #305. The two PRs overlap in six paths. The current #306 patch independently contains the #307 refund projection changes: `refund_tax_reviewed` is accepted, event-source provenance is checked, tax review before success conflicts, and invoice list/detail capability checks are separated. This is code overlap, not ancestry; compare before merging #307 to avoid duplicating the same edits.
+- PR #308: Open/Draft/Mergeable on `main`; head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`. Its manual-only PostgreSQL workflow is still absent from `main`, so `workflow_dispatch` is not yet available from the default branch.
+- PR #309: Open/Draft/Mergeable; base #306 at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`; head before this handoff-only commit `4c3814a8d4ae6c4c5248c8167c6a474e9285175b`.
+- PR #293 (Platform Admin plan catalogue), #295 (Node/Ollama reservations), #296 (candidate AI-processing consent), #298 (interview requirement selector), and #299–#304 (Cashfree refund/payment chain) remain separate open Draft work items. No other repository or project was accessed.
+
+### Current-head CI and Cloudflare PR preview evidence
+
+- GitHub Actions lookup for current heads #306 (`b9bbe0d5...`), #309 (`4c3814a8...`) and #308 (`c18cbf3e...`) returned no workflow runs; combined commit status returned no status entries for each. No current-head CI pass is claimed.
+- The Cloudflare GitHub bot comment for PR #309 commit `4c3814a8...` reports `Skipped`, deployment state `Not deployed`, and no deployment URL. The #308 bot comment likewise reports Skipped/Not deployed. No PR preview deployment is claimed.
+
+### Fresh read-only Cloudflare environment audit
+
+Account scope: RecruitOS Cloudflare account only. The audit returned deployment metadata, binding names, non-secret flags and Supabase hostnames only; secret values were not read or emitted.
+
+- Production Worker `recruitos/production`: latest serving deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, created `2026-11-25T08:04:02.587033Z`. `SUPABASE_URL` host is `smabksaqfsnycavanyyv.supabase.co`. `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`. No `RECRUITOS_WORKER_*` route flags were present in the service-environment binding inventory.
+- Stable Preview Worker `recruitos-platform-preview/production`: latest serving deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, created `2026-11-30T09:17:59.859869Z`. `RECRUITOS_PREVIEW_SUPABASE_URL` host is also `smabksaqfsnycavanyyv.supabase.co`; the Production and Preview Supabase project is therefore still shared.
+- Preview `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true` and `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`. Dedicated Preview tenant ID and legacy Production tenant reference bindings are present, but database/tenant isolation attestations, Production project-reference binding and versioned identity manifest are absent.
+- Preview flags: Auth=true, Workspace=true, Health=true; Billing Read=false, Cashfree=false, Gemini=false, AI Generation=false, Platform Admin=false, Backup Read=false and Local AI compatibility=false.
+- The PR #309 source guard is not deployed. Stable Preview still has Auth and Workspace enabled while sharing the Production Supabase project. Do not run write-capable E2E or enable tenant-backed Preview routes.
+
+### Validation boundary and next actions
+
+- This reconciliation run executed no Node test, Vite build, oxlint, SQL migration replay or PostgreSQL rollback. It adds no new test-success claim.
+- PR #308 requires reviewer review/merge before its manual-only disposable PostgreSQL workflow can be dispatched from `main`.
+- Provision a genuinely separate Preview Supabase project and independently verify tenant isolation before setting the two attestations or any identity manifest; do not set attestations merely to satisfy the guard.
+- Keep PR #309 Draft and stacked on #306. Do not deploy or change Worker settings. Keep Billing/Cashfree/AI-credit database-writing routes disabled until disposable PostgreSQL replay, tenant/idempotency checks and Preview isolation acceptance pass.
+- No Production/shared-Preview database write, Worker setting/deployment, DNS, secret, payment/refund request or paid resource was used.
