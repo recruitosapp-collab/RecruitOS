@@ -933,3 +933,44 @@ Changes in this follow-up:
 - The live Preview has a configured legacy Production tenant reference and a separate Preview tenant ID, but its Supabase project URL still matches Production. It remains blocked by database collision and missing isolation attestations; no binding or route was changed.
 
 This is source-only. Exact-source Node tests, full repository suite, Vite build, oxlint, PostgreSQL replay and GitHub Actions have not yet been run for this follow-up. PR #309 remains Draft and stacked on PR #306. No Worker deployment, Cloudflare setting change, database write, payment request, secret or DNS change was made.
+
+
+## 2026-12-02 — Fresh live Worker bundle and binding audit
+
+A fresh read-only Cloudflare API inspection was performed against the RecruitOS account. Only binding names, non-secret flags, equality booleans and source markers were returned; secret values were not read or emitted.
+
+### Production Worker: `recruitos` / `production`
+
+- Deployed bundle content was returned and inspected (111,767 bytes).
+- The bundle contains the legacy Render API origin marker `recruitos-api.onrender.com`.
+- The bundle did not contain the Billing Read handler marker, Cashfree refund webhook reconciliation marker, Preview write-isolation guard marker or deployment-environment marker.
+- Environment settings showed no `RECRUITOS_WORKER_*` route-flag bindings and `RECRUITOS_DISABLE_LEGACY_API_FALLBACK` is not true.
+- Production tenant and Supabase URL binding names are present.
+
+Release consequence: the live Production Worker has not been cut over to the current Billing/Cashfree/AI-credit implementation and legacy Render fallback is not disabled. No Production setting or Worker was changed.
+
+### Stable Preview Worker: `recruitos-platform-preview` / `production`
+
+- Deployed bundle content was returned and inspected (1,493,734 bytes).
+- The bundle contains the Billing Read handler marker but does not contain the PR #309 Preview write guard, explicit tenant-collision guard, or Cashfree refund webhook reconciliation marker.
+- Preview route settings: Auth, Workspace and Health are enabled; AI generation, local-AI compatibility, Backup Read, Billing Read, Cashfree, Gemini and Platform Admin are disabled.
+- Legacy API fallback is disabled.
+- The dedicated Preview tenant ID is configured and differs from the Production tenant reference. The legacy Production tenant reference is also present.
+- The Preview Supabase URL still matches the Production Supabase URL.
+- The Preview setting requiring a Production tenant reference is true.
+
+Release consequence: live Preview remains unsafe for write-capable E2E because it shares the Production Supabase project. The new PR #309 source guard and explicit Production tenant comparison are not deployed. Auth and Workspace remain enabled in the current live Preview configuration; no Worker setting was changed.
+
+### Current code-only follow-up
+
+PR #309 head is `c3cd2c54286e0f6b7f3272e79e2a8253d50f7152` and remains Draft, open and mergeable on PR #306. It now requires a valid, distinct `RECRUITOS_TENANT_ID` Production reference and `RECRUITOS_PREVIEW_TENANT_ID` before Preview writes, in addition to the canonical distinct Supabase projects and both isolation attestations.
+
+Commits:
+- Guard: `05afb01fe81248ed1115d117927b973c5f61e448`
+- Route tests: `302b3df7b8d7cc12854f64875e1fd54fef44c5ad`
+- Worker fallback tests: `cba0f1f32e3bc82787eae59d0df542b0c68bdf95`
+- Handoff: `c3cd2c54286e0f6b7f3272e79e2a8253d50f7152`
+
+An isolated Node v22.16.0 harness for the Preview write-isolation predicate passed **6/6** cases: distinct database/tenant acceptance, missing/malformed Production tenant reference, tenant collision, shared Supabase collision, and missing attestations with no identifier leakage. This harness exercises the predicate logic but is not the committed route/Worker test suites. The committed `worker-api/routeConfig.test.js` and `worker.test.js` suites, full `npm test`, Vite build, oxlint, PostgreSQL replay and current-head GitHub Actions remain unverified for these latest commits.
+
+No Production or Preview Worker deployment, settings change, secret read, DNS change, database write/migration, payment/provider request or paid resource was used.
