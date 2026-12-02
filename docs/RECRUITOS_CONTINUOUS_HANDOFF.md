@@ -880,3 +880,13 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - PR #311 current head `839fdcc87f62576a886421ff5445f8e512f57d00`; CI run #880 tests #670–#674 passed, full suite 884/886 with the same two failures.
 - PR #282, #285, #288, #297, #298, #309, #310 and #311 were rechecked open and Draft; GitHub reported them mergeable. PR #309 remains the Preview isolation gate and is not deployed. PR #310 and #311 remain Draft.
 - The latest PR #282 branch head after this documentation commit is the new handoff commit returned by GitHub; no code or parser test behavior changed in this commit.
+
+
+### CFB v4 sector-geometry regression coverage (2026-12-02)
+
+- Candidate Intake's CFB parser accepts CFB major version 4 with 4096-byte sectors and validates the declared directory-sector count. The committed fixtures previously covered only CFB v3, so the v4 branch had no positive fixture.
+- Generalized `server/candidateBiff8Preflight.test.js`'s synthetic CFB builder to generate v3 (512-byte) and v4 (4096-byte) containers.
+- Added a positive CFB v4 BIFF8 preflight test and a malformed v4 directory-chain test that declares two directory sectors while the FAT chain contains one; the malformed workbook must reject before BIFF parsing.
+- Exact test/fixture commit: `cc362c4b8c545d0eb06ee0878043b3d2b2629b38`. Security review update commit: `76eb083cc615a9f3ddf4b423df61a296e19b681d`.
+- These two new Node tests are authored but **not executed** in this run. No current-head Node test pass is claimed. No GitHub Actions rerun was triggered; the test commit used `[skip ci]` to conserve quota.
+- Candidate Intake remains P0 and PR #282 remains Draft. Next: execute all four Candidate Intake suites on the exact latest head, verify the v3 LibreOffice positive workbook and v4 synthetic fixture, then run full tests/build/lint. Isolated Preview DB and tenant/privacy acceptance remain blocked until a distinct Preview database and independent attestations are proven. No shared Supabase writes or write-capable E2E.
