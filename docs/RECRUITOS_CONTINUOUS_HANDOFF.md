@@ -867,3 +867,69 @@ These are audit warnings only. They do not change `previewSafe`, do not disable 
 - No Render changes, payment/refund/provider calls, customer-data access or paid resources.
 - No GitHub Actions reruns/dispatches.
 - New spend: **$0**.
+
+
+## Production cutover configuration gate — 2026-12-02 06:01 IST
+
+### Repository state
+- Canonical branch: `codex/recruitos-clean-consolidation-20261129`, HEAD `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Foundation review branch before this increment: `codex/platform-foundation-storage-security-postflight-20261201`, HEAD `564dbd32a2cbdb52cbaee557f9e69894e88c4489`, 90 commits ahead and 0 behind canonical.
+- The maintained handoff file is present on the Foundation review branch; the canonical branch returned 404 for this path, so this update remains on the review branch only.
+
+### New source-only implementation
+- Added `evaluateProductionCutoverConfig` to `scripts/audit-cloudflare-worker-config.mjs`.
+- The audit now reports `productionCutoverConfigReady` and `productionCutoverConfigBlockers` independently from `previewSafe`.
+- Production configuration requires a canonical Supabase project reference, explicit Production tenant ID, explicit `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, explicitly disabled Production version Preview URLs, the three core secret bindings (`SUPABASE_SECRET_KEY`, `RECRUITOS_DOCUMENT_ENCRYPTION_KEY`, `RECRUITOS_SETUP_TOKEN`) as `secret_text`, and no secret-named plain-text binding.
+- Both preserved cutover/staging Workers must be available for audit, have workers.dev and version Preview URLs disabled, have no synthetic `.invalid`/`.example` upstream, no enabled tenant-backed routes, and no secret-named plain-text bindings.
+- Added `--strict-production-config` and package command `npm run worker:config-audit:production-strict`. Existing Preview `--strict` behavior is unchanged.
+- This is a configuration-only gate, not full release approval. It does not prove API parity, existing-password compatibility, tenant isolation, migration replay, private-document encryption, backup/restore or rollback. It does not change any live resource.
+
+### Regression coverage
+- Production config gate blocks the observed legacy fallback state and preserved public/unsafe Worker artifacts without changing the independent Preview readiness result.
+- Safe Production config passes only with explicit fallback disable, canonical project identity, tenant ID, all required secret bindings and no unsafe preserved Workers.
+- Missing required secrets, implicit fallback state, secret type mismatch, Production version Preview URLs and unsafe preserved Workers are rejected.
+- Production configuration blockers remain separate from Preview blockers.
+
+### Exact commits
+- `scripts/audit-cloudflare-worker-config.mjs`: pending commit recorded after update.
+- `server/cloudflareWorkerConfigAudit.test.js`: pending commit recorded after update.
+- `package.json`: pending commit recorded after update.
+- `docs/RECRUITOS_CLOUDFLARE_CONFIGURATION_MATRIX.md`: pending commit recorded after update.
+- `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`: this handoff commit.
+
+### Live Cloudflare evidence — read-only GET
+- Authenticated Cloudflare identity is RecruitOS; account name is `Recruitos.app Gmail.com's Account`.
+- Production Worker `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-b423-0546b0b0b8`; legacy fallback disable flag is `false`; version Preview URLs enabled; core secret bindings are `secret_text`.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`; auth/workspace routes are enabled; team/settings/document/data-migration/public-API flags are absent; health is enabled; legacy fallback is disabled; version Preview URLs enabled; explicit deployment marker and Production-reference URL binding are missing.
+- Production and Preview both use `smabksaqfsnycavanyyv.supabase.co`.
+- Preserved cutover Worker `recruitos-cutover-pr188-20261128-run11`: deployment `f62733b3-cf88-4ed1-8564-28141b098da7`, version `1ea98a58-dc6f-4fa1-84eb-76a08961ab34`; workers.dev enabled; synthetic `.invalid` upstream; secret-named bindings are plain_text.
+- Preserved staging Worker `recruitos-cutover-staging-20261128-r11`: deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`, version `17dc47a0-ef63-4de7-9c07-81658e0e1ad2`; workers.dev enabled; synthetic `.invalid` upstream; auth/documents/settings/team/workspace routes enabled; secret-named bindings are plain_text.
+- No Worker settings, bindings, deployments, traffic, DNS or secret values were changed/read. No HTTP health request was made.
+
+### Live Supabase evidence — read-only
+- RecruitOS project `smabksaqfsnycavanyyv` is `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL 17.12.
+- Applied migrations: 11; development branches: 0.
+- Security/performance/health checks completed; 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings.
+- Historical Cashfree applied migrations `20261125063529` and `20261125063811` remain unresolved at source level.
+- No SQL writes, migrations, RLS/grant/Storage changes or customer data access occurred.
+
+### PR/issue review
+- #282 Candidate Intake, #288 document persistence/encryption, #306 refund terminal-source guard, #307 Billing projection and #308 disposable PostgreSQL workflow are open; all are Draft according to their latest PR descriptions.
+- Issue #281 Candidate Intake remains open.
+- #308 has not been merged or dispatched. #306's manual PostgreSQL verification remains unexecuted; no Actions quota was spent.
+- No PR/issue state or branch was changed.
+
+### Validation boundary
+- New tests added to `server/cloudflareWorkerConfigAudit.test.js` cover independent Preview/Production readiness, explicit fallback state, required secret binding presence/type, Production version Preview URLs, and preserved Worker quarantine.
+- No complete local RecruitOS checkout/dependency tree is available in this run. The committed repository test file and full suite were not executed. No GitHub Actions rerun/dispatch, Vite build, oxlint or PostgreSQL replay is claimed.
+- The live Production config gate is expected to fail because fallback remains enabled, Production version Preview URLs are enabled, and preserved Workers remain public/unsafe. This is intentional.
+- Keep Production fallback and Render rollback. Do not disable/delete preserved Workers or deploy stable Preview until isolated Preview database and all release gates are proven.
+
+### Safety
+- RecruitOS repository only.
+- No Production/shared Supabase writes or migrations.
+- No Cloudflare Worker setting, secret, deployment, traffic or DNS changes.
+- No Render change, provider request, payment/refund, customer-data access or paid resource.
+- No GitHub Actions run.
+- New spend: **$0**.
+
