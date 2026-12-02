@@ -590,3 +590,88 @@ test('billing reads use a tenant-bound Worker family while credit adjustments re
     pathname: '/api/billing/subscription/extra', method: 'GET', env: enabledEnv,
   }), null);
 });
+
+
+test('Preview database-writing routes fail closed until both isolation layers are verified', () => {
+  const previewBindings = {
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+  };
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'PUT',
+    env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', previewBindings),
+    isPreview: true,
+  });
+  assert.equal(config.ready, false);
+  assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE'));
+  assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED'));
+  assert.ok(config.missingBindings.includes('RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED'));
+  assert.ok(config.invalidBindings.includes('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED'));
+  assert.ok(config.invalidBindings.includes('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED'));
+});
+
+test('Preview database-writing routes reject a Production-equivalent Supabase project even with attestations', () => {
+  const previewUrl = 'https://shared.supabase.co';
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/billing/ai-ledger',
+    method: 'POST',
+    env: enabled('RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED', {
+      RECRUITOS_PREVIEW_SUPABASE_URL: previewUrl,
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: previewUrl,
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    }),
+    isPreview: true,
+  });
+  assert.equal(config.ready, false);
+  assert.ok(config.invalidBindings.includes('PREVIEW_SUPABASE_PROJECT_COLLISION'));
+});
+
+test('Preview database-writing routes become ready only with distinct database and explicit isolation attestations', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'PUT',
+    env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', {
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://production.supabase.co',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    }),
+    isPreview: true,
+  });
+  assert.equal(config.ready, true);
+  assert.deepEqual(config.invalidBindings, []);
+  assert.deepEqual(config.missingBindings, []);
+});
+
+test('Preview read-only routes remain available without write-isolation attestations', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'GET',
+    env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED', {
+      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://preview.supabase.co',
+      RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    }),
+    isPreview: true,
+  });
+  assert.equal(config.ready, true);
+  assert.deepEqual(config.invalidBindings, []);
+});
+
+test('Production database-writing routes are unaffected by Preview isolation attestations', () => {
+  const config = resolveEnabledRouteConfig({
+    pathname: '/api/workspace',
+    method: 'PUT',
+    env: enabled('RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED'),
+    isPreview: false,
+  });
+  assert.equal(config.ready, true);
+  assert.deepEqual(config.invalidBindings, []);
+});
