@@ -112,3 +112,43 @@ test('does not leak service credentials or upstream response bodies', async () =
     return true
   })
 })
+
+
+test('keeps the maximum RFS1 encrypted object within the 15 MiB private-storage bucket limit', async () => {
+  const maximumStorageObjectBytes = 15 * 1024 * 1024
+  const envelopeOverheadBytes = 4 + 12 + 16
+  const source = Buffer.alloc(maximumStorageObjectBytes - envelopeOverheadBytes, 0x41)
+  let stored
+
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async (_url, init) => {
+      stored = new Uint8Array(init.body)
+      return new Response(null, { status: 200 })
+    },
+  })
+  const metadata = await repository.write(`data:application/octet-stream;base64,${source.toString('base64')}`)
+
+  assert.equal(metadata.fileSize, source.length)
+  assert.equal(stored.byteLength, maximumStorageObjectBytes)
+})
+
+test('rejects one byte above the envelope-aware 15 MiB limit before contacting Storage', async () => {
+  const maximumStorageObjectBytes = 15 * 1024 * 1024
+  const envelopeOverheadBytes = 4 + 12 + 16
+  const oversized = Buffer.alloc(maximumStorageObjectBytes - envelopeOverheadBytes + 1).toString('base64')
+  let requests = 0
+
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async () => {
+      requests += 1
+      return new Response(null, { status: 200 })
+    },
+  })
+  await assert.rejects(
+    repository.write(`data:application/octet-stream;base64,${oversized}`),
+    (error) => error.status === 413,
+  )
+  assert.equal(requests, 0)
+})
