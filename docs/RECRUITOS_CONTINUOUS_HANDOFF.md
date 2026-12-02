@@ -797,3 +797,25 @@ Release consequence:
 - The Production Worker has not been cut over to the Billing/Cashfree/AI-credit route implementation in PR #306.
 - Stable Preview has the newer code but is still backed by the Production Supabase project, and its Billing/Cashfree flags are off.
 - Keep payment/refund and AI-credit DB-writing routes disabled until the disposable PostgreSQL replay is executed, the separate Preview database is provisioned, and both database and tenant isolation are independently verified.
+
+
+## 2026-12-02 — Cashfree webhook raw-body and digest fail-closed hardening
+
+A focused review of the existing Cashfree refund webhook path in the #299→#306 billing chain found that raw-body signature verification was already performed before JSON parsing, and the refund RPC already received a SHA-256 payload digest. The route did not explicitly catch a thrown signature-verifier error, did not validate the digest result at the route boundary, and the payment webhook digest call was not locally caught.
+
+Changes on the reviewable follow-up branch `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`:
+- Require the sandbox provider's `verifyWebhook` and `sha256Hex` functions to be present before processing a webhook.
+- Catch signature-verification exceptions and return HTTP 503; a normal invalid signature remains HTTP 401. No reconciliation adapter is called in either case.
+- Preserve the exact decoded raw request body for signature verification and SHA-256 hashing before the repository adapter is invoked.
+- Validate that the digest is exactly 64 lowercase hexadecimal characters. Digest exceptions or malformed digests return HTTP 503 before refund/payment reconciliation.
+- Apply the same fail-closed digest handling to both refund and payment webhook paths.
+- Add four regression tests: raw-body ordering/preservation, verifier exception, digest exception/malformed digest, and duplicate replay response projection.
+
+Commits:
+- Worker route hardening: `eb81a0cf1db2799fce3477038b72ae8d72aacafb`.
+- Regression tests: `fa0b80391150083d0030b33320221dbb56142d52`.
+
+Verification boundary:
+- The repository Node test runner, Vite build, oxlint and PostgreSQL replay were not available/executed in this run. The four tests are authored but not claimed as passing.
+- No Cashfree request, payment or refund was sent. No database migration, Worker deployment, Production/shared-Preview write, secret, DNS or paid resource was changed.
+- The existing SQL payload-hash idempotency and tenant resolution remain unchanged; actual duplicate-row behavior still requires disposable PostgreSQL validation.
