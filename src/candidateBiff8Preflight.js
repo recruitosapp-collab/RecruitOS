@@ -378,7 +378,7 @@ function parseBiff8Stream(stream, options = {}) {
     if (length > MAX_BIFF_RECORD_BYTES || end > stream.length) fail('BIFF record length exceeds the available Workbook stream')
     if (records.length === 0 && id !== 0x0809) fail('Workbook stream must begin with a BIFF8 BOF record')
     if (id === 0x0809) {
-      if (openSubstream || length < 16 || u16(view, offset + 4) !== 0x0600) fail('BIFF8 BOF record is malformed or nested')
+      if (openSubstream || length !== 16 || u16(view, offset + 4) !== 0x0600) fail('BIFF8 BOF record is malformed or nested')
       const type = u16(view, offset + 6)
       if (records.length === 0 && (offset !== 0 || type !== 0x0005)) fail('Workbook stream must begin with workbook globals')
       if (records.length > 0) {
@@ -404,11 +404,14 @@ function parseBiff8Stream(stream, options = {}) {
     } else if (id === 0x0085) {
       if (!openSubstream || !globalSubstream || length < 8) fail('BIFF BOUNDSHEET record is malformed')
       const sheetOffset = u32(view, offset + 4)
+      const sheetState = stream[offset + 8]
       const sheetType = stream[offset + 9]
       const nameLength = stream[offset + 10]
       const flags = stream[offset + 11]
       const nameBytes = nameLength * ((flags & 1) ? 2 : 1)
-      if (sheetType !== 0 || nameLength === 0 || 8 + nameBytes !== length) fail('BIFF BOUNDSHEET metadata is invalid')
+      // Candidate imports must never silently select hidden worksheet data.
+      // BIFF8 worksheet names are 1-31 characters and only grbit bit 0 is defined.
+      if (sheetState !== 0 || sheetType !== 0 || nameLength === 0 || nameLength > 31 || (flags & 0xfe) !== 0 || 8 + nameBytes !== length) fail('BIFF BOUNDSHEET metadata is invalid or the worksheet is hidden')
       if (boundSheets.some((item) => item.offset === sheetOffset)) fail('BIFF BOUNDSHEET offsets are duplicated')
       boundSheets.push({ offset: sheetOffset })
       if (boundSheets.length > MAX_SHEETS) fail('workbook contains too many worksheets')
