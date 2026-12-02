@@ -253,3 +253,13 @@ Regression coverage verifies sparse row widths and rejects a two-sheet workbook 
 - The official SheetJS CDN metadata and license documentation were verified, and the public CFB source path was reviewed. The official Git source UI required sign-in and the exact `xlsx-0.20.3.tgz` artifact was not downloaded or inspected byte-for-byte in this runtime.
 - Therefore, the `get_sector_list` concern is a conservative upstream source-path risk signal, corroborated by the related `js-cfb` infinite-loop issue, not a claim that the exact 0.20.3 CDN artifact has been proven vulnerable.
 - Direct integration remains NO-GO until the exact release artifact is acquired, hash-pinned, source-reviewed and tested against malformed CFB/DIFAT cycles and resource limits. No SheetJS dependency or package-lock change was made.
+
+
+## Orphan CFB allocation-marker rejection (2026-12-03)
+
+- The parser now validates the inverse allocation-table invariant as well as the forward header mapping: every physical sector marked `FATSECT` in the FAT must be listed by the header/DIFAT, and every sector marked `DIFSECT` must be present in the traversed DIFAT chain.
+- This rejects orphan FAT/DIFAT allocation markers that were previously recognized as reserved values but were not cross-checked against the declared allocation structures. Declared FAT and DIFAT sectors continue to be checked for their required markers.
+- Added a bounded synthetic fixture option for one unused physical sector and two regressions: an undeclared `FATSECT` marker and an undeclared `DIFSECT` marker. Both must reject before directory/stream parsing.
+- Implementation commit: `a6b784fc07ac253f8bf47c5c9002014b25035c66`.
+- Regression commit: `1698d2cb7932e2963391dc3b74a232da008e0039`.
+- The tests are authored but were not executed in this runtime. No parser test pass is claimed. The local RecruitOS checkout/dependency tree is unavailable; current-head combined status was empty at the start of this run. Keep PR #282 Draft until exact-head Candidate Intake suites, full tests/build/lint, and isolated Preview tenant/privacy acceptance pass.
