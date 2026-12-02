@@ -232,3 +232,15 @@ The new gate is expected to fail against the current live configuration. That is
 - The two historical Cashfree migration versions `20261125063529` and `20261125063811` remain applied but their original source files remain unrecovered.
 - No database writes, migrations, RLS/grant changes or Storage operations were performed.
 
+
+
+## Worker route-flag source parity test — 2026-12-02
+
+The Preview configuration test now imports the authoritative `TENANT_ROUTE_FLAGS` list from `scripts/audit-cloudflare-worker-config.mjs` and compares it with:
+
+- Every `RECRUITOS_WORKER_*_ROUTES_ENABLED` reference in `worker-api/previewDiagnostics.js`.
+- Every `RECRUITOS_WORKER_*_ROUTES_ENABLED` variable in `wrangler.preview.jsonc`.
+
+This prevents the audit, runtime diagnostics and Preview configuration from silently drifting to different route inventories. The test also continues to require all 13 tenant-backed Preview route flags to be explicitly `false`; missing flags are not accepted as safe.
+
+This is a source/test-only contract. It does not alter any live Worker route or setting.
