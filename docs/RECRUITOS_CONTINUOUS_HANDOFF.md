@@ -1014,3 +1014,15 @@ The manual verifier in PR #308 and the matching verifier in PR #306 are byte-ide
 - No remote `supabase db push`, `supabase link` or `supabase migration up` command.
 
 All five referenced SQL files were fetched from the PR #306 branch and statically reviewed as SELECT-based postflights with no top-level mutation statements. The CLI `--read-only` option remains the runtime enforcement. This is static source review only: the workflow has not run, no PostgreSQL container was started, and no migration replay/rollback result is claimed. PR #308 remains Draft and must be reviewed/merged before the manual workflow can be dispatched from the default branch.
+
+
+## 2026-12-02 — Voice/video interview media-consent gap reconciliation
+
+Inspected the current PR #309 source branch after reconciling the existing AI consent and interview PRs:
+
+- `src/Interviews.jsx` currently schedules interviews with a type selector (`Video`, `Phone`, `In-person`); it does not capture media, record audio/video, transcribe sessions, or request recording/transcription consent.
+- `server/index.js` and the current Worker route registry contain interview/workspace persistence and AI CV/matching routes, but no dedicated interview recording or transcription route was found.
+- `shared/candidateAiConsent.js` is the separate AI-processing consent gate for CV analysis/matching. It is not recording or transcription permission.
+- PR #296 is candidate AI-processing consent for CV/matching; PR #298 is interview requirement-linking UI only. Neither implements media consent or recording routes.
+
+Do not infer media permission from an interview's `type=Video`, general candidate consent, or AI-processing consent. The next media-consent batch must use interview-session-scoped, separate recording and transcription permissions, candidate-facing purpose/provider disclosure, immutable evidence reference and timestamp, withdrawal state, tenant/workspace authorization, retention/deletion schedule, and fail-closed media routes. Recording/transcription provider and retention policy are still unapproved, so no media route or processing path should be enabled.
