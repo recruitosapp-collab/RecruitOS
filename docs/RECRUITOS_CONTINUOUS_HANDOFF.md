@@ -974,3 +974,6 @@ Commits:
 An isolated Node v22.16.0 harness for the Preview write-isolation predicate passed **6/6** cases: distinct database/tenant acceptance, missing/malformed Production tenant reference, tenant collision, shared Supabase collision, and missing attestations with no identifier leakage. This harness exercises the predicate logic but is not the committed route/Worker test suites. The committed `worker-api/routeConfig.test.js` and `worker.test.js` suites, full `npm test`, Vite build, oxlint, PostgreSQL replay and current-head GitHub Actions remain unverified for these latest commits.
 
 No Production or Preview Worker deployment, settings change, secret read, DNS change, database write/migration, payment/provider request or paid resource was used.
+
+
+The Preview tenant identity regression also covers a malformed dedicated Preview tenant UUID (`PREVIEW_TENANT_ID_INVALID`), in addition to missing/malformed Production reference and equal-ID collision. The committed route/Worker suites remain unexecuted; only the isolated predicate harness has been run.
