@@ -890,3 +890,11 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - Exact test/fixture commit: `cc362c4b8c545d0eb06ee0878043b3d2b2629b38`. Security review update commit: `76eb083cc615a9f3ddf4b423df61a296e19b681d`.
 - These two new Node tests are authored but **not executed** in this run. No current-head Node test pass is claimed. No GitHub Actions rerun was triggered; the test commit used `[skip ci]` to conserve quota.
 - Candidate Intake remains P0 and PR #282 remains Draft. Next: execute all four Candidate Intake suites on the exact latest head, verify the v3 LibreOffice positive workbook and v4 synthetic fixture, then run full tests/build/lint. Isolated Preview DB and tenant/privacy acceptance remain blocked until a distinct Preview database and independent attestations are proven. No shared Supabase writes or write-capable E2E.
+
+
+### Maintained parser and license review (2026-12-02)
+
+- Evaluated SheetJS Community Edition as a maintained Apache-2.0 candidate with BIFF8 `.xls` read support. Official CDN currently lists 0.20.3; official license permits commercial use with attribution/notice preservation. The npm-registry `xlsx` 0.18.5 line is not the reviewed artifact; current official releases are distributed from the SheetJS CDN.
+- Security review of the CFB sector-walk source found a `get_sector_list` FAT-pointer loop without an explicit visited-sector/physical-sector-count termination check in the loop. Related SheetJS/js-cfb issue #15 documents an infinite loop on a damaged `.doc` file; DIFAT traversal is recursive. Direct integration is therefore **NO-GO** for untrusted CV uploads until exact-source boundedness is proven.
+- Decision: keep the dependency-free in-repository parser. SheetJS CE's license and BIFF8 support are acceptable, but the reviewed CFB traversal behavior is not accepted without additional wrappers/upstream fixes and adversarial tests.
+- Security-review update commit: `e6f52f03d89bb988c34163c483ab7176ab402754`. See `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md` for sources and the full decision.
