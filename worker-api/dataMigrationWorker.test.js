@@ -29,6 +29,7 @@ test('enabled Data Migration routes fail closed when encryption and signing keys
   globalThis.fetch = async () => { calls += 1; throw new Error('Data Migration must not proxy to legacy API'); };
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/integrations/data-migration/jobs'), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'test-service-role-key',
@@ -77,7 +78,9 @@ test('Preview Data Migration jobs use only the isolated Preview Supabase project
   const previewTenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
   const ownerId = 'f1c5e3d0-5b2a-4d4e-8f10-112233445566';
   const token = 'preview-session-token-12345678901234567890';
-  const previewOrigin = 'https://recruitos-preview-test.supabase.co';
+  const previewOrigin = 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co';
+  const productionOrigin = 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co';
+  const productionTenantId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const previewServiceKey = 'preview-only-service-role-key';
   const encryptionKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(8)));
   const signingKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(9)));
@@ -128,6 +131,17 @@ test('Preview Data Migration jobs use only the isolated Preview Supabase project
       RECRUITOS_PREVIEW_SUPABASE_URL: previewOrigin,
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: previewServiceKey,
       RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: productionOrigin,
+      RECRUITOS_TENANT_ID: productionTenantId,
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: JSON.stringify({
+        previewProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
+        previewTenantId,
+        productionProjectRef: 'bbbbbbbbbbbbbbbbbbbb',
+        productionTenantId,
+        version: 1,
+      }),
       RECRUITOS_PREVIEW_DOCUMENT_ENCRYPTION_KEY: encryptionKey,
       RECRUITOS_PREVIEW_BACKUP_SIGNING_KEY: signingKey,
       ASSETS: { fetch: () => Response.error() },
@@ -186,6 +200,7 @@ test('Production Data Migration cannot select the isolated Preview tenant', asyn
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/integrations/data-migration/jobs', {
       headers: { 'x-recruitos-tenant-id': previewTenantId },
     }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_DATA_MIGRATION_ROUTES_ENABLED: 'true',
       RECRUITOS_WORKER_TENANT_SELECTOR_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-production-test.supabase.co',

@@ -1039,3 +1039,12 @@ Regression coverage includes matching identity acceptance, missing and malformed
 The identity manifest is a configuration consistency check, not a cryptographic signature or proof of isolation. It must only be populated after a separate Preview database has been provisioned and independent database/tenant-isolation evidence has been reviewed. The connected Supabase inventory currently contains only the RecruitOS Production project and zero development branches, so no live manifest or isolation attestation was configured.
 
 Focused local validation for this increment: Node.js v22.16.0 isolated predicate harness, `node --check` passed and `node --test` passed **13/13**. This is not the committed full route/Worker suite. No Worker deployment, Cloudflare setting, database operation, DNS or secret change was made. Keep PR #309 Draft and stacked on PR #306.
+
+
+## 2026-12-02 — CI feedback and Preview identity fixture alignment
+
+The push of identity-binding commit `622c067287cc4104971f02c45184cbc787363247` automatically triggered two PR workflows: RecruitOS CI run `46852463664` and Quality checks run `46852463563`. Both completed with failure at the `npm test` step; build and lint steps were skipped. The detailed RecruitOS CI output reported 1,025 tests, 986 passing and 39 failing. The new identity-binding regression test passed as test 848.
+
+The failing set includes stale Preview fixtures that still expected a write-capable Cashfree webhook or Data Migration request to reach the Node fallback without an isolated database/tenant, a route-config fixture that unintentionally inherited the Production tenant ID while claiming it was missing, outdated legacy-fallback error/path expectations, and separate existing failures across migration, owner-bootstrap, billing, team and webhook-inbox tests. This follow-up aligns the directly affected Preview fixtures with the identity-bound contract, makes the Cashfree webhook test assert fail-closed behavior, corrects the missing-tenant fixture, and updates stale 404/501 and fallback error-code expectations. The legacy-fallback source-order assertion is also aligned with the current handler assignment form.
+
+No workflow was manually rerun. The follow-up commit uses `[skip ci]` to avoid consuming additional Actions quota. The 39-failure baseline is not considered resolved; full suite, build and lint remain release blockers until a complete checkout and approved CI capacity are available.

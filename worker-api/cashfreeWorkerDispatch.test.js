@@ -14,7 +14,7 @@ test('disabled Worker checkout and top-up routes remain reserved and never fall 
   }
 });
 
-test('disabled Worker webhook preserves the sandbox-only Node parity fallback', async () => {
+test('Preview webhook fallback is blocked until database and tenant isolation are proven', async () => {
   const tenantId = '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43';
   const originalFetch = globalThis.fetch;
   let forwardedRequest = null;
@@ -36,13 +36,9 @@ test('disabled Worker webhook preserves the sandbox-only Node parity fallback', 
       RECRUITOS_WORKER_CASHFREE_ROUTES_ENABLED: 'false',
     });
 
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, runtime: 'sandbox-node-fallback' });
-    assert.ok(forwardedRequest instanceof Request);
-    assert.equal(new URL(forwardedRequest.url).origin, 'https://preview-api.recruitos.test');
-    assert.equal(forwardedRequest.method, 'POST');
-    assert.equal(forwardedRequest.headers.get('x-tenant-id'), tenantId);
-    assert.equal(await forwardedRequest.text(), rawBody);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
+    assert.equal(forwardedRequest, null);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -54,6 +50,18 @@ test('global legacy fallback kill switch still blocks the disabled Node-parity w
     body: '{}',
   }), {
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_TENANT_ID: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co',
+    RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+    RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: JSON.stringify({
+      previewProjectRef: 'aaaaaaaaaaaaaaaaaaaa',
+      previewTenantId: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+      productionProjectRef: 'bbbbbbbbbbbbbbbbbbbb',
+      productionTenantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      version: 1,
+    }),
     RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.recruitos.test',
     RECRUITOS_PREVIEW_API_ORIGIN_ALLOWED_HOST: 'preview-api.recruitos.test',
     RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',

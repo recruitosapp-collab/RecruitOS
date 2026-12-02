@@ -616,6 +616,7 @@ test('Preview database-writing routes fail closed until both isolation layers ar
     RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
     RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
     RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_TENANT_ID: '',
   };
   const config = resolveEnabledRouteConfig({
     pathname: '/api/workspace',

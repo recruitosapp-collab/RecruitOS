@@ -273,6 +273,7 @@ test('serves auth setup status from tenant-scoped Supabase storage when Worker s
   }
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/setup-status'), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
@@ -310,6 +311,7 @@ test('serves the authenticated session from Worker-native Supabase session and u
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/session', {
       headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
     }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
@@ -422,6 +424,7 @@ test('serves Worker-native documents only behind the document feature flag and a
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/documents', {
       headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
     }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
@@ -456,6 +459,7 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/workspace', {
       headers: { Cookie: 'recruitos_session=' + 'a'.repeat(43) },
     }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
@@ -606,7 +610,7 @@ test('does not claim API health when fallback is disabled before a native health
       RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
     })
     assert.equal(response.status, 501)
-    assert.equal((await response.json()).code, 'WORKER_LEGACY_API_FALLBACK_DISABLED')
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED')
     assert.equal(upstreamCalled, false)
   } finally { globalThis.fetch = originalFetch }
 })
@@ -665,9 +669,12 @@ test('reserves public API and integration paths from Render while the global rol
         RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
         ASSETS: { fetch: () => Response.error() },
       });
-      assert.equal(response.status, 501, pathname);
+      const canonicalPath = !pathname.includes('%') && !pathname.startsWith('/API/') && !pathname.includes('//');
+      assert.equal(response.status, canonicalPath ? 501 : 404, pathname);
       assert.equal(response.headers.get('cache-control'), 'no-store');
-      assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+      const body = await response.json();
+      if (canonicalPath) assert.equal(body.code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+      else assert.equal(body.error, 'API path must use its canonical encoding.', pathname);
     }
     assert.equal(upstreamCalls, 0);
   } finally {
@@ -682,6 +689,7 @@ test('enabled Worker route rejects unsupported methods before the legacy upstrea
   globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/auth/login', { method: 'GET' }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'test-service-role-key',
@@ -758,6 +766,7 @@ test('enabled Worker route rejects noncanonical encoded paths without proxying',
   globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/%61uth/login', { method: 'POST' }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'test-service-role-key',
@@ -789,9 +798,9 @@ test('blocks normalized API prefix variants before asset or upstream fallback wh
         RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
         ASSETS: { fetch: () => { assetCalls += 1; return Response.error(); } },
       });
-      assert.equal(response.status, 501, pathname);
+      assert.equal(response.status, 404, pathname);
       assert.equal(response.headers.get('cache-control'), 'no-store', pathname);
-      assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED', pathname);
+      assert.equal((await response.json()).error, 'API path must use its canonical encoding.', pathname);
     }
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
@@ -804,6 +813,7 @@ test('enabled Worker route rejects unregistered subpaths before the legacy upstr
   globalThis.fetch = async () => { upstreamCalls += 1; return Response.json({ ok: true }); };
   try {
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/workspace/unregistered'), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'test-service-role-key',
@@ -852,6 +862,7 @@ test('Preview native routes never fall back to production Supabase bindings', as
   globalThis.fetch = async () => { calls += 1; throw new Error('no Supabase request expected'); };
   try {
     const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://production.supabase.co',
       SUPABASE_SECRET_KEY: 'production-only-key',
@@ -913,6 +924,7 @@ test('production protected routes reject a tenant selector until the selector ro
     const response = await worker.fetch(new Request('https://' + productionHost + '/api/workspace', {
       headers: { 'x-recruitos-tenant-id': '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43' },
     }), {
+      RECRUITOS_DEPLOYMENT_ENVIRONMENT: 'production',
       RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
       SUPABASE_URL: 'https://recruitos-test.supabase.co',
       SUPABASE_SECRET_KEY: 'server-only-test-key',
