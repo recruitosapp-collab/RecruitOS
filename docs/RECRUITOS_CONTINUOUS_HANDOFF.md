@@ -797,3 +797,22 @@ Release consequence:
 - The Production Worker has not been cut over to the Billing/Cashfree/AI-credit route implementation in PR #306.
 - Stable Preview has the newer code but is still backed by the Production Supabase project, and its Billing/Cashfree flags are off.
 - Keep payment/refund and AI-credit DB-writing routes disabled until the disposable PostgreSQL replay is executed, the separate Preview database is provisioned, and both database and tenant isolation are independently verified.
+
+
+## 2026-12-02 — Fail closed Preview database writes while Supabase is shared
+
+A read-only Cloudflare check found that the stable Preview service `recruitos-platform-preview` has a dedicated Preview tenant ID and resolver, but its `RECRUITOS_PREVIEW_SUPABASE_URL` is the same Supabase project URL as Production. The Preview service does not expose the Production `SUPABASE_URL` binding; the existing `previewBindingCollision` comparison therefore cannot detect this shared-project condition at runtime. Preview Auth and Workspace flags are currently true, while Billing Read and Cashfree are false.
+
+Added a code-level guard in `worker-api/routeConfig.js`:
+- Only valid, enabled Preview non-GET methods are treated as database-writing operations; Health and read-only GET routes are unchanged.
+- A Preview write route requires `RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE`, `RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED=true`, and `RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED=true`.
+- Both Supabase URLs must be valid HTTPS origins and must differ; a Production-equivalent Preview project is rejected with `PREVIEW_SUPABASE_PROJECT_COLLISION`.
+- Missing/false attestations fail closed through the existing `routeConfig.ready` 503 path. Production route behavior is unchanged.
+
+Added five regression tests in `worker-api/routeConfig.test.js` covering missing attestations, same-project rejection, verified distinct-project success, read-only Preview behavior, and unchanged Production write behavior.
+
+Commits:
+- Route guard: `afb5223033601dd9a1c108cd1af7dee8b51c56a5`
+- Regression tests: `dc635a04a0a8a7c49f40b9b30ae4824dc67b02d5`
+
+Exact-source static contract checks passed 7/7. No Node test runner, Vite build, oxlint or GitHub Actions run is claimed for this new batch. The code has not been deployed; current live Preview remains unchanged and its existing Auth/Workspace write flags are still enabled. Do not run write-capable Preview E2E or enable Billing/Cashfree writes until a separate Preview Supabase project and tenant isolation are proven and the two explicit attestations are configured. No Cloudflare settings, Worker, database, DNS or secrets were changed.
