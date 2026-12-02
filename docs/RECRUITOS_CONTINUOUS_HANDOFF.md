@@ -876,3 +876,44 @@ PR #309 remains Draft and based on PR #306. Do not merge it independently of tha
 - No payment/refund/provider request.
 - No GitHub Actions run.
 - No paid resources; new spend **$0**.
+
+
+## 2026-12-02 — Guard Preview legacy fallback writes, not only native routes
+
+A second review of the Worker dispatch order found that the first PR #309 guard protected enabled native route handlers, but an unported/disabled Preview write request could still reach the configured legacy API fallback if that Preview had fallback enabled. Stable Preview currently disables legacy fallback, but the shared-database safety rule must not depend on that one configuration.
+
+Changes in commit `ee0ec20d51af2e9365a1e8f3ac3b3c3e40fd6de7`:
+
+- Exported a shared `previewWriteIsolationStatus(env)` from `worker-api/routeConfig.js`, using the same canonical project-reference and two-attestation checks as native route configuration.
+- Reused that function inside the native route guard.
+- Added a Worker-level guard immediately before legacy API fallback: every Preview API method other than GET, HEAD or OPTIONS is blocked with HTTP 503 and `PREVIEW_DATABASE_ISOLATION_NOT_PROVEN` unless the Preview and Production project references are distinct, canonical, and both database/tenant isolation attestations are true.
+- The response exposes only non-secret reason codes, never URLs or credentials.
+- Updated the existing Preview POST proxy parity fixture to include synthetic distinct project references and both attestations.
+- Added Worker integration regressions for shared-project fallback POST and missing-attestation fallback PATCH, and route-configuration tests for the shared status helper.
+
+The guard does not change Production routing, Preview GET/HEAD/OPTIONS behavior, or health endpoint method handling. Enabled native write routes still use the route-config readiness gate before handlers.
+
+## 2026-12-02 — Bind Production marker to the known Production hostname
+
+Review of the new environment classifier found another subtle risk: a branch Preview could inherit `RECRUITOS_DEPLOYMENT_ENVIRONMENT=production` from the Production Wrangler configuration. A marker alone must not turn a branch Preview into Production.
+
+Correction in commit `153bdeec05707aa0f38ffd13d8aab9daff2d7dc7`:
+
+- Only the exact normalized Production workers.dev hostname `recruitos.recruitos-app.workers.dev` may be classified as Production.
+- An explicit `production` marker cannot override a branch Preview hostname or custom hostname.
+- The exact known Production host retains its existing no-marker fallback for compatibility; an explicit non-production/unknown marker on that host fails closed as Preview.
+- Added helper and Worker integration regressions for a Production marker inherited by a branch Preview.
+
+This intentionally means any future custom Production domain must be explicitly added to a reviewed Production-host allowlist before it can opt out of Preview isolation. A generic `production` marker alone is not sufficient.
+
+### Focused local validation for the two follow-up commits
+
+- Node.js v22.16.0.
+- Deployment environment classifier: **13/13 passed**.
+- Canonical Supabase project-reference guard harness: **6/6 passed**.
+- Shared Preview write-isolation and legacy-fallback guard harness: **12/12 passed**.
+- Combined: **31/31 passed**.
+- `node --check` passed for the helper and local harness files.
+- The committed full `worker-api/routeConfig.test.js` and `worker.test.js` suites were not run. No full repository test, Vite build, oxlint, PostgreSQL replay or GitHub Actions run is claimed.
+
+The two implementation commits are `ee0ec20d51af2e9365a1e8f3ac3b3c3e40fd6de7` and `153bdeec05707aa0f38ffd13d8aab9daff2d7dc7`. PR #309 remains Draft and stacked on PR #306. No Worker deployment or live configuration change occurred.
