@@ -17,13 +17,28 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
-function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles, failStoreWriteKey = null, failAfterStoreWriteKey = null } = {}) {
+function harness({ actor = owner, users = [owner], docs = [], workspace = { candidates: [] }, initialRoles = roles, failStoreWriteKey = null, failAfterStoreWriteKey = null, partialStoreWriteKey = null } = {}) {
   const data = { users, roles: initialRoles, documents: docs, workspace, 'audit-events': [] };
   const writes = [];
   const fileCalls = { write: [], read: [], remove: [] };
   const stores = {
     async readStore(key) { return data[key] ?? null; },
-    async writeStore(key, value) { if (key === failStoreWriteKey) throw new Error('injected store write failure'); data[key] = value; writes.push({ key, value }); if (key === failAfterStoreWriteKey) throw new Error('injected lost response after store commit'); },
+    async writeStore(key, value) {
+      if (key === failStoreWriteKey) throw new Error('injected store write failure');
+      if (key === partialStoreWriteKey) {
+        const partial = Array.isArray(value) ? value.map((document) => {
+          const next = { ...document };
+          delete next.candidateId;
+          return next;
+        }) : value;
+        data[key] = partial;
+        writes.push({ key, value: partial });
+        throw new Error('injected partial store commit');
+      }
+      data[key] = value;
+      writes.push({ key, value });
+      if (key === failAfterStoreWriteKey) throw new Error('injected lost response after store commit');
+    },
   };
   const sessions = {
     async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; },
@@ -75,6 +90,25 @@ test('POST encrypts file data and persists only private metadata plus audit even
   assert.equal(h.data['audit-events'][0].entityType, 'Document');
 });
 
+test('POST rejects malformed document records before private-file or metadata writes', async () => {
+  const original = { id: 'existing-agreement', title: 'Existing Agreement', type: 'Client Agreement' };
+  const invalidDocuments = [
+    { id: '', title: 'Missing ID', type: 'Client Agreement' },
+    { id: 'doc-blank-title', title: '   ', type: 'Client Agreement' },
+    { id: 'doc-unknown-type', title: 'Unknown type', type: 'Unregistered Document' },
+    { id: 'doc-bad-file-data', title: 'Malformed file data', type: 'Client Agreement', fileData: { unexpected: true } },
+  ];
+  for (const document of invalidDocuments) {
+    const h = harness({ docs: [original] });
+    const response = await handleDocumentRoute(request('/api/documents', 'POST', { document }), h);
+    assert.equal(response.status, 400);
+    assert.deepEqual(h.data.documents, [original]);
+    assert.deepEqual(h.fileCalls.write, []);
+    assert.deepEqual(h.fileCalls.remove, []);
+    assert.deepEqual(h.writes, []);
+  }
+});
+
 test('POST removes a newly uploaded private file when document metadata persistence fails', async () => {
   const h = harness({ failStoreWriteKey: 'documents' });
   const response = await handleDocumentRoute(request('/api/documents', 'POST', {
@@ -84,6 +118,25 @@ test('POST removes a newly uploaded private file when document metadata persiste
   assert.equal(h.data.documents.length, 0);
   assert.deepEqual(h.fileCalls.remove, ['9d2aa51c-c29c-4602-8d2c-60a19c482218']);
   assert.deepEqual(h.writes, []);
+});
+
+test('POST retains the private file and reports unknown when linkage metadata is only partially persisted', async () => {
+  const h = harness({ partialStoreWriteKey: 'documents' });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: {
+      id: 'doc-partial', title: 'Candidate CV', type: 'Candidate CV', fileData: 'data:text/plain;base64,aGVsbG8=',
+      relatedRecordType: 'Candidates', relatedRecordId: 'candidate-1', candidateId: 'candidate-1', candidateIds: ['candidate-1'],
+    },
+  }), h);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.code, 'DOCUMENT_PERSISTENCE_UNKNOWN');
+  assert.match(body.error, /outcome is unknown/);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.data.documents[0].candidateId, undefined);
+  assert.equal(h.data.documents[0].privateFile, true);
+  assert.equal(h.data.documents[0].privateFileKey, '9d2aa51c-c29c-4602-8d2c-60a19c482218');
+  assert.deepEqual(h.fileCalls.remove, []);
 });
 
 test('POST confirms a committed document when the store response is lost after persistence', async () => {
@@ -189,3 +242,159 @@ test('string false owner and edit flags cannot grant document mutation access', 
   assert.deepEqual(h.fileCalls.write, []);
   assert.deepEqual(h.writes, []);
 });
+
+
+test('POST audits replacement of a same-size private document file', async () => {
+  const h = harness({ docs: [{
+    id: 'doc-replace', title: 'Agreement', type: 'Client Agreement',
+    privateFile: true, privateFileKey: 'old-private-key', fileSize: 5, mimeType: 'text/plain',
+  }] });
+  h.files.write = async (value) => {
+    h.fileCalls.write.push(value);
+    return { privateFile: true, privateFileKey: 'new-private-key', fileSize: 5, mimeType: 'text/plain' };
+  };
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'doc-replace', title: 'Agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 200);
+  assert.equal(h.data.documents[0].privateFileKey, 'new-private-key');
+  assert.deepEqual(h.fileCalls.remove, ['old-private-key']);
+  assert.equal(h.data['audit-events'].length, 1);
+  assert.ok(h.data['audit-events'][0].changedFields.includes('file'));
+});
+
+
+test('POST requires write access to the existing document type before reclassification', async () => {
+  const agreementEditor = { ...owner, roleId: 'agreement-editor', isOwner: false };
+  const initialRoles = [...roles, { id: 'agreement-editor', name: 'Agreement Editor', modules: ['Agreements'], canEdit: true, canManageTeam: false }];
+  const original = { id: 'cv-protected', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ actor: agreementEditor, users: [agreementEditor], initialRoles, docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'cv-protected', title: 'Agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 403);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].type, 'Candidate CV');
+});
+
+test('POST cannot reclassify a Candidate CV to bypass retention-reviewed deletion', async () => {
+  const original = { id: 'cv-reclassify', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'POST', {
+    document: { id: 'cv-reclassify', title: 'Agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' },
+  }), h);
+  assert.equal(response.status, 409);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].type, 'Candidate CV');
+});
+
+test('PUT preserves omitted Candidate CVs so deletion must use the retention-reviewed route', async () => {
+  const original = { id: 'cv-retained', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', { documents: [] }), h);
+  assert.equal(response.status, 200);
+  assert.deepEqual(h.data.documents, [original]);
+  assert.deepEqual(h.fileCalls.remove, []);
+});
+
+test('PUT rejects a non-owner attempt to replace an existing Candidate CV', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const original = { id: 'cv-owner-only', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ actor: recruiter, users: [recruiter], docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, fileData: 'data:text/plain;base64,aGVsbG8=' }],
+  }), h);
+  assert.equal(response.status, 403);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].privateFileKey, 'private-cv');
+});
+
+test('PUT cannot reclassify a Candidate CV even for the workspace owner', async () => {
+  const original = { id: 'cv-put-reclassify', title: 'Candidate CV', type: 'Candidate CV', privateFile: true, privateFileKey: 'private-cv' };
+  const h = harness({ docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, type: 'Client Agreement' }],
+  }), h);
+  assert.equal(response.status, 409);
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.data.documents[0].type, 'Candidate CV');
+});
+
+
+test('PUT rejects moving an inaccessible existing document into an editable module', async () => {
+  const recruiter = { ...owner, roleId: 'recruiter', isOwner: false };
+  const original = { id: 'agreement-to-candidate', title: 'Agreement', type: 'Client Agreement' };
+  const h = harness({ actor: recruiter, users: [recruiter], docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, title: 'Candidate CV', type: 'Candidate CV' }],
+  }), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, 'This role cannot change a document across module permissions.');
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data.documents, [original]);
+});
+
+test('PUT rejects moving an editable existing document into an inaccessible module instead of dropping it', async () => {
+  const agreementEditor = { ...owner, roleId: 'agreement-editor', isOwner: false };
+  const initialRoles = [...roles, { id: 'agreement-editor', name: 'Agreement Editor', modules: ['Agreements'], canEdit: true, canManageTeam: false }];
+  const original = { id: 'agreement-to-candidate', title: 'Agreement', type: 'Client Agreement' };
+  const h = harness({ actor: agreementEditor, users: [agreementEditor], initialRoles, docs: [original] });
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [{ ...original, title: 'Candidate CV', type: 'Candidate CV' }],
+  }), h);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, 'This role cannot change a document across module permissions.');
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data.documents, [original]);
+});
+test('PUT rejects duplicate document IDs before private uploads or metadata writes', async () => {
+  const h = harness({ docs: [{ id: 'existing-agreement', title: 'Existing', type: 'Client Agreement' }] });
+  const duplicate = { id: 'new-agreement', title: 'New agreement', type: 'Client Agreement', fileData: 'data:text/plain;base64,aGVsbG8=' };
+  const response = await handleDocumentRoute(request('/api/documents', 'PUT', {
+    documents: [duplicate, { ...duplicate, title: 'Conflicting duplicate' }],
+  }), h);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'Document list contains duplicate IDs.');
+  assert.deepEqual(h.fileCalls.write, []);
+  assert.deepEqual(h.fileCalls.remove, []);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.data.documents, [{ id: 'existing-agreement', title: 'Existing', type: 'Client Agreement' }]);
+});
+
+
+test('PUT rejects malformed document list entries before deleting existing documents or touching files', async () => {
+  const original = {
+    id: 'agreement-1', title: 'Existing Agreement', type: 'Client Agreement',
+    privateFile: true, privateFileKey: 'agreement-private-key',
+  };
+  const invalidLists = [
+    [null],
+    [{}],
+    [{ id: '', title: 'Missing ID', type: 'Client Agreement' }],
+    [{ id: 'agreement-1', title: '   ', type: 'Client Agreement' }],
+    [{ id: 'agreement-1', title: 'Unknown type', type: 'Unregistered Document' }],
+    [{ id: 'agreement-1', title: 'Malformed file data', type: 'Client Agreement', fileData: { unexpected: true } }],
+  ];
+  for (const documents of invalidLists) {
+    const h = harness({ docs: [original] });
+    const response = await handleDocumentRoute(request('/api/documents', 'PUT', { documents }), h);
+    assert.equal(response.status, 400);
+    assert.deepEqual(h.data.documents, [original]);
+    assert.deepEqual(h.fileCalls.write, []);
+    assert.deepEqual(h.fileCalls.remove, []);
+    assert.deepEqual(h.writes, []);
+  }
+});
+

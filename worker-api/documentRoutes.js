@@ -44,6 +44,18 @@ function documentAllowed(document, user, roles, action = 'read') {
   return Boolean(module && roleCan(user, roles, module, action));
 }
 
+function validDocumentListItem(document) {
+  if (!document || typeof document !== 'object' || Array.isArray(document)) return false;
+  const validId = (typeof document.id === 'string' && document.id.trim().length > 0)
+    || (typeof document.id === 'number' && Number.isFinite(document.id));
+  return validId
+    && typeof document.title === 'string'
+    && document.title.trim().length > 0
+    && typeof document.type === 'string'
+    && Object.hasOwn(documentModule, document.type)
+    && (document.fileData == null || typeof document.fileData === 'string');
+}
+
 function preserveCandidateRetentionFields(document, existing, actor) {
   if (document.type !== 'Candidate CV' || isWorkspaceOwner(actor)) return document;
   const safe = { ...document };
@@ -94,7 +106,7 @@ function documentAuditDiff(before = [], after = [], actor) {
       const fields = [
         ...changed,
         ...(previous.content !== document.content ? ['content'] : []),
-        (previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) ? ['file'] : [],
+        (previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.privateFileKey !== document.privateFileKey || previous.fileSize !== document.fileSize || previous.mimeType !== document.mimeType || previous.fileName !== document.fileName) ? ['file'] : [],
       ].flat();
       if (fields.length) events.push(auditEvent(actor, 'updated', 'Document', id, fields));
     }
@@ -133,25 +145,33 @@ async function protectDocumentFile(document, existing, files) {
   return protectedDocument;
 }
 
-function documentStoreWriteCommitted(persisted, expected, createdKeys = []) {
-  if (!Array.isArray(persisted) || !Array.isArray(expected) || persisted.length !== expected.length) return false;
-  const actualById = new Map(persisted.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
-  const persistedPrivateKeys = new Set(persisted
-    .filter((document) => document?.privateFile)
-    .map((document) => String(document.privateFileKey || document.id)));
-  if (!createdKeys.every((key) => persistedPrivateKeys.has(String(key)))) return false;
-  return expected.every((document) => {
-    const actual = actualById.get(String(document.id));
-    return actual
-      && actual.title === document.title
-      && actual.type === document.type
-      && actual.privateFile === document.privateFile
-      && actual.privateFileKey === document.privateFileKey
-      && actual.content === document.content
-      && actual.fileName === document.fileName
-      && actual.fileSize === document.fileSize
-      && actual.mimeType === document.mimeType;
-  });
+function stableDocumentValue(value) {
+  if (Array.isArray(value)) return value.map(stableDocumentValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort()
+      .filter((key) => value[key] !== undefined)
+      .map((key) => [key, stableDocumentValue(value[key])]));
+  }
+  return value;
+}
+
+function sameDocumentSnapshot(actual, expected) {
+  if (actual == null || expected == null) return actual == null && expected == null;
+  if (!Array.isArray(actual) || !Array.isArray(expected) || actual.length !== expected.length) return false;
+  const actualById = new Map(actual.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+  const expectedById = new Map(expected.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+  if (actualById.size !== actual.length || expectedById.size !== expected.length) return false;
+  return [...expectedById].every(([id, document]) => actualById.has(id)
+    && JSON.stringify(stableDocumentValue(actualById.get(id))) === JSON.stringify(stableDocumentValue(document)));
+}
+
+function documentStoreWriteCommitted(persisted, expected, createdKeys = [], previous = null) {
+  const persistedPrivateKeys = new Set(Array.isArray(persisted)
+    ? persisted.filter((document) => document?.privateFile).map((document) => String(document.privateFileKey || document.id))
+    : []);
+  if (sameDocumentSnapshot(persisted, expected) && createdKeys.every((key) => persistedPrivateKeys.has(String(key)))) return true;
+  if (sameDocumentSnapshot(persisted, previous)) return false;
+  throw new Error('Document persistence outcome is unknown; metadata differs from both the previous and expected snapshots.');
 }
 
 async function secureDocumentList(documents, files) {
@@ -230,8 +250,27 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
+      if (parsed.value.documents.some((document) => !validDocumentListItem(document))) return json({ error: 'Document list contains an invalid document record.' }, 400);
+      const submittedIds = parsed.value.documents.filter((document) => document?.id != null).map((document) => String(document.id));
+      if (new Set(submittedIds).size !== submittedIds.length) return json({ error: 'Document list contains duplicate IDs.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
+      const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+      const submittedById = new Map(parsed.value.documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+      for (const submitted of parsed.value.documents) {
+        const existing = existingById.get(String(submitted.id));
+        if (!existing) continue;
+        const existingWritable = documentAllowed(existing, actor, roles, 'write');
+        const submittedWritable = documentAllowed(submitted, actor, roles, 'write');
+        if (existingWritable !== submittedWritable) {
+          return json({ error: 'This role cannot change a document across module permissions.' }, 403);
+        }
+      }
+      for (const existing of documents.filter((document) => document?.type === 'Candidate CV')) {
+        const submitted = submittedById.get(String(existing.id));
+        if (submitted && submitted.type !== 'Candidate CV') return json({ error: 'Candidate CV documents cannot be reclassified; use the retention-reviewed delete workflow.' }, 409);
+        if (submitted && !isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can replace an existing Candidate CV through the document-list save.' }, 403);
+      }
       let expectedNext = null;
       const { next } = await withPrivateFileWriteRollback(files, async (trackedFiles) => {
         let next;
@@ -239,8 +278,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
           const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
           next = await secureDocumentList(allowed, trackedFiles);
         } else {
-          const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !isWorkspaceOwner(actor)));
-          const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+          const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !submittedById.has(String(document.id))));
           const protectedResults = await Promise.allSettled(parsed.value.documents
             .filter((document) => documentAllowed(document, actor, roles, 'write'))
             .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, existingById.get(String(document.id)), actor), existingById.get(String(document.id)), trackedFiles)));
@@ -256,7 +294,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         return { next };
       }, async (createdKeys) => {
         const persisted = await stores.readStore('documents');
-        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys), value: { next: expectedNext } };
+        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys, current), value: { next: expectedNext } };
       });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
@@ -268,11 +306,13 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const document = parsed.value.document;
-      if (!document || (typeof document.id !== 'string' && typeof document.id !== 'number') || typeof document.title !== 'string') return json({ error: 'Document record is invalid.' }, 400);
+      if (!validDocumentListItem(document)) return json({ error: 'Document record is invalid.' }, 400);
       if (!documentAllowed(document, actor, roles, 'write')) return json({ error: 'This role cannot manage this document type.' }, 403);
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
+      if (existing && !documentAllowed(existing, actor, roles, 'write')) return json({ error: 'This role cannot manage the existing document type.' }, 403);
+      if (existing?.type === 'Candidate CV' && document.type !== 'Candidate CV') return json({ error: 'Candidate CV documents cannot be reclassified; use the retention-reviewed delete workflow.' }, 409);
       if (document.type === 'Candidate CV' && !isWorkspaceOwner(actor) && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
         return json({ error: 'Only the workspace owner can update candidate CV retention reviews.' }, 403);
       }
@@ -287,7 +327,7 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         return { safe, next };
       }, async (createdKeys) => {
         const persisted = await stores.readStore('documents');
-        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys), value: { safe: expectedSafe, next: expectedNext } };
+        return { committed: documentStoreWriteCommitted(persisted, expectedNext, createdKeys, current), value: { safe: expectedSafe, next: expectedNext } };
       });
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
@@ -342,7 +382,13 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
     }
 
     return json({ error: 'Not found.' }, 404);
-  } catch {
+  } catch (error) {
+    if (String(error?.message || '').startsWith('Document persistence outcome is unknown')) {
+      return json({
+        error: 'Document storage outcome is unknown. Check the document library before retrying.',
+        code: 'DOCUMENT_PERSISTENCE_UNKNOWN',
+      }, 503);
+    }
     return json({ error: 'Document operation could not be completed. Try again.' }, 503);
   }
 }
