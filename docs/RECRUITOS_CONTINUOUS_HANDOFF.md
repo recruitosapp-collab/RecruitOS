@@ -713,3 +713,21 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 3. Run full `npm test`; resolve any failure only with schema/contract evidence. Then run Vite build and oxlint.
 4. Prove an isolated Preview database and tenant/privacy acceptance before any write-capable Preview E2E. Keep PR #282 Draft until all parser, integration, full regression/build/lint and privacy/tenant gates pass.
 5. Then execute PR #288 document route/route-config tests on its exact head; continue with Collections, interview linking, reporting and the remaining Core Module lifecycle.
+
+
+## Automation run 15 follow-up — document PUT module-permission reclassification guard (2026-12-02 09:24 IST)
+
+- Continued the independent Document Saving review on PR #288 branch codex/document-save-encryption-preflight-20261201 after committing the Candidate Intake FILEPASS rejection. PR #288 was open/Draft/mergeable at head d6cdb47dc99c5016f586f191c7dcf2237016c32d; Issue #281 and PR #282 remain open/Draft.
+- Source audit of worker-api/documentRoutes.js found a full-list PUT authorization gap: a caller could submit an existing document ID with a different document type crossing module permissions. If the submitted type was editable but the original type was not, the old record was preserved while the submitted record was accepted, producing duplicate IDs. In the opposite direction, if the old type was editable but the submitted type was not, the old record could be omitted from both the allowed and preserved lists and silently disappear.
+- Added an early check for every submitted existing document ID. The route now compares write permission for the existing and submitted document types and rejects cross-module permission transitions with HTTP 403 before private-file upload, metadata writes or cleanup. Same-module updates and reclassification where both modules are writable retain existing behavior; Candidate CV retention-specific restrictions remain in force.
+- Added two mocked route regressions: recruiter with Candidates-only access cannot move an inaccessible Client Agreement into Candidate CV; Agreements-only editor cannot move an editable agreement into inaccessible Candidate CV (which previously could drop the existing record). Both assert 403, no file write/removal, no store writes and unchanged document metadata.
+- Exact implementation/test commits are recorded in the Document Saving PR branch. The tests are authored but NOT EXECUTED: local checkout/dependency tree is unavailable and git ls-remote fails because github.com cannot be resolved. No Node route tests, full npm test, Vite build or oxlint pass is claimed.
+- No GitHub Actions rerun was triggered. No shared Supabase write, migration, write-capable E2E, Preview/Production deployment, secret, paid resource, Render/Production change, merge or branch deletion.
+- PR #288 remains Draft pending exact-head worker-api/documentRoutes.test.js and worker-api/routeConfig.test.js, full tests/build/lint, and isolated Preview database/tenant acceptance.
+
+## Next highest-priority actions
+
+1. Execute the four Candidate Intake suites on exact PR #282 head 2371e78e36cbae25be4ceba3b1b7be63ad84cf25, including positive LibreOffice, malformed CFB/BIFF, CFB allocation overlap, multi-sheet early rejection, metadata and FILEPASS tests.
+2. Run full npm test, then Vite build and oxlint if green. Do not modify the two historical migration/billing failures without schema/contract evidence.
+3. Run node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js on the new PR #288 head, including both cross-module permission regressions, duplicate IDs, Candidate CV retention, rollback and ambiguous persistence.
+4. Keep PR #282 and PR #288 Draft until current-head test/build/lint and privacy/tenant gates pass. Continue with Collections, interview linking, reporting and remaining lifecycle modules afterward.
