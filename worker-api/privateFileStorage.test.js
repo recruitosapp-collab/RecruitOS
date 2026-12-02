@@ -131,6 +131,15 @@ test('keeps the maximum RFS1 encrypted object within the 15 MiB private-storage 
 
   assert.equal(metadata.fileSize, source.length)
   assert.equal(stored.byteLength, maximumStorageObjectBytes)
+
+  const reader = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async () => new Response(stored, { status: 200 }),
+  })
+  assert.equal(
+    await reader.read(config.randomUUID(), 'application/octet-stream'),
+    `data:application/octet-stream;base64,${source.toString('base64')}`,
+  )
 })
 
 test('rejects one byte above the envelope-aware 15 MiB limit before contacting Storage', async () => {
