@@ -852,3 +852,14 @@ These workflow results apply to the exact code heads above. The subsequent hando
 - Reviewable Draft PR: https://github.com/recruitosapp-collab/RecruitOS/pull/310. Branch `codex/client-inactive-status-edit-20261202`, head `4633308cce36c3779c2094a149ebe9de3cdb34c2`. No schema, migration, tenant, ownership or persistence behavior changed.
 - Candidate Intake remains P0: PR #282 is still Draft. The latest Workbook/Book alias parser guard and malformed CFB regression are committed on its branch; the new regression has not been executed. The most recent full parser CI evidence is run #877 (966/968 with only the duplicate migration prefix and billing entitlement blockers).
 - No shared Supabase write, write-capable E2E, deployment, secret/paid-resource change, merge or branch deletion. Preview database/tenant isolation remains unproven; no write-capable Preview E2E is permitted.
+
+
+### Requirements TAT date safety — PR #311 (2026-12-02)
+
+- Source review found `requirementDeadline` could call `toISOString()` on an invalid `createdAt` date and throw during Requirements rendering. Explicit impossible `dueDate` values were also returned without validation, and negative/fractional TAT values were not rejected.
+- PR #311 extracts `requirementDeadline` to `src/requirementDeadline.js`, validates real ISO calendar dates, uses UTC calendar-day arithmetic, rejects invalid/non-integer/unsafe TAT values, and sets the form input to `step=1`.
+- Added `worker-api/requirementDeadline.test.js`; exact helper/test source snapshots passed **5/5** in an isolated Node.js v22.16.0 harness. Source-contract inspection confirms the Requirements component imports and uses the helper. Full repository tests/build/lint were not run.
+- Reviewable Draft PR: https://github.com/recruitosapp-collab/RecruitOS/pull/311. Branch `codex/requirements-safe-tat-deadline-20261202`, head `839fdcc87f62576a886421ff5445f8e512f57d00`. No schema, migration, tenant, ownership or persistence behavior changed.
+- CRM inactive-status preservation is tracked in Draft PR #310, head `4633308cce36c3779c2094a149ebe9de3cdb34c2`; its isolated helper test passed 1/1.
+- Candidate Intake remains P0: PR #282 remains Draft. The latest Workbook/Book alias guard is committed, but its new malformed CFB regression has not been executed. Latest full parser CI evidence remains run #877 (966/968 with the duplicate migration prefix and billing entitlement failures).
+- Preview database/tenant isolation remains unproven; no write-capable E2E, shared Supabase write, deployment, secret/paid-resource change, merge or branch deletion.
