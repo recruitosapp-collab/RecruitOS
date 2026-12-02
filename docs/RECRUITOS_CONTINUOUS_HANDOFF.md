@@ -808,3 +808,11 @@ These workflow results apply to the exact code heads above. The subsequent hando
   - Dashboard recent-activity de-duplication: 3/3.
 - These are isolated helper/snapshot tests, not the full repository test runner. The actual Candidate Intake CFB/BIFF parser and route integration are covered by the GitHub CI run #875, where all 16 previously failing BIFF8 tests now pass. The Document malformed-list route regression passed in GitHub CI run #874 as test #495.
 - Full repository CI remains 965/967 on Candidate Intake code head and 893/895 on Document Saving code head, both blocked only by the duplicate migration prefix `20261130100000` and billing entitlement expectation 3 vs actual 0. Build and lint were skipped after test failure.
+
+
+### CFB DIFAT canonical-layout hardening (2026-12-02 15:24 IST)
+
+- The bounded CFB parser now rejects a FAT sector ID appearing after the first unused `FREESECT` slot in the 109-entry header DIFAT array or in a DIFAT sector's FAT-entry array. This enforces the canonical contiguous FAT-sector listing and avoids accepting malformed allocation metadata with hidden holes.
+- Added a malformed synthetic CFB regression that moves the only valid FAT sector ID from header DIFAT slot 0 to slot 1, leaving slot 0 unused; preflight must reject before FAT traversal.
+- Exact implementation commit: `13bd55efcc36737199fe568e5ff31cca8d4cfe20`; exact regression commit: `83f3453c6a9981b49297e100bc985120984db7ef`.
+- No runtime parser test was executed in this automation environment; the new repository Node regression remains pending. Existing CI evidence remains limited to code head `c77921fa6aaa5a06bd892874d2f8b9162732bb1c` (965/967, two unrelated failures). No migration or billing semantics changed. Keep PR #282 Draft pending exact-head tests, full suite/build/lint and isolated Preview tenant/privacy acceptance.
