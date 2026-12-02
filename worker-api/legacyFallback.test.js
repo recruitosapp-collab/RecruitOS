@@ -114,14 +114,16 @@ test('returns a no-store 501 for normalized API prefix variants when fallback is
   }
 });
 
-test('Worker invokes the fallback guard after native handlers and before origin validation or proxying', () => {
+test('Preview isolation guard precedes tenant-backed handlers and fallback remains before origin validation or proxying', () => {
   const source = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  const previewIsolationGuard = source.indexOf('if (isPreviewHost && isPreviewTenantApiRequest)');
   const settingsDispatch = source.lastIndexOf('handleSettingsRoute(request, { sessions, stores })');
-  const guard = source.indexOf('legacyApiFallbackDisabledResponse(request, env)');
-  const originValidation = source.indexOf("if ((incomingUrl.pathname === '/api' || incomingUrl.pathname.startsWith('/api/')) && configuredApiOrigin");
+  const fallbackGuard = source.indexOf('const fallbackDisabledResponse = legacyApiFallbackDisabledResponse(request, env)');
+  const originValidation = source.indexOf('if (isApiPath && configuredApiOrigin && !validApiOrigin(configuredApiOrigin, allowedApiHost))');
   const upstreamFetch = source.indexOf('const upstreamResponse = await fetch(upstreamRequest)');
-  assert.ok(settingsDispatch >= 0 && guard > settingsDispatch);
-  assert.ok(originValidation > guard);
+  assert.ok(previewIsolationGuard >= 0 && settingsDispatch > previewIsolationGuard);
+  assert.ok(fallbackGuard > settingsDispatch);
+  assert.ok(originValidation > fallbackGuard);
   assert.ok(upstreamFetch > originValidation);
 });
 
