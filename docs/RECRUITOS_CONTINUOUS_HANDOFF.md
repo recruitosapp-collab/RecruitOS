@@ -833,3 +833,37 @@ A focused review of PR #312 found that the new digest guard was shared by both r
 
 Exact commits:
 - Payment/top-up regression: `57fd3f800a11c480aadadb862400b89044896491`.
+
+
+## 2026-12-03 — Latest read-only Cloudflare and PR #312 reconciliation
+
+Read-only Cloudflare service settings, deployment history and deployed bundle content were inspected for the RecruitOS account. No secret values were read or emitted.
+
+Production service `recruitos/production`:
+- Latest deployment: `4146ca2d-2405-4c8d-a228-719352364bbf`, created `2026-11-25T08:04:02.587033Z`.
+- Legacy API fallback disable is false.
+- No `RECRUITOS_WORKER_*` route flags are configured.
+- Deployed bundle length: 111,767 characters.
+- Billing Read, Cashfree, refund webhook reconciliation and AI credit reservation symbols are absent from the inspected bundle.
+
+Stable Preview service `recruitos-platform-preview/production`:
+- Latest deployment: `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, created `2026-11-30T09:17:59.859869Z`.
+- Legacy fallback disable is true; production-tenant-reference requirement is true.
+- Auth, Workspace and Health route flags are true. Billing Read, Cashfree, Gemini, AI generation, Platform Admin, Backup Read and Local AI compatibility are false.
+- Deployed bundle length: 1,493,734 characters.
+- Billing Read, Cashfree and AI credit reservation symbols are present; Cashfree refund webhook reconciliation and the new Preview identity-manifest/all-tenant API isolation guard symbols are absent.
+
+Preview isolation comparison:
+- Production `SUPABASE_URL` and Preview `RECRUITOS_PREVIEW_SUPABASE_URL` resolve to the same Supabase project.
+- Dedicated Preview tenant ID differs from its legacy tenant reference; the legacy tenant reference still matches Production.
+- Database isolation attestation, tenant isolation attestation and versioned identity manifest bindings are absent.
+- Do not run write-capable E2E or enable Preview tenant-backed routes. PR #309's source guard is not deployed.
+
+PR #312 latest state:
+- Branch `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`, latest handoff head after this entry.
+- New payment/AI-top-up digest regression covers both subscription and AI top-up application adapters for thrown and malformed SHA-256 digests. It asserts HTTP 503 and zero payment-application calls after the read-only tenant-scoped order lookup.
+- Test commit: `57fd3f800a11c480aadadb862400b89044896491`; prior handoff commit: `0ec9e87465e6ed8345ed4f512af9344e210f8065`.
+- The new test is authored but not executed. The exact current PR head has no GitHub Actions workflow runs or combined status checks. The only Cloudflare bot evidence is the earlier `5459684e` commit marked Skipped / Not deployed; no deployment is claimed for later commits.
+- This runtime has no mounted RecruitOS checkout and outbound GitHub DNS resolution is unavailable, so the committed Node test file could not be executed locally. No test pass is claimed.
+
+No Worker setting/deployment, Production/shared-Preview database write, SQL migration, payment/refund, secret, DNS or paid resource was changed.
