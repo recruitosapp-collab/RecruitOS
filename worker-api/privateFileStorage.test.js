@@ -219,3 +219,47 @@ test('rejects an oversized Storage Content-Length before consuming the response 
   )
   assert.equal(streamCancelled, true)
 })
+
+
+test('rejects malformed base64 data URLs before contacting Storage', async () => {
+  let requests = 0
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async () => { requests += 1; return new Response(null, { status: 200 }) },
+  })
+  for (const encoded of ['A', 'A=', 'AAAAA']) {
+    await assert.rejects(
+      repository.write(\`data:text/plain;base64,\${encoded}\`),
+      /Uploaded file must be a base64 data URL/,
+    )
+  }
+  assert.equal(requests, 0)
+})
+
+test('accepts valid unpadded base64 data URLs consistently with the Node adapter', async () => {
+  let stored
+  const writer = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async (_url, init) => { stored = new Uint8Array(init.body); return new Response(null, { status: 200 }) },
+  })
+  const metadata = await writer.write('data:text/plain;base64,aGVsbG8')
+  assert.equal(metadata.fileSize, 5)
+  const reader = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async () => new Response(stored, { status: 200 }),
+  })
+  assert.equal(await reader.read(config.randomUUID(), 'text/plain'), 'data:text/plain;base64,aGVsbG8=')
+})
+
+test('rejects invalid MIME types before contacting Storage', async () => {
+  let requests = 0
+  const repository = createPrivateDocumentRepository({
+    ...config,
+    fetchImpl: async () => { requests += 1; return new Response(null, { status: 200 }) },
+  })
+  await assert.rejects(
+    repository.read(config.randomUUID(), 'text/plain; charset=utf-8'),
+    /Invalid private document MIME type/,
+  )
+  assert.equal(requests, 0)
+})

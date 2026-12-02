@@ -55,7 +55,9 @@ function dataUriParts(value) {
   const match = /^data:([\w.+-]+\/[\w.+-]+)?;base64,([A-Za-z0-9+/]*={0,2})$/.exec(value)
   if (!match) throw new Error('Uploaded file must be a base64 data URL.')
   const mimeType = match[1] || 'application/octet-stream'
-  const data = Buffer.from(match[2], 'base64')
+  let binary;
+  try { binary = atob(match[2]); } catch { throw new Error('Uploaded file must be a base64 data URL.'); }
+  const data = Buffer.from(binary, 'binary')
   if (data.length > MAX_FILE_BYTES) throw Object.assign(new Error('Uploaded file exceeds the 15 MiB encrypted private-document storage limit.'), { status: 413 })
   return { mimeType, data }
 }
@@ -102,6 +104,7 @@ function assertEncryptedPayloadSize(size) {
 }
 
 export async function readPrivateFile(id, directory, mimeType = 'application/octet-stream') {
+  if (!/^[\w.+-]+\/[\w.+-]+$/.test(String(mimeType))) throw new Error('Invalid private document MIME type.')
   const key = await loadKey(directory)
   let payload
   if (cloudPersistenceEnabled) {

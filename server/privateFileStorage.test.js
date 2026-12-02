@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
@@ -84,4 +84,32 @@ test('rejects an oversized encrypted local object before attempting decryption',
     readPrivateFile(metadata.privateFileKey, directory, metadata.mimeType),
     (error) => error.status === 502,
   )
+})
+
+
+test('rejects malformed base64 data URLs before creating local storage state', async () => {
+  const directory = await temporaryDirectory()
+  for (const encoded of ['A', 'A=', 'AAAAA']) {
+    await assert.rejects(
+      writePrivateFile(\`data:text/plain;base64,\${encoded}\`, directory),
+      /Uploaded file must be a base64 data URL/,
+    )
+  }
+  assert.deepEqual(await readdir(directory), [])
+})
+
+test('accepts valid unpadded base64 data URLs consistently with the Worker adapter', async () => {
+  const directory = await temporaryDirectory()
+  const metadata = await writePrivateFile('data:text/plain;base64,aGVsbG8', directory)
+  assert.equal(metadata.fileSize, 5)
+  assert.equal(await readPrivateFile(metadata.privateFileKey, directory, metadata.mimeType), 'data:text/plain;base64,aGVsbG8=')
+})
+
+test('rejects invalid MIME types before loading a key or reading private storage', async () => {
+  const directory = await temporaryDirectory()
+  await assert.rejects(
+    readPrivateFile('missing-object', directory, 'text/plain; charset=utf-8'),
+    /Invalid private document MIME type/,
+  )
+  assert.deepEqual(await readdir(directory), [])
 })

@@ -13,16 +13,16 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
-function base64ToBytes(value) {
+function base64ToBytes(value, invalidMessage = 'RecruitOS document encryption key is invalid.') {
   let binary;
-  try { binary = atob(value); } catch { throw new Error('RecruitOS document encryption key is invalid.'); }
+  try { binary = atob(value); } catch { throw new Error(invalidMessage); }
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
 function parseDataUrl(value) {
   const match = /^data:([\w.+-]+\/[\w.+-]+)?;base64,([A-Za-z0-9+/]*={0,2})$/.exec(String(value || ''));
   if (!match) throw new Error('Uploaded file must be a base64 data URL.');
-  const data = base64ToBytes(match[2]);
+  const data = base64ToBytes(match[2], 'Uploaded file must be a base64 data URL.');
   if (data.byteLength > MAX_FILE_BYTES) throw Object.assign(new Error('Uploaded file exceeds the 15 MiB encrypted private-document storage limit.'), { status: 413 });
   return { mimeType: match[1] || 'application/octet-stream', data };
 }
