@@ -1069,7 +1069,7 @@ Focused local validation after the all-Preview-API read guard: Node.js v22.16.0 
 
 Reconciled the actual GitHub state before continuing:
 - PR #306 is Open/Draft/Mergeable, head `81fc6601727686b04b6096a737e7e951008f6cad`, based on PR #305.
-- PR #309 is Open/Draft/Mergeable, head `759624bb6ec3f6a7b3dea6f22f3c62dcdd9e6b91`, based on that PR #306 head. Keep the stack relationship; do not merge #309 independently.
+- At the start of this run PR #309 was Open/Draft/Mergeable at code head `759624bb6ec3f6a7b3dea6f22f3c62dcdd9e6b91`, based on PR #306 head `81fc6601727686b04b6096a737e7e951008f6cad`. This run added only a handoff/PR-description update; the latest documentation-only head is recorded below. Keep the stack relationship; do not merge #309 independently.
 - PR #308 remains Open/Draft/Mergeable, head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`, base `main`. The verifier workflow blob is identical on #306 and #308 branches (blob `dbebf5b0251204d9a72164931d377c32c7b977a8`) and absent from `main`; manual dispatch remains unavailable until #308 is reviewed/merged.
 - Current-head workflow-run lists and combined status checks for #306 and #309 were empty at inspection time.
 
