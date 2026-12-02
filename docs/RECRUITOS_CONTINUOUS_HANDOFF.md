@@ -818,3 +818,61 @@ Commits:
 - Regression tests: `dc635a04a0a8a7c49f40b9b30ae4824dc67b02d5`
 
 Exact-source static contract checks passed 7/7. No Node test runner, Vite build, oxlint or GitHub Actions run is claimed for this new batch. The code has not been deployed; current live Preview remains unchanged and its existing Auth/Workspace write flags are still enabled. Do not run write-capable Preview E2E or enable Billing/Cashfree writes until a separate Preview Supabase project and tenant isolation are proven and the two explicit attestations are configured. No Cloudflare settings, Worker, database, DNS or secrets were changed.
+
+
+## 2026-12-02 — Close Preview custom-domain and Supabase-alias identity gaps
+
+Reviewable implementation remains in [PR #309](https://github.com/recruitosapp-collab/RecruitOS/pull/309), Draft and stacked on PR #306.
+
+### Findings from exact-head review
+
+The original Preview write guard compared normalized HTTPS origins only. That is insufficient when custom domains or aliases can point to the same Supabase project. The Worker also recognized Preview by the `*.recruitos-app.workers.dev` suffix only, so a custom-domain Preview could be classified as Production when its marker was absent.
+
+### Source changes
+
+- Added `worker-api/deploymentEnvironment.js` and its unit tests.
+- Worker Preview classification now uses `RECRUITOS_DEPLOYMENT_ENVIRONMENT` when present. Only the exact normalized value `production` opts out of Preview isolation; unknown non-empty markers fail closed as Preview.
+- When the marker is absent, only the exact known Production workers.dev hostname retains the legacy Production classification. Every other hostname, including unmarked custom domains, is treated as Preview.
+- `worker.js` now uses the shared classifier rather than a hostname-suffix-only check.
+- `wrangler.jsonc` declares the source-only Production marker `RECRUITOS_DEPLOYMENT_ENVIRONMENT=production`. This has not been deployed.
+- Preview write-route validation now requires canonical 20-character Supabase project-reference hostnames of the form `<project-ref>.supabase.co` for both Preview and the explicit Production reference.
+- Custom domains/aliases and non-standard ports are rejected as unverifiable/invalid. Matching canonical project references are rejected even when other isolation attestations are set to true.
+- Updated Preview route fixtures to use synthetic canonical project references. The Preview Gemini success fixture now includes distinct project references and both explicit isolation attestations.
+- Added route-configuration tests for custom Preview aliases, custom Production aliases and non-standard ports.
+- Added Worker integration regressions proving that an unmarked custom-domain Preview and an unknown marker on the Production hostname both fail closed before upstream or asset access.
+
+### Exact implementation commit
+
+- `52269e83c65515cadb861b045e2426f7093db97c` — environment classification, canonical Supabase project identity, Worker/config integration and regression tests.
+
+### Local verification actually run
+
+- Node.js v22.16.0.
+- Exact committed `deploymentEnvironment.js` and `deploymentEnvironment.test.js` copied to an isolated local fixture: `node --check` passed and **12/12 tests passed**.
+- A separate Node.js guard harness using the exact new Supabase origin/project-reference and Preview-write predicate logic: `node --check` passed and **6/6 tests passed**.
+- Combined focused result: **18/18 passed**.
+- The committed full `worker-api/routeConfig.test.js` and `worker.test.js` suites were not executed in this fixture. Full `npm test`, Vite build, oxlint and GitHub Actions were not run. No current-head CI pass is claimed.
+
+### Fresh Supabase boundary — read-only
+
+- Supabase project inventory returned only RecruitOS project `smabksaqfsnycavanyyv`, status `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL 17.12.
+- Fresh migration listing returned the same 11 applied version/name pairs, including the two unresolved historical Cashfree source entries.
+- Development branch inventory remains 0.
+- Current issue checks returned 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings; security, performance and health checks were complete.
+- No SQL, DDL, DML, migration, grant, RLS or Storage operation was performed.
+
+### Cloudflare and release boundary
+
+The connected browser context was unavailable in this execution, so the live Cloudflare Worker/binding inventory could not be freshly re-read. The previously saved Cloudflare snapshot is historical evidence only. No Worker setting, secret, deployment, traffic allocation or DNS was changed.
+
+PR #309 remains Draft and based on PR #306. Do not merge it independently of that stack. The live stable Preview is still not approved for write-capable E2E while Preview and Production share Supabase. No deployment or live route change is claimed.
+
+### Safety
+
+- RecruitOS repository only.
+- No Production/shared Supabase writes or migrations.
+- No Worker/DNS/deployment changes.
+- No secrets or customer data accessed.
+- No payment/refund/provider request.
+- No GitHub Actions run.
+- No paid resources; new spend **$0**.
