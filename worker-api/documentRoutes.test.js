@@ -90,6 +90,25 @@ test('POST encrypts file data and persists only private metadata plus audit even
   assert.equal(h.data['audit-events'][0].entityType, 'Document');
 });
 
+test('POST rejects malformed document records before private-file or metadata writes', async () => {
+  const original = { id: 'existing-agreement', title: 'Existing Agreement', type: 'Client Agreement' };
+  const invalidDocuments = [
+    { id: '', title: 'Missing ID', type: 'Client Agreement' },
+    { id: 'doc-blank-title', title: '   ', type: 'Client Agreement' },
+    { id: 'doc-unknown-type', title: 'Unknown type', type: 'Unregistered Document' },
+    { id: 'doc-bad-file-data', title: 'Malformed file data', type: 'Client Agreement', fileData: { unexpected: true } },
+  ];
+  for (const document of invalidDocuments) {
+    const h = harness({ docs: [original] });
+    const response = await handleDocumentRoute(request('/api/documents', 'POST', { document }), h);
+    assert.equal(response.status, 400);
+    assert.deepEqual(h.data.documents, [original]);
+    assert.deepEqual(h.fileCalls.write, []);
+    assert.deepEqual(h.fileCalls.remove, []);
+    assert.deepEqual(h.writes, []);
+  }
+});
+
 test('POST removes a newly uploaded private file when document metadata persistence fails', async () => {
   const h = harness({ failStoreWriteKey: 'documents' });
   const response = await handleDocumentRoute(request('/api/documents', 'POST', {
