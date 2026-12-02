@@ -467,3 +467,26 @@ test('rejects a second worksheet before validating its dimensions for candidate 
     /candidate row decoding requires exactly one worksheet/,
   )
 })
+
+
+test('rejects non-canonical BOF lengths and hidden or malformed worksheet metadata', () => {
+  const oversizedBof = Buffer.from(valid)
+  oversizedBof.writeUInt16LE(17, 2048 + 2)
+  assert.throws(() => preflightBiff8Workbook(oversizedBof), /BIFF8 BOF record is malformed/)
+
+  const hiddenSheet = Buffer.from(valid)
+  hiddenSheet[2048 + 20 + 8] = 1
+  assert.throws(() => preflightBiff8Workbook(hiddenSheet), /worksheet is hidden/)
+
+  const veryHiddenSheet = Buffer.from(valid)
+  veryHiddenSheet[2048 + 20 + 8] = 2
+  assert.throws(() => preflightBiff8Workbook(veryHiddenSheet), /worksheet is hidden/)
+
+  const reservedBoundsheetFlags = Buffer.from(valid)
+  reservedBoundsheetFlags[2048 + 20 + 11] = 2
+  assert.throws(() => preflightBiff8Workbook(reservedBoundsheetFlags), /BOUNDSHEET metadata is invalid/)
+
+  const oversizedSheetName = Buffer.from(valid)
+  oversizedSheetName[2048 + 20 + 10] = 32
+  assert.throws(() => preflightBiff8Workbook(oversizedSheetName), /BOUNDSHEET metadata is invalid/)
+})
