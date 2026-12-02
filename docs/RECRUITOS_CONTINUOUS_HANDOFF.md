@@ -1107,3 +1107,46 @@ A fresh defense-in-depth review of the Preview legacy-proxy guard found that `pr
 Read-only Cloudflare configuration recheck (RecruitOS account only): Production `recruitos` latest deployment remains `2026-11-25T08:04:02.587033Z`; Stable Preview `recruitos-platform-preview` remains `2026-11-30T09:17:59.859869Z`. Production legacy-fallback disable is false; Preview legacy-fallback disable is true. Production and Preview Supabase URL bindings still resolve to the same project. The dedicated Preview tenant ID is distinct, but the Preview legacy tenant binding still equals Production. Database/tenant attestations and the identity manifest are absent. Preview Auth, Workspace and Health flags remain true; Billing Read, Cashfree, Gemini, AI Generation, Platform Admin and Backup Read remain false. No Worker settings/deployment, database, DNS, secret, payment or paid resource was changed.
 
 PR #309 remains Open/Draft/Mergeable and stacked on PR #306. PR #308 remains Open/Draft/Mergeable on `main`; its manual-only PostgreSQL workflow is still absent from `main`, so manual dispatch remains blocked until reviewer merge. Do not merge #309 independently or enable Preview data routes before separate Supabase and tenant isolation are independently verified.
+
+
+## 2026-12-02 — Preview proxy collision and CI-driven fixture reconciliation
+
+A defense-in-depth gap was found in `previewBindingCollision`: when a custom `RECRUITOS_API_ORIGIN` was set, it replaced the canonical Production fallback in the comparison. A Preview proxy pointed at the known canonical Production fallback could therefore evade this one collision check. Tenant-backed Preview API traffic remains subject to the separate all-API isolation gate, but the proxy-origin check now independently compares both origins.
+
+- `worker.js` now checks the canonical `PRODUCTION_API_ORIGIN` and any configured `RECRUITOS_API_ORIGIN`.
+- `worker.test.js` adds the custom-origin/canonical-fallback regression case.
+- Worker source commit: `f98677abb8e91a525a441c42c49c7fa35f130b71`.
+- Regression test commit: `470da66c96a55c03d7dbb4041e2d2a9bbbcd5614`.
+- Exact-source helper harness: **5/5 passed**. The new scenario was included in the subsequent full CI run and was not listed among its failures.
+
+### Actual CI evidence and corrections
+
+The commit `470da66c96a55c03d7dbb4041e2d2a9bbbcd5614` triggered two actual GitHub Actions workflows:
+
+- RecruitOS CI run `46889189108` (job `143488346813`).
+- Quality checks run `46889188538` (job `143488345833`).
+
+The repository test step reported **983 passed / 43 failed out of 1,026**. These runs predate the test-fixture corrections below; do not treat 43 as the current failure count and do not claim the corrected tests passed until a rerun. The build and lint steps were not reached after the test failure.
+
+Corrections committed with Actions-skip messages to conserve quota:
+
+- `4da4b4b898a6576de0394d7998bd2f79b9dd7b8b`: Cashfree dispatch tests now supply a synthetic, distinct Preview/Production isolation fixture before asserting disabled/enabled route behavior.
+- `f1d21bb84de30dc71ac26354060e1a88d0dbd0f0`: Data Migration Preview fixture session token corrected to the 43-character format expected by the session layer.
+- `fb48b82ef7c1f08117d69fefac05d70d836584e8` and `7a9ba8a6eb42952ffd1e2c0a91ff3bd03d5b3282`: fallback-order test now asserts Preview isolation before tenant-backed handlers, fallback after native handlers, and the actual forwarded-request fetch expression.
+- `db7c8c2a6995c9f6f9a11f538033b3f75e2a11f9`: Preview public API dispatch test now supplies a distinct synthetic project/tenant identity fixture.
+- `45416f7170bc25348c1b00ad7dc9099336e3a81c`: Worker integration expectations now reflect the new all-Preview-API fail-closed gate; exact isolation fixture is used when a test needs to reach the legacy allowlist/tenant check.
+- The AI release SQL assertion test had a label-only mismatch (slash vs comma). It was corrected on PR #306 in commit `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` and merged into this child branch via merge commit `cb9c368c449094a4346e1ef6e8fa4cedc64eeb54`.
+
+Source-only validation after these edits: six changed test files parsed successfully in an isolated V8 syntax harness (imports and `import.meta` were stripped only for parsing); the exact Preview isolation fixture returned `ready=true`; the fallback guard/source order check passed; the AI SQL assertion label matched its SQL verifier; the Data Migration token length is 43. These are not Node `--test` executions. The full Worker integration suites have not been rerun after fixture changes.
+
+Four native Production-host auth/session, first-owner setup, documents and workspace tests (previous CI subtests 982, 984, 985 and 986) also returned 503 in that run; their root cause was not isolated here and they remain unmodified. Other failures in that run included Data Migration, owner bootstrap, team persistence, import/export and receiver-inbox work outside this Preview/Cashfree test batch.
+
+### Current PR stack and live Worker evidence
+
+- PR #306 head: `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`, Open/Draft/Mergeable.
+- PR #309 head: `7a9ba8a6eb42952ffd1e2c0a91ff3bd03d5b3282`, base #306 at the same SHA, Open/Draft/Mergeable, 0 commits behind.
+- PR #308 remains Open/Draft/Mergeable on `main`; its workflow blob `dbebf5b0251204d9a72164931d377c32c7b977a8` is present on its branch but the file is still absent from `main` (404), so manual dispatch remains blocked until reviewer merge.
+
+Read-only Cloudflare metadata recheck (RecruitOS account only): Production `recruitos` deployment `4146ca2d-2405-4c8d-a228-719352364bbf` at `2026-11-25T08:04:02.587033Z`; Stable Preview `recruitos-platform-preview` deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` at `2026-11-30T09:17:59.859869Z`. Production legacy fallback disable remains false; Preview remains true. Production and Preview Supabase URL bindings still identify the same project. The dedicated Preview tenant differs, but the Preview legacy tenant binding still equals Production; database/tenant attestations and the identity manifest remain absent. Preview Auth, Workspace and Health remain on; Billing Read, Cashfree, Gemini, AI Generation, Platform Admin and Backup Read remain off. No Worker setting or deployment was changed. The Worker content endpoint returned no source body in this recheck, so no new deployed-bundle symbol claim is made.
+
+No database migration/replay, Production/Preview DB write, payment/refund, DNS change, secret change or paid resource was used. PR #309 stays Draft and must not be merged independently of #306. Do not enable Preview data routes until separate Supabase and tenant isolation are independently proven.
