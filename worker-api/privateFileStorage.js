@@ -27,6 +27,51 @@ function parseDataUrl(value) {
   return { mimeType: match[1] || 'application/octet-stream', data };
 }
 
+function oversizedStorageObjectError() {
+  return Object.assign(new Error('Private document file exceeds the encrypted storage limit.'), { status: 502 });
+}
+
+async function readBoundedResponse(response) {
+  const declaredLength = response.headers?.get?.('content-length');
+  if (declaredLength != null && /^\\d+$/.test(declaredLength) && Number(declaredLength) > MAX_STORAGE_OBJECT_BYTES) {
+    try { await response.body?.cancel?.(); } catch {}
+    throw oversizedStorageObjectError();
+  }
+
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    const payload = await readBoundedResponse(response);
+    if (payload.byteLength > MAX_STORAGE_OBJECT_BYTES) throw oversizedStorageObjectError();
+    return payload;
+  }
+
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      totalBytes += chunk.byteLength;
+      if (totalBytes > MAX_STORAGE_OBJECT_BYTES) {
+        try { await reader.cancel(); } catch {}
+        throw oversizedStorageObjectError();
+      }
+      chunks.push(chunk);
+    }
+  } finally {
+    try { reader.releaseLock?.(); } catch {}
+  }
+
+  const payload = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    payload.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return payload;
+}
+
 function normalizeProjectUrl(value) {
   let url;
   try { url = new URL(String(value || '').trim()); } catch { throw new Error('RecruitOS Supabase URL is invalid.'); }
