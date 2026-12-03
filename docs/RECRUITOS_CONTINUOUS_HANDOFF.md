@@ -1098,3 +1098,13 @@ No shared Supabase write, migration, write-capable E2E, deployment, Production c
 4. Keep PR #282 Draft and Issue #281 open until every acceptance gate passes.
 
 No application code, dependency, lockfile, migration, database, secret, deployment, Production or paid-resource change was made. No Actions rerun, merge, or branch deletion was performed.
+
+
+### Exact current-head CI reconciliation (2026-12-03 21:18 IST)
+
+- PR #282 metadata verified: open, Draft, mergeable; head `0684470145fe4b50e1df36cf9f36eea7c22ec672`, base `cd1b014badfa050fdf91e8ed2acec613d41e069b`, 172 commits, 20 changed files.
+- GitHub Actions for the PR merge commit `87579e17f8e9da3673841cca229916e6db1efc9b`: RecruitOS CI run #890 (run ID `47110009944`) and Quality checks #1489 (run ID `47110009896`). Both completed with failure because the shared `npm test` step failed; `npm ci` passed and reported 0 vulnerabilities. Build and lint were skipped.
+- Actual TAP summary: 972 tests, 970 passed, 2 failed. Log inspection confirms no failed Candidate Intake BIFF8/parser/import test; the two failures are (1) `server/migrationVersionUniqueness.test.js:18`, duplicate version `20261130100000` for `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`; (2) `worker-api/billingReadRoutes.test.js:65`, expected 3 AI credits used but actual 0. Do not rename a migration until deployed migration history is verified; do not change billing semantics without contract/fixture investigation.
+- The current PR merge ref is `87579e17f8e9da3673841cca229916e6db1efc9b`; tests above therefore exercise the PR head `0684470145fe4b50e1df36cf9f36eea7c22ec672` merged with base `cd1b014badfa050fdf91e8ed2acec613d41e069b`. No separate local test run occurred in this automation execution.
+- No new CI rerun was triggered. No shared Supabase write, migration application, write-capable E2E, deployment or Production change occurred. Preview/Production isolation remains unproven; keep PR #282 Draft.
+- Next: resolve migration version collision only after migration history/deployment evidence; trace billing fixture/route projection and correct its test or implementation according to the existing entitlement contract; then execute Candidate Intake exact-head focused suites and full build/lint gates. Continue with Document Saving and other known core-module regressions only after P0 is stable.
