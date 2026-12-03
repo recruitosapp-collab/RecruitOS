@@ -589,7 +589,7 @@ test('does not claim API health when fallback is disabled before a native health
       RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
     })
     assert.equal(response.status, 501)
-    assert.equal((await response.json()).code, 'WORKER_LEGACY_API_FALLBACK_DISABLED')
+    assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED')
     assert.equal(upstreamCalled, false)
   } finally { globalThis.fetch = originalFetch }
 })
@@ -648,9 +648,15 @@ test('reserves public API and integration paths from Render while the global rol
         RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
         ASSETS: { fetch: () => Response.error() },
       });
-      assert.equal(response.status, 501, pathname);
+      const noncanonicalPath = pathname.startsWith('/API/') || pathname.includes('%');
+      assert.equal(response.status, noncanonicalPath ? 404 : 501, pathname);
       assert.equal(response.headers.get('cache-control'), 'no-store');
-      assert.equal((await response.json()).code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+      const payload = await response.json();
+      if (noncanonicalPath) {
+        assert.equal(payload.error, 'API path must use its canonical encoding.', pathname);
+      } else {
+        assert.equal(payload.code, 'WORKER_PUBLIC_API_NOT_ENABLED', pathname);
+      }
     }
     assert.equal(upstreamCalls, 0);
   } finally {
@@ -772,9 +778,9 @@ test('blocks normalized API prefix variants before asset or upstream fallback wh
         RECRUITOS_API_ORIGIN: 'https://legacy-api.example.test',
         ASSETS: { fetch: () => { assetCalls += 1; return Response.error(); } },
       });
-      assert.equal(response.status, 501, pathname);
+      assert.equal(response.status, 404, pathname);
       assert.equal(response.headers.get('cache-control'), 'no-store', pathname);
-      assert.equal((await response.json()).code, 'WORKER_LEGACY_FALLBACK_DISABLED', pathname);
+      assert.equal((await response.json()).error, 'API path must use its canonical encoding.', pathname);
     }
     assert.equal(upstreamCalls, 0);
     assert.equal(assetCalls, 0);
