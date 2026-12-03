@@ -939,3 +939,31 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 - PR #308 remains Open/Draft/mergeable on `main`; its manual-only PostgreSQL workflow is not yet available on `main`. No dispatch, merge or database replay was performed.
 - Cloudflare state was not freshly queried in this execution. The last durable Worker evidence records Production and Stable Preview as separate Worker services but the same Supabase project for Stable Preview; no write-capable E2E, route enablement, deployment or database write was performed.
 - No payment/refund, SQL migration, secret, DNS or paid resource was used. No other repository was accessed.
+
+
+## Scheduled run 11 — exact PR #312 head CI and Worker preview reconciliation (2026-12-04)
+
+- Re-fetched PR #312: Open, Draft, mergeable=true. Current head is `4e998965fcf96907b9fb8ca5f91449edad4f8112`; base is PR #306 at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. This supersedes the prior handoff head `02d52920...` and the intermediate correction commit `fdf0cefe...` references; use the exact PR head above for current CI evidence.
+- GitHub Actions runs for the exact current head: RecruitOS CI #47181878227 and Quality checks #47181878230. Both completed with failure. Each executed `npm test` and reported 999 tests, 967 pass, 32 fail. `npm ci` succeeded. Build and lint steps were skipped after the test failure; no build/lint pass is claimed.
+- Downloaded job logs (CI job 144523090332; Quality job 144523090133). The 32 failing subtests are enumerated below. They are overwhelmingly Data Migration, owner/team atomicity, and native Worker auth/setup/documents/workspace contract issues, not Cashfree webhook tests:
+  - Data Migration migration/dispatcher/owner guard: tests #19, #117, #123.
+  - Data Migration serialization/encryption/import/export/duplicate/preview/cleanup and identity checks: #499, #525, #560, #564, #565, #566, #571, #573, #576, #582, #600, #605, #606, #613, #614, #616, #619.
+  - Worker fallback source-order assertion: #645.
+  - Owner bootstrap/team persistence: file tests #85 and #107; assertions #878, #883, #884.
+  - Owner membership verifier migration contract: #727.
+  - Receiver inbox schema contract: #914.
+  - Native Worker auth/setup/documents/workspace expected success but returned 503: #962, #964, #965, #966.
+  - One async file read also reports missing `20261128120000_recruitos_atomic_team_store_audit.sql` in the current PR #312 base checkout. Treat missing migration/branch ancestry as a root-cause candidate; do not fabricate/copy migrations without reconciling the canonical parent chain.
+- The Cashfree webhook tests are not among the 32 named failures in the downloaded run. This is useful negative evidence only; no independent focused Cashfree test command was run, and the suite remains red.
+- Cloudflare bot comment for exact head `4e998965...` reports a branch Worker Preview deployment: deployment ID `33a3a799-4c7a-4dfc-a311-cee597610d43`, URL `https://33a3a799-recruitos.recruitos-app.workers.dev`, updated 2026-12-03T19:10:57.797Z. The bot status text also says “Preview URL unavailable” despite supplying the URL in the table; treat deployment existence as reported by the bot, not as a successful smoke test. No request was sent to the preview URL, no route flags were enabled, and no DB write was performed.
+- This branch preview deployment does not establish Stable Preview database isolation. Existing Stable Preview evidence still says it shares the Production Supabase project; do not run write-capable E2E or use the branch preview for DB-writing feature acceptance.
+- PR #308 remains Open/Draft/mergeable, based on `main`, with its manual-only disposable PostgreSQL workflow. It has not been merged or dispatched; no PostgreSQL replay occurred.
+- No source-code correction was made in this run. The only change is this durable handoff update. No Actions rerun was triggered to conserve quota. No Worker setting/deployment was changed, no migration/payment/refund/secret/DNS/paid resource was touched, and no other repository was accessed.
+
+### Next actions
+
+1. Reconcile PR #312's base/ancestor chain with PR #308/#306 and the missing team-audit migration; determine whether the failing tests are stale fixtures, missing canonical parent content, or real implementation defects before changing anything.
+2. Run the Cashfree webhook test file alone in a complete checkout; full-suite absence from the failure list is not an independent pass.
+3. Resolve Data Migration, team atomicity and native Worker 503 failures on their owning branches; do not fold unrelated fixes into the Cashfree PR without an explicit dependency.
+4. Keep PR #312 Draft until focused Cashfree tests, full Node suite, build/lint and disposable PostgreSQL replay pass.
+5. Keep all billing/Cashfree/AI DB-writing routes default-off until a separate Preview Supabase project and tenant isolation are independently proven.
