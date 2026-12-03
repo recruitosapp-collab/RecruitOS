@@ -995,3 +995,51 @@ Do not change the key scheme with a blind rename. Next implementation must prese
 7. Run the committed Node/Worker storage suites locally before considering deployment. No Preview/Production deployment is permitted while Preview shares the Production database.
 
 This is a newly identified P0 adapter-parity blocker. No source code, Storage object, database record, Worker or deployment was modified for this finding.
+
+
+### Automation run 11 — object-key finding correction and fresh control-plane audit (2026-12-03 06:04 IST)
+
+#### Correction: the previously reported Node/Worker object-key mismatch is NOT present on the inspected canonical or review branch
+
+The earlier subsection titled “Newly identified Node/Worker object-key incompatibility” was based on an outdated Node source snapshot and is incorrect for the current canonical branch and current review branch. Exact current source inspection establishes:
+
+- Node server/privateFileStorage.js: safeFileName(id) computes SHA-256 of String(id) and appends .enc; storagePath(id) prefixes the configured tenantId.
+- Worker worker-api/privateFileStorage.js: deriveStoragePath(id, tenantId, cryptoImpl) computes SHA-256 of the same UTF-8 String(id), renders lowercase hexadecimal, appends .enc, and prefixes the same tenant ID.
+- The algorithms are equivalent: SHA-256 over UTF-8 document ID, lowercase hex, .enc, and tenantId prefix. The canonical branch and review branch both contain these implementations.
+- Therefore, do not implement the previously proposed legacy-key fallback or rename/migrate objects based on that report. No Storage object enumeration or customer document read was performed.
+
+This corrects the earlier false P0 claim. The remaining adapter parity work should focus on executed cross-runtime tests, not changing the object-key contract without new contrary evidence.
+
+#### Fresh Cloudflare read-only state (RecruitOS account)
+
+Authenticated Cloudflare connection identity was confirmed as the RecruitOS account. GET-only inspection of script settings and active deployments:
+
+- Production recruitos: deployment 4146ca2d-2405-4c8d-a228-719352364bbf, version 825ce64e-25af-46d6-b423-0546b0b0b0b8 at 100%. RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false; deployment-environment marker absent. Document encryption, setup token and Supabase service credential bindings are typed secret_text. Supabase URL and tenant ID are plain-text configuration.
+- Stable Preview recruitos-platform-preview: deployment 8ca3ae70-cf15-4cff-895f-21ca921fd4fa, version 73d019df-cc4e-4f6d-9c8c-82e3191fce39 at 100%. Legacy fallback disable is true; Preview Auth, Workspace and Health route flags are true; Billing Read, Backup Read, Cashfree, Gemini, AI generation, Local AI and Platform Admin are false. Preview and Production Supabase URLs resolve to the same project smabksaqfsnycavanyyv; separate Preview database and identity-bound isolation manifest remain absent. Tenant-backed Preview E2E remains blocked.
+- Preserved recruitos-cutover-pr188-20261128-run11 and recruitos-cutover-staging-20261128-r11 each remain deployed at 100%. Their secret-named bindings are typed plain_text and contain only synthetic staging placeholders, not valid production credentials. The staging Worker has Auth, Documents, Settings, Team and Workspace route flags enabled. Do not use either as a Production candidate or with customer data.
+- No secret values were retrieved; only binding names/types and non-secret settings were inspected. No Worker settings, deployment, routes, DNS, traffic, secrets or hostnames were modified.
+
+#### Fresh Supabase read-only state
+
+- Project smabksaqfsnycavanyyv: ACTIVE_HEALTHY, ap-south-1, PostgreSQL 17.12.
+- Live migration ledger has 11 entries, including Cashfree versions 20261125063529 and 20261125063811; the live ledger is authoritative for applied status. Original SQL source reconciliation remains a repository task, not a reason to replay or reapply either migration to the shared project.
+- Development branch inventory is empty; no isolated Preview DB is present in this project.
+- Supabase checks completed: 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings; no warning/critical items in returned findings.
+- No SQL query, migration, database write, branch creation, RLS/grant change, Storage operation or customer-data read was performed in this audit.
+
+#### GitHub reconciliation
+
+- Repository metadata confirms recruitosapp-collab/RecruitOS is private and the connected RecruitOS GitHub account has push permission.
+- Canonical branch codex/recruitos-clean-consolidation-20261129 exists at cd1b014badfa050fdf91e8ed2acec613d41e069b.
+- Review branch codex/private-document-storage-overhead-guard-20261202-r1 is 43 commits ahead and 0 behind canonical. Its current head before this handoff correction is 422b028cd00fc6079c8d03fd5ea9a59ddeb8bfa5.
+- The handoff file does not exist on canonical; it is maintained on this review branch.
+- Open PR search confirms a large existing stack of Draft PRs; relevant current foundation/security work includes #288 document storage, #309 Preview isolation and #312 Cashfree webhook hardening. Issue #281 remains open for CV-assisted and bulk candidate intake. No PR was merged, closed or deleted.
+
+#### Validation and next steps
+
+- This run performed exact source comparison and control-plane GET inspections only. No code/runtime change was made, so no test pass is claimed.
+- The Node and Worker object-key derivations match statically. The exact committed Node/Worker test files and full repository test/build/lint suites remain unexecuted in a complete checkout.
+- Next useful work: obtain a real local RecruitOS checkout/runtime, execute the exact private storage and document-route test suites, then add only any missing cross-runtime interoperability assertions. Continue Cashfree SQL-source recovery and disposable PostgreSQL replay planning without touching the shared database.
+- Production cutover remains blocked by the legacy fallback marker and missing deployment-environment marker. Preview tenant-backed E2E remains blocked by the shared Supabase project and missing isolation proof. Preserve Render and all existing Workers.
+
+No Production or Preview database writes, migrations, Worker/DNS changes, secret access, Actions reruns, paid resources, merges, deletions or Render changes occurred.
