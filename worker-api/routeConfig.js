@@ -16,6 +16,112 @@ function hasText(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function supabaseOrigin(value) {
+  if (!hasText(value)) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || !url.hostname || url.port || url.username || url.password
+      || url.pathname !== '/' || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function supabaseProjectRef(origin) {
+  try {
+    const hostname = new URL(origin).hostname.toLowerCase();
+    const match = hostname.match(/^([a-z0-9]{20})\.supabase\.co$/);
+    return match?.[1] || null;
+  } catch {
+    return null;
+  }
+}
+
+function previewIsolationIdentityBindingCode(env, identities) {
+  const raw = env.RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING;
+  if (!hasText(raw)) return 'PREVIEW_ISOLATION_IDENTITY_BINDING_MISSING';
+
+  let binding;
+  try {
+    binding = JSON.parse(raw);
+  } catch {
+    return 'PREVIEW_ISOLATION_IDENTITY_BINDING_INVALID';
+  }
+
+  const expectedKeys = [
+    'previewProjectRef',
+    'previewTenantId',
+    'productionProjectRef',
+    'productionTenantId',
+    'version',
+  ];
+  if (!binding || typeof binding !== 'object' || Array.isArray(binding)
+    || Object.keys(binding).sort().join('|') !== expectedKeys.join('|')
+    || binding.version !== 1
+    || expectedKeys.slice(0, 4).some((key) => typeof binding[key] !== 'string')) {
+    return 'PREVIEW_ISOLATION_IDENTITY_BINDING_INVALID';
+  }
+
+  const normalize = (value) => String(value || '').trim().toLowerCase();
+  const identityKeys = expectedKeys.slice(0, 4);
+  if (identityKeys.some((key) => !identities[key]
+    || normalize(binding[key]) !== normalize(identities[key]))) {
+    return 'PREVIEW_ISOLATION_IDENTITY_BINDING_MISMATCH';
+  }
+  return null;
+}
+
+export function previewWriteIsolationStatus(env = {}) {
+  const productionUrlReference = supabaseOrigin(env.RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE);
+  const previewUrl = supabaseOrigin(env.RECRUITOS_PREVIEW_SUPABASE_URL);
+  const productionProjectRef = productionUrlReference ? supabaseProjectRef(productionUrlReference) : null;
+  const previewProjectRef = previewUrl ? supabaseProjectRef(previewUrl) : null;
+  const productionTenantId = String(env.RECRUITOS_TENANT_ID || '').trim().toLowerCase();
+  const previewTenantId = String(env.RECRUITOS_PREVIEW_TENANT_ID || '').trim().toLowerCase();
+  const tenantIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const productionTenantIdValid = tenantIdPattern.test(productionTenantId);
+  const previewTenantIdValid = tenantIdPattern.test(previewTenantId);
+  const codes = [];
+
+  if (!productionUrlReference) codes.push('PREVIEW_PRODUCTION_SUPABASE_REFERENCE_INVALID');
+  if (!previewUrl) codes.push('PREVIEW_SUPABASE_URL_INVALID');
+  if (productionUrlReference && !productionProjectRef) {
+    codes.push('PREVIEW_PRODUCTION_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
+  }
+  if (previewUrl && !previewProjectRef) {
+    codes.push('PREVIEW_SUPABASE_PROJECT_REFERENCE_UNVERIFIABLE');
+  }
+  if ((productionUrlReference && previewUrl && productionUrlReference === previewUrl)
+    || (productionProjectRef && previewProjectRef && productionProjectRef === previewProjectRef)) {
+    codes.push('PREVIEW_SUPABASE_PROJECT_COLLISION');
+  }
+  // A separate database is not enough: require the existing Production tenant
+  // reference and the dedicated Preview tenant ID, validate both as UUIDs, and
+  // prove that they are different before any Preview write route is considered ready.
+  if (!productionTenantIdValid) codes.push('PREVIEW_PRODUCTION_TENANT_REFERENCE_INVALID');
+  if (!previewTenantIdValid) codes.push('PREVIEW_TENANT_ID_INVALID');
+  if (productionTenantIdValid && previewTenantIdValid && productionTenantId === previewTenantId) {
+    codes.push('PREVIEW_TENANT_COLLISION');
+  }
+  const identityBindingCode = previewIsolationIdentityBindingCode(env, {
+    previewProjectRef,
+    previewTenantId,
+    productionProjectRef,
+    productionTenantId,
+  });
+  if (identityBindingCode) codes.push(identityBindingCode);
+  if (env.RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED !== 'true') {
+    codes.push('PREVIEW_DATABASE_ISOLATION_NOT_VERIFIED');
+  }
+  if (env.RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED !== 'true') {
+    codes.push('PREVIEW_TENANT_ISOLATION_NOT_VERIFIED');
+  }
+
+  const uniqueCodes = [...new Set(codes)];
+  return Object.freeze({ ready: uniqueCodes.length === 0, codes: Object.freeze(uniqueCodes) });
+}
+
 function validBase64Key(value) {
   const encoded = String(value || '').trim();
   // A canonical 32-byte base64 value is 43 alphabet characters plus one
@@ -351,6 +457,22 @@ export function resolveEnabledRouteConfig({ pathname, method = 'GET', env = {}, 
     }
   }
   const upperMethod = String(method).toUpperCase();
+
+  // Preview may share the Production Supabase project during development. Never
+  // allow a database-writing native route until both isolation layers have been
+  // explicitly verified and the dedicated Preview URL differs from Production.
+  const previewWriteMethod = isPreview && route.group !== 'health'
+    && pathSupported && safeAllowedMethods.includes(upperMethod) && upperMethod !== 'GET';
+  if (previewWriteMethod) {
+    requiredBindings.push(
+      'RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE',
+      'RECRUITOS_TENANT_ID',
+      'RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED',
+      'RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED',
+      'RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING',
+    );
+    invalidBindings.push(...previewWriteIsolationStatus(env).codes);
+  }
   if (route.group === 'public-api') {
     const webhookCreate = canonicalPath === '/api/integrations/webhooks' && upperMethod === 'POST';
     const webhookRotate = /^\/api\/integrations\/webhooks\/[0-9a-f-]{36}\/rotate-secret$/i.test(canonicalPath) && upperMethod === 'POST';

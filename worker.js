@@ -10,7 +10,8 @@ import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
 import { isApiRequestPath, legacyApiFallbackDisabledResponse } from './worker-api/legacyFallback.js'
-import { resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { previewWriteIsolationStatus, resolveEnabledRouteConfig } from './worker-api/routeConfig.js'
+import { isPreviewDeployment } from './worker-api/deploymentEnvironment.js'
 import { resolveRequestTenant } from './worker-api/requestTenant.js'
 import { createPublicApiRepository } from './worker-api/publicApiRepository.js'
 import { handlePublicApiRoute } from './worker-api/publicApiRoutes.js'
@@ -25,7 +26,6 @@ import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 import { createPlatformAdminRepository } from './worker-api/platformAdminRepository.js'
 import { handlePlatformAdminRoute } from './worker-api/platformAdminRoutes.js'
 
-const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
 
 function validApiOrigin(value, allowedHost) {
@@ -48,9 +48,15 @@ function sameUrlOrigin(left, right) {
 }
 
 function previewBindingCollision(env) {
-  const productionApiOrigin = env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN;
+  // Always compare against the canonical Production fallback as well as any
+  // explicitly configured Production API origin. A custom override must not
+  // make the known Production origin look safe for a Preview proxy.
+  const productionApiOrigins = [
+    PRODUCTION_API_ORIGIN,
+    env.RECRUITOS_API_ORIGIN,
+  ].filter((origin, index, origins) => origin && origins.indexOf(origin) === index);
   if (env.RECRUITOS_PREVIEW_API_ORIGIN
-    && sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, productionApiOrigin)) {
+    && productionApiOrigins.some((origin) => sameUrlOrigin(env.RECRUITOS_PREVIEW_API_ORIGIN, origin))) {
     return 'PREVIEW_API_ORIGIN_COLLISION';
   }
 
@@ -120,8 +126,10 @@ export default {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
-    const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev')
-      && incomingUrl.hostname !== PRODUCTION_HOST;
+    const isPreviewHost = isPreviewDeployment({
+      hostname: incomingUrl.hostname,
+      deploymentEnvironment: env.RECRUITOS_DEPLOYMENT_ENVIRONMENT,
+    });
 
     if (isPreviewHost) {
       const isolationError = previewBindingCollision(env);
@@ -148,6 +156,26 @@ export default {
         runtime: 'cloudflare-workers',
         status: 'ok',
       }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    // A separate Preview database is required for reads as well as writes:
+    // GET routes can expose Production candidate, recruiter, billing or document data.
+    // Keep only the explicitly database-free health endpoint outside this gate.
+    const previewMethod = String(request.method).toUpperCase();
+    const isReadOnlyHealthRequest = incomingUrl.pathname === '/api/health'
+      && ['GET', 'HEAD', 'OPTIONS'].includes(previewMethod);
+    const isPreviewTenantApiRequest = isApiPath
+      && previewMethod !== 'OPTIONS'
+      && !isReadOnlyHealthRequest;
+    if (isPreviewHost && isPreviewTenantApiRequest) {
+      const isolation = previewWriteIsolationStatus(env);
+      if (!isolation.ready) {
+        return Response.json({
+          error: 'Preview tenant-backed API access is blocked until database and tenant isolation are independently verified.',
+          code: 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN',
+          reasons: isolation.codes,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
     }
 
     const routeConfig = resolveEnabledRouteConfig({
@@ -469,6 +497,18 @@ export default {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });
+      }
+    }
+
+    const previewWriteMethod = !['GET', 'HEAD', 'OPTIONS'].includes(String(request.method).toUpperCase());
+    if (isPreviewHost && isApiPath && previewWriteMethod) {
+      const isolation = previewWriteIsolationStatus(env);
+      if (!isolation.ready) {
+        return Response.json({
+          error: 'Preview API writes are blocked until database and tenant isolation are independently verified.',
+          code: 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN',
+          reasons: isolation.codes,
+        }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
     }
 

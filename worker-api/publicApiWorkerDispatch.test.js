@@ -96,9 +96,13 @@ test('public API rejects a browser tenant selector even when general tenant sele
 test('preview public API accepts only a credential for its isolated preview tenant', async () => {
   const originalFetch = globalThis.fetch;
   const previewTenantId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const previewProjectRef = 'aaaaaaaaaaaaaaaaaaaa';
+  const productionProjectRef = 'bbbbbbbbbbbbbbbbbbbb';
+  const productionTenantId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const previewOrigin = 'https://' + previewProjectRef + '.supabase.co';
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
-    assert.equal(target.origin, 'https://recruitos-preview.supabase.co');
+    assert.equal(target.origin, previewOrigin);
     assert.equal(init.headers.Authorization, 'Bearer preview-service-role-key');
     if (target.pathname === '/rest/v1/rpc/recruitos_authenticate_public_api_credential') {
       return Response.json({ tenant_id: tenantId, key_id: keyId, scopes: ['requirements:read'], role_id: 'owner', rate_limit_per_minute: 60, environment: 'preview' });
@@ -110,8 +114,19 @@ test('preview public API accepts only a credential for its isolated preview tena
       headers: { Authorization: 'Bearer ros_test_' + keyId + '_' + 'a'.repeat(43) },
     }), {
       RECRUITOS_PREVIEW_TENANT_ID: previewTenantId,
-      RECRUITOS_PREVIEW_SUPABASE_URL: 'https://recruitos-preview.supabase.co',
+      RECRUITOS_TENANT_ID: productionTenantId,
+      RECRUITOS_PREVIEW_SUPABASE_URL: previewOrigin,
       RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-service-role-key',
+      RECRUITOS_PREVIEW_PRODUCTION_SUPABASE_URL_REFERENCE: 'https://' + productionProjectRef + '.supabase.co',
+      RECRUITOS_PREVIEW_DATABASE_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_TENANT_ISOLATION_VERIFIED: 'true',
+      RECRUITOS_PREVIEW_ISOLATION_IDENTITY_BINDING: JSON.stringify({
+        previewProjectRef,
+        previewTenantId,
+        productionProjectRef,
+        productionTenantId,
+        version: 1,
+      }),
       ASSETS: baseEnv.ASSETS,
       RECRUITOS_WORKER_PUBLIC_API_ROUTES_ENABLED: 'true',
     });
