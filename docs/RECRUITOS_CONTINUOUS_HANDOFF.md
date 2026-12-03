@@ -1038,3 +1038,34 @@ PR #309's latest description still states that Stable Preview shares the Product
 - Cloudflare bot comment for current head `829ac4b29b7db16f0a388a8e0bf7dc88246bcffc` reports the build/deployment as **Skipped / Not deployed**. No deployment was attempted. The known Preview/Production shared-Supabase restriction remains: no isolated Preview database/tenant attestation is established, so no write-capable E2E or shared database mutation is allowed.
 - No application source, dependency, lockfile, migration, database, secret, deployment, Production or paid-resource change was made. No Actions rerun, merge or branch deletion was performed.
 - Next: obtain a real local checkout or a fresh exact-head CI run when quota/runner availability permits; execute the four dedicated Candidate Intake suites and broader intake suite, then full tests/build/lint. Independently verify private CV linking/retry, explicit confirmation, duplicate detection, recruiter/vendor ownership, tenant boundaries and partial-failure behavior. Keep PR #282 Draft until every software and isolated Preview privacy gate passes.
+
+
+## Scheduled execution reconciliation (2026-12-03 15:23 IST)
+
+Repository/PR metadata was freshly read from GitHub for this execution.
+
+### Candidate Intake canonical state
+- Issue #281 is Open.
+- PR #282 is Open, Draft, Mergeable; base `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- GitHub PR metadata reports head branch `codex/candidate-intake-cv-bulk-281`, head SHA `cbd7673f99d19f33a633fb49ebe056f95cd8ca85`, 170 commits and 20 changed files.
+- Current-head Actions lookup for `cbd7673f99d19f33a633fb49ebe056f95cd8ca85` returned no pull_request workflow runs; combined commit status returned no checks. Therefore the previously recorded 970/972 result on run #885 is historical evidence only, not verification of this current head.
+- The current security review file records the in-repository parser's bounds and the TabularJS/SheetJS NO-GO decisions. No dependency was added. The current parser source was inspected; no application code change was made in this execution.
+- The parser security review records the orphan FAT/DIFAT marker guard and regression commits `a6b784fc07ac253f8bf47c5c9002014b25035c66` and `1698d2cb7932e2963391dc3b74a232da008e0039`; those tests remain authored but unexecuted here.
+- The handoff content and PR metadata have differing earlier snapshots. Treat GitHub PR metadata's head SHA above as canonical for this reconciliation; do not infer that a handoff-only commit is a tested code head.
+
+### Document Saving and related PRs
+- PR #288 remains Open/Draft/Mergeable at `f4251d08f052973859932290a54e75359cd9a436`. Exact-head workflow lookup returned no pull_request runs. The prior run #874 tested an earlier code head; it is not current-head verification.
+- PRs #285, #297, #298, #310 and #311 remain Open/Draft/Mergeable at their previously recorded heads: `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`, `a2dc0b3f8e7f025bd8642300a0160959272a790b`, `8e3899d0f865baf45fc6864d6e6207d31f59bd7a`, `4633308cce36c3779c2094a149ebe9de3cdb34c2`, and `839fdcc87f62576a886421ff5445f8e512f57d00`.
+- PR #309 remains Open/Draft/Mergeable at `18cce8a8449691bb5e17ce5436ea025ac7a91e8a`. Its description still reports Production and Stable Preview on the same Supabase project and missing independent isolation attestations/identity manifest. No write-capable E2E is permitted.
+
+### Tests actually run in this execution
+- No repository tests, build, lint, database tests or E2E were run. This execution used GitHub metadata/source reads only.
+- No Actions run was triggered. Exact current-head workflow lookups for #282 and #288 returned empty run lists; #282 combined status returned no checks.
+
+### Next task
+1. Obtain an executable local checkout or a current-head GitHub Actions result without writing to shared services; run all four Candidate Intake BIFF8 suites plus the broader intake suite on exact PR head `cbd7673f99d19f33a633fb49ebe056f95cd8ca85`.
+2. Verify positive LibreOffice CFB v3 and synthetic CFB v4, all malformed CFB/BIFF cases (including orphan FAT/DIFAT markers), and all confirmation/private-CV/duplicate/ownership/partial-failure contracts.
+3. Resolve full-suite migration-prefix and billing entitlement failures only after reviewing migration history and billing contracts; then run build and lint.
+4. Keep #282 Draft and Issue #281 open until all acceptance gates, including independently isolated Preview database/tenant proof, pass.
+
+No shared Supabase write, migration, write-capable E2E, deployment, Production change, secret/paid-resource change, merge or branch deletion was performed.
