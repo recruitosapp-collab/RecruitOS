@@ -902,3 +902,13 @@ Actual GitHub Actions runs were found for the exact PR #312 head `5eb76c4e9c5b47
 - No rerun was triggered to conserve Actions quota. No Worker, database, route flag, payment, secret or DNS was changed.
 
 Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are part of the failing full-suite run but none appears in the extracted failed-test list. The Node test suite as a whole is not green; Vite build and oxlint did not run. Keep the PR Draft until focused Cashfree tests, full suite, build/lint and disposable PostgreSQL acceptance pass.
+
+
+## Scheduled run 11 — current PR/CI reconciliation (2026-12-03 06:38 IST)
+
+- Re-read PR #312 from GitHub. It remains Open and Draft, mergeable=true, current head `02d52920a54e34ce3f6a0bcaebccf079a7b9ffb0`, base PR #306 head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. This supersedes earlier references to #312 head `5eb76c4e...`; do not use that earlier SHA as current head.
+- Current-head GitHub Actions runs were found: RecruitOS CI #46981857796 and Quality checks #46981857699. Both completed with failure; the failed step is respectively `Run npm test` and `Run tests`. No build/lint pass is implied. The detailed failing test list was not obtained in this run, so the prior 35-failure report for the earlier head must not be projected onto this newer head without log inspection.
+- PR #309 remains Open/Draft at `ed4428c46838b527d88ba64cbe4d7a8f5415720d`; #308 remains Open/Draft at `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`; #307 `75147116fc09666816ea5d93f2081bce2a5488ff`; #306 `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`; #305 `9568ec6fe90c2487f48415f901c6009f7d85a81f`; #293 `9a89195a7f6a0d357433ae99474c4fec6afd0a5a`; #295 `1fc437c1241beaef879b36812bbb5f39a352e031`; #296 `213a091963a38bccda174804e586a0ae304db844`. All remain Open/Draft in the inspected listing.
+- Cloudflare connection identity resolved to the RecruitOS profile, but its account-list read returned no accounts. No Worker service/deployment inspection was possible through that API session in this run. Do not present older deployment metadata as freshly reverified.
+- No repository source code or Worker/database configuration was changed in this run. No tests were executed locally. No payment, refund, migration, deployment or route enablement was performed.
+- Next action: retrieve logs for current-head runs #46981857796/#46981857699, classify failures against current PR #312, and only then make focused corrections. Keep #312 Draft until its committed Cashfree tests execute and disposable PostgreSQL replay is complete. PR #308 merge/review and genuine isolated Preview Supabase remain release dependencies.
