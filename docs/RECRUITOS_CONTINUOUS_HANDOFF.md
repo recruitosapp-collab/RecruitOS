@@ -1079,3 +1079,40 @@ No Production or Preview database writes, migrations, Worker/DNS changes, secret
 - Exact Node/Worker private-storage repository tests, full `npm test`, build, lint and disposable PostgreSQL replay/rollback remain unverified on the exact current heads. Historical isolated harness results are not substitutes.
 - Next safe work is to acquire/verify a complete local RecruitOS checkout and execute focused committed tests without invoking GitHub Actions; then recover the original Cashfree SQL from RecruitOS-owned history/backup artifacts before preparing disposable-only replay. Keep all Preview tenant-backed E2E blocked while Preview shares Production Supabase.
 - Production cutover remains blocked by legacy fallback enabled and missing environment marker. Keep Render fallback and all existing Workers. No deployment, DB mutation, DNS change, secret read/change, paid resource, merge, deletion or Actions rerun occurred.
+
+
+### Automation run 11 — platform foundation control-plane recheck (2026-12-03 15:03 IST)
+
+#### GitHub and handoff reconciliation
+
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` was fetched by branch comparison; HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Platform review branch `codex/private-document-storage-overhead-guard-20261202-r1` compares 45 commits ahead and 0 behind canonical. Its compare result lists only the handoff plus the private-document Node/Worker adapter and route files; it is not PR #288's head. Preserve this distinction.
+- Canonical does not contain `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` (contents API returned 404). This handoff remains on the platform review branch. The current candidate-intake branch has a later shared handoff history (run 16) and is a separate workstream; do not overwrite or retarget that branch from this foundation run.
+- Open non-PR issue search returned #281. The GitHub issue-search connector did not return PR objects even with `is:pr is:open`; therefore this run does not claim a fresh exhaustive open-PR inventory. Previously tracked foundation PRs #288, #309, #312 and #308 remain in the handoff as historical references, not newly re-verified PR metadata. No merge, close, branch deletion or Actions rerun occurred.
+- The latest Candidate Intake handoff (separate workstream) reports PR #282 at head `829ac4b29b7db16f0a388a8e0bf7dc88246bcffc`, Open/Draft, with no workflow run attached to that exact head; prior run #885/#1484 at an older head had 970/972 tests and two unrelated failures. This is contextual only; no Candidate Intake changes were made here.
+
+#### Fresh Cloudflare GET-only state (RecruitOS account)
+
+Authenticated identity was confirmed as the RecruitOS Cloudflare connection (account `580d769765b42c5eded0b415a5e7ea02`). Four exact Workers' settings and deployment histories were read. No secret values were requested.
+
+- Production `recruitos`: active deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-b423-0546b0b0b0b8` at 100%. `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no explicit deployment-environment marker in returned bindings. Supabase URL points to project `smabksaqfsnycavanyyv`. Service key, setup token and document encryption key are typed `secret_text`.
+- Stable Preview `recruitos-platform-preview`: active deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39` at 100%. Legacy fallback disable is true. Preview Auth, Workspace and Health flags are true; Billing Read, Backup Read, Cashfree, Gemini, AI generation, Local AI and Platform Admin are false. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true` and an allowed-origin binding are present, but Preview Supabase URL still points to the same project as Production. Separate database and independently attested tenant isolation remain absent. Auth/Workspace being enabled is not permission to perform tenant-backed writes or E2E.
+- Preserved `recruitos-cutover-pr188-20261128-run11` and `recruitos-cutover-staging-20261128-r11`: each has synthetic-only values in secret-named `plain_text` bindings, including the Supabase key, setup token and encryption key; both use `https://recruitos-staging.invalid`. Staging has Auth, Document, Settings, Team and Workspace route flags enabled. These are not customer-data or Production candidates. No secret values were exposed.
+- GET-only settings and deployment history calls were used. No Worker setting, secret, route, deployment, hostname, DNS, traffic or observability configuration was changed.
+
+#### Fresh Supabase read-only state
+
+- Project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL `17.12.0.000`.
+- Migration ledger currently contains 11 entries. Cashfree versions `20261125063529` and `20261125063811` are applied, along with `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile`. No source recovery or replay was attempted; never reapply the two Cashfree versions to this shared project.
+- Supabase development branch inventory is empty. No isolated Preview DB is available in this project.
+- Security/performance/health checks completed. Findings: 8 INFO RLS-enabled-without-policy and 3 INFO unused-index. These findings do not establish tenant isolation. No SQL query, migration, write, branch creation, policy/grant change or Storage operation was performed.
+
+#### Safe next actions and blockers
+
+1. Obtain a real complete local RecruitOS checkout (the GitHub contents connector alone is not a runtime) and run exact committed Node/Worker private-storage and document-route tests. Do not claim prior isolated harnesses as repository-suite passes.
+2. Recover the exact original Cashfree migration SQL from RecruitOS-owned Git history/backups before any disposable PostgreSQL replay/rollback. Current live ledger confirms applied status only.
+3. Continue Preview isolation work only as static/code review until a separately provisioned Preview DB and independent tenant identity proof exist. Do not use paid Supabase branches or create resources without explicit cost approval.
+4. Production cutover remains blocked: legacy fallback is still enabled and the environment marker is absent. Keep Render fallback available.
+5. The earlier Node/Worker object-key mismatch report remains corrected: current adapter derivations use the same SHA-256/UTF-8/lowercase-hex/.enc/tenant-prefix contract. Do not add a fallback or migrate object keys without new contrary evidence.
+
+No Production/Preview database writes, migrations, Worker/DNS changes, secret access, paid resources, merges, deletions, Actions reruns or Render changes occurred in this run. No local tests were run because a complete RecruitOS checkout and dependency tree were not available.
