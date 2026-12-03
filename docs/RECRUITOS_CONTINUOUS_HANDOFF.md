@@ -1158,3 +1158,40 @@ Authenticated Cloudflare identity is the RecruitOS connection. Account id: `580d
 - Production cutover remains blocked by legacy fallback enabled and missing environment marker. Preserve Render and all existing Workers.
 
 No Production/Preview database writes, migrations, Worker/DNS changes, secret access, Actions reruns, paid resources, merges, deletions or Render changes occurred.
+
+
+### Automation run 11 — Platform Foundation audit (2026-12-03 20:57 IST)
+
+#### Repository and review state
+
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` remains at `cd1b014badfa050fdf91e8ed2acec613d41e069b`, verified by compare against the Platform Foundation review branch.
+- `codex/private-document-storage-overhead-guard-20261202-r1` is 47 commits ahead and 0 behind canonical. The compare lists the handoff plus the existing Node/Worker private-document adapter, route and test changes; no new application-code change was justified in this run.
+- The handoff file remains absent from canonical and is maintained on the Platform Foundation review branch. Its pre-refresh blob SHA was `088b17dd9b1ab9f391a1445ca439a31a9e5066c4`.
+- Recent GitHub PR inventory confirms these relevant PRs remain open: #288 document storage, #306 webhook refund provenance, #308 disposable PostgreSQL verifier bootstrap, #309 Preview isolation, #312 Cashfree webhook verification, #285 reporting regressions and #282 Candidate Intake. Their bodies continue to require Draft status pending the documented test/staging gates. PR #309 is stacked on #306 and must not be merged independently. Issue #281 remains open.
+- The recent-issues connector returned up to 100 mixed PR/issue results; it is not asserted to be a complete repository-wide PR inventory. Exact GitHub commit searches for Cashfree migration versions `20261125063529` and `20261125063811` returned no matches. This does not prove absence from all Git history, release artifacts or backups.
+- The previous handoff commit `27302eb19311742dcc454e70fd1c95108b1b83eb` has no combined status entries. No Actions rerun was triggered.
+
+#### Cloudflare — RecruitOS account, read-only current state
+
+- Authenticated identity is the RecruitOS Cloudflare connection; account `580d769765b42c5eded0b415a5e7ea02`.
+- Production Worker `recruitos`: active deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, 100% version `825ce64e-25af-46d2-b423-0546b0b0b0b8`. `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no explicit deployment-environment marker appears in the returned bindings. Supabase URL is `https://smabksaqfsnycavanyyv.supabase.co`. Service key, setup token and document encryption bindings are typed `secret_text`; no secret values were read.
+- Stable Preview Worker `recruitos-platform-preview`: active deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`. Legacy fallback disable is true. Auth, Workspace and Health route flags are true; Billing Read, Backup Read, Cashfree, Gemini, AI Generation, Local AI and Platform Admin are false. Preview allowed-origin and `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true` bindings exist. Preview URL still resolves to the same physical Supabase project as Production; Preview tenant UUID differs from Production but this alone is not isolation evidence. PR #309's fail-closed source guard is not deployed in this active version. No tenant-backed Preview reads or writes are authorized.
+- Preserved cutover Workers `recruitos-cutover-pr188-20261128-run11` and `recruitos-cutover-staging-20261128-r11` remain on synthetic staging configuration. Secret-named bindings are `plain_text` placeholders rather than valid secret bindings; staging has Auth, Document, Settings, Team and Workspace route flags enabled. Neither is a Production/customer-data candidate.
+- Only GET requests for Worker settings and deployment histories were made. No source bundle, secret value, customer request log or document was read. No Worker settings, deployment, route, hostname, DNS, traffic or secret was changed.
+
+#### Supabase — current read-only state
+
+- Project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, region `ap-south-1`, PostgreSQL `17.12.0.000`.
+- Migration ledger contains 11 applied entries. Cashfree migrations `20261125063529_recruitos_cashfree_worker_payments` and `20261125063811_recruitos_cashfree_worker_payment_fix` are applied, as is `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile`. Do not reapply any of these to the shared project.
+- Supabase development branch inventory is empty; no isolated Preview DB/branch is available. No paid branch/project was created.
+- Security/performance/health checks are complete. Exact current INFO findings: eight RLS-enabled-without-policy tables (`agencies`, `ai_credit_ledger`, `platform_admin_audit_events`, `platform_admins`, `platform_workspace_controls`, `recruitos_sessions`, `workspace_memberships`, `workspace_stores`) and three unused indexes (`platform_admin_audit_events_created_idx`, `recruitos_sessions_expiry_idx`, `workspace_memberships_user_status_idx`). These are advisory findings, not proof of tenant isolation and not sufficient justification to change policies/grants without reviewing the complete access model.
+- No SQL execution, migration, database write, branch creation, grant/RLS change, Storage operation or customer-data read occurred.
+
+#### Work decision and next actions
+
+- No source-code patch was justified: no complete local RecruitOS checkout/dependency tree was available, and the existing Preview guard already covers the relevant HTTP methods. Avoid duplicating those tests or claiming repository tests passed.
+- Next safe engineering task is to obtain a complete RecruitOS checkout/runtime and execute the exact committed Node/Worker private-storage and document-route tests. Then recover the exact original Cashfree SQL from RecruitOS-owned Git history/backups before any disposable-only PostgreSQL replay/rollback.
+- RLS findings require table-by-table ownership, grants, service-role usage and tenant-access review before any policy change. Do not infer that adding permissive policies is safe.
+- Production cutover remains blocked by legacy fallback being enabled and the missing environment marker. Preview data APIs remain blocked by shared Supabase and missing independent isolation proof. Preserve Render and all existing Workers/PRs.
+
+No Production or Preview database writes, migrations, Worker/DNS changes, secret access, Actions reruns, paid resources, merges, branch deletions or Render changes occurred. No local repository tests/build/lint ran in this environment.
