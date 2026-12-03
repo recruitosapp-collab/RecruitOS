@@ -1243,3 +1243,12 @@ A separate reviewable follow-up [PR #312](https://github.com/recruitosapp-collab
 - Next: execute the exact committed storage and Preview Worker test files in a complete local checkout; recover the original Cashfree migration SQL sources; validate replay/rollback only in disposable PostgreSQL; establish a genuine isolated Preview project and tenant proof. Keep PR #309 Draft and do not deploy it until all required tests and isolation evidence pass. Preserve Render until Production cutover gates pass.
 
 No Production/shared-Preview writes, migrations, Worker/DNS changes, secret access, Actions reruns, paid resources, merges, deletions or Render changes occurred.
+
+
+### Follow-up verification after the 08:58 audit (2026-12-03)
+
+- The newly added Preview-method test snippet passed `node --check` in Node.js v22.16.0. This is syntax-only validation of an isolated copy; the committed `worker.test.js` suite was not executed because no complete RecruitOS checkout is mounted.
+- PR #309 now points to test commit `0a2171180088a63cbc3750a7275495cf30d99567` followed by this handoff update. Latest PR head: `71005f4bca30ba5b428e0a2650a12c1867e7aa02`. PR remains Open/Draft, 49 commits ahead and 0 behind its PR #306 base. Combined commit status is empty; no CI pass is claimed.
+- The separate private-document review branch ref was read directly: `codex/private-document-storage-overhead-guard-20261202-r1` currently points to `56095a31d3c68f2bdf7239831698b0f9e68a0d56`. It compares 44 commits ahead and 0 behind canonical. This supersedes the stale `422b028...` head recorded in an earlier historical handoff paragraph.
+- Migration-source recovery check: recursive Git tree inspection (not just filename search in one directory) on canonical commit `cd1b014badfa050fdf91e8ed2acec613d41e069b` (276 tree entries) and PR #306 base `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` (354 entries) found no paths matching migration versions `20261125063529` or `20261125063811`, or their original Cashfree migration names. The live Supabase ledger still lists both as applied. Original SQL recovery must therefore come from another preserved RecruitOS-owned source/commit/backup; do not reconstruct and reapply guessed SQL to the shared database.
+- No additional code changes beyond the four-method regression, no SQL/database writes, no Worker/DNS changes, no secret access, no Actions rerun and no deployment occurred.
