@@ -1069,3 +1069,32 @@ Repository/PR metadata was freshly read from GitHub for this execution.
 4. Keep #282 Draft and Issue #281 open until all acceptance gates, including independently isolated Preview database/tenant proof, pass.
 
 No shared Supabase write, migration, write-capable E2E, deployment, Production change, secret/paid-resource change, merge or branch deletion was performed.
+
+
+## Scheduled execution reconciliation (2026-12-03 18:22 IST)
+
+### Canonical Candidate Intake state
+- Fresh GitHub PR fetch: [PR #282](https://github.com/recruitosapp-collab/RecruitOS/pull/282) is Open, Draft, unmerged and mergeable. Base: `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Head branch: `codex/candidate-intake-cv-bulk-281`; exact head before this handoff-only update: `8d44d49f44e93b0e6a845712f1a4f51522053702`; 171 commits, 20 changed files.
+- Issue #281 remains open.
+- Combined commit status for `8d44d49f44e93b0e6a845712f1a4f51522053702` returned an empty status list. No current-head CI pass is established.
+- Current PR description explicitly states that the dependency-free CFB/BIFF8 path is wired to review-only preview but is not release-accepted. It preserves manual mapping/editing, duplicate checks, active recruiter/vendor resolution, explicit confirmation, private CV linking after confirmation and failed-workspace-write reporting.
+- Current source snapshots fetched from this branch: `src/candidateBiff8Preflight.js` blob `dc46b683049303cc53cad5dd82050777236921a0`; `server/candidateBiff8Preflight.test.js` blob `7dbdd0fe847e61df40423929ced922a53a144e52`; `src/candidateBulkImport.js` blob `ed5dfd8416807a5500cf12bcfff5655df799924f`.
+- Source inspection confirms `.xls` CFB-signature dispatch to the bounded BIFF8 preflight and normalization adapter; ZIP-signature `.xls` files continue through XLSX parsing. The preflight has explicit file/sector/chain/directory/BIFF/SST/worksheet bounds and rejects malformed chains and invalid markers. This was a read-only source audit, not a runtime test.
+- Parser source review remains NO-GO for direct TabularJS integration. No parser dependency or lockfile change was made.
+
+### CI and execution evidence
+- No Node test, full `npm test`, Vite build, oxlint, PostgreSQL test or E2E was executed in this run. The environment did not provide a local RecruitOS checkout/dependency tree.
+- No GitHub Actions run was triggered. Do not reuse historical 970/972 (run #885 on an earlier SHA) as current-head evidence.
+- Current head has no combined status checks. The positive BIFF8 and malformed CFB/BIFF tests are present in source, but current-head execution remains unverified.
+
+### Other core-module work
+- No other PR code was changed in this run. Prior Draft PRs for Document Saving, Collections, Interview linking, Reporting/Dashboard, CRM/Clients and Requirements/Jobs remain subject to exact-head test/build/lint verification.
+- Preview isolation remains a release blocker: PR #309 documentation reports Stable Preview and Production sharing the same Supabase project, without independent DB/tenant attestations or identity manifest. No write-capable E2E or shared DB mutation is permitted.
+
+### Next
+1. Obtain an executable local checkout or a current-head CI execution with available quota; run the four dedicated Candidate Intake suites and broader intake suite against the exact code head, including LibreOffice CFB v3, synthetic CFB v4, malformed CFB/DIFAT/MiniFAT/BIFF, duplicate detection, assignment/ownership, explicit confirmation, private CV linking and partial-failure behavior.
+2. Run full tests; resolve migration-prefix and billing entitlement failures only with verified migration history and billing contract evidence; then run Vite build and oxlint.
+3. Verify independent Preview database and tenant identity before any write-capable Preview test.
+4. Keep PR #282 Draft and Issue #281 open until every acceptance gate passes.
+
+No application code, dependency, lockfile, migration, database, secret, deployment, Production or paid-resource change was made. No Actions rerun, merge, or branch deletion was performed.
