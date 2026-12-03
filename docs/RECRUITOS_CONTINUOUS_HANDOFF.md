@@ -1202,3 +1202,44 @@ A separate reviewable follow-up [PR #312](https://github.com/recruitosapp-collab
 - Code commit: `eb81a0cf1db2799fce3477038b72ae8d72aacafb`; test commit: `fa0b80391150083d0030b33320221dbb56142d52`; handoff commit on #312 branch: `5459684e5c50b535e9e66593158d02990a2215f3`.
 - Exact fetched route and test sources passed an isolated V8 syntax parse after stripping ESM import/export declarations; six source-contract assertions passed. The actual Node test runner, full suite, Vite build, oxlint and PostgreSQL replay were not run.
 - No Cashfree provider request, payment/refund, database mutation, Worker deployment, secret, DNS or paid resource was used. Actual database replay/idempotency remains pending.
+
+
+## Automation run 11 — Preview method-coverage and live control-plane reconciliation (2026-12-03 08:58 IST)
+
+### Review-only code increment
+
+- Re-inspected PR #309 at head `ed4428c46838b527d88ba64cbe4d7a8f5415720d` and its Worker dispatch guard.
+- The current source already blocks all Preview tenant-backed API requests other than OPTIONS and the explicitly database-free GET/HEAD/OPTIONS health endpoint until `previewWriteIsolationStatus(env)` is ready. The guard executes before native route dispatch and legacy proxy/fallback.
+- Existing Worker integration coverage exercised GET and PUT, but did not explicitly exercise POST, PATCH, DELETE and HEAD against the same all-API guard.
+- Added a focused `worker.test.js` regression covering Preview POST auth, PATCH workspace, DELETE document and HEAD auth/session. Every case asserts HTTP 503, `Cache-Control: no-store`, the non-secret `PREVIEW_DATABASE_ISOLATION_NOT_PROVEN` code, and zero upstream calls.
+- Exact test commit: `0a2171180088a63cbc3750a7275495cf30d99567` on `codex/preview-shared-db-write-guard-20261202-r1`. Commit message uses `[skip ci]`; no GitHub Actions run was requested.
+- This is test-only. No Worker runtime logic, route flags, database, secrets, DNS or deployment configuration was changed.
+- No complete local RecruitOS checkout is mounted in this runtime. The new committed test has **not** been executed with Node's test runner; no test pass is claimed.
+
+### Fresh Cloudflare read-only verification — RecruitOS account
+
+- Authenticated Cloudflare identity: `recruitos.app@gmail.com` (RecruitOS account).
+- Account-scoped GET inventory returned exactly four RecruitOS Worker scripts: `recruitos`, `recruitos-platform-preview`, `recruitos-cutover-pr188-20261128-run11`, and `recruitos-cutover-staging-20261128-r11`.
+- Production `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, 100% on version `825ce64e-25af-46d6-b423-0546b0b0b0b8`. `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; no `RECRUITOS_DEPLOYMENT_ENVIRONMENT` marker is present. Supabase URL points to `smabksaqfsnycavanyyv`. Secret-named production bindings are typed `secret_text`; values were not read.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, 100% on version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`. `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`; Auth, Workspace and Health route flags are `true`. Its Preview Supabase URL is the same project as Production (`smabksaqfsnycavanyyv`). A separate Preview project, Production project-reference binding, and identity manifest are absent. Therefore the current deployed Preview is not isolated and tenant-backed API use remains prohibited. PR #309's updated source guard is not deployed: the serving Preview deployment predates the PR #309 head.
+- Preserved cutover Workers remain deployed at 100%. Their `SUPABASE_SECRET_KEY`, `RECRUITOS_SETUP_TOKEN` and `RECRUITOS_DOCUMENT_ENCRYPTION_KEY` bindings are typed `plain_text` and contain only synthetic staging placeholders; they are not valid production secrets. The staging Worker has Auth, Documents, Settings, Team and Workspace flags enabled. Do not use these Workers with customer data or treat them as production candidates.
+- No secret values, customer document objects, or database rows were retrieved. No Worker setting, deployment, route, DNS, hostname, traffic or observability configuration was changed.
+
+### Fresh Supabase read-only verification
+
+- Project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, `ap-south-1`, PostgreSQL 17.12.
+- Live migration ledger contains 11 applied versions, including `20261125063529_recruitos_cashfree_worker_payments` and `20261125063811_recruitos_cashfree_worker_payment_fix`. Their live ledger entries exist; source-file reconciliation remains pending. Do not reapply either migration to the shared project.
+- Development branch inventory is empty; no isolated Preview DB is available in this project.
+- Supabase Issues checks completed: 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings. No warning/critical findings were returned. These findings do not establish application tenant isolation.
+- No SQL query, migration, database write, branch creation, grant, policy, bucket, object or customer record was modified.
+
+### GitHub reconciliation and next actions
+
+- Canonical branch exists at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. The handoff file is absent at the canonical ref (contents API 404); it remains maintained on review branches.
+- PR #288 remains Open/Draft on `codex/document-save-encryption-preflight-20261201`, head `f4251d08f052973859932290a54e75359cd9a436`, based on canonical.
+- PR #309 remains Open/Draft and stacked on PR #306; before this test-only commit its head was `ed4428c46838b527d88ba64cbe4d7a8f5415720d`.
+- PR #312 remains Open/Draft at `c142fbcc4e4d16b44a8594eb837a783b16141d10`, based on PR #306.
+- The private-document review branch `codex/private-document-storage-overhead-guard-20261202-r1` compares 44 commits ahead and 0 behind canonical. Its handoff records the strict Base64/MIME parity increment; no current full-suite pass is established.
+- Next: execute the exact committed storage and Preview Worker test files in a complete local checkout; recover the original Cashfree migration SQL sources; validate replay/rollback only in disposable PostgreSQL; establish a genuine isolated Preview project and tenant proof. Keep PR #309 Draft and do not deploy it until all required tests and isolation evidence pass. Preserve Render until Production cutover gates pass.
+
+No Production/shared-Preview writes, migrations, Worker/DNS changes, secret access, Actions reruns, paid resources, merges, deletions or Render changes occurred.
