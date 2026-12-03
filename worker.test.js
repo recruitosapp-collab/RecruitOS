@@ -913,6 +913,42 @@ test('Preview tenant-backed GET and write routes fail closed while edge health r
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('Preview tenant-backed API gate blocks POST, PATCH, DELETE and HEAD before route handlers or fallback', async () => {
+  const originalFetch = globalThis.fetch;
+  let networkCalls = 0;
+  globalThis.fetch = async () => {
+    networkCalls += 1;
+    throw new Error('Unisolated Preview API methods must not reach an upstream.');
+  };
+  const env = {
+    RECRUITOS_PREVIEW_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+    RECRUITOS_PREVIEW_SUPABASE_SECRET_KEY: 'preview-only-service-key',
+    RECRUITOS_PREVIEW_TENANT_ID: '6f4c2e81-3b9a-4d75-8c21-0a6e9d2f7b43',
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
+    RECRUITOS_DISABLE_LEGACY_API_FALLBACK: 'true',
+    ASSETS: { fetch: () => Response.error() },
+  };
+  try {
+    for (const [pathname, method] of [
+      ['/api/auth/login', 'POST'],
+      ['/api/workspace', 'PATCH'],
+      ['/api/documents/example', 'DELETE'],
+      ['/api/auth/session', 'HEAD'],
+    ]) {
+      const response = await worker.fetch(new Request('https://' + previewHost + pathname, { method }), env);
+      assert.equal(response.status, 503, pathname + ' ' + method);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal((await response.json()).code, 'PREVIEW_DATABASE_ISOLATION_NOT_PROVEN');
+    }
+    assert.equal(networkCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
 test('Preview native routes never fall back to production Supabase bindings', async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
