@@ -912,3 +912,16 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 - Cloudflare connection identity resolved to the RecruitOS profile, but its account-list read returned no accounts. No Worker service/deployment inspection was possible through that API session in this run. Do not present older deployment metadata as freshly reverified.
 - No repository source code or Worker/database configuration was changed in this run. No tests were executed locally. No payment, refund, migration, deployment or route enablement was performed.
 - Next action: retrieve logs for current-head runs #46981857796/#46981857699, classify failures against current PR #312, and only then make focused corrections. Keep #312 Draft until its committed Cashfree tests execute and disposable PostgreSQL replay is complete. PR #308 merge/review and genuine isolated Preview Supabase remain release dependencies.
+
+
+## Scheduled execution — latest exact-head CI reconciliation (2026-12-03)
+
+- Re-read repository metadata: `recruitosapp-collab/RecruitOS` is private, default branch `main`; the connected `recruitosapp-collab` GitHub identity has push/admin permission. This supersedes the earlier transient access-blocked report.
+- PR #312 is Open, Draft and mergeable. Current head is `c142fbcc4e4d16b44a8594eb837a783b16141d10` (10 commits, 3 files changed), base branch `codex/cashfree-refund-terminal-source-guard-20261201-r1`, base SHA `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`.
+- Exact-head Actions runs: RecruitOS CI #47009178297 and Quality checks #47009178288. Both are completed with conclusion=failure. The commit workflow-run lookup confirms both run IDs. The connector's workflow-jobs endpoint returned an empty jobs array for each run, so detailed failed job/step logs could not be retrieved in this execution. Do not reuse the 35-failure count from earlier commit `5eb76c4e...` or infer a failure count for `c142fbcc...`.
+- Combined commit status lookup returned no individual status entries. The two run records above remain the authoritative observed failure evidence.
+- PR #308 was re-fetched: still Open, Draft, mergeable, based on `main`, head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`. Its manual-only disposable local Supabase workflow remains outside `main`; the Cloudflare bot reports Skipped / Not deployed for that head. No workflow dispatch or merge was performed.
+- Durable handoff and PR metadata were re-read from GitHub. The handoff on PR #312 currently records the previous execution's CI IDs; this entry supersedes those for the exact current head.
+- Cloudflare Worker state could not be freshly re-inspected in this execution because the connected Cloudflare account-list lookup yielded no RecruitOS account/service records. Do not treat older deployment metadata as a fresh check. No Worker deployment or setting was changed.
+- No source-code change or test execution was made in this run. No PostgreSQL replay, SQL migration, database write, Cashfree request/payment/refund, secret, DNS or paid resource was used.
+- Next safe action: obtain the detailed job records/logs for runs #47009178297 and #47009178288 through an available GitHub Actions job-log endpoint, then classify current-head failures before editing. Keep PR #312 Draft. PR #308 review/merge and a genuinely separate Preview Supabase project remain release dependencies.
