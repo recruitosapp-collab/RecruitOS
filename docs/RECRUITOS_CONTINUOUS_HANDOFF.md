@@ -1204,3 +1204,25 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 3. Verify private CV linking/retry, explicit confirmation, tenant boundaries, recruiter/vendor ownership and partial-failure semantics.
 4. Resolve repository-wide test failures only with verified schema/contract evidence; then run full npm test, Vite build and oxlint on the final exact head.
 5. Keep PR #282 Draft until all software and isolated Preview tenant/privacy gates pass. Only then resume Document Saving, Collections, interview linking, reporting/dashboard and Vendors badge fixes.
+
+
+## Automation run 11 — exact-head CI log diagnosis (2026-12-04 15:15 IST)
+
+- Re-fetched Issue #281, PR #282, the Candidate Intake branch handoff and import dispatch from this repository only.
+- Canonical PR #282 remains Open and Draft; GitHub reports mergeable=true. Head branch: `codex/candidate-intake-cv-bulk-281`; exact head: `d4e8e7335eb936900340a55105d049b9d5209c38`; base: `codex/recruitos-clean-consolidation-20261129`. The PR head includes the preceding handoff updates; no merge was attempted.
+- Exact-head Actions runs: RecruitOS CI #899 (run ID `47285161946`, job `144879961594`) and Quality checks #1498 (run ID `47285161926`, job `144879961580`), both completed failure. `npm ci` passed (37 packages, audit 0 vulnerabilities); `npm test` ran 972 tests: 970 passed, 2 failed. Vite build and oxlint were skipped.
+- Retrieved the actual CI job log and identified both exact failures:
+  1. `server/migrationVersionUniqueness.test.js:18`: duplicate migration prefix `20261130100000`, specifically `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`.
+  2. `worker-api/billingReadRoutes.test.js:65`: authenticated billing entitlement GET expects 3 but receives 0 (`0 !== 3`).
+- The same exact-head CI log confirms Candidate Intake BIFF8 cases pass: positive fixture integrity (#43), BIFF8 import mapping (#46), bounded preflight (#54), CFB v4 geometry (#55), MiniFAT cycle rejection (#60/#70), LibreOffice fixture (#69), FILEPASS rejection (#72), positive two-row decode (#91), review-only two-row preview (#102), malformed CFB rejection before preview (#103), duplicate detection (#106/#108), workspace assignment/batch-failure rules (#107), ambiguous identity rejection (#109), zero-import failed persistence (#110), and mapping collision rejection (#111). This is CI evidence on the PR merge commit `ed51996c2e1d6a3c768ebbc9bf9b13a6bb785354`, which merges this exact PR head with base `cd1b014badfa050fdf91e8ed2acec613d41e069b`; it is not a local run.
+- The parser implementation is already present: `src/candidateBulkImport.js` dispatches CFB-signature `.xls` through bounded `preflightBiff8Workbook(..., { includeRows: true })` and `normalizeCandidateBiff8Rows`. The PR body labels this review-preview path implemented but not release-accepted. Do not repeat the stale blanket claim that BIFF8 is absent, and do not advertise general production support.
+- No code, dependency or migration was changed in this run. The duplicate prefix is confirmed, but renaming either migration still requires inspection of every reference and deployed migration history. Billing behavior remains unchanged until its fixture and entitlement-plan contract are traced.
+- Tests actually run in this automation runtime: none. CI ran `npm ci` and the full `npm test`; no local Node tests, build, lint or E2E were executed. No Actions rerun was triggered.
+- Preview/Production Supabase isolation remains unproven for safe write-capable E2E. No shared Supabase write, migration apply, deployment, Production change, secret/paid-resource change, merge or branch deletion occurred.
+
+### Next highest-priority actions
+
+1. Inspect migration references and authoritative migration history before selecting a collision-safe timestamp; do not alter applied migration identity.
+2. Trace `worker-api/billingReadRoutes.test.js` fixture, route projection and entitlement-plan contract to identify why the authenticated read returns zero.
+3. Keep PR #282 Draft. Preserve the verified passing BIFF8 integration tests; finish remaining confirmation/private-CV retry/tenant/privacy acceptance and run build/lint after the two full-suite failures are resolved.
+4. Then proceed to Document Saving, Collections, interview-to-requirement linking, reporting/dashboard activity and Vendors badge fixes.
