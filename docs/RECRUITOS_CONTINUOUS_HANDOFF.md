@@ -1145,3 +1145,13 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 3. Run full `npm test`, then Vite build and oxlint on the final exact head.
 4. Prove a distinct Preview Supabase project, tenant identity and isolation guard before any write-capable Preview E2E. Until then, no database mutation or deployment.
 5. Once P0 acceptance gates are complete, continue Document Saving, Collections, Interview linking, Reporting/dashboard and Vendors badge regression work, then CRM/ATS lifecycle modules.
+
+## Automation run 11 — canonical GitHub reconciliation (2026-12-04 06:19 IST)
+
+- Re-fetched PR #282 directly from GitHub. It is Open, Draft, and mergeable; base is codex/recruitos-clean-consolidation-20261129; current head is 889d77c448f7578d6e06a4ea584151d1a9a6b78b; 175 commits and 20 changed files. The previous handoff header and some appended historical entries were stale; this section is the authoritative snapshot for this run.
+- Exact-head Actions lookup for pull_request and push returned no workflow runs. Combined commit status returned no checks. Do not reuse historical 966/968 or 970/972 results as current-head evidence.
+- Re-fetched current branch sources: src/candidateBiff8Preflight.js, server/candidateBiff8Preflight.test.js, server/candidateBiff8Import.test.js, server/candidateBiff8Unsupported.test.js, and server/candidateBiff8Fixtures.test.js. They contain CFB/BIFF8 bounds, positive fixture checks, malformed MiniFAT/BIFF rejection, CFB v4 coverage, FILEPASS rejection, single-worksheet early rejection, normalized row limits and import failure/duplicate/mapping guards. Source presence is not test execution.
+- The PR description correctly states that the dependency-free CFB/BIFF8 .xls review-preview path is implemented but not release-accepted. TabularJS 2.2.0 and SheetJS CE direct integration remain NO-GO pending exact-artifact source/security review; no dependency was added.
+- No repository Node test, full npm test, Vite build or oxlint was executed in this run. No current-head pass is claimed. No local checkout/runtime dependency tree was used.
+- Highest-priority next action remains exact-head execution of the four Candidate Intake suites plus broader server/candidateIntake.test.js, then full tests, build and lint. Verify confirmation, private CV linking/retry, duplicate detection, recruiter/vendor ownership, tenant boundaries and partial-failure semantics. Keep PR #282 Draft until all software and isolated Preview database/tenant/privacy gates pass.
+- No application-code change, Supabase write, migration, write-capable E2E, deployment, Production change, secret or paid-resource change, merge, or branch deletion was performed. Preview/Production Supabase isolation remains unproven.
