@@ -1155,3 +1155,8 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 - No repository Node test, full npm test, Vite build or oxlint was executed in this run. No current-head pass is claimed. No local checkout/runtime dependency tree was used.
 - Highest-priority next action remains exact-head execution of the four Candidate Intake suites plus broader server/candidateIntake.test.js, then full tests, build and lint. Verify confirmation, private CV linking/retry, duplicate detection, recruiter/vendor ownership, tenant boundaries and partial-failure semantics. Keep PR #282 Draft until all software and isolated Preview database/tenant/privacy gates pass.
 - No application-code change, Supabase write, migration, write-capable E2E, deployment, Production change, secret or paid-resource change, merge, or branch deletion was performed. Preview/Production Supabase isolation remains unproven.
+
+### Post-handoff PR metadata refresh (2026-12-04 06:20 IST)
+
+- After committing the handoff-only update, re-fetched PR #282. GitHub now reports head 47fa75251aa328b09aad0e1fa87d6d5e7130b445, 176 commits, 20 changed files, Open/Draft, and mergeable=false (the prior pre-handoff snapshot reported mergeable=true). Do not infer a merge conflict cause from this boolean; inspect the current mergeability/diff state before any future action. No merge was attempted.
+- The handoff commit is documentation-only and marked skip-ci. The underlying code snapshot remains 889d77c448f7578d6e06a4ea584151d1a9a6b78b. No current-head Actions runs or combined status checks were returned for that code snapshot.
