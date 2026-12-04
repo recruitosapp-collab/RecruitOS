@@ -1160,3 +1160,25 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 
 - After committing the handoff-only update, re-fetched PR #282. GitHub now reports head 47fa75251aa328b09aad0e1fa87d6d5e7130b445, 176 commits, 20 changed files, Open/Draft, and mergeable=false (the prior pre-handoff snapshot reported mergeable=true). Do not infer a merge conflict cause from this boolean; inspect the current mergeability/diff state before any future action. No merge was attempted.
 - The handoff commit is documentation-only and marked skip-ci. The underlying code snapshot remains 889d77c448f7578d6e06a4ea584151d1a9a6b78b. No current-head Actions runs or combined status checks were returned for that code snapshot.
+
+
+## Automation run 11 — exact GitHub state reconciliation (2026-12-04 09:19 IST)
+
+- Re-fetched Issue #281, PR #282, the durable handoff, candidate import dispatch, BIFF8 preflight regression suite, and parser security review from `recruitosapp-collab/RecruitOS` only.
+- Canonical PR #282 state: Open, Draft, mergeable=true; head branch `codex/candidate-intake-cv-bulk-281`; exact head `8d07326a4fbf23d5baaa03aa62201ab01c883b82`; base `codex/recruitos-clean-consolidation-20261129`; 177 commits, 20 changed files. The earlier report of mergeable=false was a transient/stale snapshot; current fetch says mergeable=true. No merge was attempted.
+- Exact-head workflow lookup for the pull_request event returned zero runs; combined commit status returned zero checks. No current-head CI evidence is available. Historical run #878 (966/968) and #890 (970/972) remain tied to their recorded older commits and must not be represented as current-head passes.
+- Re-read `src/candidateBulkImport.js`: `.xls` dispatch recognizes ZIP-based XLSX content and otherwise sends CFB-signature content to the in-repository `preflightBiff8Workbook(..., { includeRows: true })` followed by `normalizeCandidateBiff8Rows`. The PR description accurately calls this a guarded review-preview implementation that is not release-accepted. Therefore, do not repeat the stale blanket statement that binary BIFF8 parsing is absent, and do not advertise .xls as generally supported.
+- Re-read `server/candidateBiff8Preflight.test.js`: current source includes positive CFB v3/v4 fixtures and negative cases for truncated physical sectors, directory/FAT/MiniFAT cycles, malformed BIFF lengths, file-size limits, unsupported minor versions and DIFAT structure. These are source-presence observations only; tests were not executed in this run.
+- Parser security review remains conservative: direct TabularJS 2.2.0 integration is NO-GO due to unbounded/cyclic traversal and partial truncated-data behavior. SheetJS CE 0.20.3 direct integration also remains NO-GO pending exact-artifact verification. No dependency/lockfile change was made.
+- Tests actually run in this execution: none. No local checkout or dependency tree was available through the GitHub connector; no Node tests, full npm test, Vite build, oxlint or E2E was run. No Actions rerun was triggered.
+- The PR description and issue acceptance criteria preserve explicit human confirmation, private CV linking only after confirmation, duplicate checks, active recruiter/vendor resolution, bounded batches and failed-persistence reporting. Isolated Preview database and tenant/privacy acceptance remain unproven.
+- Historical full-suite blockers remain: duplicate migration version prefix `20261130100000` and billing entitlement read expectation mismatch (expected 3, actual 0). Do not rename a migration without deployed-history evidence or change billing semantics without contract evidence.
+- No application-code change, Supabase write, migration apply, write-capable E2E, deployment, Production change, secret/paid-resource change, merge or branch deletion occurred. PR #282 remains Open/Draft.
+
+### Next highest-priority actions
+
+1. Obtain a real local checkout/runtime for the exact head and execute the four Candidate Intake suites plus `server/candidateIntake.test.js`; record exact command, Node version and result. If unavailable, do not invent test results.
+2. Verify private-document linking/retry, explicit confirmation, tenant boundaries, recruiter/vendor ownership and all-or-nothing/partial-failure behavior on the exact code head.
+3. Resolve the migration collision only after migration history/reference review; resolve billing only after entitlement-plan contract and fixture tracing.
+4. Run full `npm test`, then Vite build and oxlint on the final exact head. Keep PR Draft until software gates and isolated Preview database/tenant/privacy gates pass.
+5. Only after Candidate Intake P0 is accepted, continue Document Saving, Collections, interview-to-requirement linking, reporting/dashboard activity and Vendors badge work.
