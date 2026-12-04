@@ -1243,3 +1243,22 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 2. Resolve migration prefix duplication only after obtaining authoritative migration-history evidence and checking all references; preserve applied migration filenames.
 3. Run the four Candidate Intake suites and broader intake suite on the latest code head, then full `npm test`, Vite build and oxlint.
 4. Keep PR #282 Draft until all software, private-CV/confirmation/tenant/ownership acceptance and isolated Preview database gates pass.
+
+
+## Core Modules automation execution — 2026-12-04 18:21 IST
+
+- Re-fetched Issue #281, PR #282 and this durable handoff from `recruitosapp-collab/RecruitOS`. PR #282 is Open, Draft and mergeable; head at start `ecee2106428311651573899d10e3b13255b70eba`, base `codex/recruitos-clean-consolidation-20261129`. Issue #281 remains open.
+- Reconciled the PR description with source: `src/candidateBulkImport.js` dispatches binary CFB `.xls` through `preflightBiff8Workbook(..., { includeRows: true })` and `normalizeCandidateBiff8Rows`. The bounded in-repository BIFF8 review-preview path is implemented; it is not release-accepted. The PR body correctly says not to advertise support before all gates pass. This supersedes older handoff statements that binary `.xls` is still entirely unsupported.
+- Inspected exact-head PR workflow runs: RecruitOS CI #903 (run `47309723183`) and Quality checks #1502 (run `47309723198`), both on merge commit `a68578552754298160b7544b97ed841586cbbddf` for PR head `ecee2106428311651573899d10e3b13255b70eba`. Both failed in `npm test`; build and lint were skipped. CI #903 reports 970/972 passing. Candidate BIFF8/import tests visible in the run passed; do not treat the whole suite as green.
+- Extracted exact failures: (1) `server/migrationVersionUniqueness.test.js:7` finds duplicate migration prefix `20261130100000` for `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`; (2) `worker-api/billingReadRoutes.test.js:62` expected 3 used credits but got 0. The billing fixture's ledger rows are November 2026, but the affected test did not pass a fixed `now`. A prior clock injection had been added to the unknown-session test instead, so it did not fix the failing authenticated-entitlements test.
+- Corrected the actual authenticated-entitlements test to inject `now: () => Date.parse('2026-11-30T12:00:00.000Z')`, matching the fixture month. Test-only change; billing runtime code and database behavior are unchanged. Commit: `2c70e643ef2301d9df60bfeed7e4decc0dd6f8ef`. This fix has not yet been executed; no pass is claimed.
+- Migration collision was not renamed: no authoritative deployed migration history was available in this read-only audit, and renaming an already-applied migration could break migration identity. Next resolve by checking authoritative migration ledger/references first; only choose a new unused timestamp after determining safe ordering.
+- Tests actually inspected: the GitHub CI #903 full suite (970/972) and its logs; no local Node suite, build or lint was run. No new Actions run was triggered to conserve quota.
+- No shared Supabase writes, migration applies, write-capable E2E, deployment, secrets, paid resources, Production changes, merges or branch deletions. Preview/Production DB isolation remains unproven.
+
+### Next highest-priority actions
+
+1. Verify commit `2c70e643ef2301d9df60bfeed7e4decc0dd6f8ef` with focused `node --test worker-api/billingReadRoutes.test.js` when a local checkout is available; then run the four Candidate Intake suites against the exact code head.
+2. Resolve duplicate migration prefix only after reading authoritative applied migration history; do not rename either migration speculatively.
+3. Complete Candidate Intake private-CV linking/retry, explicit confirmation, duplicate, recruiter/vendor ownership, tenant and partial-failure acceptance. Keep PR #282 Draft.
+4. Continue Document Saving, Collections, Interview linking, Reporting and Vendors badge regressions in mocked/local tests only.
