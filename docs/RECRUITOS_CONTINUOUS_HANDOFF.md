@@ -1226,3 +1226,20 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 2. Trace `worker-api/billingReadRoutes.test.js` fixture, route projection and entitlement-plan contract to identify why the authenticated read returns zero.
 3. Keep PR #282 Draft. Preserve the verified passing BIFF8 integration tests; finish remaining confirmation/private-CV retry/tenant/privacy acceptance and run build/lint after the two full-suite failures are resolved.
 4. Then proceed to Document Saving, Collections, interview-to-requirement linking, reporting/dashboard activity and Vendors badge fixes.
+
+
+## Automation run 11 — billing fixture determinism fix (2026-12-04 15:15 IST)
+
+- Investigated exact failing log from RecruitOS CI #899 (run `47285161946`, job `144879961594`). The billing failure is a test-clock defect: `worker-api/billingReadRoutes.test.js` seeds usage rows for month `2026-11`, while the route defaults to the real wall clock. On 2026-12-04, `getAiUsageMonth(new Date(now()))` selects `2026-12`, so the November fixture correctly contributes zero and the test's expected 3 is invalid without a pinned clock.
+- Applied a test-only deterministic fix in `worker-api/billingReadRoutes.test.js`: the authenticated entitlements GET now injects `now: () => Date.parse('2026-11-30T12:00:00.000Z')`, matching the existing November ledger fixture. Production billing logic, entitlement semantics, data stores and writes are unchanged.
+- Exact code commit: `d86a2513626ff7bc7241c81ca64a13c8be01324f`. This change has not yet been executed in a test run; do not claim the billing test passes until a CI/local result confirms it.
+- The other full-suite failure is confirmed as an actual duplicate migration filename version prefix `20261130100000` between `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`. No migration rename was made because deployed migration history is not available in this safe read-only execution; renaming an already-applied migration could break production migration identity.
+- Exact-head pre-fix CI run #899: 970/972 passed. Candidate Intake positive LibreOffice BIFF8, CFB v4, malformed MiniFAT, FILEPASS, two-row preview, duplicate, workspace ownership and failed-persistence cases all passed on the merge commit for PR head `d4e8e7335eb936900340a55105d049b9d5209c38`. This was GitHub Actions evidence, not local execution.
+- No local tests, build or lint were run. No new Actions rerun was manually requested. PR #282 remains Open/Draft. No database write, migration apply, write-capable E2E, deployment, Production change, secret/paid-resource change, merge or branch deletion occurred.
+
+### Next actions
+
+1. Inspect the next Actions result for commit `d86a2513626ff7bc7241c81ca64a13c8be01324f`; confirm the billing test fix before proceeding.
+2. Resolve migration prefix duplication only after obtaining authoritative migration-history evidence and checking all references; preserve applied migration filenames.
+3. Run the four Candidate Intake suites and broader intake suite on the latest code head, then full `npm test`, Vite build and oxlint.
+4. Keep PR #282 Draft until all software, private-CV/confirmation/tenant/ownership acceptance and isolated Preview database gates pass.
