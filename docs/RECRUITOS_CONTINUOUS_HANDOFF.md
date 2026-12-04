@@ -1182,3 +1182,25 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 3. Resolve the migration collision only after migration history/reference review; resolve billing only after entitlement-plan contract and fixture tracing.
 4. Run full `npm test`, then Vite build and oxlint on the final exact head. Keep PR Draft until software gates and isolated Preview database/tenant/privacy gates pass.
 5. Only after Candidate Intake P0 is accepted, continue Document Saving, Collections, interview-to-requirement linking, reporting/dashboard activity and Vendors badge work.
+
+
+## Automation run 11 — exact PR head and current Actions reconciliation (2026-12-04 12:25 IST)
+
+- Scope restricted to `recruitosapp-collab/RecruitOS`. Re-fetched Issue #281, PR #282, the Candidate Intake branch commit history, durable handoff, parser source, all four BIFF8 regression test files, and current Actions/check-run metadata.
+- Canonical PR #282: Open and Draft; head branch `codex/candidate-intake-cv-bulk-281`; head `243b1602bc18fd8eb2b6c27f4647c8b73199f950`; base `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; 178 commits and 20 changed files. GitHub's PR endpoint currently reports `mergeable=true`. No merge attempted.
+- Current PR head has actual Actions runs (contrary to earlier stale zero-run reports): RecruitOS CI run **#898**, run ID `47262074086`, and Quality checks run ID `47262074046`, both for exact head `243b1602bc18fd8eb2b6c27f4647c8b73199f950`, created 2026-12-04 03:49:51 UTC. Both concluded failure at `npm test` / `Run tests`; `npm ci` succeeded; build and lint steps were skipped. Run jobs metadata does not expose test stdout/stderr, so exact failing assertions were not established. Do not assume these are the previously reported migration/billing failures without log evidence.
+- Exact-head commit status endpoint returned no legacy statuses (pending/empty), but the two Actions check-runs above are authoritative and failed. Cloudflare Workers preview build check for this head reports success (build ID `72bb0261-271b-4ac6-a18f-c1e5596f89dd`); this is a build result only, not a deployment or proof of Preview database isolation.
+- Re-read current source `src/candidateBiff8Preflight.js`, `server/candidateBiff8Preflight.test.js`, `server/candidateBiff8Import.test.js`, `server/candidateBiff8Unsupported.test.js`, and `server/candidateBiff8Fixtures.test.js`. The bounded CFB/BIFF8 implementation and positive/malformed fixture integration are present. The positive fixture test expects two review-only candidate rows; malformed MiniFAT loop and malformed BIFF BOF length reject before preview. Source/test presence is not execution evidence.
+- PR body correctly states the BIFF8 `.xls` review-preview path is implemented but not release-accepted. TabularJS 2.2.0 direct integration remains NO-GO due to unbounded/cyclic traversal and partial truncated-data behavior. No parser dependency or lockfile change.
+- Issue #281 remains open. Acceptance still requires exact-head focused suite success, explicit confirmation, private CV linking/retry, duplicate checks, active recruiter/vendor ownership, tenant boundaries, partial-failure guarantees, full npm test, Vite build, lint, and isolated Preview database/privacy proof.
+- Tests actually run in this automation runtime: none. GitHub Actions ran `npm ci` successfully and `npm test` failed on the exact PR head; logs available through job metadata did not expose the failing test output. No local checkout/dependency tree was available, and no test result was invented. No Actions rerun triggered.
+- The earlier handoff text contains stale snapshots (for example, its Automation run 11 sections list earlier heads and zero runs). This entry is the latest authoritative reconciliation for this execution.
+- No code changes, dependency changes, migration, shared Supabase write, write-capable E2E, deployment, Production modification, secret/paid-resource change, merge or branch deletion. PR remains Open/Draft.
+
+### Next highest-priority actions
+
+1. Retrieve the failing `npm test` output for run #898 / job `144803694894` and Quality run #1489-equivalent job `144803694793`; classify exact failing assertions before changing code.
+2. Run the four Candidate Intake suites plus `server/candidateIntake.test.js` on exact head `243b1602bc18fd8eb2b6c27f4647c8b73199f950` in a real local checkout/runtime when available.
+3. Verify private CV linking/retry, explicit confirmation, tenant boundaries, recruiter/vendor ownership and partial-failure semantics.
+4. Resolve repository-wide test failures only with verified schema/contract evidence; then run full npm test, Vite build and oxlint on the final exact head.
+5. Keep PR #282 Draft until all software and isolated Preview tenant/privacy gates pass. Only then resume Document Saving, Collections, interview linking, reporting/dashboard and Vendors badge fixes.
