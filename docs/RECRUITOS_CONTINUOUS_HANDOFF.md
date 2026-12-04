@@ -1262,3 +1262,27 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 2. Resolve duplicate migration prefix only after reading authoritative applied migration history; do not rename either migration speculatively.
 3. Complete Candidate Intake private-CV linking/retry, explicit confirmation, duplicate, recruiter/vendor ownership, tenant and partial-failure acceptance. Keep PR #282 Draft.
 4. Continue Document Saving, Collections, Interview linking, Reporting and Vendors badge regressions in mocked/local tests only.
+
+
+
+## Core Modules automation execution — 2026-12-04 21:23 IST
+
+- Re-fetched Issue #281, PR #282, the Candidate Intake branch handoff and current PR workflow runs. Issue #281 remains open. PR #282 remains Open, Draft and mergeable; branch `codex/candidate-intake-cv-bulk-281`, exact head `7b2a4ba1662e952b5977cc59ac7a6c58ead1e4f9`, base `codex/recruitos-clean-consolidation-20261129`. No merge attempted.
+- Exact-head Actions runs: RecruitOS CI #906 (run ID `47338260418`, job `145059109054`) and Quality checks #1505 (run ID `47338260471`, job `145059108893`). Both failed only at the test step; `npm ci` passed; Vite build and oxlint were skipped.
+- Retrieved the complete failing CI job log. Full suite: **971/972 passed, 1 failed**. The sole failure is `server/migrationVersionUniqueness.test.js:7`, which reports the duplicate version `20261130100000` for:
+  - `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql`
+  - `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`
+- The prior billing fixture clock correction is now included in the tested head (commit `2c70e643ef2301d9df60bfeed7e4decc0dd6f8ef` is the parent of handoff commit `7b2a4ba1662e952b5977cc59ac7a6c58ead1e4f9`). The previous billing assertion no longer fails in run #906. This verifies the deterministic test correction in the full CI suite; no production billing behavior changed.
+- Candidate Intake BIFF8/import regressions remain green within this full CI run; there is no indication of a Candidate Intake failure in the single failed subtest. This is CI evidence, not a separate local focused-suite run.
+- Migration collision is still unresolved. The two filenames are confirmed by the exact failure output. No authoritative applied migration ledger was supplied by the safe read-only context, so neither migration was renamed and no migration was applied. Renaming a previously applied migration would violate migration identity; do not guess.
+- Tests actually run: GitHub Actions full `npm test` on the exact PR head, 971/972. No local Node tests, build, lint, PostgreSQL, or E2E were run in this execution. No Actions rerun was requested.
+- BIFF8 remains implemented as a bounded in-repository CFB/BIFF8 review-preview path, but not release-accepted. The PR description correctly prohibits advertising it as supported before all parser, privacy, tenant, build/lint and isolated Preview gates pass.
+- Preview and Production still share Supabase; no isolated Preview DB proof is present. No shared database write, migration apply, write-capable E2E, deployment, Production change, secret/paid-resource change, merge or branch deletion occurred.
+
+### Next highest-priority actions
+
+1. Resolve the duplicate migration prefix only after reading authoritative deployed migration history and all references; preserve already-applied migration identity.
+2. Re-run the exact Candidate Intake suites (preflight, import, unsupported and fixture suites plus broader `server/candidateIntake.test.js`) in a local RecruitOS checkout; current execution environment had no local checkout, so CI full-suite evidence is the only test execution recorded.
+3. Once migration uniqueness is safely corrected, run full `npm test`, then Vite build and oxlint on the exact final head.
+4. Complete explicit confirmation, private CV link/retry, duplicate, recruiter/vendor ownership, tenant-boundary and partial-failure acceptance. Keep PR #282 Draft until all software and isolated Preview privacy gates pass.
+5. After Candidate Intake release gates, proceed with Document Saving, Collections invoice selection, interview-to-requirement linking, time-to-hire/scheduled-interview reporting, duplicate dashboard activity and Vendors badge count.
