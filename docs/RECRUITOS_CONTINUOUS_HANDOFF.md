@@ -1306,3 +1306,24 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 4. Once `npm test` passes, run Vite build and oxlint. Do not claim them passed before execution.
 5. Continue the known defects in order: document saving (local/mocked only), Collections invoice selection/issued-invoice server validation, interview-to-requirement linking, time-to-hire/scheduled-interview reporting and duplicate dashboard activity, then Vendors badge count. Preserve Draft-invoice exclusion and existing ownership/tenant policy.
 6. No Preview write-capable E2E until PR #309 proves an isolated Preview database and tenant identity boundary.
+
+
+## Core Modules automation execution — 2026-12-05 03:18 IST
+
+- Re-fetched Issue #281 and PR #282 metadata, the current Candidate Intake branch handoff, the exact CI job and source for both colliding migrations plus the uniqueness regression test. Issue #281 remains open. PR #282 remains Open and Draft; no ready-for-review transition, merge or close was attempted.
+- PR metadata fetched through the issue endpoint confirms draft=true. The durable handoff's last recorded exact PR head remains bc69d2eca546a839cf92555d779e4e4554f9d4c4; no newer PR-head SHA was exposed by the available read endpoint in this execution. The branch handoff file was fetched at codex/candidate-intake-cv-bulk-281; file blob SHA before this update: d6dcc41fd705e00125c82444069375aa1810f385.
+- Retrieved decoded job logs for RecruitOS CI #908 (run 47370104000, job 145170374354). This resolves the prior logs_url=null limitation: the sole failure is definitively server/migrationVersionUniqueness.test.js:7, subtest 221, with 971/972 passing. Exact duplicate prefix: 20261130100000; exact files:
+  - 20261130100000_recruitos_ai_entitlement_period_fail_closed.sql
+  - 20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql
+- The failure output is a deep-equality assertion comparing detected duplicate migration prefixes against an empty list. Billing no longer fails in this run. The previous statement that #908's test failure could not be attributed is superseded by this decoded job-log evidence.
+- Inspected both SQL migration contents and server/migrationVersionUniqueness.test.js. They define different database functions (AI entitlement snapshot and atomic preview owner bootstrap) and the test enforces globally unique 14-digit migration filename prefixes. Repository source does not prove whether either migration has already been applied to any database. No authoritative applied-migration ledger was available through the safe read-only GitHub context. Therefore do not rename either migration or change the uniqueness assertion to suppress the collision: both could conceal a deployed migration identity conflict. Safe blocker remains authoritative applied-history confirmation before selecting a new unused timestamp and checking all references.
+- Tests actually run: no local tests. Inspected GitHub Actions full suite log for #908: 971 passed, 1 failed. npm ci passed; build and lint skipped. Candidate Intake parser/import tests are not the failing test in this run, but no separate focused suite was executed. No new Actions run triggered.
+- Parser status remains: bounded in-repository CFB/BIFF8 .xls review-preview path implemented; not release-accepted. Preserve explicit confirmation, private CV workflow, duplicate detection, recruiter/vendor ownership, tenant boundaries and partial-failure semantics. Keep PR #282 Draft.
+- No shared Supabase writes, migration applies, write-capable E2E, deployment, Production changes, secrets, paid resources, merge or branch deletion. Preview/Production database isolation remains unproven.
+
+### Next highest-priority actions
+
+1. Obtain an authoritative read-only applied-migration ledger (for example a verified deployment artifact/export or explicitly isolated read-only database connection) and compare both migration versions before changing either filename. Do not query or mutate shared Preview/Production Supabase under the current safety boundary.
+2. With a local RecruitOS checkout available, run the four Candidate Intake suites plus server/candidateIntake.test.js on the exact current PR head; then full npm test, Vite build and oxlint after the migration collision is safely resolved.
+3. Keep PR #282 Draft until all parser, privacy, tenant, ownership, build/lint and isolated Preview acceptance gates pass.
+4. After P0 is unblocked, continue the existing defects in order: Document Saving, Collections invoice selection, interview-to-requirement linking, time-to-hire/scheduled-interview reporting and duplicate dashboard activity, then Vendors badge count. Use local/mock tests only; do not write to shared Supabase.
