@@ -1104,3 +1104,20 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Fix the unrelated owner/team/Data Migration/native Worker failures in their owning branches; do not import those changes into the Cashfree PR without ancestry reconciliation.
 4. Run focused Cashfree Node tests in a complete checkout, then disposable PostgreSQL replay for concurrent duplicate payment/refund delivery, cross-tenant collisions and out-of-order terminal events.
 5. Obtain a genuinely separate Preview Supabase project and prove tenant isolation before any write-capable Preview E2E or DB-writing route enablement.
+
+
+## Scheduled exact-head reconciliation — 2026-12-05 09:43 IST
+
+- Re-fetched PR #312: Open, Draft, not merged, mergeable=true. Current head before this handoff append is `07ff21a5346b394d0743692b38a5ae9a167d47bd`; base branch is PR #306 at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. PR #306 remains Open/Draft/mergeable with the exact base SHA. No rebase, retarget or merge was performed.
+- Exact-head workflow lookup for `07ff21a5...` returned RecruitOS CI [47459173729](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/47459173729) and Quality checks [47459173723](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/47459173723). Both completed failure. Jobs 145480161960 and 145480161384: checkout, Node setup and dependency installation passed; `npm test` failed; build and lint were skipped. The job summaries do not expose failed test identifiers or counts. Do not reuse older 967/999 or 32-failure counts as current-head results.
+- PR #308 was re-fetched: Open/Draft/mergeable, head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`, base `main`. Its one-file manual-only local Supabase verifier remains unmerged. Static workflow review confirms workflow_dispatch-only, read-only contents permission, empty hosted Supabase credentials, refusal of linked project metadata, local stack, five `--local --read-only` SQL postflights and always-run stop cleanup. No dispatch was attempted because it is not on default branch.
+- Cloudflare RecruitOS identity was re-confirmed. The last fully recorded read-only deployed Worker evidence in this handoff remains: Production Worker `recruitos` deployment `4146ca2d-2405-4c8d-a228-719352364bbf`; Stable Preview `recruitos-platform-preview` deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`. The recorded Stable Preview configuration shares the Production Supabase project and legacy tenant ID, and requires a Production tenant reference; therefore it is not an isolated write-test environment. No new runtime setting read or smoke request was performed in this checkpoint; prior evidence remains the last verified state, not a fresh deployment claim.
+- PR #312's existing handoff history and source implementation were not rewritten. No local checkout was available through this GitHub connector execution, so no focused Node tests, build, lint or PostgreSQL replay was run. No Actions rerun was triggered. No DB write/migration, Worker deployment/configuration change, provider request/payment/refund, secret, DNS or paid resource was touched.
+
+### Next actions
+
+1. Obtain current-head failed test names/counts from a complete RecruitOS checkout or accessible job logs; GitHub job summary only confirms `npm test` failed.
+2. Keep PR #312 Draft until focused Cashfree tests, full suite/build/lint and disposable PostgreSQL replay pass.
+3. Human-review and merge PR #308 before dispatching its manual-only disposable local verifier; inspect migration status, all five read-only postflights and cleanup.
+4. Resolve the existing owner/team/Data Migration/native Worker failures on their owning branches, preserving tenant/auth fail-closed guards.
+5. Obtain a genuinely separate Preview Supabase project and enforce a separate tenant before any write-capable Preview E2E or enabling DB-writing billing/Cashfree/AI routes.
