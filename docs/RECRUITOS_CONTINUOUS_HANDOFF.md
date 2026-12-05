@@ -1356,3 +1356,25 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 3. Resolve duplicate migration prefix only with authoritative applied-history evidence; do not rename either migration or suppress the uniqueness assertion speculatively.
 4. Run full `npm test`, Vite build and oxlint after focused tests and migration safety are resolved. Keep PR #282 Draft until all parser, privacy, tenant, ownership, build/lint and isolated Preview gates pass.
 5. Continue Document Saving route tests, then Collections invoice selection, interview-to-requirement linking, reporting metrics/activity deduplication and Vendors badge count using local/mocked tests only.
+
+
+
+## Core Modules automation execution — 2026-12-05 09:16 IST
+
+- Re-fetched Issue #281, PR #282 metadata/body, the Candidate Intake branch handoff, parser source and parser security review. Issue #281 remains open. PR #282 remains open and Draft. The PR body explicitly describes binary CFB/BIFF8 `.xls` as a guarded review-preview path that is implemented but not release-accepted; do not describe it as wholly absent or production-ready.
+- The handoff fetched from `codex/candidate-intake-cv-bulk-281` has blob SHA `db10a08a9f61f3e57fb048370d353f3fccd62c2e`. Its latest recorded execution was 2026-12-05 06:20 IST. The branch search confirms the branch exists, but the available GitHub issue/PR read endpoint did not expose the PR head SHA, and the branch search result does not provide a commit SHA. Therefore exact current PR-head reconciliation and current-head Actions association remain unverified in this run; do not reuse historical SHAs as current.
+- Reconfirmed the security decision from the PR body and `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md`: no third-party parser dependency was selected. TabularJS 2.2.0 direct integration is NO-GO after untrusted-input source review. SheetJS CE 0.20.3 has Apache-2.0/BIFF8 support, but direct integration remains NO-GO until the exact release artifact is hash-pinned and reviewed for bounded CFB/DIFAT traversal. The dependency-free in-repository CFB/BIFF8 parser remains the implementation.
+- Current PR body preserves review-only parsing, explicit confirmation before persistence, private authenticated CV linking, duplicate checks, active recruiter/vendor ownership validation, tenant-scoped workspace behavior and zero-import reporting after failed batch persistence. Encrypted FILEPASS and unsupported workbook/cell variants fail closed. This is documented implementation evidence, not a new runtime test result.
+- The handoff's latest decoded CI evidence remains RecruitOS CI #908: 971/972, with the sole failure at `server/migrationVersionUniqueness.test.js:7` for duplicate prefix `20261130100000` across `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`. No newer exact-head workflow run was established here. Do not present #908 as current-head evidence.
+- The duplicate migration prefix remains safely blocked: repository source and test establish the collision, but no authoritative applied-migration ledger was available in this read-only context. Do not rename either migration or weaken the uniqueness test speculatively.
+- Document Saving PR #288 remains a separate Draft workstream. Its route tests and prior source inspection are recorded in this handoff, but no tests were executed in this run.
+- Tests actually run this execution: none. GitHub source/handoff/PR metadata were read only. No local checkout or dependency tree was available through this connector; no Node tests, full `npm test`, Vite build, oxlint or Actions rerun was performed.
+- No application code, SQL migration or dependency was changed. No shared Supabase write, migration apply, write-capable E2E, deployment, Production change, secret/paid-resource change, merge or branch deletion occurred. Preview/Production database isolation remains unproven.
+
+### Next highest-priority actions
+
+1. Obtain the exact PR head SHA and PR-specific latest workflow runs via a pull-request metadata endpoint; compare the PR head with the branch ref before any source write.
+2. On an exact local checkout, run the four Candidate Intake suites and broader `server/candidateIntake.test.js`, including CFB v3/v4, positive LibreOffice BIFF8, malformed chain/record, allocation overlap, early multi-sheet rejection, FILEPASS, duplicate, ownership and partial-failure cases. Verify explicit confirmation and private-CV linking/retry.
+3. Resolve migration prefix duplication only after authoritative applied-history evidence; preserve deployed migration identity.
+4. After focused tests and migration safety, run full `npm test`, Vite build and oxlint. Keep PR #282 Draft until parser, privacy, tenant, ownership, build/lint and isolated Preview acceptance all pass.
+5. Then continue Document Saving route tests, Collections invoice selection, interview-to-requirement linking, reporting metrics/activity deduplication and Vendors badge count with local/mocked tests only.
