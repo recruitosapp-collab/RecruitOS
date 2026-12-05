@@ -1086,3 +1086,21 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Do not treat the current Stable Preview as safe for write tests: its Preview Supabase endpoint and legacy tenant binding match Production, and its explicit tenant-reference guard requires Production tenant reference.
 4. Obtain a genuinely separate Preview Supabase project and configure isolated credentials/tenant enforcement through an approved user-controlled environment change. Until then keep billing, Cashfree and AI DB-writing routes disabled.
 5. After isolated PostgreSQL is available, validate migration replay, concurrent duplicate webhook delivery, cross-tenant collisions, out-of-order refund events, and AI credit reserve/settle/refund locking. No database-level proof exists yet.
+
+
+### Scheduled exact-head audit — 2026-12-05 06:35 IST
+
+- Re-fetched PR #312 from GitHub: Open, Draft, not merged, mergeable=true. Current head before this handoff append: `ca943ee645f0017f3cf2128839fbd2fcd61c1670`; base PR #306 head: `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. PR #312 has 21 commits and 4 changed files. PR #306 remains Open/Draft/mergeable with the exact base SHA. No merge, rebase or retarget was performed.
+- Exact current-head checks: Workers Builds `145399424675` completed success; CI verify job `145398954820` failed; Quality checks job `145398955524` failed. Both test workflows passed checkout, Node setup and `npm ci`, then failed at `npm test`. Build/lint steps were not reached. Current failed-test count and identifiers are not available from the job summary; do not reuse historical 967/999 or 32-failure figures as current-head results. No rerun was triggered.
+- Read-only Cloudflare API inspection against the RecruitOS account reconfirms Production Worker `recruitos` latest deployment `4146ca2d-2405-4c8d-a228-719352364bbf` (2026-11-25, dashboard source) and Stable Preview `recruitos-platform-preview` latest deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (2026-11-30, Wrangler source). No deployment was created and no request/smoke test was sent.
+- Effective Worker settings were read without reading secret contents. Production has legacy fallback disable=false and no deployed Billing Read/Cashfree feature bindings. Stable Preview has fallback disable=true; Auth, Workspace and Health flags=true; Billing Read, Cashfree and AI generation flags=false. The Preview Supabase URL compares equal to Production SUPABASE_URL; the Preview legacy tenant ID compares equal to Production RECRUITOS_TENANT_ID; and the Preview production-tenant-reference requirement is true. This confirms Stable Preview is not isolated. Do not run write-capable E2E or enable DB-writing billing, Cashfree or AI routes.
+- PR #308 remains Open/Draft/mergeable at head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`. Its manual-only disposable PostgreSQL verifier is not merged to main; no workflow dispatch or database replay was run.
+- The branch handoff was fetched in full (blob `eaa099d89b876905ad3c9d51113aea32ee2dfbb7`) and this exact-head evidence is appended below the existing history. No source-code, SQL, DB, Worker, payment, secret, DNS or paid-resource change was made. No local test/build/lint or PostgreSQL execution is claimed.
+
+### Next actions
+
+1. Keep PR #312 Draft. Obtain the failed test identifiers for current head `ca943ee6...` from a complete checkout or an accessible Actions log source; the job summary only confirms the test step failed.
+2. Review PR #308; only after it is merged to main may its manual-only local PostgreSQL verifier be dispatched against the intended billing branch. Inspect all five read-only postflight outputs and cleanup.
+3. Fix the unrelated owner/team/Data Migration/native Worker failures in their owning branches; do not import those changes into the Cashfree PR without ancestry reconciliation.
+4. Run focused Cashfree Node tests in a complete checkout, then disposable PostgreSQL replay for concurrent duplicate payment/refund delivery, cross-tenant collisions and out-of-order terminal events.
+5. Obtain a genuinely separate Preview Supabase project and prove tenant isolation before any write-capable Preview E2E or DB-writing route enablement.
