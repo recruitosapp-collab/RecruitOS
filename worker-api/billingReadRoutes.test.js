@@ -60,7 +60,10 @@ test('unknown durable sessions are rejected before reading the tenant user store
 
 test('billing entitlements are available to authenticated members and never write on GET', async () => {
   const h = harness();
-  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), h);
+  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), {
+    ...h,
+    now: () => Date.parse('2026-11-30T12:00:00.000Z'),
+  });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.plan.id, 'growth');
