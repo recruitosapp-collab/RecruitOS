@@ -171,3 +171,55 @@ Open issue #281 concerns CV-assisted candidate creation and CSV/XLSX bulk import
 3. After disposable replay succeeds and is reviewed, prepare a separate PR for applying the approved chain to RecruitOS-Development only.
 4. Keep Stable Preview tenant writes disabled until its Supabase URL is demonstrably the isolated Development project and two-tenant authorization is proven.
 5. Do not merge PR #313 or initialize Development based solely on the inventory manifest.
+
+
+## 2026-12-06 — pinned migration manifest verification and fresh infrastructure audit
+
+### Migration manifest verification
+
+- Re-read `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md` from the Phase 0 review branch.
+- Queried the recursive Git tree at pinned source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; GitHub reported `truncated=false`.
+- Compared every manifest filename and 40-character blob ID against the exact tree entries.
+- Result: 41 manifest entries, 41 SQL tree entries, 41 exact path/blob matches, zero mismatches, zero unlisted SQL migration files.
+- Added `docs/RECRUITOS_MIGRATION_MANIFEST_VERIFICATION.md` in commit `0e1b35b372a9125d06e18f1d83ab18a25d55ea60`.
+- This validates only the inventory against the pinned Git tree. It is not SQL syntax, dependency, replay, rollback, or runtime validation.
+
+### Canonical branch and review state
+
+- Canonical handoff-file lookup at `codex/recruitos-clean-consolidation-20261129` returned 404; the durable handoff currently exists on `codex/recruitos-phase0-baseline-20261205`.
+- PR #313 remains Open, Draft, unmerged, and mergeable; base is the canonical branch. Do not merge based on the manifest check.
+- Open PR search includes #313, #309, #308, #312, #306, #288 and other RecruitOS work. Issue #281 remains open for CV-assisted intake and bulk import. Preserve existing PR ancestry and draft state.
+
+### Fresh Cloudflare read-only settings inspection
+
+Account: RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`. Only Worker settings GETs were used; no secret values were requested.
+
+- Production Worker `recruitos`: `SUPABASE_URL` points to `https://smabksaqfsnycavanyyv.supabase.co`; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; tenant ID is the Production tenant; document encryption, setup token and Supabase key bindings are typed `secret_text`.
+- Stable Preview `recruitos-platform-preview`: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`; allowed-origin restriction is configured; preview tenant UUID differs from Production; `RECRUITOS_PREVIEW_SUPABASE_URL` still points to the exact Production project URL. Auth, Workspace and Health flags are true; Billing, Backup, Cashfree, Gemini, local AI and Platform Admin flags are false.
+- The two preserved cutover Workers still expose secret-named bindings as `plain_text`; these are synthetic-only and must not be used with customer data.
+- No Worker, route, deployment, DNS, traffic or secret was modified.
+
+### Fresh Supabase read-only state
+
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, 11 applied migration versions, unchanged from the previously recorded ledger.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero applied migrations. It remains blank.
+- Production Security Advisor: 8 INFO `rls_enabled_no_policy` findings across agencies, ai_credit_ledger, platform_admin_audit_events, platform_admins, platform_workspace_controls, recruitos_sessions, workspace_memberships and workspace_stores. Do not add policies until service-role, function and application access paths have been reviewed.
+- No SQL, migration, grant, RLS policy, or data write was executed.
+
+### Validation and blockers
+
+- Git tree inventory verification: PASS (41/41 exact blob matches).
+- Local PostgreSQL availability: not established in this automation runtime; no replay or rollback tests were run.
+- Full local RecruitOS checkout: not established; no local application tests/build/lint were run.
+- Stable Preview remains unsafe for tenant-backed writes because it shares the Production Supabase project.
+- Next safe step remains to package exact pinned SQL blobs and run the full chain only in disposable local PostgreSQL. Keep Development blank until replay, rollback and recovery tests pass. Do not alter Production or Cloudflare settings.
+
+### Safety record
+
+- No Production/Development database writes or migrations.
+- No Worker/DNS/route/deployment changes.
+- No secret values read, logged or committed.
+- No paid resources or payment/refund requests.
+- No PR merged/closed and no branch deleted.
+- No GitHub Actions reruns.
+- Render remains untouched as rollback.
