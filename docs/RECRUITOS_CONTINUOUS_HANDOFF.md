@@ -223,3 +223,38 @@ Account: RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`. Only W
 - No PR merged/closed and no branch deleted.
 - No GitHub Actions reruns.
 - Render remains untouched as rollback.
+
+
+## 2026-12-06 — Production migration ledger divergence and live environment recheck
+
+### Newly identified reconciliation blocker
+
+- Re-read the pinned 41-file source manifest and its verification report.
+- Re-read the live Production migration ledger directly from Supabase; it contains 11 versions.
+- Compared exact 14-digit migration versions. Only `20261118131529` and `20261130084827` occur in both sets. Nine Production ledger versions are absent from the pinned source manifest; 39 manifest versions are absent from the current Production ledger.
+- This is a migration-history/provenance divergence, not proof of schema drift or permission to replay. Renames, squashes, superseding migrations or different deployment ancestry may explain it.
+- Added `docs/RECRUITOS_PRODUCTION_MIGRATION_LEDGER_RECONCILIATION.md` in commit `387b16c09c64d19bf1db30891fdbe5a7e19791ff`. It records the exact comparison and safe recovery requirements. No SQL was run.
+
+### Fresh live state
+
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, 11 migration versions.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero migrations.
+- Production Supabase Advisor: 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings.
+- Cloudflare RecruitOS account settings were re-read via GET for all four Workers. Production `recruitos` still has legacy fallback flag `false` for the disable setting (fallback remains enabled); its Supabase URL targets Production. Stable Preview still has fallback disabled but its Supabase URL is the exact same Production URL; its Preview tenant UUID is different, and its separate Production tenant reference is also configured. Auth, Workspace and Health flags are enabled; billing, backup, Cashfree and AI flags are disabled. The two cutover Workers retain synthetic-only configurations with secret-named bindings typed as plain text. No secret values were requested or read.
+- No Worker configuration, deployment, route, DNS or traffic was changed.
+
+### Next actions
+
+1. Recover the nine Production-only migration versions from RecruitOS-owned history, tags or backup artifacts and pin exact blob IDs.
+2. Explain the 39 source-only versions through SQL/dependency and lineage review; do not assume they should all be applied.
+3. Compare schema/catalog state only after constructing a provenance-backed candidate chain and replaying it in disposable PostgreSQL.
+4. Keep Development blank and Stable Preview non-write-capable until replay/rollback passes and Preview points to isolated Development Supabase.
+5. Continue preserving Render until all production cutover gates pass.
+
+### Validation and safety
+
+- Exact set comparison: 2 shared versions, 9 Production-only versions, 39 source-only versions.
+- Production and Development project status/migration lists: read-only checks only.
+- Cloudflare four-Worker settings: GET only.
+- No local SQL replay, rollback, application tests, build or lint were run; no complete local checkout/disposable PostgreSQL was available.
+- No database writes/migrations, Worker/DNS changes, secret retrieval, paid resources, Actions reruns, PR merges or branch deletions. Render unchanged.
