@@ -1272,3 +1272,12 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Obtain human review for PR #308; before dispatch, verify the exact workflow and all five read-only postflight SQL files on its head. Dispatch only the manual disposable local Supabase verifier after those checks.
 4. Validate duplicate payment/refund replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only against disposable local PostgreSQL.
 5. Provision a separate Preview Supabase project and prove tenant isolation before enabling any database-writing Preview E2E or AI/Billing/Cashfree route.
+
+
+### Fresh Cloudflare Worker settings verification — 2026-12-07 03:42 IST
+
+- Authenticated Cloudflare identity is the RecruitOS account. Read-only Cloudflare API calls fetched Worker Script Settings and deployment history for `recruitos` and `recruitos-platform-preview`; no secret values were requested or emitted.
+- Production `recruitos`: active deployment `4146ca2d-2405-4c8d-a228-719352364bbf` (2026-11-25). Plain-text bindings show `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, `RECRUITOS_TENANT_ID=9d2aa51c-c29c-4602-8d2c-60a19c482218`, and `SUPABASE_URL=https://smabksaqfsnycavanyyv.supabase.co`. Secret bindings were recorded by name/type only.
+- Stable Preview `recruitos-platform-preview`: active deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (2026-11-30). Its `RECRUITOS_PREVIEW_SUPABASE_URL` is the same project URL as Production; its `RECRUITOS_TENANT_ID` equals Production's legacy tenant ID. A separate `RECRUITOS_PREVIEW_TENANT_ID` is configured, but `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`. This is not independent database isolation.
+- Stable Preview effective route flags: Auth=true, Workspace=true, Health=true; Billing Read=false, Cashfree=false, AI Generation=false, Local AI compatibility=false, Platform Admin=false, Backup Read=false. Legacy fallback disable=true. No settings were changed, no deployment was created, and no request was sent to either Worker.
+- This exact inspection confirms the Stable Preview release blocker. Separate Preview Supabase URL/project and tenant identity enforcement are required before write-capable E2E or DB-writing feature routes.
