@@ -1200,3 +1200,12 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Fix the owner/team/Data Migration/native Worker failures in their owning branches; do not weaken authentication, canonical path or tenant-isolation guards to silence tests.
 4. Validate duplicate payment/refund replay, cross-tenant collision, event chronology and AI credit reserve/settle/refund concurrency in disposable PostgreSQL.
 5. Obtain a genuinely separate Preview Supabase project and tenant identity proof before any write-capable Preview E2E or DB-writing route enablement.
+
+
+### Fresh Cloudflare deployed Worker binding audit — 2026-12-06 18:44 IST
+
+- Read-only Cloudflare API GET inspected deployed settings and recent deployment records for Production Worker `recruitos` and Stable Preview `recruitos-platform-preview`. Production latest deployment remains `4146ca2d-2405-4c8d-a228-719352364bbf` (2026-11-25); Stable Preview latest remains `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (2026-11-30).
+- Plain-text binding comparison again confirms both Workers point to the same Supabase project URL and share the same legacy `RECRUITOS_TENANT_ID`. Stable Preview has a distinct `RECRUITOS_PREVIEW_TENANT_ID`, but `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`; this is not database isolation. No secret values were read. Production legacy fallback remains false for the disable switch (fallback not disabled). Stable Preview legacy fallback disable switch is true.
+- Stable Preview runtime flags: Auth=true, Workspace=true, Health=true; Billing Read=false, Cashfree=false, AI generation=false, Local AI compatibility=false, Platform Admin=false, Backup Read=false. No Worker settings were changed and no requests/smoke tests were sent.
+- The ephemeral PR branch deployment `da9fa670-1042-451b-b424-03bfa4244ec4` for `d848cff2` is separate from Stable Preview. It is Cloudflare CI integration metadata only; its runtime Supabase isolation was not inspected and no request was made.
+- Handoff commit `fa0c8062b0e1df8703f046df0df81a3c19bfe1fc` records the preceding exact-head CI audit. This addendum records deployed Worker binding evidence. DB-writing routes remain disabled until a genuinely separate Preview Supabase project and tenant isolation are proven.
