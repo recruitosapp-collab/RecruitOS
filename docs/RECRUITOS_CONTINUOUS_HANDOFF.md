@@ -1139,3 +1139,11 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. In a complete RecruitOS checkout, run `node --test worker-api/cashfreeRefundWebhook.test.js` plus related Cashfree repository tests; separately record syntax, focused behavior and full-suite evidence.
 4. Use disposable PostgreSQL to validate concurrent duplicate payment/refund webhook replay, cross-tenant collisions, contradictory/out-of-order terminal events, and AI credit reserve/settle/refund concurrency.
 5. Obtain genuinely separate Preview Supabase storage and prove tenant isolation before any write-capable Preview E2E or enabling DB-writing billing/Cashfree/AI routes.
+
+
+### Fresh deployed Worker settings recheck — 2026-12-06 09:40 IST
+
+- Cloudflare identity was confirmed as the RecruitOS account. Read-only GETs were made for Worker script settings and deployment history for `recruitos` and `recruitos-platform-preview`; no writes or secret-value reads.
+- Production `recruitos`: latest deployment remains `4146ca2d-2405-4c8d-a228-719352364bbf` (2026-11-25, 100%). Effective plain-text bindings show legacy fallback disable=false, tenant ID equal to the Preview legacy tenant, and Supabase URL `https://smabksaqfsnycavanyyv.supabase.co`. Billing Read, Cashfree and AI route flags are absent from the settings projection. Secret bindings were recorded by name only.
+- Stable Preview `recruitos-platform-preview`: latest deployment remains `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (2026-11-30, 100%). Auth, Workspace and Health are true; Billing Read, Cashfree, Gemini, AI generation, local AI compatibility, Platform Admin and Backup Read are false. `RECRUITOS_PREVIEW_SUPABASE_URL` is the same project URL as Production `SUPABASE_URL`; legacy `RECRUITOS_TENANT_ID` is also the Production tenant ID; Preview has a distinct `RECRUITOS_PREVIEW_TENANT_ID` but `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`. This freshly confirms that Stable Preview is not an isolated database/tenant environment. Do not run write-capable E2E or enable DB-writing routes.
+- No deployment, Worker setting, route, DB, migration, provider request/payment/refund, secret, DNS or paid resource was changed.
