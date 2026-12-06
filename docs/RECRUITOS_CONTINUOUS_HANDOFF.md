@@ -126,3 +126,48 @@ Open issue #281 concerns CV-assisted candidate creation and CSV/XLSX bulk import
 - No PR merged/closed and no branch deleted.
 - No GitHub Actions rerun triggered.
 - Render remains untouched and available as rollback.
+
+
+## 2026-12-06 — migration source inventory and environment recheck
+
+### GitHub baseline and PR
+
+- Repository access is healthy; repository is private and the connected RecruitOS GitHub account has push/admin permission.
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` was fetched from GitHub. Exact HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- PR #313 remains Open / Draft / mergeable, head branch `codex/recruitos-phase0-baseline-20261205`, base is the canonical branch. Its pre-run head was `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`.
+- PR #313's exact code-bearing head `495e415c7a3eb4f12170aaba825f65dd934ef799` has two successful Actions runs: RecruitOS CI #47518703879 and Quality checks #47518703869. These results predate the new manifest/handoff commits and do not validate those documentation-only commits.
+- PR #313 changed files before this run: handoff, phased plan, one owner-setup migration reconciliation and billing read route tests. No application code was changed in this run.
+- Open issue #281 remains the CV-assisted candidate intake and CSV/XLSX import request. Open PR inventory includes the foundation chain; preserve all existing ancestry and draft states.
+
+### Pinned SQL source inventory
+
+- Enumerated `supabase/migrations/` on the exact Phase 0 branch head using the GitHub Contents API.
+- Exactly 41 SQL files were returned.
+- All 41 filename prefixes are 14 digits, ascending and unique (zero duplicate prefixes).
+- Recorded every filename and its Git blob object ID in `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md`.
+- Manifest source commit: `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; source tree: `336e744dc302f581a7404425795d3c98064cc36a`.
+- Manifest commit: `2a9a4464c2f6ed3d79b5cc453190db33c4595c62`.
+- This establishes a reproducible inventory only. It does not validate SQL syntax, dependency order, replay, rollback, grants, RLS or runtime behavior.
+
+### Supabase live state — rechecked
+
+- Production project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, 11 applied migration versions. The live ledger matches the 11 versions listed above in the earlier baseline section.
+- Development project `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero applied migrations.
+- A read-only query against Development `information_schema.tables` returned zero user tables. Development remains blank.
+- Development extensions were queried read-only; see current tool result for installed extension inventory. No extension or schema was changed.
+- Production Advisor still reports 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings. No grants or policies were modified.
+
+### Work completed
+
+- Added `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md`, containing all 41 ordered migration filenames and their Git blob object IDs, pinned to the exact source commit/tree.
+- Updated this handoff with the exact audit evidence and manifest reference.
+- No SQL was applied to either Supabase project. No Worker, DNS, secret, provider, payment, Preview route, or Render configuration was changed.
+- No Actions rerun was triggered.
+
+### Next safe steps
+
+1. Fetch each of the 41 SQL files at the pinned commit and verify its Git blob ID against the manifest before packaging.
+2. Use a disposable local PostgreSQL environment (not Production and not the blank Development project) for ordered replay, rollback and recovery. This automation runtime did not expose a complete local RecruitOS checkout or disposable PostgreSQL, so no replay was attempted.
+3. After disposable replay succeeds and is reviewed, prepare a separate PR for applying the approved chain to RecruitOS-Development only.
+4. Keep Stable Preview tenant writes disabled until its Supabase URL is demonstrably the isolated Development project and two-tenant authorization is proven.
+5. Do not merge PR #313 or initialize Development based solely on the inventory manifest.
