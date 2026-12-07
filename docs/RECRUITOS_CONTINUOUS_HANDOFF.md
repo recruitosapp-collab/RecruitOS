@@ -564,3 +564,9 @@ RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`. Retrieved Worke
 - No payment/refund/provider requests or paid resources.
 - No PR merge/closure, branch deletion or GitHub Actions rerun.
 - Render remains untouched and available for rollback.
+
+
+### Follow-up historical-source search
+- Searched RecruitOS commit messages for each of the nine Production-only migration version strings: `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`.
+- No matching commit-message results were returned. This is not exhaustive code/tree/tag/backup recovery and does not prove the SQL is absent from repository history.
+- Continue recovery through RecruitOS-owned historical trees/tags and backup artifacts. Do not fabricate or reconstruct missing SQL from migration names.
