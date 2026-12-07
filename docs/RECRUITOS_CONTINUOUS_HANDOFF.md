@@ -1614,3 +1614,23 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 3. For PR #288, run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` locally, then full npm test/build/lint; keep Draft.
 4. Continue focused regression audit of Collections #297, Interview linking #298, Reporting/Dashboard #285, then Vendors badge. Preserve issued-invoice-only collection eligibility.
 5. Reconcile authoritative applied-migration history for the overlapping owner-setup migration in PRs #282/#313 before any database apply or deployment.
+
+
+## Core Modules automation run 11 — current exact-head verification (2026-12-07 21:21 IST)
+
+- Re-fetched open PR metadata for #282: Open, Draft, unmerged, mergeable=true; head branch codex/candidate-intake-cv-bulk-281, exact head 8266f03b5d2043622ef5227b78f95e0519264079; base codex/recruitos-clean-consolidation-20261129 at cd1b014badfa050fdf91e8ed2acec613d41e069b. Keep Draft; mergeability is not release acceptance.
+- Current branch compare: 210 commits ahead, 0 behind, common merge base equals declared base SHA. Compare returned changed-file summary but no conflict detail; no merge/base change attempted.
+- Exact-head PR workflow runs for 8266f03: RecruitOS CI #965 / run 47824436601 and Quality checks #1564 / run 47824436625, both completed successfully. Retrieved job steps confirm CI ran npm ci, npm test, npm run build, npm run lint; Quality checks ran locked dependency install, tests, production asset build and lint. This is exact-head GitHub Actions evidence, not a local execution. No individual TAP counts were exposed.
+- Re-fetched src/candidateBulkImport.js and src/candidateBiff8Preflight.js: CFB-wrapped BIFF8 .xls is wired through the bounded in-repository parser and strict candidate-row adapter into review-only preview. The parser rejects malformed CFB/BIFF structures, cycles/overlaps, invalid bounds, encrypted files and unsupported worksheet/cell records. No third-party parser dependency was introduced. PR body explicitly keeps the format not release-accepted pending independent privacy/tenant and isolated Preview acceptance.
+- Re-fetched server/candidateBiff8Import.test.js: adapter tests cover two-row normalization, original row numbering, multi-sheet rejection, malformed/duplicate headers, bounds and safe value normalization. Full npm test passed at this exact head, but local tests were not run in this connector session and no per-test count is claimed.
+- The durable handoff's prior 18:21 section had stale PR head/CI references. This addendum supersedes those snapshots with the exact 21:21 PR head and workflow evidence. Handoff source blob before this append: 02aba4ed4cdc5721d2cd7e0f3f3bb5fbb3fc1627.
+- PR #288 remains Open/Draft, head f4251d08f052973859932290a54e75359cd9a436; exact-head route-suite evidence is still absent. Do not claim worker-api/documentRoutes.test.js or worker-api/routeConfig.test.js passed in this run.
+- PR #313 still overlaps owner-setup migration work with PR #282's migration rename destination. No authoritative applied-migration ledger was read. Do not apply SQL, merge either migration-bearing PR independently, or deploy.
+- Preview/Production Supabase isolation remains unproven. No tenant-backed Preview E2E, shared Supabase read/write, migration apply, deployment, Production change, secret/resource change, merge or branch deletion was performed. No local checkout/dependency tree was available; no local Node tests/build/lint were run. No Actions run was manually triggered.
+
+### Next actions
+
+1. Preserve PR #282 Draft until isolated Preview database identity, distinct tenant identities, privacy/ownership acceptance and authoritative migration-history reconciliation are independently evidenced.
+2. Obtain a trusted exact checkout to run the five Candidate Intake suites explicitly and npm test, build and lint locally; existing exact-head full CI is green.
+3. Run PR #288 document route tests on its exact head when local checkout is available; then continue #297 Collections, #298 Interviews, #285 Reporting/Dashboard and verify Vendors badge source.
+4. Keep Collections restricted to issued invoices; do not weaken tenant, recruiter/vendor ownership or private-document controls.
