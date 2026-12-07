@@ -1358,3 +1358,9 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Reconcile the billing parent chain and migration/Worker failures in their owning workstreams without weakening tenant, auth or canonical-route guards.
 4. Validate payment/refund duplicate replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only in disposable local PostgreSQL.
 5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before any write-capable Preview E2E or DB-writing Billing/Cashfree/AI route.
+
+
+### Post-commit PR status correction — 2026-12-07 15:42 IST
+
+- After handoff commit `2f9488fd2aa26ee36bc0530e84d7bb1622e38ba3`, a fresh PR #312 fetch reports the new head correctly but GitHub's `mergeable` field is `false` (Open/Draft/not merged). This supersedes the immediately pre-commit `mergeable=true` observation. The exact reason is not exposed by the normalized PR metadata; do not infer a conflict. GitHub compare of base `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` to the new head reports `ahead`, 37 commits ahead, 0 behind, merge base equal to base. Investigate GitHub's mergeability state before attempting any merge/rebase.
+- Exact-head PR workflow lookup for `2f9488fd2aa26ee36bc0530e84d7bb1622e38ba3` returned zero runs. Commit was created with `[skip ci]`; no Actions run was triggered.
