@@ -1540,3 +1540,24 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 3. Run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on exact PR #288 head, then full tests/build/lint.
 4. Continue #297, #298 and #285 focused regressions, then verify Vendors badge count; preserve issued-invoice eligibility and all tenant/ownership controls.
 5. Obtain authoritative read-only applied-migration history before any migration apply or deployment.
+
+
+## Core Modules automation run 11 — exact-head verification (2026-12-07 12:23 IST)
+
+- Re-fetched PR #282 metadata: Open, Draft, unmerged, **mergeable=true**. Head branch `codex/candidate-intake-cv-bulk-281`; exact head `2437860326b7595a059a16b924eb1a6940f55e6a`; base `codex/recruitos-clean-consolidation-20261129`, base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`. This supersedes the prior run's stale mergeable=false and earlier head snapshots.
+- Exact-head RecruitOS CI run [#957 / 47744937137](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/47744937137) completed successfully. Its job steps explicitly show `npm ci`, `npm test`, `npm run build` and `npm run lint` all completed successfully.
+- Exact-head Quality checks run [#1556 / 47744937246](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/47744937246) completed successfully. Its job steps explicitly show locked dependency installation, tests, production asset build and lint all completed successfully.
+- This is GitHub Actions evidence for the exact PR head, not a local test execution. The connector did not expose logs or individual test counts, so no per-suite test count is asserted. No local checkout/dependency tree was available in this execution; no local Node test, full npm test, Vite build or oxlint was run.
+- Current PR file list confirms four Candidate Intake suites: `server/candidateBiff8Fixtures.test.js`, `server/candidateBiff8Import.test.js`, `server/candidateBiff8Preflight.test.js`, `server/candidateBiff8Unsupported.test.js`, plus `server/candidateIntake.test.js`. Full `npm test` passed in both workflows, but test-level names/results were not exposed. The PR description still says current-head allocation-overlap and early multi-sheet regression cases had not been executed in the earlier recorded environment; the new exact-head green full-suite runs supersede that historical uncertainty at the aggregate level, but do not identify individual test output.
+- Source review confirms guarded CFB/BIFF8 parsing and the PR explicitly withholds release acceptance until privacy/tenant and isolated Preview gates pass. The separate Preview isolation PR #309 remains Draft; no proof of a separate Supabase project/tenant was obtained. No write-capable E2E, shared Supabase write, migration apply, deployment or Production change was performed.
+- PR #288 remains Open/Draft. Its description still requires exact-head `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js`; no current route-suite execution evidence was retrieved in this run. Collections PR #297 and interview selector PR #298 remain Open/Draft with their documented focused helper results; they were not re-executed here.
+- Work performed: read-only PR metadata, PR changed-file list, exact branch handoff and parser source inspection; exact-head workflow/job verification; durable handoff addendum and PR #282 reconciliation comment. No application code or test files changed. No new Actions run was triggered.
+
+### Next actions
+
+1. Keep PR #282 Draft. Obtain independent proof of Preview's separate Supabase project and tenant identities plus the attestation/identity manifest required by PR #309; until then, do not run tenant-backed Preview E2E.
+2. On a trusted exact checkout, capture named results for the four BIFF8/fixture suites and `server/candidateIntake.test.js`, even though the aggregate exact-head full test workflow is green.
+3. Run the exact PR #288 document route suites locally when the checkout is available; then record full test/build/lint evidence for that head.
+4. Continue with #297 Collections, #298 Interviews and #285 Reporting/Dashboard, preserving issued-invoice eligibility and tenant/ownership controls; verify Vendors badge separately.
+5. Obtain authoritative read-only applied-migration history before any migration apply or deployment.
+
