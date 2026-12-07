@@ -1561,3 +1561,23 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 4. Continue with #297 Collections, #298 Interviews and #285 Reporting/Dashboard, preserving issued-invoice eligibility and tenant/ownership controls; verify Vendors badge separately.
 5. Obtain authoritative read-only applied-migration history before any migration apply or deployment.
 
+
+
+## Core Modules automation run 11 follow-up — exact current-head CI (2026-12-07 15:23 IST)
+
+- Re-fetched PR #282 metadata: Open, Draft, unmerged, mergeable=true. Head branch codex/candidate-intake-cv-bulk-281; exact head 99050c57509e8b67d3dce8e68f702b8f7ba97a15; base codex/recruitos-clean-consolidation-20261129 at cd1b014badfa050fdf91e8ed2acec613d41e069b.
+- Exact-head RecruitOS CI run #959 / 47767567248 and Quality checks #1558 / 47767567215 both completed successfully.
+- Retrieved job steps confirm RecruitOS CI ran npm ci, npm test, npm run build and npm run lint successfully. Quality checks confirms locked dependency installation, tests, production asset build and lint all succeeded.
+- Re-fetched package.json: test script is node --test server/*.test.js worker.test.js worker-api/*.test.js. All five Candidate Intake test files are under server/ and are included in the successful full npm test workflow. GitHub job metadata does not expose individual TAP test names/counts; no per-suite count is asserted. This supersedes earlier handoff uncertainty about execution of the authored Candidate Intake server regression files at aggregate full-suite level.
+- This is exact-head GitHub Actions evidence, not local execution. No local checkout or Node test command was run in this connector session. No new Actions run was triggered.
+- The guarded BIFF8 .xls review-preview implementation remains not release-accepted. PR #309 remains Draft; independent evidence of a separate Preview Supabase project, distinct tenant identity and required attestations/manifest is absent. No tenant-backed Preview E2E, shared Supabase write, migration apply, deployment or Production change was performed.
+- PR #288 remains Open/Draft; its exact-head document route suites were not verified in this execution. Collections #297, Interview linking #298 and Reporting/Dashboard #285 remain separate Draft workstreams; historical focused results are not presented as new runs here.
+- Handoff source snapshot: 99050c57509e8b67d3dce8e68f702b8f7ba97a15; blob SHA before append: f82b4e3a9d4d8739ff272cec30fa70746c435973.
+
+### Next actions
+
+1. Keep PR #282 Draft until Preview isolation and privacy/ownership acceptance are independently evidenced; do not run write-capable Preview tests against the shared database.
+2. Continue PR #288: inspect exact head and attempt the two mocked route suites in a trusted local checkout if available; otherwise record the environment blocker rather than claiming a test pass.
+3. Reconcile #297 Collections and #298 Interview selector focused tests, then #285 reporting/dashboard; preserve the issued-invoice-only collection rule.
+4. Verify Vendors badge count against current UI source; do not alter it if it already derives from the workspace Vendors collection.
+5. Obtain authoritative read-only applied-migration history before any migration apply or deployment.
