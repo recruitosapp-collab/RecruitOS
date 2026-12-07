@@ -1581,3 +1581,11 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 3. Reconcile #297 Collections and #298 Interview selector focused tests, then #285 reporting/dashboard; preserve the issued-invoice-only collection rule.
 4. Verify Vendors badge count against current UI source; do not alter it if it already derives from the workspace Vendors collection.
 5. Obtain authoritative read-only applied-migration history before any migration apply or deployment.
+
+
+## Core Modules automation run 11 — follow-on PR and mergeability recheck (2026-12-07 15:24 IST)
+
+- After the handoff-only commit, PR #282 metadata reports Open/Draft/unmerged and mergeable=false. A fresh compare of base branch codex/recruitos-clean-consolidation-20261129 against head branch codex/candidate-intake-cv-bulk-281 reports 206 commits ahead, 0 behind, with the declared base as merge base. No specific conflicting path was returned. Treat mergeability as unresolved; do not infer a confirmed conflict or attempt a merge. The exact-head green CI evidence applies to the immediately preceding code commit 99050c57509e8b67d3dce8e68f702b8f7ba97a15; the later handoff-only commit is 1e876be5eb8286a12d15a7105b438a06d8b349b8 and has no new workflow run.
+- PR #288 is Open/Draft/mergeable at head f4251d08f052973859932290a54e75359cd9a436. Queried exact-head PR workflow runs; none were returned. Fetched the current document route and route-config tests, confirming regression cases are present for partial metadata commit, lost response, private CV retention, permission-boundary changes, duplicate IDs, malformed full-list PUT and environment-specific encryption keys. No local test runner/checkout was available in this connector execution; these tests remain unexecuted here.
+- Exact-head PR #282 workflows remain RecruitOS CI #959 (47767567248) and Quality checks #1558 (47767567215), both successful with npm ci/test/build/lint steps. No new workflow was triggered.
+- Next: investigate PR #282 mergeability through GitHub's conflict/status details without changing base or merging; keep Draft. Continue #288 route tests only when a trusted local checkout is available. Preserve no-write Preview isolation gate.
