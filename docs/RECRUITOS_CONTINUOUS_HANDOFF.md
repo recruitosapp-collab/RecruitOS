@@ -1595,3 +1595,22 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 
 - Fresh open-PR search surfaced PR #313 (Phase 0 baseline), Open/Draft/Mergeable, head 3bd965794f6dec7eb5fd33b1a6e7d9209bb4190e. Its changed-file list includes the owner-setup migration path `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, also present in PR #282 as the rename destination for the duplicate-prefix correction. Treat these as overlapping migration-history work; do not merge either independently or apply SQL until the canonical source chain and applied-migration ledger are reconciled. PR #313 reports Development Supabase blank and no SQL applied; that is PR-described evidence, not independently verified in this run.
 - PR #282 remains Open/Draft/unmerged. Latest PR metadata still reports mergeable=false; base/head compare is 206 ahead / 0 behind and returned no conflicting path detail. Preserve this as an unresolved GitHub mergeability status.
+
+
+## Core Modules automation run 11 — fresh repository reconciliation (2026-12-07 18:21 IST)
+
+- Re-fetched PR #282: Open, Draft, unmerged, and now `mergeable=true` (previous 15:25 audit had `mergeable=false`). Current head branch `codex/candidate-intake-cv-bulk-281`, exact head `b1a302d8c34c7c3cc4c04bb30a084951105a926a`; base `codex/recruitos-clean-consolidation-20261129`, base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Do not infer mergeability alone is release acceptance.
+- Queried workflow runs for exact current PR head `b1a302d8c34c7c3cc4c04bb30a084951105a926a` with pull_request event: no runs returned. The previous green runs recorded above apply to code head `99050c57509e8b67d3dce8e68f702b8f7ba97a15`, not automatically to this later head. No new Actions run was triggered.
+- Re-fetched `package.json`: `npm test` is `node --test server/*.test.js worker.test.js worker-api/*.test.js`; the five Candidate Intake suites reside under `server/` and are included in that aggregate command. No local checkout/runner is available through this connector execution, so no local test/build/lint result is claimed.
+- Re-inspected `src/candidateBiff8Preflight.js`: current source includes explicit physical-sector bounds, cycle detection, chain-length equality, and overlap rejection in CFB chain traversal. PR body continues to mark BIFF8 `.xls` review-preview as not release-accepted pending full parser/integration/security and isolated Preview tenant/privacy acceptance. No third-party parser dependency was added.
+- Re-fetched PR #288: Open/Draft/unmerged/mergeable, head `f4251d08f052973859932290a54e75359cd9a436`. No exact-head PR workflow result is recorded. Its document route regression suite is present; source inspection confirms mocked storage/file/session harness and tests for private document behavior, but `worker-api/documentRoutes.test.js` and `worker-api/routeConfig.test.js` were not executed in this connector session.
+- Re-fetched PR #313: Open/Draft/unmerged/mergeable, head `f6ec78fbc62a6b95f88e9e6178cab9a32f96162a`. Its stated zero-migration Development status remains PR-described and is not independent proof of the Preview/Production migration ledger. Keep migration overlap unresolved; do not apply SQL or merge either migration-bearing PR independently.
+- Safety: no Supabase write/read against tenant data, migration apply, write-capable E2E, deployment, Production change, secret/resource change, merge, or branch deletion. No tests were executed locally and no Actions runs were triggered.
+
+### Next actions
+
+1. Obtain exact current-head PR checks (including push-event runs if applicable) and execute the Candidate Intake five-suite + full npm test/build/lint on a trusted local checkout when available.
+2. Preserve PR #282 Draft until parser/security, confirmation, private CV, duplicate, recruiter/vendor ownership, tenant boundary, partial-failure, and isolated Preview database gates are independently evidenced.
+3. For PR #288, run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` locally, then full npm test/build/lint; keep Draft.
+4. Continue focused regression audit of Collections #297, Interview linking #298, Reporting/Dashboard #285, then Vendors badge. Preserve issued-invoice-only collection eligibility.
+5. Reconcile authoritative applied-migration history for the overlapping owner-setup migration in PRs #282/#313 before any database apply or deployment.
