@@ -1340,3 +1340,21 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Reconcile PR #312's parent billing chain and migration/Worker failures in their owning workstreams; do not weaken tenant, authentication or canonical-route guards.
 4. Validate duplicate payment/refund replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only against disposable local PostgreSQL.
 5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before any write-capable Preview E2E or DB-writing Billing/Cashfree/AI route is enabled.
+
+
+### Scheduled AI Billing & Release audit — 2026-12-07 15:38 IST
+
+- Fresh GitHub PR fetch: #312 is Open, Draft, not merged, mergeable=true; current head is `fb12ab8cdb9abcc081f5313b61bfc210bd69a052` (36 commits, 4 changed files), base `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. This supersedes stale head references in earlier handoff entries. PR #308 is Open, Draft, not merged, mergeable=true; head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`, base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- GitHub review submissions fetched for #312 and #308 are both empty. Exact-head workflow lookups for PR #312 head `fb12ab8c...` returned zero pull_request runs and zero push runs. No Actions workflow was triggered. The 967/999 result is historical for earlier tested commits and is not attributed to this head.
+- Read-only Cloudflare API inspection for the RecruitOS account confirms Production Worker `recruitos` latest deployment `4146ca2d-2405-4c8d-a228-719352364bbf` (2026-11-25) and Stable Preview `recruitos-platform-preview` latest deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (2026-11-30). Production has `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`, tenant binding `9d2aa51c-c29c-4602-8d2c-60a19c482218`, and its Supabase project URL. Stable Preview has fallback disable `true`, the same Supabase project URL and legacy tenant binding, a distinct Preview tenant UUID, and `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`. This directly confirms the two environments share the same Supabase project; the distinct tenant UUID does not establish database isolation. Preview Billing, Cashfree, Gemini, AI generation, local AI compatibility, backup-read and Platform Admin flags are false; Auth, Workspace and Health flags are true. Only non-secret plain-text bindings were inspected; secret values were not retrieved.
+- Cloudflare script-settings endpoint returned observability/tags metadata only; deployed environment bindings were read separately from the Worker settings endpoint. No route request or smoke test was made. No Worker setting/deployment was changed.
+- PR #308 remains a manual-only disposable local Supabase workflow bootstrap. No review exists and it was not dispatched. Exact workflow and all five read-only postflight SQL files still need verification at the selected billing branch head before a human-approved dispatch.
+- No complete local checkout is available in this execution. No Node tests, build, lint, PostgreSQL replay, rollback or provider integration test was executed. Cashfree tests remain authored but not independently executed. No database write/migration, provider request, payment/refund, DNS, secret or paid-resource change occurred.
+
+### Next actions
+
+1. Obtain a complete repository checkout and run `node --test worker-api/cashfreeRefundWebhook.test.js` plus related billing route/repository tests; only then proceed to full Node suite, build and lint.
+2. Obtain human review for PR #308; verify its workflow and all five postflight SQL files at the selected head before dispatching only the disposable local verifier.
+3. Reconcile the billing parent chain and migration/Worker failures in their owning workstreams without weakening tenant, auth or canonical-route guards.
+4. Validate payment/refund duplicate replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only in disposable local PostgreSQL.
+5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before any write-capable Preview E2E or DB-writing Billing/Cashfree/AI route.
