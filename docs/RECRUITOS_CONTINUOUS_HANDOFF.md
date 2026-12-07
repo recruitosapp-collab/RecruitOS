@@ -1364,3 +1364,24 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 
 - After handoff commit `2f9488fd2aa26ee36bc0530e84d7bb1622e38ba3`, a fresh PR #312 fetch reports the new head correctly but GitHub's `mergeable` field is `false` (Open/Draft/not merged). This supersedes the immediately pre-commit `mergeable=true` observation. The exact reason is not exposed by the normalized PR metadata; do not infer a conflict. GitHub compare of base `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` to the new head reports `ahead`, 37 commits ahead, 0 behind, merge base equal to base. Investigate GitHub's mergeability state before attempting any merge/rebase.
 - Exact-head PR workflow lookup for `2f9488fd2aa26ee36bc0530e84d7bb1622e38ba3` returned zero runs. Commit was created with `[skip ci]`; no Actions run was triggered.
+
+
+### Scheduled AI Billing & Release reconciliation — 2026-12-07 18:44 IST
+
+- Fresh GitHub PR fetch: #312 is Open, Draft, not merged, and currently reports mergeable=true. Head is `a2f628386d57a088cc70a5d92e6c7058a030a1b5` on `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`; base is PR #306 at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. PR reports 38 commits and 4 changed files. This corrects the preceding handoff entry that referred to an earlier head and an unresolved mergeability=false snapshot.
+- PR #306 is Open/Draft/mergeable=true, head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`; PR #308 is Open/Draft/mergeable=true, head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`, based on main at `b714c7a6840ca05a1760b106e3437d2c2667beba`. GitHub review submissions for #312 and #308 are empty. No human approval was observed.
+- Exact-head GitHub Actions lookup for #312 head `a2f628386d57a088cc70a5d92e6c7058a030a1b5` returned zero pull_request runs. The base SHA lookup also returned zero pull_request runs. No Actions run was triggered. Earlier 967/999 results are historical for earlier tested heads and are not attributed to this exact head.
+- The latest PR description states five Cashfree regression tests are authored and records six exact-source contract assertions plus isolated V8 syntax checks, but explicitly says Node test runner, Vite build, oxlint, GitHub Actions and PostgreSQL replay were not executed. The current connector execution has no complete checkout; no focused test, full suite, build, lint or PostgreSQL pass is claimed.
+- PR #312 is a child of #306, not a standalone billing integration. PR #306 itself documents the canonical P0 chain and notes that its disposable PostgreSQL workflow has not been dispatched. PR #308 is the manual-only default-branch workflow bootstrap; its exact workflow and five read-only SQL postflight files must be checked on the selected branch before any human-approved dispatch. No dispatch or database operation occurred.
+- The handoff file is present on the existing PR #312 branch but absent at the default-branch path (the default-branch fetch returned 404). This update is committed only to the existing PR #312 branch; no new branch or default-branch write is made.
+- A new Cloudflare live inspection could not be completed in this run because the Cloudflare RecruitOS connector rejected the available account selection. Therefore the most recent value-level Worker evidence remains the previous handoff entry at 15:38 IST: Production and Stable Preview share the same Supabase project URL and legacy tenant ID; Preview Billing/Cashfree/AI generation/Platform Admin are off. Treat that as last verified evidence, not a new inspection. No Worker setting/deployment or request was made.
+- No source-code change, database write/migration, provider request, payment/refund, DNS, secret or paid-resource change occurred.
+
+### Next actions
+
+1. Obtain a complete RecruitOS checkout and execute `node --test worker-api/cashfreeRefundWebhook.test.js` plus related billing route/repository tests; then run full Node suite, build and lint only after focused tests pass.
+2. Obtain human review for PR #308. Before dispatch, verify its exact workflow and all five read-only SQL postflight files on the selected billing branch; dispatch only the disposable local verifier after review.
+3. Reconcile PR #312 with its parent PR #306 and canonical billing chain; do not merge the child independently or duplicate parent migrations.
+4. Validate duplicate payment/refund replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only in disposable local PostgreSQL.
+5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before any write-capable Preview E2E or DB-writing Billing/Cashfree/AI route.
+
