@@ -614,3 +614,56 @@ RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`.
 - The handoff refresh commit is `b2edaa372dced0882fd4d813decf1cd5db7efe19`; the file was fetched again and the new audit section is present (blob `25dbe54025c5b5713d1692b022a224787e03f910`).
 - After that commit, PR #313 fetch reports exact head `b2edaa372dced0882fd4d813decf1cd5db7efe19`, 23 commits ahead of canonical, 0 behind, Draft/Open/unmerged, and `mergeable=false`. Do not merge or infer a clean merge state; inspect GitHub's mergeability again after any independent review/conflict work.
 - The branch-preview bot record is for the preceding code-bearing head `3bd965794f6dec7eb5fd33b1a6e7d9209bb4190e`, not the new documentation-only handoff commit. Bot metadata reports deployment `32c73244-1730-461e-8a9a-6f5c2602cc2c` as deployed while Preview URL state is unavailable. No smoke test was sent.
+
+
+## 2026-12-07 — scheduled run 11: exact-head CI and Production privilege audit
+
+### GitHub state refreshed
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`; repository default branch remains `main`, not the clean integration baseline.
+- PR #313 is Open, Draft, unmerged and GitHub currently reports `mergeable=true`. Exact head: `f6ec78fbc62a6b95f88e9e6178cab9a32f96162a`; base SHA: `cd1b014badfa050fdf91e8ed2acec613d41e069b`. It is 24 commits ahead and 0 behind at this inspection. The prior handoff's `mergeable=false` report was stale; current GitHub metadata supersedes it.
+- Exact-head workflow lookup for `f6ec78f...` returned RecruitOS CI run `47821866617` and Quality checks run `47821866770`; both completed with conclusion `success`. This is fresh exact-head evidence. No workflow rerun was triggered.
+- Bounded open PR search returned #313, #282, #312, #309, #288, #306, #311, #310, #308, #297, #285, #307, #304, #305, #303, #302, #299, #300, #301, #296, #298, #295, #292, #294, #293, #289, #290, #291, #287, #286, #188, #284, #278, #276, #280, #277, #279, #270, #269, #274, #273, #272, #271, #268, #187, #267, #266, and other results up to the 50-result bound. Preserve all existing stacked PR ancestry and Draft states.
+- Open issue #281 remains CV-assisted candidate profile creation and CSV/XLSX import. Its acceptance requires isolated tenant Preview, private CV storage and explicit confirmation before persistence.
+- Canonical handoff path `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` is absent on the canonical branch (404). Continue durable handoff on the existing Phase 0 review branch; do not add it to canonical as a side effect.
+
+### Fresh Cloudflare GET-only state
+RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`. Current settings and deployment history were fetched for all four Workers. No secret values were requested.
+- Production `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-b423-0546b0b0b0b8`; legacy fallback disable flag is `false`; Supabase URL targets Production. Encryption key, setup token and Supabase credential are `secret_text` bindings.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`; fallback disabled; Auth/Workspace/Health flags are present; Preview tenant UUID differs from Production but Preview Supabase URL still targets Production `smabksaqfsnycavanyyv`. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`. Tenant-backed Preview writes/E2E remain prohibited.
+- Cutover PR188 Worker `recruitos-cutover-pr188-20261128-run11`: deployment `f62733b3-cf88-4ed1-8564-28141b098da7`; synthetic invalid Supabase URL and secret-named plain-text placeholders.
+- Cutover staging Worker `recruitos-cutover-staging-20261128-r11`: deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`; invalid synthetic Supabase URL, plain-text placeholder credential/encryption/setup bindings, and Auth/Document/Settings/Team/Workspace flags present. Do not use with customer data or promote.
+- PR #313 Cloudflare bot now reports exact-head preview for `f6ec78f`: deployment `0d1a59ac-ded7-4128-bc41-7b44c4d6a5d0`, URL `https://0d1a59ac-recruitos.recruitos-app.workers.dev`, status Deployed. This is deployment metadata only; no HTTP smoke test or tenant-isolation test was sent.
+- No Worker settings, scripts, routes, deployments, DNS, traffic or secrets were changed.
+
+### Supabase — fresh read-only state
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.000; exact 11 migration versions remain `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002, zero migrations. Keep blank.
+- Production Security Advisor still reports eight INFO RLS-enabled-without-policy tables. A read-only catalog audit was added in `docs/RECRUITOS_PRODUCTION_RLS_GRANTS_AUDIT.md`.
+- The same catalog audit found for all eight flagged tables: RLS enabled, not forced, zero policies; direct SELECT/INSERT/UPDATE/DELETE privileges are false for both `anon` and `authenticated`. The `service_role` has table privileges with narrower exceptions: `ai_credit_ledger` and `platform_admin_audit_events` are SELECT/INSERT; `platform_workspace_controls` is SELECT/INSERT/UPDATE; the remaining five tables are SELECT/INSERT/UPDATE/DELETE.
+- Six public SECURITY DEFINER functions were inventoried. Five have EXECUTE only for `service_role`; `rls_auto_enable` has no EXECUTE for anon/authenticated/service_role. Fixed search_path values were recorded in the audit document. The three inspected API roles have USAGE but no CREATE on schema public.
+- These are bounded direct privilege/catalog results, not proof that all application paths are safe. Review inherited role memberships, views, triggers, non-public schemas, function bodies and Worker authorization before any policy/grant change. No policy or grant change was made.
+- No Production/Development SQL, schema, data, grants or RLS policies were changed.
+
+### Work completed and validation
+- Added `docs/RECRUITOS_PRODUCTION_RLS_GRANTS_AUDIT.md` with read-only catalog evidence and explicit follow-up gates.
+- Updated this continuous handoff after the audit document commit.
+- Exact-head GitHub CI: RecruitOS CI `47821866617` and Quality checks `47821866770`, both completed successfully for `f6ec78f...`. These are the current code-bearing PR head, not a claim of disposable PostgreSQL replay or tenant E2E.
+- Read-only SQL catalog checks completed for table privileges/RLS/policy counts, SECURITY DEFINER function execute grants/search_path, and public schema USAGE/CREATE.
+- No full local checkout or disposable PostgreSQL runtime was available; no local Node tests/build/lint, replay/rollback or tenant E2E was run. No Actions reruns were requested.
+- No Production/Development/shared-Preview writes or migrations; no Worker/DNS changes; no secret values retrieved; no payment/provider calls; no paid resources; no PR merge/closure or branch deletion. Render remains preserved.
+
+### Immediate next actions
+1. Recover the nine Production-only migration SQL sources from RecruitOS-owned historical trees/tags/backups and pin exact blob IDs; explain the 39 source-only versions.
+2. Review function bodies and all Worker callers for the six SECURITY DEFINER functions, especially tenant binding and service-role invocation.
+3. Complete inherited-role, view, trigger and non-public-schema privilege review before any RLS/grant remediation.
+4. Validate the full migration chain with replay, rollback and recovery in disposable PostgreSQL only; keep Development blank until approved.
+5. Keep Stable Preview tenant-backed operations blocked until it uses the isolated Development database and two-tenant tests pass.
+6. Preserve Render until all production cutover and rollback gates pass.
+
+### Safety record
+- No Production, Development or shared-Preview DB writes/migrations.
+- No Worker setting/script/route/deployment, DNS or traffic changes.
+- No secret values retrieved, logged or committed.
+- No payment/refund/provider requests or paid resources.
+- No GitHub Actions reruns, PR merges/closures or branch deletions.
+- Render remains untouched and available for rollback.
