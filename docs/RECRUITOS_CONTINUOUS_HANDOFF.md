@@ -608,3 +608,9 @@ RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`.
 3. Keep Development blank until the disposable replay/rollback evidence is reviewed.
 4. Keep Stable Preview tenant-backed operations blocked while its Supabase URL targets Production; do not use the PR branch preview for write-capable tests.
 5. Resolve Production legacy fallback and synthetic cutover binding defects only through separate reviewed operational changes. Preserve Render until all cutover gates pass.
+
+
+### Post-commit GitHub state correction — 2026-12-07
+- The handoff refresh commit is `b2edaa372dced0882fd4d813decf1cd5db7efe19`; the file was fetched again and the new audit section is present (blob `25dbe54025c5b5713d1692b022a224787e03f910`).
+- After that commit, PR #313 fetch reports exact head `b2edaa372dced0882fd4d813decf1cd5db7efe19`, 23 commits ahead of canonical, 0 behind, Draft/Open/unmerged, and `mergeable=false`. Do not merge or infer a clean merge state; inspect GitHub's mergeability again after any independent review/conflict work.
+- The branch-preview bot record is for the preceding code-bearing head `3bd965794f6dec7eb5fd33b1a6e7d9209bb4190e`, not the new documentation-only handoff commit. Bot metadata reports deployment `32c73244-1730-461e-8a9a-6f5c2602cc2c` as deployed while Preview URL state is unavailable. No smoke test was sent.
