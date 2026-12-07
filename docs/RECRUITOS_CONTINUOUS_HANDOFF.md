@@ -1301,3 +1301,23 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Resolve the 32 failing tests in their owning migration/Worker workstreams; do not mix unrelated fixes into the Cashfree PR or weaken tenant/auth/canonical-path guards.
 4. Validate payment/refund duplicate replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only against disposable local PostgreSQL.
 5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before enabling DB-writing Preview E2E or Billing/Cashfree/AI routes.
+
+
+### Scheduled AI Billing & Release reconciliation — 2026-12-07 09:37 IST
+
+- Fresh PR #312 fetch: Open, Draft, not merged, mergeable=true; head `65367fc1162b131c89b73006ba1e977eb7ecdbcf` on `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`; base PR #306 at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. PR reports 34 commits and 4 changed files. PR #308 remains Open/Draft/mergeable; its only observed comment is the Cloudflare bot deployment record. No human review submissions or approval were observed in the fetched timelines for either PR.
+- Exact-head GitHub Actions lookup for `65367fc1162b131c89b73006ba1e977eb7ecdbcf` returned zero pull_request workflow runs. Therefore the previous 999-test/32-failure result is historical for its own earlier head and must not be attributed to this exact head. No rerun was triggered.
+- Latest Cloudflare bot comment on PR #312 (2026-12-07 01:07:38 UTC) reports the branch build as Skipped / Not deployed for this head; no deployment URL is supplied. This is bot metadata only, not a live Worker inspection or smoke test. The only Cloudflare connector exposed in this execution is explicitly named for Recruzant Preview, so it was not used to inspect or mutate RecruitOS infrastructure. No fresh RecruitOS Worker runtime settings are claimed in this run.
+- Exact branch source fetch confirms `worker-api/cashfreeRefundWebhook.test.js` contains the raw-body ordering, signature-verifier exception, malformed/throwing digest, duplicate refund replay and payment/AI-top-up digest fail-closed regression cases. They are authored. The exact-head workflow lookup is empty and this connector execution has no complete checkout, so none of these tests was executed here. No focused test, full suite, build, lint or PostgreSQL replay pass is claimed.
+- The durable handoff file is not present at the default-branch path (GitHub contents API returned 404), but is present on the existing PR #312 head branch. This update is committed only to that existing branch. No attempt was made to create a new branch or write to `main`.
+- PR #308 source diff was inspected: it is a manual-only disposable local Supabase workflow, clears hosted Supabase credentials, refuses a linked project, disables local seed, runs local migrations and five read-only SQL postflights, and stops the local stack. It has not been dispatched. Before dispatch, all five SQL files and the workflow must be verified on the selected PR head; no dispatch was made in this run.
+- Stable Preview isolation remains unproven by the latest available exact value-level inspection in the preceding 06:36 IST handoff: Preview and Production share the Supabase project URL and legacy tenant ID; a separate Preview UUID does not establish database isolation. No write-capable E2E or route enablement is permitted.
+- No source-code change, Worker settings/deployment, database write/migration, provider request, payment/refund, DNS, secret or paid-resource change occurred. No Actions workflow was triggered.
+
+### Next actions
+
+1. Obtain a complete RecruitOS checkout and run `node --test worker-api/cashfreeRefundWebhook.test.js` plus the related billing route/provider tests; then run the full Node suite, build and lint if focused tests pass.
+2. Obtain human review for PR #308 and verify its workflow plus all five postflight SQL files at the exact selected head before dispatching only its disposable local verifier.
+3. Reconcile the current billing parent chain and owning migration/Worker failures without weakening tenant, auth or canonical-route guards.
+4. Validate payment/refund duplicate replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only in disposable local PostgreSQL.
+5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before any write-capable Preview E2E or DB-writing Billing/Cashfree/AI route.
