@@ -8,7 +8,7 @@ PR: [#282](https://github.com/recruitosapp-collab/RecruitOS/pull/282)
 PR base: `codex/recruitos-clean-consolidation-20261129` (`cd1b014badfa050fdf91e8ed2acec613d41e069b`)
 PR head before this execution's Candidate Intake commits: `fb134d0f816af007a3ff25d7166e0d29e95f21b0`
 Latest Candidate Intake parser commit in this execution: `13bd55efcc36737199fe568e5ff31cca8d4cfe20`; latest Candidate Intake regression commit: `83f3453c6a9981b49297e100bc985120984db7ef`
-Current Candidate Intake PR head at 2026-12-07 audit: `8c00c6cd27bf349eb6bf85999d50669aab810663`; latest handoff-only commit: `7d46a041b75305780fda142e897662ebdb12b55c`
+Current Candidate Intake PR head after 2026-12-07 handoff refresh: `0a8c054e43e29a75f79dbbcf77210c966ea29a7e`; preceding handoff commit: `7d46a041b75305780fda142e897662ebdb12b55c`
 
 ## Verified state
 
