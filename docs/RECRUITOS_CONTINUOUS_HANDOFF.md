@@ -1440,3 +1440,13 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Keep PR #312 Draft and reconcile its parent chain; do not merge the child independently.
 4. Validate refund/payment replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only in disposable local PostgreSQL.
 5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before write-capable Preview E2E or DB-writing Billing/Cashfree/AI routes.
+
+
+### Scheduled AI Billing & Release reconciliation — 2026-12-08 09:44 IST
+
+- Fresh GitHub fetch for PR #312 reports Open, Draft, not merged, mergeable=true. Current head is `ebc50f933fb4106cfcc68bf3ac21b792aed09172`; base is PR #306 at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. PR #306 remains Open/Draft/mergeable (52 commits, 12 files); PR #308 remains Open/Draft/mergeable (1 workflow file). No merge or rebase performed.
+- Exact-head GitHub Actions lookup for PR #312 head `ebc50f933fb4106cfcc68bf3ac21b792aed09172` returned zero pull_request workflow runs. No workflow was triggered.
+- PR #312 source diff continues to show fail-closed Cashfree webhook hardening: exact raw body is verified before parsing/reconciliation, verifier exceptions return unavailable, and digest output is constrained to 64 lowercase hex characters with failures stopping reconciliation. Five webhook regression tests are authored. This is source review only; no complete local checkout was available and no Node test, full suite, build, lint or PostgreSQL replay was executed in this run.
+- The fetched branch handoff file contains prior checkpoints through 2026-12-08 06:38 IST, including the last Cloudflare evidence: Production and Stable Preview share the same Supabase project URL; Preview has a different tenant UUID but still references the Production tenant binding. That is not database isolation. No new Cloudflare API read was completed in this run, so these remain last-verified values, not a fresh 09:44 infrastructure observation.
+- PR #312's branch handoff file is available and was fetched successfully. No default-branch handoff write was attempted. No Worker setting/deployment, database write/migration, provider request, payment/refund, DNS, secret or paid resource was changed. No write-capable E2E was run.
+- Release gates remain: complete checkout and focused Cashfree tests; green full suite/build/lint; reviewed disposable PostgreSQL verifier with replay/cross-tenant/chronology/concurrency cases; and genuine separate Preview Supabase with tenant-isolation evidence. Keep PR #312 Draft and do not merge the child independently of #306.
