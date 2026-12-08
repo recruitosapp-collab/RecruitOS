@@ -247,8 +247,7 @@ Current Candidate Intake PR head after 2026-12-07 handoff refresh: `0a8c054e43e2
 ## Next execution order
 
 1. Candidate Intake P0: secure local checkout/test runtime, execute the 20-case CFB/BIFF/SST suite, then add worksheet DIMENSION/ROW/cell-coordinate and aggregate-cell bounds. Keep .xls unsupported until value decoding and exactly two preview rows pass.
-2. Execute the new Collections and Interview regression tests on their exact PR heads, then full npm test/build/oxlint if local dependencies are available.
-3. Continue document-save mocked route tests, then re-audit Clients/CRM, Requirements/Jobs, Candidates/Pipeline, Placements, Recruiter/Vendor operations, Agreements and Reports without shared Supabase writes.
+2. Execute the new Collections and Interview regression tests on their exact PR heads, then full npm test/build/oxlint if local dependencies are available.3. Continue document-save mocked route tests, then re-audit Clients/CRM, Requirements/Jobs, Candidates/Pipeline, Placements, Recruiter/Vendor operations, Agreements and Reports without shared Supabase writes.
 
 
 ## Focused local Node verification follow-up — 2026-12-01 06:23 IST
@@ -497,8 +496,7 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 
 ## Next task
 
-1. Run the current PR #297 finance/selector tests in a local full checkout when available, then run its focused and full repository suites; keep Draft invoices excluded for new receipts.
-2. Verify PR #298 interview requirement form and history behavior with its focused tests.
+1. Run the current PR #297 finance/selector tests in a local full checkout when available, then run its focused and full repository suites; keep Draft invoices excluded for new receipts.2. Verify PR #298 interview requirement form and history behavior with its focused tests.
 3. Return to P0 PR #282 and execute the current-head BIFF8 parser/import tests, including the newly added ownership, duplicate and partial-failure cases. Keep PR #282 Draft until all test/build/lint/privacy/ownership/tenant and isolated Preview gates pass.
 
 ## Automation run 11 — Candidate BIFF8 decoder allocation hardening (2026-12-01 15:22 IST)
@@ -747,8 +745,7 @@ Resume Candidate Intake P0. The 20-case CFB/BIFF/SST preflight suite remains aut
 
 1. Obtain a local checkout of the exact PR #282 hidden head and execute the four Candidate Intake Node suites, including the positive LibreOffice fixture, malformed CFB/BIFF, allocation overlap, early multi-sheet rejection, metadata and FILEPASS rejection.
 2. Run full `npm test`; then Vite build and oxlint if green. Resolve failures only with verified schema/contract evidence.
-3. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on PR #288, including both new cross-module permission-boundary regressions.
-4. Keep PR #282 and PR #288 Draft until all current-head tests, build/lint, privacy, ownership and isolated Preview database/tenant gates pass. Then continue Collections, interview linking, reporting and remaining core lifecycle.
+3. Execute `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js` on PR #288, including both new cross-module permission-boundary regressions.4. Keep PR #282 and PR #288 Draft until all current-head tests, build/lint, privacy, ownership and isolated Preview database/tenant gates pass. Then continue Collections, interview linking, reporting and remaining core lifecycle.
 
 ### Automation run 11 — isolated exact-source helper verification (2026-12-02 12:21 IST)
 
@@ -999,7 +996,6 @@ PR #309's latest description still states that Stable Preview shares the Product
 - Next: resolve the two repository-wide test blockers only after verifying migration-history and billing-entitlement contracts; run build/lint independently when a safe local checkout is available; complete the remaining Candidate Intake explicit confirmation/private CV/retry/ownership/tenant/partial-failure acceptance review; keep PR #282 Draft until all gates pass.
 
 
-
 ### Automation run 14 — exact PR-head CI log and document-route reconciliation (2026-12-03)
 
 - Re-fetched all current Core Modules PR metadata, PR #282 changed-file list, current parser/preflight and test source, security review, and durable handoff. PR #282 current head is `deb304c425533bdba707113ad1474b1ad6b162bf`, Open/Draft/mergeable, base `codex/recruitos-clean-consolidation-20261129`, 20 changed files. The earlier run-13 reference to `e8d1ccbb79b7ab095fc854da2e15dde3845e4e44` was stale and is superseded.
@@ -1247,8 +1243,7 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 
 ## Core Modules automation execution — 2026-12-04 18:21 IST
 
-- Re-fetched Issue #281, PR #282 and this durable handoff from `recruitosapp-collab/RecruitOS`. PR #282 is Open, Draft and mergeable; head at start `ecee2106428311651573899d10e3b13255b70eba`, base `codex/recruitos-clean-consolidation-20261129`. Issue #281 remains open.
-- Reconciled the PR description with source: `src/candidateBulkImport.js` dispatches binary CFB `.xls` through `preflightBiff8Workbook(..., { includeRows: true })` and `normalizeCandidateBiff8Rows`. The bounded in-repository BIFF8 review-preview path is implemented; it is not release-accepted. The PR body correctly says not to advertise support before all gates pass. This supersedes older handoff statements that binary `.xls` is still entirely unsupported.
+- Re-fetched Issue #281, PR #282 and this durable handoff from `recruitosapp-collab/RecruitOS`. PR #282 is Open, Draft and mergeable; head at start `ecee2106428311651573899d10e3b13255b70eba`, base `codex/recruitos-clean-consolidation-20261129`. Issue #281 remains open.- Reconciled the PR description with source: `src/candidateBulkImport.js` dispatches binary CFB `.xls` through `preflightBiff8Workbook(..., { includeRows: true })` and `normalizeCandidateBiff8Rows`. The bounded in-repository BIFF8 review-preview path is implemented; it is not release-accepted. The PR body correctly says not to advertise support before all gates pass. This supersedes older handoff statements that binary `.xls` is still entirely unsupported.
 - Inspected exact-head PR workflow runs: RecruitOS CI #903 (run `47309723183`) and Quality checks #1502 (run `47309723198`), both on merge commit `a68578552754298160b7544b97ed841586cbbddf` for PR head `ecee2106428311651573899d10e3b13255b70eba`. Both failed in `npm test`; build and lint were skipped. CI #903 reports 970/972 passing. Candidate BIFF8/import tests visible in the run passed; do not treat the whole suite as green.
 - Extracted exact failures: (1) `server/migrationVersionUniqueness.test.js:7` finds duplicate migration prefix `20261130100000` for `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` and `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`; (2) `worker-api/billingReadRoutes.test.js:62` expected 3 used credits but got 0. The billing fixture's ledger rows are November 2026, but the affected test did not pass a fixed `now`. A prior clock injection had been added to the unknown-session test instead, so it did not fix the failing authenticated-entitlements test.
 - Corrected the actual authenticated-entitlements test to inject `now: () => Date.parse('2026-11-30T12:00:00.000Z')`, matching the fixture month. Test-only change; billing runtime code and database behavior are unchanged. Commit: `2c70e643ef2301d9df60bfeed7e4decc0dd6f8ef`. This fix has not yet been executed; no pass is claimed.
@@ -1498,7 +1493,6 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 - No source code, test, dependency, SQL migration, database, secret, environment setting or deployment changed. No shared Supabase read/write, migration apply, write-capable E2E, Production change, paid resource, merge or branch deletion occurred. Only recruitosapp-collab/RecruitOS was accessed.
 
 ### Next highest-priority actions
-
 1. Obtain an exact local checkout/current SHA for PR #282; run all Candidate Intake parser/import/fixture/integration suites, including allocation-overlap and multi-sheet cases. Then run full npm test, Vite build and oxlint; record actual output and exact SHA.
 2. Keep PR #282 Draft. Complete confirmation, private-CV linking/retry, duplicate, recruiter/vendor ownership, tenant and partial-failure acceptance; no tenant-backed Preview E2E until PR #309 distinct database and independent attestations are provisioned and verified.
 3. Run exact-head node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js for PR #288, followed by full suite/build/lint.
@@ -1679,3 +1673,24 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 1. Keep PR #282 Draft. Obtain independently verifiable isolated Preview database identity and tenant separation; complete privacy/private-CV/ownership acceptance and reconcile authoritative migration history before write-capable E2E or release.
 2. On a trusted exact checkout of PR #288, run `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js`, then full tests/build/lint without touching shared services.
 3. Continue #297 issued-invoice-only Collections, #298 non-terminal requirement selection, #285 time-to-hire/scheduled-interview/dashboard deduplication and Vendors badge source verification. Preserve tenant and recruiter/vendor ownership controls.
+
+
+## Core Modules automation run 11 — fresh exact-head reconciliation (2026-12-08 09:22 IST)
+
+- Repository scope remained `recruitosapp-collab/RecruitOS` only. Re-fetched the durable handoff, Issue #281, PR #282, current open PR search, and related PR metadata before recording this addendum.
+- Issue #281 remains Open. PR #282 is Open, Draft, unmerged and currently reports `mergeable=true`. Head branch: `codex/candidate-intake-cv-bulk-281`; exact PR head: `a8ab54987c06257f0e037ef0add63a31974b90fb`; base: `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. This supersedes the 06:15 snapshot at `c48eb2e142ec6ac71089ee3e5512291774dcff9f`. Mergeability is not release acceptance; preserve Draft.
+- Exact `pull_request` workflow runs for PR head `a8ab54987c06257f0e037ef0add63a31974b90fb`: RecruitOS CI run #977 / `47956771891` and Quality checks run #1576 / `47956771952`, both completed successfully. Retrieved job steps show `npm ci`, `npm test`, `npm run build`, `npm run lint` all succeeded in RecruitOS CI; locked dependency install, tests, production asset build and lint all succeeded in Quality checks. This is exact-head GitHub Actions evidence; no individual TAP test counts or local test execution are claimed.
+- PR #282's current body confirms the bounded in-repository CFB/BIFF8 `.xls` review-preview path is implemented but **not release-accepted**. The positive LibreOffice fixture is expected to yield exactly two review rows; malformed CFB/BIFF must reject before preview. TabularJS direct integration remains NO-GO based on the recorded source review; exact SheetJS CE artifact review remains incomplete; no third-party parser dependency was installed. Preserve explicit confirmation, private CV linking after confirmation, duplicate checks, active recruiter/vendor ownership, tenant boundaries and partial-failure reporting.
+- Fresh related PR snapshot: #288 Document Saving Open/Draft/Mergeable at head `f4251d08f052973859932290a54e75359cd9a436`; #285 Reporting/Dashboard Open/Draft/Mergeable at `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`; #297 Collections Open/Draft/Mergeable at `a2dc0b3f8e7f025bd8642300a0160959272a790b`; #298 Interview linking Open/Draft/Mergeable at `8e3899d0f865baf45fc6864d6e6207d31f59bd7a`; #309 Preview write guard Open/Draft/Mergeable at `18cce8a8449691bb5e17ce5436ea025ac7a91e8a`; #313 Phase 0 baseline Open/Draft/Mergeable at `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9`. These remain reviewable Drafts; no merge was attempted.
+- Exact-head `pull_request` workflow lookup for PR #288 head `f4251d08f052973859932290a54e75359cd9a436` returned no runs. Its `worker-api/documentRoutes.test.js` source was re-fetched and contains mocked route coverage for role-visible documents, encrypted private-file hydration, POST persistence and injected storage failures; source presence is not test execution. The focused command remains `node --test worker-api/documentRoutes.test.js worker-api/routeConfig.test.js`, not run here.
+- PR #285's historical isolated helper snapshot reports 11/11, PR #297's historical helper snapshot 14/14, and PR #298's historical selector snapshot 4/4; these are not fresh current-head executions. Keep Collections restricted to eligible issued invoices; do not make Draft invoices collectible. The interview selector should continue to include non-terminal requirements while preserving an existing terminal link for edit.
+- PR #309 still blocks Preview tenant-backed API access until independent isolation evidence exists. PR #313's owner-setup migration history overlap remains unresolved; no authoritative applied-migration ledger was obtained. Do not apply SQL or merge migration-bearing PRs independently.
+- Tests actually run in this automation runtime: no local tests, build or lint. Exact-head GitHub Actions evidence is recorded above. No new Actions run was manually triggered.
+- Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment, Production change, secret/resource change, merge or branch deletion. No Preview tenant-backed testing was attempted.
+
+### Next highest-priority actions
+
+1. Keep PR #282 Draft. Complete independent Preview database identity/tenant attestation and privacy/ownership acceptance; do not run write-capable E2E while Preview shares Production Supabase.
+2. Run PR #288's two focused mocked route suites on a trusted exact checkout; then full tests/build/lint for that PR head. Do not claim these tests passed until output is available.
+3. Continue #297 issued-invoice-only Collections verification, #298 requirement-linking verification, #285 reporting/dashboard regressions and Vendors badge source verification in isolated local/mock tests.
+4. Reconcile authoritative applied-migration history for the #282/#313 owner-setup path before any migration apply or deployment.
