@@ -1555,3 +1555,8 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 - PR #308 remains a manual-only PostgreSQL verification workflow and was not dispatched; no database replay was run. No human review exists on #306/#308/#312. No Worker configuration/deployment, database write/migration, provider request, payment/refund, secret, DNS or paid-resource operation occurred. No Preview route was enabled and no write-capable E2E was run.
 - Next: obtain a complete checkout and execute focused Cashfree tests without provider calls; obtain human review for #306/#308; validate duplicate payment/refund replay, cross-tenant collisions, chronology and AI credit reserve/settle/refund concurrency only against disposable local PostgreSQL; provision separate Preview Supabase and prove tenant isolation before write-capable Preview E2E. Keep #312 Draft and preserve its parent dependency on #306.
 
+
+
+### Post-handoff GitHub reconciliation — 2026-12-09 03:43 IST
+
+- The documentation update above was committed as `a757e02f4e21caa95032d29a4571cf6d8483accf`; GitHub re-fetch confirms blob `9bdc02908ce6b817e66383e74840ab8ee7571add` and the new checkpoint at EOF. After this update, PR #312 is still Open/Draft/not merged, now reports head `a757e02f4e21caa95032d29a4571cf6d8483accf`, 51 commits and `mergeable=false`. The mergeability change is not diagnosed; no rebase or merge was attempted. The commit message includes `[skip ci]`; no Actions run was triggered for this documentation-only update.
