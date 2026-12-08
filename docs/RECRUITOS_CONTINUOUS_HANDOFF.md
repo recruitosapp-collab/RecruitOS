@@ -1709,3 +1709,18 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 - No trusted local checkout/dependency tree was available. No local Node tests, build or lint were run. No workflow was manually triggered. Failing test logs/root-cause output could not be obtained.
 - Next: retrieve failing test logs for runs #979 and #1578; identify exact failing tests; fix only demonstrated regressions on Candidate Intake branch; run focused tests before any full rerun. Keep PR #282 Draft. Then continue independent Preview database/tenant/privacy attestation and PR #288 focused route tests.
 - Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment, Production change, secret/resource change, merge or branch deletion.
+
+## Automation run 11 — 2026-12-08 15:24 IST
+
+- Re-read Issue #281, PR #282, the full durable handoff, recent PR comments, and exact GitHub Actions job logs. Scope remained exclusively `recruitosapp-collab/RecruitOS`.
+- PR #282 is still Open/Draft/unmerged. Keep it Draft; no readiness transition or merge.
+- Both failed workflows checked out merge commit `06ccb8f4a834824daf1d9d6f204a1a7713176143`, merging PR head `779e22275defcb9ab34fb496cac600c70b03b21d` into base `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- RecruitOS CI run `47982327093`, job `147194350994`: `npm ci` passed; `npm test` ran 972 tests, 971 passed and 1 failed. The sole failure was `worker-api/publicApiRoutes.test.js:143`, test “API key management requires an owner session and does not depend on webhook egress policy”, assertion at line 154. The assertion used `body.token.split('_').at(-1)` to recover a 43-character base64url secret. Base64url secrets may themselves contain underscores, so splitting on underscores can return only a suffix and create a false-positive substring match against the 64-character hex SHA-256 digest. This is a test assertion defect; no production API-key behavior or webhook policy change was evidenced by the failure.
+- Quality checks run `47982327126`, job `147194351142`, reproduced the same sole test failure: 971/972 passed. Build and lint were skipped in both workflows because the test command failed.
+- Safe test-only correction committed on the existing Candidate Intake branch: `5b80d98992ce0e776ce43a5d47a76f6f0da7a9f8` (“Fix API key secret assertion for base64url underscores”). The test now captures the complete final 43-character base64url segment using an anchored token regex, asserts the token shape, then verifies the stored digest does not contain that complete secret. No application runtime code was changed.
+- No local Node test was run because no trusted local checkout/dependency tree was available. The corrected test has not yet been executed by CI; no pass is claimed. No Actions rerun was manually triggered, conserving quota.
+- Current blockers: obtain automatic exact-head CI for the test-only correction; then run full test/build/lint. Independently prove Preview uses a dedicated Supabase project, tenant and credentials before any write-capable E2E. Historical CI success on older commits is not current-head evidence.
+- Existing parser decision remains: bounded in-repository CFB/BIFF8 parser, no third-party dependency; TabularJS direct integration is NO-GO from source review. Positive and malformed CFB/BIFF fixtures remain required. `.xls` remains explicitly non-release-accepted.
+- Next: verify automatic checks for `5b80d98992ce0e776ce43a5d47a76f6f0da7a9f8`; if green, proceed to isolated Preview/privacy attestation and focused Document Saving route tests. Continue with evidence-backed small batches.
+
+Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment, Production changes, secret/resource changes, merge or branch deletion.
