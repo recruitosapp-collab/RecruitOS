@@ -783,3 +783,18 @@ RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`.
 3. Resolve PR #313's current `mergeable=false` via read-only diff/check/review inspection; do not blindly rebase or merge.
 4. Keep Stable Preview tenant-backed routes blocked until it targets a genuinely separate Supabase project and two-tenant isolation is independently proven.
 5. Retain Render until Worker parity, auth compatibility, private-document restore, production config and tested rollback gates pass.
+
+
+## 2026-12-08 — exact-blob recovery for seven Production-only migrations
+
+- Freshly re-read the canonical branch; HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Re-read the Phase 0 41-file source manifest and live Production/Development migration ledgers.
+- Inspected historical RecruitOS branch `codex/ai-credit-ledger-fail-closed-20261127` and compared seven migration files against the pinned Phase 0 branch.
+- Recovered seven Production-only migration source mappings by live ledger name and exact Git blob identity. Historical and current pinned-source blob IDs match for all seven. The Production ledger version prefixes differ from the current source filename prefixes; this is a renumbering/provenance mapping, not permission to replay.
+- Added `docs/RECRUITOS_PRODUCTION_MIGRATION_SOURCE_RECOVERY.md` with the seven exact mappings, blob IDs, interpretation limits and remaining blockers.
+- Two Production-only Cashfree entries remain unresolved: `20261125063529/recruitos_cashfree_worker_payments` and `20261125063811/recruitos_cashfree_worker_payment_fix`. Later Cashfree lifecycle/top-up migrations are not assumed equivalent.
+- Production remains ACTIVE_HEALTHY with 11 migrations; Development remains ACTIVE_HEALTHY with zero migrations. Production Advisor reports 8 INFO RLS-without-policy findings and 3 INFO unused-index findings; Development Advisor checks are clean.
+- Stable Preview still points to the Production Supabase project. Its Auth, Workspace and Health flags are enabled; Billing, Cashfree, Backup and AI flags are disabled. Production legacy fallback remains enabled. Two synthetic cutover Workers retain invalid placeholder dependencies/bindings.
+- No SQL, database, Worker, DNS, secret, payment, Render or deployment changes. No Actions reruns, PR merges or branch deletions.
+- No disposable PostgreSQL runtime or complete local checkout was available; no replay, rollback, build, lint or local tests were run.
+- Next: recover the two Cashfree SQL bodies from RecruitOS historical refs/tags/artifacts; inspect dependencies and supersession; validate the candidate chain in disposable PostgreSQL before any Development initialization. Keep Preview tenant-backed requests blocked and preserve Render.
