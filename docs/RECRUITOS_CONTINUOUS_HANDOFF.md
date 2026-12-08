@@ -1724,3 +1724,11 @@ No application code, dependency, lockfile, migration, database, secret, deployme
 - Next: verify automatic checks for `5b80d98992ce0e776ce43a5d47a76f6f0da7a9f8`; if green, proceed to isolated Preview/privacy attestation and focused Document Saving route tests. Continue with evidence-backed small batches.
 
 Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment, Production changes, secret/resource changes, merge or branch deletion.
+### Corrected assertion — exact-head CI result (2026-12-08)
+
+- Test-only commit `5b80d98992ce0e776ce43a5d47a76f6f0da7a9f8` was checked by automatic PR workflows.
+- RecruitOS CI run `48034414577` completed successfully. Job `147367385671`: dependency install, `npm test`, `npm run build` and `npm run lint` all passed.
+- Quality checks run `48034414513` completed successfully. Job `147367385875`: locked dependency install, tests, production asset build and lint all passed.
+- This resolves the single test-harness failure diagnosed above. It does not imply any application runtime change; the correction was limited to robust extraction of the full base64url token secret in `worker-api/publicApiRoutes.test.js`.
+- The handoff update is documentation-only and follows the tested code commit. No new Actions run was manually triggered.
+- PR #282 remains Open/Draft/unmerged. Remaining gates: dedicated Preview Supabase project/tenant/credentials proof; no shared DB writes; parser and candidate-intake acceptance on the latest exact head; private CV/ownership/confirmation checks; and any additional review required before readiness.
