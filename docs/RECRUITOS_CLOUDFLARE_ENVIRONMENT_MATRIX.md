@@ -49,3 +49,23 @@ Development is a separate, healthy project but remains blank. Do not initialize 
 ## Next safe action
 
 Recover the nine Production-only migration SQL sources and establish a provenance-backed candidate chain. Run replay and rollback only in disposable local PostgreSQL. Keep the blank Development project and Stable Preview tenant-backed writes on hold until those checks and isolation gates pass.
+
+
+## Exact live revalidation — 2026-12-08 06:00 IST
+
+Read-only Cloudflare Worker settings and deployment-history GETs were repeated for all four RecruitOS Workers. Secret values were not requested. The observed plain-text flag values and Supabase hostnames were inspected; values unrelated to route safety were not copied into this document.
+
+| Worker | Legacy fallback disabled | Supabase host | Route flags observed | Secret binding types |
+|---|---:|---|---|---|
+| Production `recruitos` | `false` | `smabksaqfsnycavanyyv.supabase.co` | No `RECRUITOS_WORKER_*` route flags present in the settings response | Document encryption, setup token and Supabase service key: `secret_text` |
+| Stable Preview `recruitos-platform-preview` | `true` | `smabksaqfsnycavanyyv.supabase.co` | Auth `true`; Workspace `true`; Health `true`; Billing Read, Cashfree, Backup Read, AI Generation, Gemini, Local AI and Platform Admin `false` | Preview setup token and Preview Supabase key: `secret_text` |
+| Synthetic cutover PR188 | `true` | `recruitos-staging.invalid` | No Worker route flags present in the settings response | Encryption key, setup token and Supabase service key: `plain_text` placeholders |
+| Synthetic cutover staging | `true` | `recruitos-staging.invalid` | Auth, Document, Settings, Team and Workspace `true` | Encryption key, setup token and Supabase service key: `plain_text` placeholders |
+
+The Stable Preview Supabase hostname is exactly the Production project hostname. The separate Preview tenant binding and the `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true` setting do not make this a separate database. Do not run tenant-backed Preview reads or writes, and do not infer safety from the fact that Billing/Cashfree flags are off: Auth and Workspace are on while the backing project is shared.
+
+Deployment-history GETs reconfirmed the active 100% deployment IDs: Production `4146ca2d-2405-4c8d-a228-719352364bbf`; Stable Preview `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`; synthetic PR188 `f62733b3-cf88-4ed1-8564-28141b098da7`; synthetic staging `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`. These are configuration/deployment inventory observations only, not smoke-test or application-readiness evidence.
+
+The PR #313 Cloudflare bot comment records a branch Preview deployment for code commit `3cc2736073c613940a1c2b021dbb54030e24a215` (deployment `89ed9267-b0a7-4c69-b153-0ed0a4793dc9`). The currently fetched PR head is a later documentation-only commit, so this earlier deployment must not be represented as deployment evidence for the current head. No Preview URL request was sent.
+
+No Worker setting, deployment, route, DNS record, traffic, secret or Supabase resource was changed.
