@@ -1476,3 +1476,20 @@ Current PR #312 remains Open/Draft/Mergeable. Its committed Cashfree tests are p
 3. Diagnose and repair the current 32 full-suite failures in their owning Data Migration, Worker, owner/team and inbox workstreams without weakening auth, tenant or canonical-route guards.
 4. Validate duplicate payment/refund replay, cross-tenant collisions, event chronology and AI credit reserve/settle/refund concurrency only in disposable local PostgreSQL.
 5. Provision a genuinely separate Preview Supabase project and prove tenant isolation before write-capable Preview E2E or DB-writing Billing/Cashfree/AI routes.
+
+
+### Scheduled AI Billing & Release reconciliation — 2026-12-08 15:36 IST
+
+- Fresh GitHub fetch: PR #312 is Open, Draft, not merged, and mergeable=true. Head branch is `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`; exact head SHA `10fcd8520ea050b40e4e4a39fdf70602b5ee3409`; base branch is `codex/cashfree-refund-terminal-source-guard-20261201-r1`; base SHA `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`. PR #306 and #308 are also Open/Draft/not merged/mergeable=true. Fresh review-submission lookups for #306, #308 and #312 returned no reviews. No merge or rebase performed.
+- Exact-head Actions lookup for PR #312 head `10fcd8520ea050b40e4e4a39fdf70602b5ee3409` returned 0 pull_request workflow runs. No workflow was triggered. The previous documented CI failures (967/999, 32 failed) are for older code-bearing commits and are not attributed to this head.
+- Re-fetched this branch's durable handoff file (1,479 lines; blob `1cf36c12ede84fca2daeb7717df278a440dbc9a6`). The latest existing evidence remains the 12:38 IST PR/CI checkpoint and 09:46 IST read-only Cloudflare binding inspection. The five Cashfree webhook regressions remain authored/source-reviewed; no complete local checkout was available in this run, so the focused Node test file, full suite, build, lint and disposable PostgreSQL replay were not executed. No test pass is claimed.
+- A fresh Cloudflare API read was attempted but the connector rejected the RecruitOS account link for the endpoint-search call; therefore no new Worker-state observation is claimed. Last successful Cloudflare read-only evidence remains the 09:46 IST checkpoint: Production Worker `recruitos` deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, legacy fallback disable false; Stable Preview `recruitos-platform-preview` deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, fallback disabled, Auth/Workspace/Health true and Billing/Cashfree/AI flags false, with Preview Supabase URL equal to Production. Preview tenant differs but Production tenant reference remains required; database isolation is not proven. No secret values were read.
+- No Worker setting/deployment, database write/migration, payment/provider request, DNS, secret or paid resource was changed. No smoke request or write-capable E2E was made. Keep PR #312 Draft and all DB-writing Billing/Cashfree/AI Preview routes disabled.
+
+### Next actions
+
+1. Run `node --test worker-api/cashfreeRefundWebhook.test.js` and related billing repository/provider tests from a complete checkout without contacting Cashfree.
+2. Obtain human review for PR #306 and #308; inspect the exact manual-only PostgreSQL workflow and all postflight SQL before any disposable-local dispatch.
+3. Validate payment/refund replay, cross-tenant collisions, chronology and AI credit reserve/settle/refund concurrency only in disposable local PostgreSQL.
+4. Provision a genuinely separate Preview Supabase project and prove tenant isolation before write-capable Preview E2E or DB-writing feature enablement.
+5. Keep #312 Draft and do not merge it independently of #306; reconcile the parent billing chain and its CI failures before release.
