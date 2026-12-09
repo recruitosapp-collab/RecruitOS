@@ -86,6 +86,14 @@ test('AI credit ledger API enforces owner access, validates adjustments, and is 
   assert.equal(duplicateResult.duplicate, true)
   assert.equal(duplicateResult.entry.id, firstResult.entry.id)
 
+  const conflictingReplay = await fetch(baseUrl + '/api/billing/ai-ledger', {
+    method: 'POST',
+    headers: { ...json({ ...adjustmentPayload, creditsDelta: 250 }).headers, Cookie: ownerCookie },
+    body: JSON.stringify({ ...adjustmentPayload, creditsDelta: 250 }),
+  })
+  assert.equal(conflictingReplay.status, 409)
+  assert.match((await conflictingReplay.json()).error, /different AI credit adjustment/)
+
   const audit = await fetch(baseUrl + '/api/audit', { headers: { Cookie: ownerCookie } })
   assert.equal(audit.status, 200)
   const auditBody = await audit.json()
