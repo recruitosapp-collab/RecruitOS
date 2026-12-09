@@ -1826,3 +1826,51 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 
 - After the preceding handoff commit, a fresh PR #282 fetch reports the new documentation head `b0266abc263cf90d415af7c0f114117b794074df` and `mergeable=false`. This differs from the immediately preceding fetch (`mergeable=true`) before the documentation write. Treat GitHub's mergeability field as asynchronously recalculated/unstable for this sequence; no conflict path or base-behind evidence was supplied. Do not alter the base, force-update refs or merge based on this field alone. The PR remains Open/Draft/Unmerged.
 - The successful RecruitOS CI #993 and Quality checks #1592 were run on the preceding application/documentation head `b9b609b32450a4323f2e879a29c8b7171213fc00`, not on the new documentation-only commit. No CI is claimed for `b0266abc`.
+
+
+
+## Scheduled execution audit — 2026-12-09 09:18 IST
+
+### Fresh GitHub state
+
+- Repository scope remained `recruitosapp-collab/RecruitOS`; no other repository was accessed.
+- Issue #281 is open. PR #282 is open and Draft. The PR body explicitly says the guarded CFB/BIFF8 review-preview path is implemented but not release-accepted. Do not mark ready or close the issue.
+- The handoff fetched from `codex/candidate-intake-cv-bulk-281` still identifies its last verification as 2026-12-09 00:24 IST and records branch handoff head `d0c226fe685631a783feac7bebee5c02987ac997`, while warning that the PR hidden head must be re-confirmed. This execution did not obtain authoritative PR head SHA/mergeability metadata from the issue endpoint; do not treat an unverified SHA or prior CI run as current-head evidence.
+- PRs #285, #288, #297, #298, #309, #310 and #311 were fetched again. All remain open and Draft. Their descriptions preserve the previously documented scope: reporting/dashboard metrics and deduplication; document persistence; issued-invoice eligibility; interview requirement selector; fail-closed Preview isolation; CRM Inactive status editing; and safe requirement TAT arithmetic.
+- Latest repository commit search returned unrelated Worker settings work on the repository default/history, not proof of a new Candidate Intake branch head. No cross-project work was performed.
+
+### Candidate Intake source and parser review
+
+- Re-fetched `src/candidateBiff8Preflight.js`, `src/candidateBiff8Import.js`, `package.json`, and `docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md` from the Candidate Intake branch.
+- The in-repository CFB/BIFF8 preflight is bounded and fail-closed at the reviewed source level: 10 MiB file cap; CFB v3/v4 geometry checks; FAT/DIFAT/MiniFAT and stream-chain bounds; sector/mini-sector overlap and cycle rejection; directory graph validation; exact BIFF record framing and BOF/EOF balance; SST/CONTINUE validation; worksheet bounds; and rejection of encrypted FILEPASS workbooks.
+- The adapter constrains the candidate preview to one worksheet, a header row, unique normalized headers, 5,000 candidate rows, 256 columns, 4,096 characters per cell and 1,000,000 aggregate cell characters. It rejects unsafe controls and rows with non-empty values beyond the header columns.
+- `package.json` has no third-party BIFF/XLS parser dependency. The exact TabularJS 2.2.0 source review remains NO-GO for untrusted uploads due to unbounded MiniFAT traversal, recursive directory-cycle exposure and partial/truncated CFB/BIFF acceptance. SheetJS CE 0.20.3 remains unapproved because the exact tarball was not inspected byte-for-byte and the reviewed CFB path has a sector-walk concern. No dependency or lockfile change was made.
+- Positive LibreOffice fixture, malformed CFB MiniFAT loop and malformed BIFF BOF-length fixtures exist. The PR description additionally records regression cases for CFB minor version, root mini-stream overlap, early multi-sheet rejection, FILEPASS, duplicate headers and ownership/partial-failure behavior. The latest handoff and PR body explicitly say several newest regressions have not been executed on the exact current head.
+- Therefore the guarded BIFF8 path is implemented in source but not accepted for release. Do not describe binary .xls as generally supported until exact-head parser/integration suites and all security/Preview gates pass.
+
+### Core-module defect reconciliation
+
+- PR #288 document saving: code and tests cover encrypted private upload, persistence verification, ambiguous write outcomes and cleanup. The exact focused route tests were not executed in this environment.
+- PR #297 Collections: preserve the rule that new receipts can reference only issued invoices in Sent, Partially Paid or Overdue status; existing receipt edits for an invoice subsequently Paid remain supported. Draft invoices must not become collectible.
+- PR #298 interview linking: selector includes non-terminal requirements and preserves an existing terminal link during edit; focused regression coverage is documented in its PR.
+- PR #285 reporting/dashboard: pure time-to-hire helper, UTC calendar-day validation, scheduled-interview date filtering and activity deduplication are documented; historical focused tests are not a current-head run.
+- PR #310 CRM: Inactive client status remains selectable while editing.
+- PR #311 requirements: invalid calendar dates and unsafe TAT values fail closed.
+- Vendors badge: handoff records a live count derived from workspace Vendors data, not a fixed badge value; no fresh UI runtime test was possible here.
+
+### Tests and actions actually run in this execution
+
+- GitHub reads: Issue #281, PR #282, PRs #285/#288/#297/#298/#309/#310/#311, handoff, BIFF8 parser, adapter, security review, package metadata, recent commit search and branch search.
+- Local Node tests: **not run**; this execution had no trusted local repository checkout.
+- Local `npm test`, `npm run build`, `npm run lint`: **not run**.
+- New GitHub Actions runs: **not triggered**, to conserve quota.
+- No Supabase reads/writes, migration apply, write-capable E2E, deployment, Production change, secret change, paid resource, merge, or branch deletion.
+
+### Next execution
+
+1. Obtain authoritative PR #282 head SHA and mergeability; compare the exact head with the Candidate Intake branch handoff before citing CI.
+2. Run the four dedicated Candidate Intake regression suites on that exact head, including positive LibreOffice CFB v3, synthetic CFB v4, malformed MiniFAT/BIFF, overlap and adapter/ownership/partial-failure cases.
+3. Run full `npm test`, then `npm run build` and `npm run lint` only after focused tests pass.
+4. Keep PR #282 Draft until isolated Preview Supabase/database identity and tenant/privacy acceptance are independently proven.
+5. Then execute the exact-head document route tests for PR #288 and continue Collections, Interview, Reporting/Dashboard and Vendors regressions.
+
