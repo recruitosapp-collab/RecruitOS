@@ -1,4 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { scheduledInterviewsInPeriod } from './interviewMetrics'
+import { calculateAverageTimeToHire } from './reportMetrics'
 import { InlineDocumentActions } from './Documents'
 import InvoiceAdjustments from './InvoiceAdjustments'
 import { invoiceAdjustedTotal } from './invoiceTotals'
@@ -444,7 +446,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
     const date = new Date(String(value).slice(0, 10) + 'T00:00:00')
     return !Number.isNaN(date.getTime()) && date >= reportBounds.start && date < reportBounds.end
   }
-  const periodInterviews = interviews.filter((item) => item.status === 'Scheduled' && inPeriod(item.date))
+  const periodInterviews = scheduledInterviewsInPeriod(interviews, inPeriod)
   const periodPlacements = placements.filter((item) => item.status === 'Joined' && inPeriod(item.joiningDate))
   const periodInvoices = invoices.filter((item) => inPeriod(item.issued))
   const periodCollections = collections.filter((item) => inPeriod(item.receivedDate || item.createdAt))
@@ -452,14 +454,8 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
   const requirementClosureRate = requirements.length ? Math.round(closedRequirements / requirements.length * 100) : 0
   const placedCandidateIds = new Set(placements.filter((item) => item.status === 'Joined' && inPeriod(item.joiningDate)).map((item) => String(item.candidateId || item.candidate)))
   const candidateConversionRate = candidates.length ? Math.round(placedCandidateIds.size / candidates.length * 100) : 0
-  const timeToHireDays = periodPlacements.map((placement) => {
-    const requirement = requirements.find((item) => String(item.id) === String(placement.requirementId))
-    const start = requirement?.createdAt || requirement?.createdDate
-    if (!start || !placement.joiningDate) return null
-    const days = Math.floor((new Date(placement.joiningDate + 'T00:00:00') - new Date(String(start).slice(0, 10) + 'T00:00:00')) / 86_400_000)
-    return Number.isFinite(days) && days >= 0 ? days : null
-  }).filter((days) => days !== null)
-  const averageTimeToHire = timeToHireDays.length ? Math.round(timeToHireDays.reduce((sum, days) => sum + days, 0) / timeToHireDays.length) : '—'
+  const timeToHire = calculateAverageTimeToHire(periodPlacements, requirements)
+  const averageTimeToHire = timeToHire.averageDays ?? '—'
   const metrics = [
     ['Open requirements', requirements.filter((item) => ['Active', 'In Progress', 'Candidates Submitted', 'Interview', 'Offer'].includes(item.status)).length, 'Current roles · workspace wide'],
     ['Candidate pipeline', candidates.filter((item) => !['Placed', 'Rejected'].includes(item.status)).length, 'In progress · workspace wide'],
@@ -467,7 +463,7 @@ function ReportsPanel({ requirements, candidates, interviews, placements, invoic
     ['Successful placements', periodPlacements.length, period],
     ['Requirement closure rate', requirementClosureRate, `${closedRequirements} closed of ${requirements.length} total roles (%)`],
     ['Candidate-to-placement conversion', candidateConversionRate, `${placedCandidateIds.size} placed candidates of ${candidates.length} profiles (%)`],
-    ['Average time to hire', averageTimeToHire, timeToHireDays.length ? `${timeToHireDays.length} placements with linked requirement dates (days)` : 'Needs linked requirement and joining dates'],
+    ['Average time to hire', averageTimeToHire, timeToHire.sampleSize ? `${timeToHire.sampleSize} placements with linked requirement dates (days)` : 'Needs linked requirement and joining dates'],
     ['Invoices outstanding', periodInvoices.filter((item) => !['Paid', 'Credited'].includes(item.status)).length, `${periodInvoices.length} issued in range`],
     ['Collections received', periodCollections.reduce((sum, item) => sum + (Number(item.received) || 0), 0), `${period} receipts (₹)`],
     ['Active recruiters', recruiters.filter((item) => item.status === 'Active').length, 'Current roster'],
