@@ -1907,3 +1907,10 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Verification actually run: isolated Node v22.16.0 harness ran the three interview tests, five report tests and three dashboard-activity tests: **11/11 passed**. This was a temporary focused harness using the committed helper/test logic, not the full repository checkout. Full `npm test`, Vite build and oxlint were not run.
 - No full-repository CI pass is claimed. No database write/migration, Worker/DNS change, deployment, payment, secret change, branch deletion or PR merge was performed.
 - Next: inspect current development branch for remaining core UI defects; verify vendor badge source and document-save implementation in the exact target code. Billing/Cashfree code is not yet present on the clean development baseline; PR #312 depends on a separate Worker/refund foundation branch and must not be partially imported without its full dependency and migration chain.
+
+
+### Additional UI regression fix — vendor navigation badge (2026-12-09)
+
+- Exact development source audit found the Vendors sidebar badge was hard-coded to `24` in `src/App.jsx`, despite dashboard/vendor directory counts using live workspace data.
+- Commit `332f1ce28d92362961438def066dfabad4648876` changes the badge to `(workspaceData.Vendors || []).length`. This is a UI-only correction; it does not modify vendor records or permissions.
+- Document saving was rechecked in the exact development source: `src/documentStorage.js` calls the authenticated `/api/documents` API; `worker.js` exposes the native route only when its document-route flag and required bindings are configured. Stable Preview's earlier recorded configuration did not enable this route, and Preview shares the Production Supabase host. Do not enable the route or run a write test until an isolated Preview database and encryption-key readiness are proven. No runtime document save success is claimed.
