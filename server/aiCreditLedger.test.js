@@ -11,8 +11,18 @@ test('append is immutable and idempotent by idempotency key', () => {
   const source = [makeEntry()]
   const appended = appendAiCreditLedgerEntry(source, makeEntry({ id: 'entry-2', idempotencyKey: 'key-2', creditsDelta: 2, type: 'refund' }))
   assert.equal(source.length, 1); assert.equal(appended.ledger.length, 2)
-  const duplicate = appendAiCreditLedgerEntry(appended.ledger, makeEntry({ id: 'entry-3', idempotencyKey: 'key-2' }))
-  assert.equal(duplicate.duplicate, true); assert.equal(duplicate.entry.id, 'entry-2'); assert.equal(duplicate.ledger.length, 2)
+  const duplicate = appendAiCreditLedgerEntry(appended.ledger, makeEntry({ id: 'entry-3', idempotencyKey: 'key-2', creditsDelta: 2, type: 'refund' }))
+  assert.equal(duplicate.duplicate, true); assert.equal(duplicate.conflict, false); assert.equal(duplicate.entry.id, 'entry-2'); assert.equal(duplicate.ledger.length, 2)
+})
+
+test('ledger idempotency key reuse with a different business payload is a conflict', () => {
+  const original = makeEntry({ id: 'entry-2', idempotencyKey: 'admin-adjustment:support-1', type: 'admin_adjustment', bucket: 'admin', creditsDelta: 25, reason: 'Support grant', actorId: 'owner-1' })
+  const ledger = appendAiCreditLedgerEntry([], original).ledger
+  const replay = appendAiCreditLedgerEntry(ledger, { ...original, id: 'entry-3', creditsDelta: 250 })
+  assert.equal(replay.duplicate, true)
+  assert.equal(replay.conflict, true)
+  assert.equal(replay.entry.id, 'entry-2')
+  assert.equal(replay.ledger.length, 1)
 })
 test('included grant is monthly, idempotent, and expires at next month UTC', () => {
   const grant = createIncludedGrant({ month: '2026-11', credits: 50, id: 'grant-1', idempotencyKey: 'included-grant:2026-11', at: new Date('2026-11-20T00:00:00.000Z') })
