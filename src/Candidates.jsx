@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
 import { updateDocumentRetention } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
+import CandidateIntake from './CandidateIntake'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
@@ -26,7 +27,7 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, vendors = [], recruiters = [], documents = [], setDocuments, user }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, vendors = [], recruiters = [], documents = [], setDocuments, user, persistCandidates }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [page, setPage] = useState(1)
@@ -38,6 +39,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [submissionOpen, setSubmissionOpen] = useState(false)
   const [submissionForm, setSubmissionForm] = useState({ requirementId: '', notes: '' })
   const [retentionError, setRetentionError] = useState('')
+
 
   const counts = useMemo(() => ({
     total: candidates.length,
@@ -160,7 +162,10 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         <section className="panel candidate-directory">
           <div className="candidate-heading">
             <div><h2>Candidate directory</h2><p>Profiles and progress across your talent pipeline.</p></div>
-            <button className="primary-button" onClick={() => openForm()}>＋ Add candidate</button>
+            <div className="candidate-intake-actions">
+              <CandidateIntake candidates={candidates} recruiters={recruiters} vendors={vendors} setCandidates={setCandidates} persistCandidates={persistCandidates} setSelectedId={setSelectedId} setDocuments={setDocuments} user={user} />
+              <button className="primary-button" onClick={() => openForm()}>＋ Add candidate</button>
+            </div>
           </div>
           <div className="candidate-filters">
             <label className="candidate-search"><span>⌕</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="Search name, role, skills or location" /></label>
@@ -213,6 +218,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
         </aside>
       </div>
 
+
       {formOpen && (
         <div className="crm-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false) }}>
           <section className="crm-modal" role="dialog" aria-modal="true" aria-labelledby="candidate-form-title">
@@ -230,7 +236,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
                 <label>Location<input value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} /></label>
                 <label>Experience<input value={form.experience} onChange={(event) => setForm({ ...form, experience: event.target.value })} placeholder="e.g. 5 years" /></label>
                 <label>Pipeline status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option>Sourced</option><option>Screening</option><option>Interview</option><option>Offered</option><option>Placed</option><option>Rejected</option></select></label>
-                <label>Candidate source<select value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}><option>Referral</option><option>LinkedIn</option><option>Job board</option><option>Careers page</option><option>Direct</option><option>Vendor</option><option>Other</option></select></label>
+                <label>Candidate source<select value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}><option>Referral</option><option>LinkedIn</option><option>Job board</option><option>Careers page</option><option>Direct</option><option>Vendor</option><option>Other</option><option>CV upload</option><option>Bulk import</option></select></label>
                 <label>Assigned recruiter<select value={form.recruiterId || ''} onChange={(event) => { const recruiter = recruiters.find((item) => String(item.id) === event.target.value); setForm({ ...form, recruiterId: recruiter?.id || '', recruiter: recruiter?.name || '' }) }}><option value="">Unassigned</option>{recruiters.filter((item) => item.status === 'Active' || String(item.id) === String(form.recruiterId)).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email || item.specialty || 'Recruiter'}</option>)}</select></label>
                 <label>Source vendor<select value={form.vendorId || ''} onChange={(event) => { const vendor = vendors.find((item) => String(item.id) === event.target.value); setForm({ ...form, vendorId: vendor?.id || '', vendorName: vendor?.name || '', source: vendor ? 'Vendor' : form.source }) }}><option value="">No vendor</option>{vendors.filter((vendor) => vendor.status === 'Active' || String(vendor.id) === String(form.vendorId)).map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name} · {vendor.recordCode || 'Vendor'}</option>)}</select></label>
                 <label>Consent status<select value={form.consentStatus || 'Not captured'} onChange={(event) => setForm({ ...form, consentStatus: event.target.value, consentDate: event.target.value === 'Captured' ? (form.consentDate || new Date().toISOString().slice(0, 10)) : form.consentDate })}><option>Not captured</option><option>Captured</option><option>Withdrawn</option></select></label>{form.consentStatus === 'Captured' && <label>Consent date<input type="date" value={form.consentDate || ''} onChange={(event) => setForm({ ...form, consentDate: event.target.value })} /></label>}<label>Retention review date<input type="date" value={form.retentionUntil || ''} onChange={(event) => setForm({ ...form, retentionUntil: event.target.value })} /></label><label className="form-wide">Work history (one role per line)<textarea rows="3" value={form.workHistoryText} onChange={(event) => setForm({ ...form, workHistoryText: event.target.value })} placeholder="Company · title · dates" /></label><label className="form-wide">Education (one qualification per line)<textarea rows="2" value={form.educationText} onChange={(event) => setForm({ ...form, educationText: event.target.value })} placeholder="Qualification · institution · year" /></label>{potentialDuplicates.length > 0 && <div className="document-error form-wide" role="status"><strong>Possible duplicate match</strong><span>{potentialDuplicates.map((person) => `${person.name} · ${person.recordCode || person.email || person.phone}`).join(' | ')}. Review the profile before saving another record.</span></div>}<label className="form-wide">Skills (comma separated)<input value={Array.isArray(form.skills) ? form.skills.join(', ') : form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="React, SQL, stakeholder management" /></label>

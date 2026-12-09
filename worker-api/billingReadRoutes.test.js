@@ -48,7 +48,12 @@ function adjustmentRequest(body, origin = 'https://recruitos.example') {
 
 test('unknown durable sessions are rejected before reading the tenant user store', async () => {
   const h = harness({ session: null });
-  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), h);
+  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), {
+    ...h,
+    // The ledger fixture is explicitly November 2026; pin the route clock so
+    // this assertion remains deterministic as wall-clock months advance.
+    now: () => Date.parse('2026-11-30T12:00:00.000Z'),
+  });
   assert.equal(response.status, 401);
   assert.equal(h.calls.sessionReads, 1);
   assert.equal(h.calls.storeReads, 0);
@@ -56,7 +61,12 @@ test('unknown durable sessions are rejected before reading the tenant user store
 
 test('billing entitlements are available to authenticated members and never write on GET', async () => {
   const h = harness();
-  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), h);
+  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), {
+    ...h,
+    // The ledger fixture is explicitly November 2026; pin the route clock so
+    // this assertion remains deterministic as wall-clock months advance.
+    now: () => Date.parse('2026-11-30T12:00:00.000Z'),
+  });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.plan.id, 'growth');
