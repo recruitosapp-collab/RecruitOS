@@ -205,3 +205,169 @@ test('refund reconciliation fails closed when the repository adapter is absent',
   });
   assert.equal(response.status, 503);
 });
+
+
+test('preserves the exact raw body through signature verification and payload hashing', async () => {
+  const h = routeHarness();
+  const rawBody = '  ' + JSON.stringify(refundEvent()) + '\n';
+  const steps = [];
+  let verifiedBody = '';
+  let hashedBody = '';
+  h.provider.verifyWebhook = async (_headers, body) => {
+    steps.push('verify');
+    verifiedBody = body;
+    return true;
+  };
+  h.provider.sha256Hex = async (body) => {
+    steps.push('hash');
+    hashedBody = body;
+    return 'b'.repeat(64);
+  };
+  h.repository.reconcileCashfreeRefundWebhook = async (input) => {
+    steps.push('repository');
+    h.calls.push(input);
+    return { found: true, duplicate: false, outcome: 'applied_success' };
+  };
+  const request = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: rawBody,
+  });
+  const response = await handleCashfreeBillingRoute(request, { repository: h.repository, provider: h.provider });
+  assert.equal(response.status, 200);
+  assert.equal(verifiedBody, rawBody);
+  assert.equal(hashedBody, rawBody);
+  assert.deepEqual(steps, ['verify', 'hash', 'repository']);
+  assert.equal(h.calls[0].payloadSha256, 'b'.repeat(64));
+});
+
+test('signature verifier exceptions fail closed before refund reconciliation', async () => {
+  const h = routeHarness();
+  h.provider.verifyWebhook = async () => { throw new Error('verification unavailable'); };
+  const response = await handleCashfreeBillingRoute(webhookRequest(refundEvent()), {
+    repository: h.repository,
+    provider: h.provider,
+  });
+  assert.equal(response.status, 503);
+  assert.equal(h.calls.length, 0);
+});
+
+test('payload digest exceptions and malformed digests fail closed before refund reconciliation', async () => {
+  for (const digest of [null, 'not-a-sha256-digest', 'A'.repeat(64)]) {
+    const h = routeHarness();
+    h.provider.sha256Hex = async () => digest;
+    const response = await handleCashfreeBillingRoute(webhookRequest(refundEvent()), {
+      repository: h.repository,
+      provider: h.provider,
+    });
+    assert.equal(response.status, 503);
+    assert.equal(h.calls.length, 0);
+  }
+  const h = routeHarness();
+  h.provider.sha256Hex = async () => { throw new Error('digest unavailable'); };
+  const response = await handleCashfreeBillingRoute(webhookRequest(refundEvent()), {
+    repository: h.repository,
+    provider: h.provider,
+  });
+  assert.equal(response.status, 503);
+  assert.equal(h.calls.length, 0);
+});
+
+test('replayed identical refund webhook payload is surfaced as a duplicate', async () => {
+  const h = routeHarness();
+  const outcomes = [
+    { found: true, duplicate: false, outcome: 'applied_success' },
+    { found: true, duplicate: true, outcome: 'duplicate' },
+  ];
+  h.repository.reconcileCashfreeRefundWebhook = async (input) => {
+    h.calls.push(input);
+    return outcomes.shift();
+  };
+  const first = await handleCashfreeBillingRoute(webhookRequest(refundEvent()), {
+    repository: h.repository,
+    provider: h.provider,
+  });
+  const second = await handleCashfreeBillingRoute(webhookRequest(refundEvent()), {
+    repository: h.repository,
+    provider: h.provider,
+  });
+  const firstBody = await first.json();
+  const secondBody = await second.json();
+  assert.equal(first.status, 200);
+  assert.equal(firstBody.outcome, 'applied_success');
+  assert.equal(second.status, 200);
+  assert.equal(secondBody.duplicate, true);
+  assert.equal(secondBody.outcome, 'duplicate');
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[0].payloadSha256, h.calls[1].payloadSha256);
+});
+
+
+test('payment and AI top-up digest failures fail closed before payment application', async () => {
+  const cases = [
+    { orderKind: 'ai_credit_topup', amountPaise: 10081, paymentAmount: 100.81, applyMethod: 'applyAiTopupPaymentEvent' },
+    {
+      orderKind: 'subscription',
+      amountPaise: 11800,
+      paymentAmount: 118,
+      subtotalPaise: 10000,
+      gstAmountPaise: 1800,
+      gstRateBasisPoints: 1800,
+      applyMethod: 'applyPaymentEvent',
+    },
+  ];
+
+  for (const item of cases) {
+    for (const digestMode of ['throw', 'malformed']) {
+      const h = routeHarness();
+      let resolveCalls = 0;
+      let applyCalls = 0;
+      h.repository.resolveWebhookOrder = async ({ orderId: requestedOrderId }) => {
+        resolveCalls += 1;
+        assert.equal(requestedOrderId, orderId);
+        return {
+          found: true,
+          orderKind: item.orderKind,
+          tenantId,
+          providerOrderId: 'cf_order_123',
+          amountPaise: item.amountPaise,
+          currency: 'INR',
+          ...(item.orderKind === 'subscription' ? {
+            subtotalPaise: item.subtotalPaise,
+            gstAmountPaise: item.gstAmountPaise,
+            gstRateBasisPoints: item.gstRateBasisPoints,
+          } : {}),
+        };
+      };
+      h.repository[item.applyMethod] = async () => {
+        applyCalls += 1;
+        return { ok: true, outcome: 'applied' };
+      };
+      h.provider.sha256Hex = async () => {
+        if (digestMode === 'throw') throw new Error('digest unavailable');
+        return 'A'.repeat(64);
+      };
+
+      const event = {
+        type: 'PAYMENT_SUCCESS',
+        data: {
+          order: { order_id: orderId, cf_order_id: 'cf_order_123' },
+          payment: {
+            cf_payment_id: '918812',
+            payment_amount: item.paymentAmount,
+            payment_currency: 'INR',
+            payment_status: 'SUCCESS',
+          },
+        },
+      };
+      const response = await handleCashfreeBillingRoute(webhookRequest(event), {
+        repository: h.repository,
+        provider: h.provider,
+      });
+
+      assert.equal(response.status, 503);
+      assert.equal(resolveCalls, 1);
+      assert.equal(applyCalls, 0);
+    }
+  }
+});
