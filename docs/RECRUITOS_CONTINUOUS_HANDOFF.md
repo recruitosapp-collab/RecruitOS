@@ -1874,3 +1874,15 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 4. Keep PR #282 Draft until isolated Preview Supabase/database identity and tenant/privacy acceptance are independently proven.
 5. Then execute the exact-head document route tests for PR #288 and continue Collections, Interview, Reporting/Dashboard and Vendors regressions.
 
+
+
+## Automation run 11 — exact GitHub state reconciliation (2026-12-09 15:20 IST)
+
+- Scope: only `recruitosapp-collab/RecruitOS`. Re-fetched Issue #281, PR #282, its head branch, the branch handoff, current workflow runs/jobs, and open PR metadata.
+- Issue #281 remains OPEN. PR #282 remains OPEN, DRAFT and UNMERGED. Exact PR head and branch ref: `21f90cc95fa64343627789b2c4b2bd97f22fc36a`; base: `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. GitHub currently reports mergeable=true (mergeability is asynchronous; do not infer conflict details from a boolean alone).
+- The PR head has three check runs: Cloudflare Workers Builds succeeded; RecruitOS CI run #996 (`48223777659`) and Quality checks run #1595 (`48223777723`) both succeeded. Job-step records confirm dependency install, full `npm test`, production build and lint completed successfully on the exact PR head. These are CI results, not local execution.
+- A later repository-default-branch Quality checks run #1596 (`48246463918`) succeeded on main commit `c2c47cbd062e3427bb21c05bebce2554c35290d6`; it is not a PR #282 head check and is not counted as one.
+- PR description confirms the in-repository bounded CFB/BIFF8 preview implementation is present but not release-accepted. TabularJS 2.2.0 remains NO-GO; no third-party parser dependency was installed. Existing acceptance gates remain exact-head focused suite execution in a trusted checkout and independent Preview database/tenant/privacy evidence.
+- The durable handoff already records these implementation and safety decisions. This run makes no source changes. Local Node tests, full local test/build/lint were not run because no trusted local checkout is available through this GitHub-only execution. No Actions were manually triggered.
+- Next: obtain isolated Preview database identity/tenant attestation without touching shared Supabase; when a trusted checkout is available, run the four Candidate Intake suites and then full tests/build/lint. After P0 acceptance, run PR #288 Document Saving route tests, then Collections, interview linking, Reporting/Dashboard and Vendors regression.
+- Safety: no Supabase access or writes, migration, write-capable E2E, deployment, Production change, secret/paid-resource change, merge or branch deletion.
