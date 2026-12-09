@@ -1914,3 +1914,43 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Exact development source audit found the Vendors sidebar badge was hard-coded to `24` in `src/App.jsx`, despite dashboard/vendor directory counts using live workspace data.
 - Commit `332f1ce28d92362961438def066dfabad4648876` changes the badge to `(workspaceData.Vendors || []).length`. This is a UI-only correction; it does not modify vendor records or permissions.
 - Document saving was rechecked in the exact development source: `src/documentStorage.js` calls the authenticated `/api/documents` API; `worker.js` exposes the native route only when its document-route flag and required bindings are configured. Stable Preview's earlier recorded configuration did not enable this route, and Preview shares the Production Supabase host. Do not enable the route or run a write test until an isolated Preview database and encryption-key readiness are proven. No runtime document save success is claimed.
+
+
+## Automation run 11 — development-only integration reconciliation (2026-12-10 00:16 IST)
+
+### Branch policy and current refs
+
+- Integration target is the existing `development` branch only. No branch, worktree branch, fork or PR branch was created; no PR was created; `main` was not modified.
+- Fresh GitHub refs: `development=679fd4f190672a4122a1b8aba2e5b1cc4dcfd565`; `main=c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- GitHub compare `main...development`: `ahead`, 13 commits ahead, 0 behind; merge base equals current main. The development diff includes the existing branch inventory document, this handoff, reporting helpers/tests and Vendors badge change. This confirms development is a clean fast-forward descendant of main at the time of this audit; main remains unchanged.
+- The branch API was paged through the first two 100-entry pages only. The full branch inventory is therefore **not yet complete**. No branch deletion, PR closure or cleanup action was taken. Preserve all existing branches until every page and unique-code comparison is complete.
+
+### P0 Candidate Intake — exact source and preservation finding
+
+- Issue #281 remains OPEN. PR #282 remains OPEN, DRAFT and UNMERGED; GitHub raw PR metadata reports head branch `codex/candidate-intake-cv-bulk-281`, head SHA `92e718340e5b4075ac7ce3d55d554f689cd0189c`, base branch `codex/recruitos-clean-consolidation-20261129`, base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`, and `mergeable=true` at this fetch. This PR base is not `development`; it was not retargeted or merged.
+- Exact source branch/commit preserved for future salvage: `codex/candidate-intake-cv-bulk-281@92e718340e5b4075ac7ce3d55d554f689cd0189c`. PR changed-file inventory was fetched (23 paths): CandidateIntake UI, Candidates/App styling, CV extraction, candidate bulk import, candidate persistence, bounded BIFF8 preflight/adapter, four BIFF8 suites plus candidate intake suite/fixtures, two docs, and one Supabase migration plus billing/public API tests.
+- Current `development` does **not** contain `src/candidateBiff8Preflight.js`, `src/candidateBiff8Import.js`, the Candidate Intake component, or the four Candidate BIFF8 suites. The PR's parser and UI have not been silently represented as already integrated into development.
+- Read the exact PR parser source and its security review. The in-repository parser has 10 MiB file cap, CFB sector/chain bounds, cycle/overlap checks, BIFF/SST bounds, sheet/row/column/cell limits and fail-closed malformed input behavior. The PR body describes a positive LibreOffice fixture and malformed CFB/BIFF fixtures. Source review alone is not a test pass. TabularJS 2.2.0 remains NO-GO based on documented unbounded traversal/partial-input behavior; no third-party parser or lockfile change was made.
+- The PR's changed-file list includes `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`. Do not import or apply this migration as part of a blind candidate-only port. Review its dependency chain and environment impact separately; Preview and Production Supabase isolation remains unproven.
+- Candidate Intake acceptance remains blocked: the exact parser/integration suites have not been executed from a trusted local checkout; isolated Preview DB identity, tenant boundary and private-CV authorization must be proven. Keep PR #282 Draft and preserve the source branch/commit above.
+
+### Current development implementation evidence
+
+- Existing reporting/dashboard fixes are already on development: UTC-validated time-to-hire helper, scheduled interview date filtering, activity deduplication, with focused tests committed in the 13-commit development delta. Existing Vendors badge correction is also present in development history: `332f1ce28d92362961438def066dfabad4648876`.
+- Document saving currently calls authenticated `/api/documents` from `src/documentStorage.js`. In `worker.js`, the native document route is gated by `RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED`, Supabase bindings, tenant ID and document encryption key. Do not enable it or run write tests while Preview shares Production Supabase. Runtime persistence is not verified.
+- The development package scripts are `npm test`, `npm run build` and `npm run lint`. The current runtime had GitHub API access only; no trusted local checkout or package install was available.
+
+### Tests and actions actually run in this execution
+
+- GitHub reads: branches pages 1–2, development/main refs, compare main...development, PR #282 metadata and changed filenames, Issue #281, development package/source files, PR-source BIFF8 parser/adapter/security review, and the current development handoff.
+- Local Node tests, `npm test`, build and lint: **not run** (no trusted local checkout).
+- New GitHub Actions runs: **not triggered**; no current development-head green status is claimed.
+- No Supabase reads/writes, migration apply, write-capable E2E, deployment, Production change, secret/paid-resource change, PR creation/retarget/merge/closure, branch creation/deletion or main update.
+
+### Next actions
+
+1. Continue full paginated branch and PR inventory; compare unique code before any future branch cleanup. Keep all branches and PRs intact.
+2. Safely port Candidate Intake to `development` in small commits only after reviewing all changed files and migration dependencies; exclude unapproved migration application. Add/run the positive LibreOffice and malformed CFB/BIFF suites plus existing candidate ownership/duplicate/partial-failure tests on a trusted checkout.
+3. Prove isolated Preview DB identity and tenant/private-CV access before any Preview write/E2E. Until then PR #282 remains Draft and no shared Supabase write is allowed.
+4. Run document route focused tests once a trusted checkout is available; continue Collections and interview lifecycle regression work after P0 source is integrated.
+
