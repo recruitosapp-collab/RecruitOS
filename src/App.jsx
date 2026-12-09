@@ -364,7 +364,7 @@ const convertToClient = (id) => {
                 >
                   <span className="nav-icon">{icon}</span>
                   <span>{label}</span>
-                  {label === 'Vendors' && <span className="nav-count">24</span>}
+                  {label === 'Vendors' && <span className="nav-count">{(workspaceData.Vendors || []).length}</span>}
                 </button>
               ))}
             </div>
