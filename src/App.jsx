@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { readDocuments } from './documentStorage'
 import { readWorkspace, readWorkspaceSettings, writeWorkspace } from './workspaceStorage'
 import { invoiceAdjustedTotal } from './invoiceTotals'
+import { dedupeRecentActivities } from './recentActivity'
 import './App.css'
 
 const menuGroups = [
@@ -291,12 +292,12 @@ const convertToClient = (id) => {
   const outstanding = invoices.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
   const overdueInvoices = invoices.filter((invoice) => invoice.status === 'Overdue' || (invoiceBalance(invoice) > 0 && invoice.dueDate && new Date(invoice.dueDate + 'T23:59:59') < dashboardNow))
   const totalReceived = collections.reduce((sum, row) => sum + amount(row.received), 0)
-  const recentActivities = [
+  const recentActivities = dedupeRecentActivities([
     ...clients.flatMap((client) => (client.activities || []).map((item) => ({ id: item.id, title: item.action || 'Client updated', detail: [client.company, item.details].filter(Boolean).join(' · '), at: item.at, icon: '▣' }))),
     ...candidates.flatMap((candidate) => (candidate.activities || []).map((item) => ({ id: item.id, title: item.action || 'Candidate updated', detail: [candidate.name, item.details].filter(Boolean).join(' · '), at: item.at, icon: '♙' }))),
     ...invoices.flatMap((invoice) => (invoice.approvalHistory || []).map((item) => ({ id: `${invoice.id}-${item.at}`, title: `Invoice ${String(item.status || 'updated').toLowerCase()}`, detail: `${invoice.invoice} · ${invoice.client}`, at: item.at, icon: '₹' }))),
     ...(workspaceData.Agreements || []).flatMap((agreement) => (agreement.approvalHistory || []).map((item) => ({ id: `${agreement.id}-${item.at}`, title: `Agreement ${String(item.status || 'updated').toLowerCase()}`, detail: `${agreement.agreement} · ${agreement.client}`, at: item.at, icon: '▤' }))),
-  ].filter((item) => item.at).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5)
+  ], 5)
   const dashboardStats = [
     { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: '▣', tone: 'blue' },
     { label: 'Active Requirements', page: 'Requirements', value: activeRequirements.length.toLocaleString('en-IN'), change: requirements.length + ' total roles', icon: '▧', tone: 'purple' },
