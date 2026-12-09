@@ -1033,7 +1033,7 @@ const server = createServer(async (request, response) => {
             const freshLedger = normalizeAiCreditLedger(freshSettings.billing?.aiCreditLedger || [])
             const adjustment = createAiCreditAdjustment({ creditsDelta, reason, actorId: actor.id, id: randomUUID(), idempotencyKey: adjustmentKey })
             const appended = appendAiCreditLedgerEntry(freshLedger, adjustment)
-            if (appended.duplicate) return { duplicate: true, entry: appended.entry, ledger: freshLedger }
+            if (appended.duplicate) return { duplicate: true, conflict: appended.conflict === true, entry: appended.entry, ledger: freshLedger }
             freshSettings.billing = { ...(freshSettings.billing || {}), aiCreditLedger: appended.ledger }
             await writeStore(settingsFile, freshSettings)
             return { duplicate: false, entry: adjustment, ledger: appended.ledger }
@@ -1041,6 +1041,7 @@ const server = createServer(async (request, response) => {
           aiUsageQueue = next.catch(() => {})
           result = await next
           resultLedger = result.ledger
+          if (result.conflict) return send(response, 409, { error: 'Idempotency key was already used with a different AI credit adjustment.' })
         }
         if (!result.duplicate) await persistAuditEvents([auditEvent(actor, 'adjusted', 'AI credit ledger', result.entry.id, ['creditsDelta', 'reason'])])
         return send(response, result.duplicate ? 200 : 201, { ok: true, duplicate: result.duplicate, entry: result.entry, summary: getAiCreditLedgerBalances(resultLedger, { month: getAiUsageMonth() }) })
