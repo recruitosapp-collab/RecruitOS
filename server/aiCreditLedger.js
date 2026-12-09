@@ -15,7 +15,11 @@ export function appendAiCreditLedgerEntry(ledger = [], entry) {
     || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
     || !entry.id || !entry.idempotencyKey) throw new TypeError('Invalid AI credit ledger entry.')
   const duplicate = normalized.find((item) => item.idempotencyKey === entry.idempotencyKey)
-  if (duplicate) return { ledger: normalized, entry: duplicate, duplicate: true }
+  if (duplicate) {
+    const identityFields = ['type', 'bucket', 'creditsDelta', 'month', 'task', 'referenceId', 'actorId', 'reason', 'expiresAt']
+    const conflict = identityFields.some((field) => !Object.is(duplicate[field], entry[field]))
+    return { ledger: normalized, entry: duplicate, duplicate: true, conflict }
+  }
   return { ledger: [...normalized, { ...entry }], entry, duplicate: false }
 }
 
