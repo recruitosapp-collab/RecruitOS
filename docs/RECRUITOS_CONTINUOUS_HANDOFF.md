@@ -1892,3 +1892,18 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 1. Obtain independent proof of isolated Preview database identity and tenant/private-CV acceptance; keep PR #282 Draft until this and every other gate passes.
 2. Execute the four dedicated Candidate Intake suites on a trusted checkout at exact head `21f90cc95fa64343627789b2c4b2bd97f22fc36a`, then full `npm test`, build and lint.
 3. Continue PR #288 exact-head document route tests, then Collections, interview linking, reporting/dashboard and Vendors regressions.
+
+
+## 2026-12-09 — Development-branch reporting and dashboard regression batch
+
+- Target branch: `development`; `main` was not changed.
+- Source evidence: Core reporting regression PR #285, source branch `codex/core-reporting-regressions-20261130`, exact inspected head `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`. Only the independently reviewed reporting/interview changes were adapted; no parent consolidation branch or PR merge was imported.
+- Changes committed directly to `development`:
+  - `9ce131e9e2889b1309bdb86449cbcdbd56095c54` — `src/WorkspaceModules.jsx`: use date-aware scheduled interview filtering and validated average time-to-hire metric.
+  - `7b40e7d4c15eeb1575da68e7895430180e77a274` — add `src/interviewMetrics.js`; `b8a10eea47bfbaaabe1066378bd1d0f1a02fa6a4` — add focused interview metric tests.
+  - `394811529e15094ed42096cffd1e58149d3d3882` — add `src/reportMetrics.js`; `e22131c68504f7cb6717e7a84db891c3b47823e2` — correct the UTC date-validation regex; `5a2eac19a9fe41050ca4cdc15bde85a1d460d41e` — add focused time-to-hire tests.
+  - `d4808160fc2b70b8c1cc94e5c38917e3b1ccb402` — integrate dashboard activity deduplication in `src/App.jsx`; `f958975bf9c569267e2529c73e2d744506421555` — add `src/recentActivity.js`; `0b55b6bc891ebf68aab95e5a89912df1f5d145c6` — add regression tests.
+- Behavior: scheduled interviews with missing/invalid dates are excluded from period metrics; alternate `scheduledAt`/`interviewDate` fields are accepted; average time-to-hire uses validated UTC calendar days and excludes missing, invalid, unlinked or negative intervals; dashboard activity drops exact duplicates, ignores invalid timestamps, preserves distinct details, sorts newest first and enforces the five-row limit.
+- Verification actually run: isolated Node v22.16.0 harness ran the three interview tests, five report tests and three dashboard-activity tests: **11/11 passed**. This was a temporary focused harness using the committed helper/test logic, not the full repository checkout. Full `npm test`, Vite build and oxlint were not run.
+- No full-repository CI pass is claimed. No database write/migration, Worker/DNS change, deployment, payment, secret change, branch deletion or PR merge was performed.
+- Next: inspect current development branch for remaining core UI defects; verify vendor badge source and document-save implementation in the exact target code. Billing/Cashfree code is not yet present on the clean development baseline; PR #312 depends on a separate Worker/refund foundation branch and must not be partially imported without its full dependency and migration chain.
