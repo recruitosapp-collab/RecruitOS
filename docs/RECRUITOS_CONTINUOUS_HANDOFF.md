@@ -1987,3 +1987,16 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 3. Validate the BIFF8 positive and malformed fixtures with the actual parser tests. Keep `.xls` unsupported until the parser returns exactly the expected two preview rows and all malformed inputs fail closed.
 4. Continue document saving and remaining Core Module regression tests in local/mocked mode. Preview/Production Supabase isolation remains unproven; no write-capable E2E or deployment is permitted.
 5. Complete the current branch/PR inventory and unique-code preservation audit before any branch deletion or PR closure. Keep main unchanged.
+
+
+## AI Billing implementation — 2026-12-10 03:38 IST
+
+- Integration branch verified: `development` at `7801ea2d715eff4870d25d4d9d06893cd3d8f192`; comparison with `main` showed 20 commits ahead, 0 behind. `main` was not modified.
+- Found a cloud/local parity defect: local `appendAiCreditLedgerEntry` reports conflicting reuse of an idempotency key, but the deployed SQL adjustment RPC returned any duplicate as a benign duplicate without comparing amount, reason or actor. The cloud-backed API path also did not translate a conflict response to HTTP 409.
+- Added `supabase/migrations/20261210030000_ai_credit_adjustment_idempotency_conflict.sql` to replace the tenant-locked adjustment RPC. Exact replay remains idempotent; a different amount, reason, actor, entry type or bucket returns `conflict=true` without inserting another row. Tenant advisory lock, tenant-scoped unique key, SECURITY INVOKER and service-role-only execution are preserved.
+- Updated `server/index.js` to return HTTP 409 for the cloud RPC conflict before reading/returning the ledger or writing an audit event.
+- Added `server/aiCreditLedgerSqlContract.test.js` static SQL-contract regression tests for field comparisons, tenant serialization, unique-key handling and restricted RPC execution.
+- Source provenance: base implementation and RPC are already on `development` at `7801ea2d715eff4870d25d4d9d06893cd3d8f192`; this is a new follow-on migration and API parity fix, not a cherry-pick from another branch.
+- Verification: GitHub source/tree reads succeeded. No local checkout/dependencies or disposable PostgreSQL were available in this run, so the new Node contract test, SQL execution, full tests, build and lint are **not executed**. No migration was applied.
+- Preview/Production: no database, Worker, DNS, secret, payment or deployment changes. Stable Preview database isolation remains unproven; no write-capable E2E was run.
+- Next: run `node --test server/aiCreditLedgerSqlContract.test.js server/aiCreditLedger.test.js server/aiCreditLedgerApi.test.js` in a complete checkout; validate this migration on disposable PostgreSQL including same-key exact replay, changed amount/reason/actor conflicts, cross-tenant same-key independence and concurrent calls; then run full tests/build/lint.

@@ -1026,6 +1026,7 @@ const server = createServer(async (request, response) => {
         let resultLedger
         if (cloudPersistenceEnabled) {
           result = await adjustCloudAiCreditLedger({ creditsDelta, reason, actorId: actor.id, idempotencyKey: adjustmentKey })
+          if (result.conflict) return send(response, 409, { error: 'Idempotency key was already used with a different AI credit adjustment.' })
           resultLedger = await readCloudAiCreditLedger()
         } else {
           const next = aiUsageQueue.then(async () => {
