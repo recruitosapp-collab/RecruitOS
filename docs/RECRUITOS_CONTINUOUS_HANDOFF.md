@@ -1820,3 +1820,9 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 1. Keep PR #282 Draft. Obtain an independently verifiable isolated Preview database identity and tenant/privacy attestation; do not use the currently shared Preview/Production Supabase for tenant-backed E2E. Run the four Candidate Intake suites on a trusted exact checkout, then full `npm test`, build and lint when available.
 2. Continue PR #288 Document Saving: run its two focused Worker route suites on the exact PR head in a trusted checkout; reconcile any failures without weakening private-file rollback, Candidate CV retention or module-permission boundaries.
 3. Then re-run focused Collections (#297), interview requirement-linking (#298), reporting/dashboard (#285) and Vendors badge checks; preserve issued-invoice-only eligibility and existing ownership controls.
+
+
+### Run 11 post-handoff metadata correction — 2026-12-09 06:18 IST
+
+- After the preceding handoff commit, a fresh PR #282 fetch reports the new documentation head `b0266abc263cf90d415af7c0f114117b794074df` and `mergeable=false`. This differs from the immediately preceding fetch (`mergeable=true`) before the documentation write. Treat GitHub's mergeability field as asynchronously recalculated/unstable for this sequence; no conflict path or base-behind evidence was supplied. Do not alter the base, force-update refs or merge based on this field alone. The PR remains Open/Draft/Unmerged.
+- The successful RecruitOS CI #993 and Quality checks #1592 were run on the preceding application/documentation head `b9b609b32450a4323f2e879a29c8b7171213fc00`, not on the new documentation-only commit. No CI is claimed for `b0266abc`.
