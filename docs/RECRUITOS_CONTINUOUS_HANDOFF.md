@@ -2167,3 +2167,26 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 3. Only after the path and security boundary agree, selectively port source/tests onto `development` with exact source branch+commit provenance. Do not bulk-merge the divergent branch.
 4. Obtain a trusted checkout and execute the four focused suites, then `npm test`, `npm run build`, and `npm run lint`. Record actual output, not authored-test presence.
 5. Keep PR #282 Draft and all existing branches/PRs preserved until the complete paginated inventory and unique-code audit is done. Preview/Production Supabase isolation remains unproven; no write-capable E2E or deployment is permitted.
+
+
+## Automation run 11 — 2026-12-10 18:24 IST (Asia/Kolkata)
+
+### Fresh repository reconciliation
+- Scope remained exclusively `recruitosapp-collab/RecruitOS`.
+- Compared `main...development`: development is 30 commits ahead and 0 behind; merge base is `c2c47cbd062e3427bb21c05bebce2554c35290d6`. The comparison reports these exact changes on development, including reporting/activity metrics, UI invoice/interview changes, AI credit-ledger hardening/tests and migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`. No migration was applied.
+- Re-fetched this handoff from development (blob `cbc112161f2cf832bec26f05e8909abeccdd6cf0`) and found it materially stale: its top-level verified-state section still describes BIFF8 as unsupported, while current Candidate Intake source on `codex/candidate-intake-cv-bulk-281` implements the BIFF8 route. This section records the newer source evidence without rewriting historical records.
+- Current `development/package.json` blob: `33acd41e39264f415f71a120ed4376053d743dcd`; scripts are `node --test server/*.test.js worker.test.js worker-api/*.test.js`, `vite build`, and `oxlint`. It has no third-party BIFF/XLS parser dependency.
+
+### Candidate Intake source evidence (not yet integrated into development)
+- Source branch: `codex/candidate-intake-cv-bulk-281`.
+- `src/candidateBulkImport.js` blob `ed5dfd8416807a5500cf12bcfff5655df799924f` imports the in-repository `preflightBiff8Workbook` and `normalizeCandidateBiff8Rows`. Its `.xls` path accepts XLSX ZIP bytes via the existing XLSX parser, or CFB signature bytes via the bounded BIFF8 preflight and normalizer; other bytes fail closed.
+- `src/candidateBiff8Preflight.js` blob `dc46b683049303cc53cad5dd82050777236921a0` includes bounds for 10 MiB input, 10,000 directory entries, 100,000 BIFF records, 16 sheets, 5,001 worksheet rows, 256 columns and 100,000 cells, plus SST string/rich-text/extension limits. It validates CFB chains and directory graph, BIFF record framing/substreams, SST/CONTINUE and worksheet cell structure.
+- `src/candidateBiff8Import.js` blob `c9db424a1a3d5b8cbeca7da9087e7e3d6b0e52e0` normalizes one decoded worksheet into the existing candidate import review contract, enforcing row/column/cell/aggregate text limits and header validation.
+- `server/candidateBiff8Preflight.test.js` blob `7dbdd0fe847e61df40423929ced922a53a144e52` includes synthetic valid CFB v3/v4 and malformed CFB/BIFF cases. `server/candidateBiff8Unsupported.test.js` blob `d97f4d9eb3d0de432a6a7df8d1e85b13b5f51360` now imports the actual candidate importer and asserts positive BIFF8 preview, malformed rejection, duplicate handling, active recruiter/vendor ownership and partial-failure behavior. Despite its historical filename, it is no longer merely a test asserting all XLS is unsupported.
+- These are source-branch facts only. No claim is made that these files are present on development or that the suites passed in this run. No local checkout/dependency execution was available through the connected GitHub interface.
+
+### Safety and next action
+- No source files were copied or merged because exact-head local regression execution and full changed-file/dependency/migration reconciliation remain unavailable. This avoids importing unverified code into the integration branch.
+- No Supabase access/write, migration, write-capable E2E, deployment, Production mutation, secret change, paid resource, branch creation/deletion, PR creation/closure/merge or push to main occurred.
+- Next: reconcile the complete PR #282 changed-file list and exact current PR head against the fetched source blobs; validate positive/malformed fixture tests in a trusted checkout; only then salvage reviewed application files onto development. Keep PR #282 Draft and preserve the source branch/commit provenance.
+- Tests actually run in this automation execution: none. Build/lint: not run. GitHub Actions: not triggered.
