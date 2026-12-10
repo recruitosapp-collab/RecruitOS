@@ -2242,3 +2242,42 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 3. Complete the paginated branch/PR inventory and unique-code preservation audit before any cleanup. Preserve every existing ref.
 4. Only after exact source commit provenance and focused regression evidence, selectively port reviewed Candidate Intake files to development. Keep the Supabase migration out until separately approved.
 5. Run full `npm test`, `npm run build`, and `npm run lint`; record actual outputs. Keep PR #282 Draft and do not claim release acceptance until tenant/privacy gates pass.
+
+
+## Core Modules automation run 12 — 2026-12-11 00:21 IST
+
+### Fresh repository and integration state
+- Repository verified: `recruitosapp-collab/RecruitOS`; default branch is `main`. All writes in this run are restricted to the existing `development` branch.
+- Live Git ref `refs/heads/development` resolved to `5f2c9cd38a666c71315ddde7ee932b2b7a4dc18c` before this handoff update.
+- Fresh compare `main...development`: 33 commits ahead, 0 behind; merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`. No main write.
+- Repository metadata confirms push permission and public repository; no local checkout or test runner was used.
+- Existing handoff blob before this update: `902945d0461e0433c779dee6f590239ee8124f56`. The handoff contains multiple workstream records; its leading integration index is for AI Billing & Release. Treat that index as another workstream's durable record, not as authorization to change AI billing code in this Core Modules task.
+
+### Fresh Issue #281 / PR #282 state
+- Issue #281 is Open. PR #282 is Open, Draft, unmerged and GitHub currently reports mergeable=true.
+- Exact PR head: `92e718340e5b4075ac7ce3d55d554f689cd0189c`, branch `codex/candidate-intake-cv-bulk-281`.
+- Exact PR base: `cd1b014badfa050fdf91e8ed2acec613d41e069b`, branch `codex/recruitos-clean-consolidation-20261129`. This is not `development`; do not retarget, merge, or use the PR as a bundle.
+- GitHub reports 23 changed files. The complete changed-file list includes Candidate Intake implementation/tests, but also unrelated AI credit ledger/API files and migration `supabase/migrations/20261210030000_ai_credit_adjustment_idempotency_conflict.sql`, reporting/dashboard files, and a branch cleanup inventory document. This confirms that a blind cherry-pick or PR merge would cross workstream boundaries and import unrelated changes.
+- Source branch and exact source commit provenance for any future Candidate Intake salvage: `codex/candidate-intake-cv-bulk-281@92e718340e5b4075ac7ce3d55d554f689cd0189c`. Preserve this immutable reference in every future salvage record.
+- The source-branch importer blob previously verified is `ed5dfd8416807a5500cf12bcfff5655df799924f`; source preflight blob `dc46b683049303cc53cad5dd82050777236921a0`; the current source test blob fetched in this run is `7dbdd0fe847e61df40423929ced922a53a144e52`. These are blob SHAs, not commit SHAs.
+- Current source test `server/candidateBiff8Preflight.test.js` exercises a synthetic bounded CFB/BIFF8 workbook, CFB v3/v4, malformed directory/FAT/MiniFAT chains, invalid DIFAT, BIFF record truncation, missing EOF and worksheet offsets, and imports the LibreOffice fixture. This is authored test coverage only; no tests were executed in this run.
+- Issue acceptance explicitly requires stable Preview tenant isolation and no candidate persistence before explicit confirmation. The existing shared Preview/Production Supabase limitation remains a hard blocker for write-capable E2E and final acceptance.
+
+### Development code status and test evidence
+- `development/package.json` blob `33acd41e39264f415f71a120ed4376053d743dcd` defines `npm test` as `node --test server/*.test.js worker.test.js worker-api/*.test.js`, `npm run build` as `vite build`, and `npm run lint` as `oxlint`.
+- `src/candidateBulkImport.js` and `src/candidateBiff8Preflight.js` return 404 on `development`; Candidate Intake is not integrated on the required branch.
+- The latest `development` commit `5f2c9cd38a666c71315ddde7ee932b2b7a4dc18c` returned no combined status entries. No exact-head CI pass is asserted for this commit.
+- No trusted local checkout was available through this GitHub-only execution. Tests actually run: none. Full npm test, focused Candidate Intake tests, build and lint: not run. No GitHub Actions rerun was triggered.
+- No code was copied because PR #282 mixes Core Modules and AI Billing files, the PR base is not development, and there is no local dependency/test execution to establish a safe minimal integration. This is an intentional safety stop, not a claim of completion.
+
+### Core Modules status and next actions
+1. Highest priority remains Candidate Intake. Build a path-level salvage plan from the exact 23-file PR list; exclude unrelated AI billing/migration files and do not import the old PR base. Review all Candidate Intake component, extraction, persistence, Worker/API, RLS/ownership, fixture and test dependencies against the current development tree before any file write.
+2. Run the four dedicated Candidate Intake suites and then full `npm test`, build and lint in a trusted checkout. Verify positive BIFF8 preview and malformed CFB/BIFF rejection; preserve explicit confirmation, private CV linking, duplicate checks, recruiter/vendor ownership, tenant isolation and partial-failure reporting.
+3. Do not apply the PR migration or run write-capable E2E while Preview shares Production Supabase. Require proven isolated DB and tenant/privacy acceptance before closing Issue #281 or changing PR #282 from Draft.
+4. Next independent defects: execute existing Document Saving route tests; verify Collections keeps Draft invoices ineligible; execute interview-to-requirement and reporting/dashboard/Vendors regression suites. Do not weaken payment or ownership rules.
+5. Continue the complete paginated branch/PR and unique-code preservation audit before any cleanup. Preserve all refs and record exact source branch/commit for each salvaged change.
+
+### Safety
+- No branch, worktree, fork or PR created. No existing branch deleted and no PR closed/retargeted/merged.
+- No shared Supabase access/write, migration application, write-capable E2E, deployment, Production change, secret operation, payment/refund or paid resource action.
+- No Actions rerun. No local tests/build/lint. 
