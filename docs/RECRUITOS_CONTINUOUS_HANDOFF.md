@@ -2148,3 +2148,22 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - No production/Preview DB writes or migrations applied; the SQL change is committed only as source.
 - No Worker deployment/configuration or DNS change; no Cashfree payment/refund; no secrets read or printed; no paid resources.
 - No branch creation, PR creation, branch deletion, PR close/merge, or push to `main`.
+
+
+## Core Modules automation reconciliation — 2026-12-10 15:21 IST
+
+- Scope remained limited to `recruitosapp-collab/RecruitOS`. Existing `development` is the only write target; no branch, worktree, fork or PR was created. No merge, deletion, close, retarget or deployment was performed.
+- Fresh GitHub compare: `main...development` is `ahead`, 29 commits ahead and 0 behind; merge base/main SHA is `c2c47cbd062e3427bb21c05bebce2554c35290d6`. This compare confirms the main anchor and divergence count; it did not return a current head SHA in its compact response. Do not reuse older chat SHAs as current.
+- Current `development/package.json` has no third-party BIFF/XLS parser dependency. The Candidate Intake source branch `codex/candidate-intake-cv-bulk-281` still exists. Its current `server/candidateBiff8Unsupported.test.js` blob SHA is `d97f4d9eb3d0de432a6a7df8d1e85b13b5f51360`; the file currently asserts that the positive BIFF8 fixture parses into two review-only rows and checks malformed CFB/BIFF rejection, duplicate detection, active recruiter/vendor assignment and batch failure behavior. Its fixture integrity suite blob SHA is `1200a0cc7ba2feaccbadb2fbdb18855f05776602`; fixture source blob SHA is `49f764da7244bbe66717b97f3db523eb887006ff`.
+- Important discrepancy requiring resolution before porting: the latest durable handoff text says binary XLS remains unsupported and points to `src/candidateBulkImport.js`, but fetching that exact path from the Candidate Intake branch returned 404 while its fetched test file imports that path and expects positive BIFF8 parsing. On `development`, `src/candidateBiff8Preflight.js` is absent. Therefore the PR source/test/handoff are not internally reconciled from the accessible files. Do not port the tests or claim BIFF8 support until the actual importer path and current PR head are confirmed.
+- The security review remains NO-GO for direct TabularJS 2.2.0 integration because its inspected source accepts partial CFB/BIFF data and lacks cycle bounds. No dependency was added. The existing in-repository parser on the candidate branch still needs exact-source and full integration verification.
+- Reconfirmed on development: `src/reportMetrics.js` (blob `149900272f85b087157e02e57a3c7f0b59ba3467`), `server/reportMetrics.test.js` (blob `b27d94f2174721a2bc5e7d6ff1f29bdab7e88707`) and `server/recentActivity.test.js` (blob `fd54ec57db3cbc359a898485066b8c38c7e0c926`) are present. These cover average time-to-hire date handling and recent activity de-duplication. Source presence is not a test pass. `package.json` test command is `node --test server/*.test.js worker.test.js worker-api/*.test.js`; scripts are `npm test`, `npm run build`, `npm run lint`.
+- No trusted local checkout or package install was available in this execution; no Node test, full test, build or lint was run. No new Actions run was started. No database access/write, migration, write-capable E2E, secret operation, payment action or paid resource was used.
+
+### Next concrete actions
+
+1. Re-fetch PR #282 metadata and its complete changed-file list at the current exact head; reconcile the test/importer path discrepancy and the current handoff's parser claim.
+2. Fetch the actual importer implementation under its confirmed path, parser/preflight source, all four BIFF8 test files and fixture provenance from one immutable source commit. Review the full 23-file diff and migration separately.
+3. Only after the path and security boundary agree, selectively port source/tests onto `development` with exact source branch+commit provenance. Do not bulk-merge the divergent branch.
+4. Obtain a trusted checkout and execute the four focused suites, then `npm test`, `npm run build`, and `npm run lint`. Record actual output, not authored-test presence.
+5. Keep PR #282 Draft and all existing branches/PRs preserved until the complete paginated inventory and unique-code audit is done. Preview/Production Supabase isolation remains unproven; no write-capable E2E or deployment is permitted.
