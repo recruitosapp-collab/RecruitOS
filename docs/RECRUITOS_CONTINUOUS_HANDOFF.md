@@ -1,3 +1,32 @@
+## AI Billing automation run 11 — 2026-12-11 03:41 IST
+
+### Fresh exact repository evidence
+- Repository: recruitosapp-collab/RecruitOS only. Existing development is the sole write target; main remains unchanged.
+- Live compare main...development: 36 commits ahead, 0 behind; merge base c2c47cbd062e3427bb21c05bebce2554c35290d6. Compare includes shared Core/Reporting changes and AI ledger files; do not reset or rewrite this integration branch.
+- Re-fetched package.json: npm test = node --test server/*.test.js worker.test.js worker-api/*.test.js; build = vite build; lint = oxlint.
+- Re-fetched AI credit SQL migration blob 37222a295320f9e77aa517a81f29d7842895158c. It compares type, bucket, credits delta, UTC month, reason and actor after tenant-locked unique-key insert; RPC is SECURITY INVOKER and execute is service_role-only.
+- Re-fetched cloud adapter blob eaeacf33c13bcfd681f8316cde0af77f72ef6bbf. adjustCloudAiCreditLedger forwards RPC data and maps the entry but does not itself interpret conflict; the API caller is expected to translate conflict to HTTP 409. This still needs an executable Cloud RPC adapter/API test proving duplicate success, conflicting replay rejection, and no ledger/audit mutation on conflict.
+- Re-fetched API test blob 34a1898f57a10f2b2d609dc2773802f9c61086a2; current test exercises the local persistence conflict path and audit count, not the Cloud RPC path. SQL contract test blob 2fc6a1662fc9962c6c3448d60dbdff0eff847058 is static source coverage only.
+- Current commit workflow lookup for previously recorded 630c26bf returned no push runs; this is not an exact-current-head CI result. No current-head test/build/lint pass is established.
+- Branch inventory remains incomplete: second page returned 100 entries and continuation cursor MTAx; do not delete any branch or close any PR.
+- PR #312 remains Open/Draft/unmerged from fresh issue metadata; source branch codex/cashfree-refund-raw-body-signature-tests-20261202-r1. #306/#308 remain in the dependency chain and require full diffs/ancestry before salvage. No PR code merged in this run.
+- No Worker mutation/deployment, DB access/write/migration, Cashfree request/payment, secret read, DNS change, paid resource or Actions rerun occurred. Stable Preview isolation remains unproven; no write-capable E2E is safe.
+
+### Work performed and verification
+- Read-only inspection of current handoff, package manifest, AI ledger API/local tests, SQL contract test, cloud persistence adapter and SQL migration.
+- Live GitHub compare and paginated branch search performed. Current compare is 36 ahead / 0 behind.
+- No application code was changed because the API integration test needs a controllable Supabase RPC boundary and no trusted local checkout/test execution is available in this run. Do not add a speculative test seam or claim runtime correctness.
+- Tests actually executed: none. PostgreSQL migration/replay/concurrency, full npm test, Vite build and oxlint: not run.
+- This entry records evidence and next actions; it does not assert a test or deployment success.
+
+### Next highest-priority implementation
+1. Add a narrow injectable/testable Supabase RPC boundary for adjustCloudAiCreditLedger without exposing credentials or changing production behavior; test exact duplicate, conflict and RPC error propagation.
+2. Add API integration coverage for Cloud RPC conflict -> HTTP 409 before audit/ledger side effects.
+3. Run focused tests in a trusted checkout; then disposable local PostgreSQL replay/concurrency only, never shared Preview/Production.
+4. Reconcile Cashfree #306/#308/#312 ancestry and source file provenance before selective integration on development.
+5. Keep Billing/Cashfree routes disabled in Stable Preview until separate Supabase and tenant isolation are proven.
+
+---
 ## Current integration index — AI Billing & Release (verified 2026-12-10 18:41 IST)
 
 This index is the current integration authority for the RecruitOS AI Billing & Release workstream. The detailed Candidate Intake record immediately below is retained as historical workstream handoff; its old `Working branch: codex/candidate-intake-cv-bulk-281` line is NOT the current integration-branch instruction for this workstream.
