@@ -17,6 +17,7 @@ declare
   v_duplicate boolean := false;
   v_conflict boolean := false;
   v_reason text := trim(coalesce(p_reason, ''));
+  v_month text := to_char(now() at time zone 'UTC', 'YYYY-MM');
 begin
   if p_tenant_id is null
      or p_credits_delta is null
@@ -38,7 +39,7 @@ begin
   )
   values (
     p_tenant_id, 'admin_adjustment', 'admin', p_credits_delta,
-    to_char(now() at time zone 'UTC', 'YYYY-MM'),
+    v_month,
     p_idempotency_key, v_reason, p_actor_id
   )
   on conflict (tenant_id, idempotency_key) do nothing
@@ -59,6 +60,7 @@ begin
       v_entry.entry_type is distinct from 'admin_adjustment'
       or v_entry.bucket is distinct from 'admin'
       or v_entry.credits_delta is distinct from p_credits_delta
+      or v_entry.month is distinct from v_month
       or v_entry.reason is distinct from v_reason
       or v_entry.actor_id is distinct from p_actor_id;
   end if;
@@ -75,4 +77,4 @@ revoke execute on function public.recruitos_ai_credit_adjust(uuid, integer, text
 grant execute on function public.recruitos_ai_credit_adjust(uuid, integer, text, text, text) to service_role;
 
 comment on function public.recruitos_ai_credit_adjust(uuid, integer, text, text, text) is
-  'Tenant-locked AI credit adjustment. Exact replay is idempotent; reuse with a different amount, reason, actor, type or bucket returns conflict=true without writing.';
+  'Tenant-locked AI credit adjustment. Exact replay including UTC month is idempotent; reuse with a different amount, month, reason, actor, type or bucket returns conflict=true without writing.';
