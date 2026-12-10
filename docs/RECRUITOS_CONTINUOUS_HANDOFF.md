@@ -1,3 +1,20 @@
+## Current integration index — AI Billing & Release (verified 2026-12-10 18:41 IST)
+
+This index is the current integration authority for the RecruitOS AI Billing & Release workstream. The detailed Candidate Intake record immediately below is retained as historical workstream handoff; its old `Working branch: codex/candidate-intake-cv-bulk-281` line is NOT the current integration-branch instruction for this workstream.
+
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Single integration branch: `development`. No new branch, worktree branch, fork, or PR is permitted for this workstream. Never push to `main`.
+- Live GitHub compare at this verification: `development` is 31 commits ahead of `main`, 0 behind; merge base is `c2c47cbd062e3427bb21c05bebce2554c35290d6`. `main` was not modified.
+- AI credit idempotency work already on `development`: `2dae4bce730c1c82b4f71b567d69016f045ca2a8` (tenant-scoped SQL conflict handling/API HTTP 409 and initial contract test); `2c895d937ef717e818962ba316fda9a9d5546a4d` (compare UTC month on replay); `4dbb499bf90e0c1d5bb5281bf09f2dc208e9bf14` (month regression contract test). Source was committed directly to `development`; no PR branch was salvaged for these commits.
+- Live PR state: #306, #308 and #312 are all Open, Draft, unmerged, and reported mergeable. Preserve them. PR #312 source branch is `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`, latest inspected head `2dc0cdfad2740321e60e5c30e3bfa94c288ec945`. PR #306/#308 both contain the disposable local Supabase migration verification workflow; inspect their complete diffs and ancestry before salvaging any unique code. No PR code has been merged by this run.
+- Cashfree source in PR #312 includes raw-body signature verification, verifier-exception fail-closed behavior, strict SHA-256 digest validation, and payment/refund digest failure handling. Its five regression additions are authored but were not executed in this run. The Cloudflare bot comment records a PR preview deployment for commit `2dc0cdf`; that is not evidence of safe stable Preview database isolation or authorization to enable routes.
+- Live Cloudflare read-only inspection: Production Worker `recruitos` remains on deployment `f36583da-31bc-4ee8-95c3-55f0157209bb`, version `a7c53faf-4ba0-45cf-aa8c-a889da6fd128`, 100% traffic. Stable Preview `recruitos-platform-preview` remains on deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`. Preview configuration still references the shared Production Supabase project; billing, Cashfree, AI generation and Platform Admin routes are false/disabled. No DB isolation proof exists; do not run write-capable E2E or enable these routes.
+- Test status for the latest AI credit SQL correction: source inspection only. No PostgreSQL execution, Node test suite, build or lint was run in this automation turn. Do not describe the SQL migration as runtime-tested.
+- Highest-priority remaining work: obtain a real local checkout and run focused AI credit ledger tests; validate migration/replay/concurrency only against a disposable local PostgreSQL/Supabase instance with no linked project; add Cloud RPC adapter API tests for duplicate success and conflicting replay (including no ledger/audit writes on conflict); then reconcile and selectively salvage Cashfree PR dependencies with exact source branch/commit provenance. Full tests/build/lint and isolated Preview Supabase/tenant isolation remain release gates.
+- Safety in this run: only repository metadata/source and Cloudflare GET endpoints were read; only this handoff document is being updated. No database writes/migrations, Worker mutations/deployments, DNS changes, payment/refund, secrets access, paid resources, branch deletion, PR closure, or Actions rerun.
+
+---
+
 # RecruitOS Continuous Execution Handoff
 
 Last verified: 2026-12-09 00:24 IST (Asia/Kolkata)
