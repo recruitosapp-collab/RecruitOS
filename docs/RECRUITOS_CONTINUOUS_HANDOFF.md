@@ -2207,3 +2207,38 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - No Supabase access/write, migration, write-capable E2E, deployment, Production mutation, secret change, paid resource, branch creation/deletion, PR creation/closure/merge or push to main occurred.
 - Next: reconcile the complete PR #282 changed-file list and exact current PR head against the fetched source blobs; validate positive/malformed fixture tests in a trusted checkout; only then salvage reviewed application files onto development. Keep PR #282 Draft and preserve the source branch/commit provenance.
 - Tests actually run in this automation execution: none. Build/lint: not run. GitHub Actions: not triggered.
+
+
+## Core Modules automation run 11 — 2026-12-10 21:19 IST
+
+### Fresh repository state
+- Repository: `recruitosapp-collab/RecruitOS` only. Repository metadata confirms default branch `main`; this automation's write target remains the existing `development` branch.
+- Fresh compare `main...development`: 32 commits ahead, 0 behind; merge base is `c2c47cbd062e3427bb21c05bebce2554c35290d6`. No main write was made.
+- Current `development/package.json` was fetched and confirms scripts: `node --test server/*.test.js worker.test.js worker-api/*.test.js`, `vite build`, and `oxlint`. No third-party BIFF/XLS parser dependency is declared.
+- Re-fetched this handoff from `development` (blob `92540a40af97d5b51a49ac90121c2945a63f3dad`). It contains multiple workstreams; its leading integration index currently describes AI Billing & Release, while the older Candidate Intake history below it remains historical. Do not treat the historical “Working branch” field as current integration policy.
+
+### Candidate Intake source recheck
+- Source branch inspected: `codex/candidate-intake-cv-bulk-281`.
+- Fetched `src/candidateBulkImport.js` at that branch; blob SHA `ed5dfd8416807a5500cf12bcfff5655df799924f`.
+- This resolves the earlier path/import discrepancy: the importer exists at that exact branch ref and imports `preflightBiff8Workbook` from `src/candidateBiff8Preflight.js` and `normalizeCandidateBiff8Rows` from `src/candidateBiff8Import.js`.
+- Its `.xls` dispatch accepts XLSX ZIP bytes through the existing XLSX parser, or CFB signature bytes through the in-repository BIFF8 preflight and normalizer; other bytes fail closed. It retains the 10 MiB file cap and 5,000-row batch cap, rejects duplicate normalized headers and validates candidate duplicate/assignment constraints in the review preview.
+- This is a source-branch file/blob observation, not proof of a passing parser test. The source branch's exact commit SHA and current PR #282 head could not be retrieved in this run because the PR metadata endpoint failed internally. No source file was copied into development. Record source branch + exact commit before any future salvage.
+- PR #282 remains historically recorded as Open/Draft; its current live metadata could not be refreshed in this run. Do not infer that its state/head is unchanged; re-fetch PR metadata before any action. Keep it Draft.
+- No claim of production-ready XLS support is made. Positive BIFF8 and malformed CFB/BIFF fixtures require execution against a trusted checkout, then full app tests/build/lint and isolated tenant-safe Preview acceptance.
+
+### Development module inventory confirmed from source
+- `src/reportMetrics.js`, `server/reportMetrics.test.js` and `server/recentActivity.test.js` exist on development (per prior verified blobs in the immediately preceding Core Modules handoff); their presence is not a test result.
+- `src/candidateBulkImport.js` is absent on development (fetch returned 404). Candidate Intake is therefore not integrated on the required integration branch.
+- No application behavior was changed in this run. No trusted local checkout was available; no Node tests, full `npm test`, build or lint ran. No Actions run was triggered.
+
+### Branch and safety controls
+- No branch/worktree/fork/PR was created. No branch was deleted; no PR was closed, retargeted or merged. No push to `main`.
+- No Supabase read/write, migration application, write-capable E2E, Worker deployment/config mutation, Production change, secret operation, payment/refund or paid resource action occurred.
+- Preview/Production Supabase isolation remains unproven. Do not enable write routes or run write-capable E2E.
+
+### Next actions
+1. Restore a trusted checkout of exact `development`; run focused report metrics, recent activity, interview metrics, document route, Collections and Candidate Intake tests where files exist.
+2. Re-fetch PR #282 metadata, changed-file list, exact current head and all relevant blobs from one immutable source commit. Resolve parser/test/fixture provenance and inspect the migration separately.
+3. Complete the paginated branch/PR inventory and unique-code preservation audit before any cleanup. Preserve every existing ref.
+4. Only after exact source commit provenance and focused regression evidence, selectively port reviewed Candidate Intake files to development. Keep the Supabase migration out until separately approved.
+5. Run full `npm test`, `npm run build`, and `npm run lint`; record actual outputs. Keep PR #282 Draft and do not claim release acceptance until tenant/privacy gates pass.
