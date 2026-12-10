@@ -2290,3 +2290,44 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Fresh Cloudflare GET inspection: Production `recruitos` still has deployment `f36583da-31bc-4ee8-95c3-55f0157209bb`, version `a7c53faf-4ba0-45cf-aa8c-a889da6fd128`. Stable Preview `recruitos-platform-preview` still has deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`. Preview settings still point at the same Supabase host as previously recorded; auth/workspace/health flags are enabled, billing/Cashfree/AI generation/Platform Admin flags are false. No isolation proof exists. Secret binding names were visible but no secret values were read.
 - Current implementation remains source-only for the latest SQL idempotency correction; PostgreSQL migration replay, concurrency, focused Node suite, full test/build/lint are not verified in this run. Do not claim runtime success.
 - No code change was safe to salvage in this run: PR #312 depends on #306's refund provenance/migration chain, and #306's workflow has not been dispatched. The full branch preservation audit is still incomplete; no branch/PR was deleted, closed, merged or retargeted. No Worker/DB/DNS/payment/secret mutation and no Actions rerun.
+
+
+## Core Modules automation run 11 — 2026-12-11 03:17 IST
+
+### Fresh repository state
+- Repository scope: `recruitosapp-collab/RecruitOS` only. Write target remains the existing `development` branch; no branch/PR creation or cleanup.
+- Live compare `main...development`: 35 commits ahead, 0 behind; merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`. The compare shows `development` includes reporting/dashboard/interview helper and test files, plus AI credit ledger changes and the AI credit idempotency migration. Do not revert or rewrite this shared integration history.
+- Re-fetched `package.json` on development (blob `33acd41e39264f415f71a120ed4376053d743dcd`): test script is `node --test server/*.test.js worker.test.js worker-api/*.test.js`; build is `vite build`; lint is `oxlint`. No third-party BIFF/XLS parser dependency is declared.
+- Re-fetched `server/reportMetrics.test.js` (blob `b27d94f2174721a2bc5e7d6ff1f29bdab7e88707`) and `server/recentActivity.test.js` (blob `fd54ec57db3cbc359a898485066b8c38c7e0c926`). These contain five time-to-hire tests and three activity-deduplication tests respectively. Source presence is not an execution result.
+
+### Candidate Intake / Issue #281 / PR #282
+- Fresh PR metadata: #282 Open, Draft, unmerged, mergeable=true; 23 changed files; exact head `92e718340e5b4075ac7ce3d55d554f689cd0189c`; source branch `codex/candidate-intake-cv-bulk-281`; base `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Keep Draft; do not retarget or merge.
+- PR description now documents a bounded in-repository CFB/BIFF8 parser, one-sheet candidate preview, exactly two expected rows from the LibreOffice fixture, malformed CFB MiniFAT/BIFF rejection, FILEPASS rejection, and bounds on file/sectors/chains/records/SST/worksheet dimensions/cells/text. This is the source PR's stated implementation, not a test pass.
+- PR description reports historical 35/35 parser tests on an earlier snapshot, but explicitly says latest CFB minor-version, allocation-overlap and multi-sheet regression tests are authored but not executed. Full repository tests/build/lint on current head are unverified. Preview/Production share Supabase; no isolated Preview DB proof exists.
+- PR #282 contains 23 files and a mixed set of candidate, reporting/dashboard and AI credit/migration changes. Never import it as a bundle. Exact source branch/commit provenance for any salvage remains `codex/candidate-intake-cv-bulk-281@92e718340e5b4075ac7ce3d55d554f689cd0189c`; inspect each file and dependency before porting. Candidate importer/preflight remain absent from development based on the latest prior exact-path fetch; recheck before any code salvage.
+
+### Related core-module PR #285
+- Fresh metadata: #285 Open, Draft, unmerged, mergeable=true; 6 changed files; head `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`; base `codex/recruitos-clean-consolidation-20261129`. PR description records 11/11 focused local tests on exact helper/test snapshots from 2026-12-02, not current development full-suite evidence.
+- The current development-vs-main compare includes `src/reportMetrics.js`, `src/recentActivity.js`, `src/interviewMetrics.js`, their three test files, and related App/Workspace changes. This proves these paths are in development, but does not by itself establish which source commit/branch was salvaged. Preserve refs and do not close PR #285 before ancestry/provenance and unique-code audit.
+
+### Other PR inventory spot-check
+- PR #306, #308 and #312 are Open/Draft/unmerged/mergeable in the current metadata snapshot. They belong to other workstreams; this Core Modules run did not inspect or modify their application code.
+- Branch search returned a first page of 100 entries and a continuation cursor. Full branch inventory is therefore incomplete. No branch deletion or PR closure is permitted.
+
+### Verification actually performed in this run
+- GitHub compare `main...development`: successful, 35 ahead / 0 behind.
+- Re-fetched handoff, package manifest, report-metric test and recent-activity test from development.
+- Fetched live PR metadata for #282, #285, #306, #308 and #312; #282/#285 facts above.
+- No trusted local checkout was available in this execution. Tests actually run: none. Full `npm test`, Vite build and oxlint: not run. No GitHub Actions rerun triggered.
+- No code file was changed: candidate source cannot be safely ported as a 23-file mixed PR without an exact file/dependency/migration map and executable regression validation. This is a deliberate safety boundary, not completion.
+
+### Next Core Modules actions
+1. Re-fetch exact development refs and the full paginated branch/PR inventory; finish unique-code preservation mapping before any cleanup.
+2. Build a path-level Candidate Intake salvage map from PR #282's complete 23-file diff. Separate candidate implementation/tests/fixtures from reporting/dashboard and AI billing/migration files. Record exact source branch/commit per file; do not apply its migration.
+3. Obtain a trusted local checkout and run the four Candidate Intake suites on the immutable PR head; then run the focused report/interview/dashboard/document tests on development. Follow with full `npm test`, `npm run build`, `npm run lint` and record exact outputs.
+4. Preserve explicit review/confirmation, private CV linking, duplicate checks, recruiter/vendor ownership, tenant boundaries and partial-failure behavior. Keep Draft until all parser, app and isolated Preview privacy gates pass.
+5. Document Saving runtime and all write-capable flows remain blocked until Preview database isolation is proven. Collections must continue excluding Draft invoices; do not weaken billing eligibility.
+
+### Safety
+- No branch/worktree/fork/PR created; no existing branch deleted and no PR closed, retargeted or merged.
+- No main write. No Supabase read/write or migration apply, no write-capable E2E, deployment, Production modification, secret access/change, payment/refund or paid resource action.
