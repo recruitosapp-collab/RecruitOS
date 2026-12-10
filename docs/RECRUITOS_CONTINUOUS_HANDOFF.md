@@ -2102,3 +2102,49 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 3. Review PR #282 file-by-file and record exact provenance for every salvaged file. Exclude its Supabase migration until schema/tenant implications are independently reviewed. Do not bulk-merge its divergent branch.
 4. Run all four Candidate Intake suites at exact PR head, then full npm test/build/lint; obtain isolated Preview DB and tenant/privacy evidence before write-capable E2E. Keep PR #282 Draft.
 5. Do not enable document persistence routes or deploy until independent database isolation and encryption/tenant gates are demonstrated.
+
+## AI Billing & Release execution — 2026-12-10 12:36 IST
+
+- Repository boundary: only `recruitosapp-collab/RecruitOS`. Existing integration branch is `development`; no branch, worktree branch, fork or PR was created. `main` remains at `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Actual branch ref before this increment: `9220c7e9f636b9f16185b35cb525be26f27b408c`; exact GitHub compare against `main`: 26 ahead, 0 behind. This corrects older handoff/chat statements that cited stale heads/counts.
+- Actual repository handoff is a multi-workstream document. Its header still names Candidate Intake branch `codex/candidate-intake-cv-bulk-281`; its latest prior Core Modules section records a different stale head. Do not treat that header as current branch metadata. This entry records the AI Billing-specific state without deleting other workstream history.
+
+### AI credit adjustment replay defect found and fixed
+
+- Source migration already present on `development`: `supabase/migrations/20261210030000_ai_credit_adjustment_idempotency_conflict.sql`.
+- The SQL RPC compared entry type, bucket, credits delta, reason and actor for duplicate `(tenant_id,idempotency_key)` reuse, but omitted `month`. The local ledger identity comparison includes `month`. Thus a key replayed across UTC month boundaries could be treated as an exact duplicate by SQL while local behavior classified it as a conflict.
+- Fixed SQL by computing one `v_month` from UTC and using it for both INSERT and duplicate identity comparison. This preserves the tenant advisory lock, unique tenant/key conflict target, SECURITY INVOKER and service-role-only execute grant.
+- Added a contract regression asserting the month field is compared and that the same UTC month value is used in insert and replay comparison.
+- Exact commits on `development`:
+  - `2c895d937ef717e818962ba316fda9a9d5546a4d` — `fix(billing): include UTC month in credit adjustment replay identity` (SQL migration).
+  - `4dbb499bf90e0c1d5bb5281bf09f2dc208e9bf14` — `test(billing): cover UTC month in adjustment replay identity` (SQL contract test).
+- Source provenance: both files were already on `development` at base `9220c7e9f636b9f16185b35cb525be26f27b408c`; these are in-place corrections, not salvaged from another branch.
+- Runtime test execution was not available in this run. The Node test runner was not executed; PostgreSQL migration/replay/concurrency was not executed. Do not report these as passing.
+
+### Actual PR and CI state
+
+- PR #312 remains Open/Draft, unmerged, GitHub mergeable=true; head `2dc0cdfad2740321e60e5c30e3bfa94c288ec945`, source branch `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`, base `codex/cashfree-refund-terminal-source-guard-20261201-r1`. Its 5 webhook regression scenarios remain on the preserved source branch, not merged into `development`.
+- PR #306 and #308 remain Open/Draft. Other open billing candidates include #291–#307 and #292–#296; inspect each dependency and exact file provenance before selectively porting anything. PR #312 must not be cherry-picked independently of its #306 parent chain.
+- Exact-head push workflow lookup for prior development head `4dbb499bf90e0c1d5bb5281bf09f2dc208e9bf14` returned zero runs. No Actions run was triggered in this increment.
+
+### Cloudflare read-only evidence
+
+- Account identity resolved to RecruitOS account; account ID is retained only in tool context and is not repeated here.
+- Production Worker `recruitos`: latest deployment ID `f36583da-31bc-4ee8-95c3-55f0157209bb`, created `2026-12-09T06:47:51Z`, source `wrangler`. Production bindings list includes Assets and secret binding names; no secret values were read.
+- Stable Preview Worker `recruitos-platform-preview`: latest deployment ID `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, created `2026-11-30T09:17:59Z`, source `wrangler`.
+- Preview plain flags: legacy fallback disabled; auth, health and workspace routes enabled; AI generation, backup read, billing read, Cashfree, Gemini, local AI compatibility and Platform Admin routes disabled. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true` remains set.
+- Preview remains unsafe for data-backed E2E: prior verified Supabase project host is shared with Production and tenant separation is not independently proven. No Worker setting, deployment, database or DNS was changed.
+
+### Next highest-priority actions
+
+1. Run `node --test server/aiCreditLedgerSqlContract.test.js server/aiCreditLedger.test.js server/aiCreditLedgerApi.test.js` from a trusted checkout; then run the SQL function in a disposable PostgreSQL instance with exact replay, changed-month replay, changed-amount/reason/actor, same key in different tenants and concurrent requests.
+2. Add a Cloud RPC adapter/API regression proving exact duplicate success and conflict HTTP 409 with no ledger/audit read/write after conflict, using mocked repository/provider boundaries; execute it locally before committing.
+3. Reconcile PR #306 → #312 parent chain and #291–#296 selective billing ports; record source branch + source SHA per salvaged change. Do not wholesale merge divergent billing branches.
+4. Complete full branch/PR pagination and unique-code preservation inventory before any cleanup. No branches or PRs were deleted/closed/retargeted.
+5. Run full `npm test`, `npm run build`, and `npm run lint` when checkout/runtime is available. No release acceptance until isolated Preview Supabase and tenant isolation are demonstrated.
+
+### Safety
+
+- No production/Preview DB writes or migrations applied; the SQL change is committed only as source.
+- No Worker deployment/configuration or DNS change; no Cashfree payment/refund; no secrets read or printed; no paid resources.
+- No branch creation, PR creation, branch deletion, PR close/merge, or push to `main`.
