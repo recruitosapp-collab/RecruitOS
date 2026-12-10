@@ -2079,3 +2079,26 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 3. Execute migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql` only on disposable PostgreSQL, including concurrent same-key requests and cross-tenant same-key independence. Never apply to Production/shared Preview.
 4. Salvage Cashfree/Worker integration only after full source diff, dependency and migration provenance review; record exact source branch/commit for every file. Keep #306/#308/#312 and all other refs intact until complete preservation audit.
 5. Keep all write-capable Preview routes disabled until independent Supabase project and tenant isolation are demonstrated.
+
+
+## Core Modules automation run 12 — 2026-12-10 12:19 IST
+
+- Scope: only recruitosapp-collab/RecruitOS. Re-fetched development, main, current durable handoff, Issue #281, PR #282, open PR inventory (first 100 results), latest development commits, and exact-head PR check-runs metadata.
+- Exact development head at inspection: de7d8769a58f0bc03a5ead709d0630ee43827105 (parent bb94b9b448d1694a960b9e5fa360a56dc4b217b0). Exact main head remains c2c47cbd062e3427bb21c05bebce2554c35290d6. Compare main...development: 25 commits ahead, 0 behind; merge base is main. No direct main write.
+- Latest development commits include Billing handoff de7d876, Core handoff bb94b9b, Billing handoff 9e96d95, Core handoff 7daccac, and Billing implementation 2dae4bc. Earlier handoff claims of 9e96d95 as current development head are superseded.
+- PR #282 remains OPEN / DRAFT / UNMERGED. Exact head 92e718340e5b4075ac7ce3d55d554f689cd0189c on codex/candidate-intake-cv-bulk-281; base codex/recruitos-clean-consolidation-20261129 at cd1b014badfa050fdf91e8ed2acec613d41e069b. PR metadata says mergeable=true, but it is not based on development. Do not retarget, merge, mark ready or close.
+- Issue #281 remains OPEN. Acceptance requires CV review, CSV/XLSX/XLS preview/mapping, no persistence before confirmation, private CV attachment linked to the correct candidate, duplicates, consent/retention/ownership, row validation and controlled batch reporting, plus isolated tenant-safe Preview verification.
+- PR #282 body documents a dependency-free bounded CFB/BIFF8 parser and strict review-preview adapter. Positive LibreOffice fixture expects two editable rows; malformed MiniFAT and BIFF BOF-length fixtures reject. Parser bounds and fail-closed cases are documented. TabularJS 2.2.0 direct integration is NO-GO. Latest CFB minor-version, allocation-overlap and multi-sheet regressions are authored but not executed; full npm test/build/lint and isolated Preview acceptance remain outstanding. Do not claim .xls release support.
+- Important fresh evidence: PR #282 exact-head check-runs endpoint returned three completed successes for 92e718...: Workers Builds: recruitos, verify, and checks. These are current exact-head CI checks, unlike older historical runs. They do not substitute for isolated Preview tenant/privacy acceptance.
+- Current development does not contain src/candidateBiff8Preflight.js (404 at exact development ref); the parser remains on the separate source branch. worker-api/documentRoutes.test.js exists on development (blob 8fef53d769adc6886431afd46e6326d8515ab228) and its source was inspected only, not executed.
+- The first page of open PR inventory returned 100 records, including historical Draft PRs. Full pagination and branch inventory/unique-code preservation audit remain incomplete. No branch or PR was deleted, closed, retargeted, merged or created.
+- No trusted local checkout was available. No Node tests, full npm test, build, lint or local parser harness ran. No local test pass is claimed. No application-code change was safe without checkout and executable focused tests; no speculative application code was committed.
+- Handoff-only update is recorded on development. No Supabase read/write, migration apply, write-capable E2E, deployment, Production change, secret/payment/DNS/paid-resource change occurred.
+
+### Next Core Modules actions
+
+1. Restore a trusted checkout for exact development head de7d8769a58f0bc03a5ead709d0630ee43827105; run focused document route, reporting, interview, dashboard, Vendors and Collections tests before changing already-implemented behavior.
+2. Continue the full paginated branch/PR inventory and unique-code preservation audit; preserve all refs.
+3. Review PR #282 file-by-file and record exact provenance for every salvaged file. Exclude its Supabase migration until schema/tenant implications are independently reviewed. Do not bulk-merge its divergent branch.
+4. Run all four Candidate Intake suites at exact PR head, then full npm test/build/lint; obtain isolated Preview DB and tenant/privacy evidence before write-capable E2E. Keep PR #282 Draft.
+5. Do not enable document persistence routes or deploy until independent database isolation and encryption/tenant gates are demonstrated.
