@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import RelatedRecordsPanel from './RelatedRecordsPanel'
+import { clientFormStatusOptions } from './clientStatusOptions'
 
 const statusOptions = ['All', 'Active', 'Lead', 'Paused', 'Inactive']
 const leadStages = ['New', 'Contacted', 'Meeting Scheduled', 'Qualified', 'Proposal Sent', 'Requirements Shared', 'Negotiation', 'Agreement Signed', 'Converted', 'Lost']
@@ -127,7 +128,7 @@ export default function ClientsCRM({
               <label>Work email<input type="email" name="email" value={clientForm.email} onChange={updateClientField} placeholder="name@company.com" /></label>
               <label>Phone<input type="tel" name="phone" value={clientForm.phone} onChange={updateClientField} placeholder="Phone number" /></label>
               <label>City<input name="city" value={clientForm.city} onChange={updateClientField} placeholder="City" /></label>
-              <label>Status<select name="status" value={clientForm.status} onChange={updateClientField}><option>Lead</option><option>Active</option><option>Paused</option></select></label>
+              <label>Status<select name="status" value={clientForm.status} onChange={updateClientField}>{clientFormStatusOptions.map((status) => <option key={status}>{status}</option>)}</select></label>
               {clientForm.status === 'Lead' && <label>Lead stage<select name="leadStage" value={clientForm.leadStage || 'New'} onChange={updateClientField}>{leadStages.filter((stage) => !['Converted', 'Lost'].includes(stage)).map((stage) => <option key={stage}>{stage}</option>)}</select></label>}
               <label>Company size<select name="companySize" value={clientForm.companySize || ''} onChange={updateClientField}><option value="">Not specified</option><option>1–10</option><option>11–50</option><option>51–200</option><option>201–500</option><option>501–1,000</option><option>1,001+</option></select></label>
               <label>Relationship owner<select name="ownerId" value={clientForm.ownerId || ''} onChange={updateClientField}><option value="">Unassigned</option>{recruiters.filter((person) => person.status === 'Active' || String(person.id) === String(clientForm.ownerId)).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
