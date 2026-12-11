@@ -866,3 +866,14 @@ The branch map was refreshed in commit `947f7af6c2f23513c30e7ffe0064e48f9b7729be
 - #306 -> #309 and #312 are a dependency stack; #306 itself is based on #305. #282, #310 and #311 target older integration base SHAs and need base refresh/revalidation before merge. #308 is a separate disposable PostgreSQL verification workflow PR; no current-head workflow run was found in the prior exact-head check.
 - No duplicate branch or safe-to-clean branch is proven. Branch search exposes names without head SHAs, and full PR enumeration remains incomplete. Do not delete branches or retarget/merge pending PRs until all heads, patches, dependencies and exact-head CI are reconciled.
 - No branch/PR/ref mutation, Actions rerun, database write/migration, payment, deployment or secret operation. CI/test work remains with the separate validation task.
+
+
+## Branch inventory automation — 2026-12-11 23:00 IST
+
+- Continued the prior branch search cursor: 100 + 100 + 30, then a terminal page of 0 with null cursor. The complete unfiltered branch-name inventory remains 330; exact branch HEAD SHAs are not exposed by this connector search.
+- Fresh `main...codex/recruitos-clean-consolidation-20261129` compare: 211 ahead / 1 behind, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, main `c2c47cbd062e3427bb21c05bebce2554c35290d6`. This supersedes earlier counts. Preserve divergence; no reset/merge.
+- Fresh PR search returned 100 mixed-state records without pagination metadata or authoritative full head/base mapping. Treat as bounded, not exhaustive. Previously directly fetched priority metadata remains: #313 merged; #314 closed-unmerged; #282, #306, #308, #309, #310, #311, #312 open/draft. Dependency stack: #305 -> #306 -> (#309, #312). #282/#310/#311 require current base refresh/revalidation before any merge.
+- Newly surfaced core PRs #285, #288, #297, #298 remain open/draft in search; verify direct metadata/diffs/CI before decisions.
+- No duplicates or safe-to-clean branches are proven. Branch search lacks exact HEADs; full PR enumeration/head mapping remains blocked by connector response limits. No branch deletion or PR mutation.
+- Inventory/decision workstream only; CI fixes and integration test execution remain with the separate validation workstream. No CI rerun, deployment, database write/migration, payment action, secret operation or source-code change.
+- Branch map updated in commit `9ff55148ceacb4cb39c89f9d96dbb617fe7b39fd`.
