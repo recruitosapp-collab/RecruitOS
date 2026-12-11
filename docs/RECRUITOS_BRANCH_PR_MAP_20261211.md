@@ -906,3 +906,47 @@ The branch search tool returns branch names only (no object SHA); this run retur
 ### Ownership and safety
 - This workstream owns inventory, dependency mapping, duplicate detection and cleanup decisions. The other RecruitOS workstream owns CI fixes and integration validation.
 - No PR retarget/merge/close, branch deletion, CI rerun, production deployment, database write/migration, live payment action or secret operation was performed.
+
+
+## Automation verification — 2026-12-12 02:35 IST
+
+### Repository and integration ref
+- Repository metadata confirms public repository `recruitosapp-collab/RecruitOS`, default branch `main`; connected account has admin/maintain/push permissions.
+- Fresh compare `main...codex/recruitos-clean-consolidation-20261129`: diverged, **227 ahead / 1 behind**. Main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Compare lists broad runtime, worker, migration, workflow and docs changes; this is not a docs-only branch. Preserve its rollback history; do not reset or merge into main automatically.
+
+### Branch names
+- Re-ran the unfiltered branch search and exhausted pagination: 100 + 100 + 100 + 30 + 0; terminal cursor null. **330 branch names** confirmed: 327 `codex/*`, plus `development`, `fix/demo-e2e-findings-2026-11-26`, and `main`.
+- The branch-search connector returns names only, not object SHAs. Therefore this is a complete name inventory, not an exact-ref SHA/ancestry inventory. No branch can be certified duplicate or safe-to-delete from this response.
+
+### Direct PR metadata snapshot (100 most-recent PR records; not all-time exhaustive)
+The following exact head/base refs and SHAs were freshly returned:
+- #313 merged 2026-12-11; head `codex/recruitos-phase0-baseline-20261205` at `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9`; base integration at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Connector response did not provide a merge commit SHA; merged_at/state establish merged status.
+- #314 closed unmerged; head `main` at `c2c47cbd062e3427bb21c05bebce2554c35290d6`; base integration at `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`. Do not count as integrated.
+- #282 open/Draft, non-mergeable; head `codex/candidate-intake-cv-bulk-281` `92e718340e5b4075ac7ce3d55d554f689cd0189c`; base integration `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- #296 open/Draft; head local AI consent matching `213a091963a38bccda174804e586a0ae304db844`; base node AI credit reservations `1fc437c1241beaef879b36812bbb5f39a352e031`.
+- #299 open/Draft; head Cashfree refund webhook reconciliation `bbd686f57414677e79224112578f47ac83ba113e`; base #296 head `213a091963a38bccda174804e586a0ae304db844`.
+- #300 head refund evidence read `e26f497050a015421253caf7fe148d9a66b2b738`, base #299 head `bbd686f57414677e79224112578f47ac83ba113e`.
+- #301 head subscription tax snapshot `eb296ab1ec1605b6a2388ee08f07267d657c3067`, base #300 head `e26f497050a015421253caf7fe148d9a66b2b738`.
+- #302 head payment evidence read `213ef50a501b296c0d5862cfa64f4d71e3047491`, base #301 head `eb296ab1ec1605b6a2388ee08f07267d657c3067`.
+- #303 head dual-control `739577a4f62441b26a4b53a86f0efc85770f85c1`, base #302 head `213ef50a501b296c0d5862cfa64f4d71e3047491`.
+- #304 head refund initiation `674df50a92e6a34de60c21955b77fdeda0f20cd7`, base #303 head `739577a4f62441b26a4b53a86f0efc85770f85c1`.
+- #305 head refund billing UI `9568ec6fe90c2487f48415f901c6009f7d85a81f`, base #304 head `674df50a92e6a34de60c21955b77fdeda0f20cd7`.
+- #306 head terminal source guard `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`, base #305 head `9568ec6fe90c2487f48415f901c6009f7d85a81f`.
+- #307 head refund tax review UI `75147116fc09666816ea5d93f2081bce2a5488ff`, base #305 head `9568ec6fe90c2487f48415f901c6009f7d85a81f`.
+- #309 head Preview shared-DB write guard `18cce8a8449691bb5e17ce5436ea025ac7a91e8a`, base #306 head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`.
+- #312 head raw-body signature tests `2dc0cdfad2740321e60e5c30e3bfa94c288ec945`, base #306 head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`.
+- #308 is open/Draft, base `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`, head disposable PostgreSQL verifier `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`; separate candidate, but no fresh passing CI was established here.
+- #310 open/Draft, head client inactive status `4633308cce36c3779c2094a149ebe9de3cdb34c2`, base integration at `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`.
+- #311 open/Draft, head requirements TAT `839fdcc87f62576a886421ff5445f8e512f57d00`, same older integration base `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`.
+
+### Dependency conclusions
+- Exact SHA equality confirms the stack #296 → #299 → #300 → #301 → #302 → #303 → #304 → #305 → #306. #307 is also based on #305; #309 and #312 are children of #306. These are not independent merge candidates.
+- #308 is separate from this stack and targets main; still requires its disposable-DB verifier CI and source review before any merge decision.
+- #282, #310 and #311 target an older integration base SHA; do not retarget without reviewing diffs and fresh exact-head CI.
+- The previously asserted dependency #305→#306→#309/#312 is valid, but #296–#304 are the additional parent chain now proven by exact SHA matching.
+
+### Classification / safety
+- Merged in this fresh slice: #313. Closed unmerged: #314. Pending: #282 and #296–#312 as returned open in this snapshot.
+- Confirmed duplicate branches: none. Similar AI-credit, billing, Cashfree and migration branch names remain candidates only; patch equivalence/unique commits have not been established.
+- Safe-to-clean branches: none. Exact branch object SHAs are not available from the branch search. Preserve main, development, the demo backup branch and all unclassified refs.
+- CI-fix ownership remains with the separate validation workstream. No tests or CI were run here; no PR retarget/merge/close, branch deletion, DB/migration/payment/deployment/secret action was performed.
