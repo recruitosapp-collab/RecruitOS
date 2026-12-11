@@ -119,7 +119,18 @@ export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId,
     p_idempotency_key: idempotencyKey,
   })
   if (error) throw new Error(`Could not atomically adjust RecruitOS AI credits: ${error.message}`)
-  return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
+  if (!data || typeof data !== 'object'
+    || typeof data.duplicate !== 'boolean'
+    || typeof data.conflict !== 'boolean'
+    || !data.entry || typeof data.entry !== 'object'
+    || typeof data.entry.id !== 'string'
+    || typeof data.entry.idempotency_key !== 'string') {
+    throw new Error('RecruitOS AI credit adjustment RPC returned an invalid result.')
+  }
+  if (data.conflict && !data.duplicate) {
+    throw new Error('RecruitOS AI credit adjustment RPC returned an inconsistent conflict result.')
+  }
+  return { ...data, entry: aiCreditLedgerEntryFromCloud(data.entry) }
 }
 
 export async function importCloudAiCreditLedger(entries) {
