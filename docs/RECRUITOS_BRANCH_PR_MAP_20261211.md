@@ -950,3 +950,29 @@ The following exact head/base refs and SHAs were freshly returned:
 - Confirmed duplicate branches: none. Similar AI-credit, billing, Cashfree and migration branch names remain candidates only; patch equivalence/unique commits have not been established.
 - Safe-to-clean branches: none. Exact branch object SHAs are not available from the branch search. Preserve main, development, the demo backup branch and all unclassified refs.
 - CI-fix ownership remains with the separate validation workstream. No tests or CI were run here; no PR retarget/merge/close, branch deletion, DB/migration/payment/deployment/secret action was performed.
+
+
+## Automation reconciliation — 2026-12-12 03:05 IST
+
+### Fresh integration comparison
+- GitHub compare of `main` to `codex/recruitos-clean-consolidation-20261129` reports **diverged, 229 ahead / 1 behind**.
+- Main SHA: `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Do not merge/reset the integration branch automatically. Earlier hourly reports' ahead counts are superseded by this direct compare.
+
+### Fresh PR search snapshot (not exhaustive)
+- Repository-scoped open-PR search returned 100 records; closed-PR search returned 32 records. Search response did not provide a continuation cursor, so these are bounded snapshots, not a proven total PR count.
+- Open snapshot includes Candidate Intake, document readiness, reporting/dashboard, requirement TAT, CRM inactive status, Collections invoice eligibility, interview requirement linking, disposable PostgreSQL billing verifier, Preview shared-DB write guard, Cashfree webhook validation and the refund stack.
+- Closed snapshot includes the Phase 0 baseline and several previously integrated Worker/API/data-migration changes. Search result titles/states alone do not prove merge status for every closed item; fetch individual PR metadata before classifying a closed PR as merged or unmerged.
+
+### Corrected evidence boundaries
+- The current compare lists 100+ changed files, including the migration collision marker and later numbered migrations, plus migration uniqueness tests. This establishes source-tree contents only; it does not prove a real database replay or Production migration-history reconciliation.
+- No test, CI workflow, build or lint was executed in this inventory run. The billing date-fixture correction remains source-level evidence only until the separate validation workstream reports an exact-head passing run.
+- Branch-search API exposes branch names but not branch object SHAs. The previously recorded 330-name pagination is a name inventory, not a SHA/ancestry audit. Do not certify duplicates or safe-to-delete refs from names alone.
+- Exact parent/child PR head/base SHA relationships already recorded above remain the dependency evidence; do not retarget or merge that stack without fresh diff and CI review.
+
+### Decisions
+- Preserve `main`, `development`, the consolidation branch and all backup/rollback refs.
+- Confirmed duplicate branches: none established. Duplicate candidates remain unproven.
+- Safe-to-clean branches: none approved.
+- No PR state/base mutation, branch deletion, code merge, test execution, database/migration/payment/deployment/secret action occurred in this run.
