@@ -2548,3 +2548,40 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 3. Continue unfiltered branch pagination and unique-code preservation audit; only then consider deletion. Preserve every unmerged unique source.
 4. Run focused ledger/RPC tests, disposable local PostgreSQL verification, then full test/build/lint. Do not run against shared Preview/Production Supabase.
 5. Keep Preview write gates closed until independent database and tenant isolation are proven.
+
+
+## Core Modules automation run 11 — 2026-12-11 15:15 IST
+
+### Fresh repository state
+- Repository scope: `recruitosapp-collab/RecruitOS` only. All writes in this run target the existing `development` branch. `main` remains unchanged.
+- Live compare `main...development`: **43 commits ahead, 0 behind**; base/merge-base `c2c47cbd062e3427bb21c05bebce2554c35290d6`. This supersedes prior run's 41/42-commit observations.
+- Current handoff blob before this entry: `23ecf1d641d2fcc0e0d5e9d385a4e2e600a43835`.
+- Package scripts verified from development blob `33acd41e39264f415f71a120ed4376053d743dcd`: `npm test` runs `node --test server/*.test.js worker.test.js worker-api/*.test.js`; build `vite build`; lint `oxlint`.
+- Re-fetched `src/reportMetrics.js` blob `149900272f85b087157e02e57a3c7f0b59ba3467`. It computes Joined placements against their requirement creation date, ignores invalid/reversed dates, and returns rounded average days plus sample size. This is source inspection, not runtime validation.
+
+### Candidate Intake Issue #281 / PR #282 — current exact snapshot
+- Issue #281 is **Open**, Backlog, with zero completed sub-issues. Its acceptance requires CSV and Excel (.xlsx/.xls), pre-persistence review/confirmation, private CV-to-candidate linking, duplicates, row-level correction, controlled batch reporting and tenant isolation in Stable Preview.
+- PR #282 is **Open, Draft, unmerged**, mergeable=true, clean mergeable_state; exact head SHA **`92e718340e5b4075ac7ce3d55d554f689cd0189c`**, head branch `codex/candidate-intake-cv-bulk-281`; base `codex/recruitos-clean-consolidation-20261129`; 230 commits, 23 files, 5,491 additions, 7 deletions. Preserve this exact source provenance. Do not retarget, merge, close or modify the PR.
+- The complete 23-file changed-path inventory was fetched. Candidate-specific files include `src/CandidateIntake.jsx`, `src/candidateBulkImport.js`, `src/candidateBiff8Preflight.js`, `src/candidateBiff8Import.js`, `src/candidateIntakePersistence.js`, `src/candidateProfileExtraction.js`, `src/aiDocumentExtraction.js`, four candidate/BIFF8 server test files, fixtures and security documentation. The PR also changes shared `src/App.jsx`/`src/App.css`, handoff docs, and adds `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` plus billing/Public API tests. Therefore no whole-PR merge or broad cherry-pick is safe.
+- PR body explicitly says .xls is **not release-accepted**. It documents the positive LibreOffice workbook expectation (exactly two editable preview rows), malformed MiniFAT/BIFF rejection, CFB/BIFF/SST/CONTINUE/worksheet bounds, unsupported formula/inline-string rejection, one-sheet/header constraints, and current-head tests not yet executed. It preserves the NO-GO on direct TabularJS 2.2.0 integration. Keep .xls unadvertised until exact-head tests, integration, security, build/lint and isolated Preview acceptance pass.
+- Historical parser blob SHAs in earlier entries are not silently treated as current-head provenance; current immutable PR head is now known. Fetch each selected file at this exact SHA before any salvage.
+
+### Branch inventory
+- Unfiltered branch search page 1 returned 100 branches and cursor `MTAw`; page 2 returned 100 branches and cursor `MjAw`. Continue from `MjAw` until cursor is null. Inventory and unique-code preservation audit remain incomplete; do not delete branches.
+- Earlier codex-prefixed search was exhausted, but that does not substitute for the unfiltered inventory or PR-head audit.
+
+### Work and verification in this run
+- Re-fetched current development handoff, package manifest, report metric helper, live main/development comparison, Issue #281, PR #282 metadata, all 23 PR changed paths, and second page of unfiltered branch inventory.
+- Tests actually executed: **none**. No trusted local checkout was available through the GitHub connector. No BIFF8 suites, focused document/Collections/interview/report tests, full npm test, Vite build or oxlint were run. No GitHub Actions rerun was triggered.
+- This run made no application-code changes. It records current immutable source and acceptance evidence only; it does not claim Candidate Intake integration or release acceptance.
+
+### Next actions
+1. Fetch all selected Candidate Intake source files and patches at exact PR head `92e718340e5b4075ac7ce3d55d554f689cd0189c`; map dependencies on shared App, persistence, worker APIs and the owner-setup migration before selective integration.
+2. Run all four Candidate Intake suites on a trusted local checkout; verify positive workbook yields exactly two review rows and malformed/overlap/hidden-sheet/multi-sheet cases reject. Verify review-before-persistence, private CV linking, duplicate/ownership/tenant controls and partial-failure reporting.
+3. Selectively port only independently safe Candidate Intake files to development, recording each source path/blob and exact source commit. Do not apply the Supabase migration or perform shared DB writes.
+4. Run focused document, Collections, interview, reporting and activity tests, then full npm test, Vite build and oxlint.
+5. Continue unfiltered branch pagination from `MjAw`; inventory all open/closed PR heads and unique code before any cleanup.
+
+### Safety
+- No Supabase read/write or migration application, write-capable E2E, Worker mutation/deployment, Production change, secret access/change, payment/refund, paid resource, branch deletion, PR closure/retarget/merge, or main write.
+- Stable Preview/Production Supabase project and tenant isolation remain unproven. Keep write-capable Preview routes and E2E gated.
