@@ -887,3 +887,18 @@ The branch map was refreshed in commit `947f7af6c2f23513c30e7ffe0064e48f9b7729be
 - Ownership: inventory/dependency/duplicate/cleanup only. CI blocker fixes, migration/test changes and integration test validation remain with the separate CI-fix workstream. No CI rerun, branch/PR mutation, deployment, DB write/migration, payment action, secret operation or deletion performed.
 
 - Branch map refresh commit: `37b80089eee12ce2aa0dabe03827353ddf2e4157`.
+
+
+## Branch cleanup automation refresh — 2026-12-12 00:04 IST
+
+Inventory ownership remains with the branch/PR workstream; CI fixes and integration validation remain with the separate validation workstream. Do not duplicate its test execution.
+
+- Integration compare: 215 ahead / 1 behind main; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Main observed at `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Diverged; preserve histories.
+- Branch search refresh returned 100 names and cursor `MTAw`; prior 330-name snapshot exists, but current exact HEAD SHA inventory is not available from this connector's branch-search result.
+- PR search refresh returned 100 open records and 32 closed records. Open results are bounded; closed search also lacks a continuation token in this response. Do not describe as exhaustive 313-PR inventory.
+- Current open titles confirm outstanding Candidate Intake, document storage, Preview write isolation, Collections eligibility, interview linking, reporting/dashboard, Cashfree and disposable billing verification work. Numeric PR mapping requires individual PR metadata fetch; search payload omitted numeric IDs.
+- No code/test/CI blocker fix was attempted in this inventory workstream. No PR or branch mutation beyond these documentation updates.
+- Branch-map evidence commit: `3f14d9ca86e2d45cddcfda55c48556216ccbfafc`.
+
+### Decision
+No branch is approved for deletion. Similar names are duplicate candidates, not confirmed duplicates. Safe cleanup requires exact ref SHAs, PR head/base/merge SHAs, ancestry, unique commit/patch comparison, open PR dependency checks, and backup/rollback reference checks. Next: obtain exact branch refs and exhaustively paginate PR metadata; then publish merged/pending/blocked/duplicate/safe-to-clean classifications with per-item evidence.
