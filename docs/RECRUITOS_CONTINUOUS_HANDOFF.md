@@ -954,3 +954,14 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - No confirmed duplicate branches; no safe-to-clean branch. Keep all refs until per-branch HEAD SHA and unique-commit/patch equivalence is proven. Do not confuse a mergeable=true API field with CI/review readiness; all these work PRs remain Draft.
 - This inventory task did not run CI/tests or change runtime code; that remains the other task's responsibility. No PR/ref/branch mutation, DB write/migration, payment, deployment, secret or DNS operation.
 - Branch map evidence commit: `9125b8508c45b9391321069471635892928b5a80`.
+
+
+## Branch/PR automation reconciliation — 2026-12-12 03:05 IST
+
+- Fresh GitHub compare: `codex/recruitos-clean-consolidation-20261129` vs main is diverged, 229 ahead / 1 behind; main `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Fresh repository-scoped search returned 100 open PR records and 32 closed PR records, without a continuation cursor. Do not call this exhaustive or infer merged status for all closed results from search snippets.
+- Current compare includes migration collision marker, renumbered migration files and uniqueness regression test; source-tree presence is not proof of database replay or Production migration ledger reconciliation.
+- No tests/CI/build/lint were run by inventory workstream. Billing fix remains unverified until separate validation workstream reports exact-head CI evidence.
+- Branch-search results expose names, not branch object SHAs. Prior 330 count is name inventory only; SHA/ancestry and patch-equivalence audit remain open. No confirmed duplicate or safe-to-clean branch.
+- Preserve main, development, integration and backup refs. No PR/ref mutation, merge, deletion, database/payment/deployment/secret action.
+- Branch-map commit: 34236f46c36b739bba2573e23c4454dac7edfc4f.
