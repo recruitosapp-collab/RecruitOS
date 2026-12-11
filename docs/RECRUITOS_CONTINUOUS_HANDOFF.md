@@ -913,3 +913,12 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - Confirmed duplicate branches: none. Safe-to-clean: none. Similar AI-credit, Cashfree, Worker billing and migration names remain candidates only pending exact SHA/patch equivalence.
 - Separate CI task owns migration/test fixes and integration validation; this run made no such source changes and ran no CI.
 - No PR/ref/branch mutation, deployment, DB write/migration, payment or secret action.
+
+
+## Branch/PR automation — 2026-12-12 01:02 IST (fresh continuation)
+
+- Continued from the existing integration branch and the saved cursor; did not restart the inventory. Fresh unfiltered branch pagination: first page 100 (cursor MTAw), then 100 (cursor MjAw), 100 (cursor MzAw), 30 (cursor MzMw), then 0 (cursor null). Total = 330 branch names. The current result confirms the prior 330-name snapshot; exact HEAD SHAs remain unavailable from the branch-search response.
+- Fresh comparison request against main returned: status=diverged, ahead_by=219, behind_by=1, merge_base=b714c7a6840ca05a1760b106e3437d2c2667beba, head=codex/recruitos-clean-consolidation-20261129, base=main. Treat these returned values as the current comparison evidence.
+- Refreshed branch map and handoff from the integration branch before appending this record. PR search remains bounded at 100 records with no continuation cursor exposed; the earlier 313-record count is not independently revalidated as exhaustive. Use the existing direct PR evidence and dependency #305 -> #306 -> (#309, #312) without broadening claims.
+- Classification remains: merged only where merged_at was explicitly returned; closed-unmerged separately; open PRs pending; #306/#309/#312 stacked as above; no confirmed duplicate branches; no safe-to-clean branches. Similar names are candidates only.
+- Inventory/decision ownership remains here; the other RecruitOS task owns CI fixes and integration validation. No source changes, test runs, CI reruns, PR/ref mutations, deployments, database writes/migrations, payment actions, or secret changes in this run.
