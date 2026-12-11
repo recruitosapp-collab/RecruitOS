@@ -976,3 +976,13 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - #311's PR body documents historical CI run #46885755317 with 884/886 passing and two failures: duplicate migration prefix `20261130100000`, and billing entitlement expected 3/actual 0. The compare contains migration renumbering/collision-marker files, but this run did not inspect/replay the full migration sequence or run tests. Current fix status belongs to the separate CI-validation task and remains unverified here.
 - Confirmed duplicate branches: none. Safe-to-clean: none. Similar AI credit, billing migration, Cashfree and migration branches remain candidates pending exact SHA/patch equivalence.
 - No PR/ref/branch mutation, merge, deletion, CI rerun, DB/migration/payment/deployment/secret action. CI fixes remain with the other workstream.
+
+
+## 2026-12-12 04:05 IST inventory handoff
+
+- Direct GitHub compare now reports integration vs main **233 ahead / 1 behind**, diverged; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Prior 231/1 is superseded.
+- Branch-name pagination resumed: page 1 100, page 2 100, page 3 100; next cursor `MzAw`. Branch API does not expose HEAD SHA; do not claim ancestry/duplicate audit complete.
+- Fresh open PR search returned 100 recent records without cursor; not exhaustive. Keep exact dependency chain #296→#299→#300→#301→#302→#303→#304→#305→#306, with #307 child of #305 and #309/#312 children of #306. #308 separate main-based disposable-DB gate.
+- Migration uniqueness test source asserts 14-digit prefix uniqueness. Historical #311 run #46885755317 recorded duplicate prefix 20261130100000 and billing expected 3/actual 0; current source tree has collision marker/renumbered files, but no test or SQL replay executed by this inventory task. Separate CI task owns validation.
+- Merged confirmed: #313; closed unmerged confirmed: #314. Confirmed duplicate branches: none. Safe-to-clean: none. Preserve main, development, consolidation and backup refs.
+- No PR/ref mutation, merge, deletion, CI/test execution, DB/migration/payment/deployment/secret action.
