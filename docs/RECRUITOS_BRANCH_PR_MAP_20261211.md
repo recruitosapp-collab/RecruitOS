@@ -748,3 +748,30 @@ No PR was created, retargeted, merged or closed. No branch was deleted. No datab
 - **Safe-to-clean:** none proven.
 - The current PR search endpoint is not exhaustive; the above is a directly fetched priority subset, not the full PR inventory. Branch search returns names only, not per-branch HEAD SHA. No cleanup decision is authorized from names alone.
 - No branch/PR/ref mutation, CI rerun, DB write/migration, payment, deployment or secret operation performed.
+
+
+## Branch/PR automation refresh — 2026-12-11 23:00 IST
+
+### Fresh integration comparison
+- Re-ran GitHub compare for `main...${branch}`: **211 commits ahead / 1 behind**, status `diverged`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`. This supersedes prior 207/209 counts. Do not reset, force-update, or merge automatically.
+
+### Branch pagination continuation
+- Resumed from the durable cursor rather than restarting: cursor `MTAw` returned 100 (next `MjAw`); `MjAw` returned 100 (next `MzAw`); `MzAw` returned 30 (next `MzMw`); final request with `MzMw` returned **0 branches and null cursor**. This confirms the saved 330-name inventory is terminal for the unfiltered branch search at this run.
+- The connector returns branch names only, not branch HEAD SHAs. Exact branch HEAD/ancestry and unique-commit comparison remain unavailable through this search surface; do not claim those audits complete.
+
+### Fresh PR search snapshot
+- Fresh repository-scoped PR search returned 100 mixed-state records, including open and closed PRs. The endpoint response exposed titles, states, draft flags and URLs, but did not provide pagination metadata or authoritative head/base refs/SHAs/merge SHAs for the complete result set. This is a bounded snapshot, not an exhaustive PR inventory.
+- Direct metadata captured in the prior durable handoff remains the strongest evidence for priority PRs: #313 merged; #314 closed-unmerged; #282, #306, #308, #309, #310, #311, #312 open/draft. #306 is stacked on #305; #309 and #312 are stacked on #306. #282/#310/#311 have stale integration base SHAs in the prior direct snapshot and require revalidation before merge.
+- Current search additionally surfaces core PRs #285 (reporting/dashboard), #288 (document persistence), #297 (issued-invoice eligibility), #298 (interview requirement linking), and #310 (client inactive status) as open/draft. Search listing alone is not merge/CI approval.
+
+### Classification and ownership
+- Merged: #313 confirmed in prior direct metadata; retain its ancestry.
+- Closed unmerged: #314 confirmed in prior direct metadata; not part of integration ancestry.
+- Pending: open PRs; prioritize #282 and core-module fixes, but do not merge without exact current head/base, dependency and CI evidence.
+- Blocked/stacked: #306 -> #305; #309 and #312 -> #306. Other stale-base PRs require rebase/base refresh and exact-head checks.
+- Duplicate branches: no duplicates proven. Similar names are candidates only until exact commits/patches are compared.
+- Safe-to-clean: **none approved**. Preserve main, development, backups and all branch refs.
+
+### Coordination boundary
+- This workstream owns branch/PR inventory, dependency mapping, duplicate detection and cleanup decisions. CI blocker fixes and integration validation remain assigned to the separate CI-fix workstream; no CI rerun or source change was made here.
+- No PR/ref/branch mutation, deployment, database write/migration, payment action, secret operation or branch deletion was performed.
