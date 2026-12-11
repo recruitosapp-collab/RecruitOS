@@ -562,3 +562,151 @@ No PR was created, retargeted, merged or closed. No branch was deleted. No datab
 - Duplicate migration prefix is resolved at current source-tree filename level (41-file manifest, unique 14-digit prefixes); no migration replay performed. Billing date fixture correction is present in source but no current-head test execution/CI pass was obtained.
 - No exact branch HEAD/ancestry audit, duplicate-family proof, unique-code preservation audit, or safe-to-clean branch decision is complete. Safe-to-clean remains **none proven**.
 - No PR was merged, retargeted, closed, or created; no branch deleted; no main/development/backup ref changed; no workflow rerun, database write/migration, payment action, deployment, or secret operation performed.
+
+
+## Automation refresh — 2026-12-11 21:33 IST
+
+### Branch-name inventory
+- Re-ran unfiltered branch search with page size 100. Pages returned 100, 100, 100 and 30 names (cursor sequence MTAw, MjAw, MzAw, MzMw); the next page at cursor MzMw returned 0 names and cursor null. This confirms a complete **330 branch-name snapshot** for this query at this time. The returned branch API exposes names only, not HEAD SHAs; per-branch SHA/ancestry preservation audit remains incomplete.
+- The repository's non-codex refs in the final page include `development` and `main`; both are preserved. No branch is marked safe to delete.
+
+### Pull request search snapshot
+- Fresh open PR search returned 100 records (API request cap 100); this is a bounded result, not proof that the repository has only 100 open PRs. Latest returned entries include:
+#284 open draft — Billing Preview: show proposed plans while publication is pending
+#285 open draft — Add reporting and dashboard activity regression coverage
+#311 open draft — Make requirement TAT deadlines safe for malformed dates
+#310 open draft — Preserve Inactive status when editing CRM clients
+#115 open draft — Establish RecruitOS consolidation inventory and release gates
+#312 open draft — Fail closed on Cashfree webhook verification and digest errors
+#282 open draft — Candidates: CV-assisted intake and CSV bulk import
+#309 open draft — Fail closed Preview database writes until isolation is verified
+#288 open draft — Harden document storage readiness and ambiguous write verification
+#306 open draft — Enforce webhook-only terminal refund outcomes
+#308 open draft — Make disposable billing PostgreSQL verification manually dispatchable
+#297 open draft — Enforce issued-invoice eligibility for Collections receipts
+#298 open draft — Show all non-terminal requirements in interview linking
+#307 open draft — Fix Billing refund detail and tax-review projections
+#304 open draft — Add default-off Cashfree refund initiation with dual-owner control
+#305 open draft — Add Owner Billing refund request, approval and sandbox submission UI
+#303 open draft — Enforce two-Owner control for billing refunds
+#302 open draft — Add Owner-only Cashfree payment reconciliation evidence read
+#299 open draft — Add Cashfree refund webhook reconciliation (sandbox-only, default-off)
+#300 open draft — Expose Owner-only Cashfree refund reconciliation evidence in Billing
+#301 open draft — Fix Cashfree subscription GST snapshot and billing release regressions
+#296 open draft — Gate local candidate CV analysis and matching on explicit AI consent
+#52 open draft — Fix RecruitOS demo E2E workflow findings
+#295 open draft — Port durable Node/Ollama AI credit reservations to current billing chain
+#292 open draft — Port durable billing reads and published plan catalogue onto canonical billing chain
+#294 open draft — Add tenant-scoped invoice, payment and refund history to Billing
+#293 open draft — Port Platform Admin plan catalogue workflow onto canonical billing chain
+#289 open draft — feat: add gated Platform Admin global plan catalogue workflow
+#290 open draft — Add tenant-scoped billing invoice/refund registry and Cashfree order status
+#291 open draft — Port invoice/refund registry and Cashfree order status onto Data Migration release chain
+#287 open draft — Wire tenant-locked billing reads and published plan catalogue
+#286 open draft — Require current owner membership for billing and keep draft plans non-purchasable
+#188 open draft — RecruitOS: consolidate Cloudflare Worker routes and Preview tenant isolation
+#278 open draft — Integrate Gemini, AI credits, subscriptions and Cashfree sandbox on current Data Migration base
+#276 open draft — Integrate atomic owner authorization and resumable attachment recovery into current Worker release branch
+#137 open draft — Route /api/health to Cloudflare Worker
+#23 open draft — Validate Cloudflare Preview runtime configuration
+#280 open draft — Fail closed on malformed webhook delivery claims
+#277 open draft — Reject Data Migration exports assembled from changing tenant snapshots
+#279 open draft — Harden Cashfree webhook event validation and bounded request reads on current AI/Billing branch
+#270 open draft — Port Gemini, AI credits, subscriptions and Cashfree sandbox routes onto current Data Migration foundation
+#269 open draft — Port atomic owner authorization and resumable attachment recovery onto current Data Migration Worker
+#274 open draft — Harden Data Migration CSV exports against spreadsheet formula injection
+#273 open draft — Reject data migration exports assembled from changing tenant snapshots
+#272 open draft — Fail closed on contradictory Cashfree webhook events and bound request reads
+#271 open draft — Reject unsupported query parameters on Public API detail routes
+#268 open draft — Reject duplicate Public API v1 list query parameters
+#187 open draft — Add Worker-native public API v1 and webhook delivery foundation
+#267 open draft — Add tenant-scoped Cashfree sandbox checkout and webhook Worker routes
+#266 open draft — Add tenant-scoped subscription, FIFO credits and Cashfree lifecycle persistence
+#265 open draft — Port Worker-native Gemini generation and durable AI credits onto current platform
+#263 open draft — Port atomic Data Migration authorization and resumable attachments onto current Worker foundation
+#264 open draft — Port owner-only API & Webhooks UI onto current Platform Foundation
+#244 open draft — Require explicit Cashfree sandbox mode on the current Worker foundation
+#250 open draft — Add tenant-scoped AI entitlements, subscriptions and FIFO billing RPCs
+#260 open draft — Port tenant-scoped Gemini generation and durable AI credits to current Worker
+#262 open draft — Integrate atomic Data Migration authorization and resumable attachments on current API Worker
+#256 open draft — Make Data Migration owner authorization atomic with every RPC
+#251 open draft — Require active workspace owner membership for Data Migration jobs
+#252 open draft — Require active owner role for subscription, billing and AI consent mutations
+#259 open draft — Make private attachment imports crash-resumable and idempotent
+#257 open draft — Port durable tenant-scoped AI credit reservations to current foundation
+#253 open draft — Add executable webhook receiver HMAC and replay-protection tests
+#255 open draft — Fix webhook 204 success response test fixture
+#172 open draft — Add Cashfree AI credit top-up orders and purchased-credit grants
+#169 open draft — Add Worker-native FIFO purchased/admin AI credit allocation and adjustments
+#197 open draft — Add owner-managed tenant and candidate AI consent lifecycle
+#157 open draft — Register Worker-native Gemini generation with durable plan-versioned AI credits
+#248 open draft — Use durable tenant-scoped reservations for Node AI generation
+#249 open draft — Recheck active owner membership on Public API integration reads
+#247 open draft — Reject conflicting duplicate Candidate Submission imports
+#243 open draft — Reconcile Data Migration Worker integration with current Platform Foundation
+#240 open draft — Integrate tenant-scoped Data Migration into current Cloudflare Worker foundation
+#230 open draft — Make Node AI credit reservations durable and Cashfree sandbox-only
+#242 open draft — Normalize recruiter/vendor ownership and tenant assignments
+#241 open draft — Add precise recruiter and vendor lifecycle webhooks
+#231 open draft — Block production Cashfree access from the Node API fallback
+#239 open draft — Reject service keys and conflicting submission IDs in data exports
+#229 open draft — Integrate tenant-scoped Data Migration into the main-based Worker
+#238 open draft — Add transactional invoice and adjustment webhooks
+#236 open draft — Normalize invoice, adjustment, and collection follow-up persistence
+#237 open draft — Verify isolated Preview tenant routing for Data Migration
+#234 open draft — Add transactional payment receipt and void webhooks
+#235 open draft — Restrict private attachment payloads to the root document field
+#232 open draft — Add bounded Public API invoice and collection detail reads
+#233 open draft — Allow custom field mapping for client recruiter ownership
+#227 open draft — Add normalized agreement detail and transactional lifecycle webhooks
+#224 open draft — Add normalized placement detail API and transactional lifecycle webhooks
+#226 open draft — Validate AI credit ledger calendar months and safe limits
+#225 open draft — Preserve recruiter ownership relationships in portable data migration
+#223 open draft — Preserve original CSV and XLSX source rows in migration errors
+#222 open draft — Add normalized Submission detail and transactional pipeline webhooks
+#194 open draft — Add tenant-scoped data migration jobs to Admin Integrations
+#221 open draft — Make candidate submissions a first-class portable data entity
+#219 open draft — Add normalized Public API interview detail and transactional webhook events
+#220 open draft — Reject ambiguous XML markup in XLSX data migration imports
+#217 open draft — Route Public API v1 candidate detail through the bounded tenant registry RPC
+#218 open draft — Reject malformed XLSX row and cell references
+#216 open draft — Enforce CSV and XLSX tabular bounds symmetrically
+#215 open draft — Route Public API v1 requirement detail through the bounded tenant registry RPC
+- Fresh closed PR search returned 32 records (API request cap 100); this is also bounded and not exhaustive. First 25 returned:
+#314 closed closed/unmerged — Sync latest main handoff into RecruitOS consolidation
+#313 closed merged 2026-12-11T11:20:35Z — Phase 0: RecruitOS baseline and phased development plan
+#17 closed merged 2026-11-24T12:05:55Z — Add gated Worker-native workspace API
+#18 closed merged 2026-11-24T12:12:30Z — Add Worker team, role and audit APIs with atomic user updates
+#19 closed merged 2026-11-24T12:15:46Z — Add gated Worker-native agency settings API
+#14 closed merged 2026-11-24T11:48:38Z — Add legacy-compatible Worker password authentication primitives
+#15 closed merged 2026-11-24T11:58:01Z — Migrate RecruitOS authentication and atomic owner setup to Cloudflare
+#16 closed merged 2026-11-24T12:03:07Z — Wire encrypted private document API into Cloudflare Worker
+#13 closed merged 2026-11-24T09:43:16Z — Migrate auth session reads and logout to Cloudflare Worker
+#275 closed merged 2026-11-29T15:07:01Z — Reject invalid Public API list queries before tenant reads
+#245 closed merged 2026-11-29T05:39:20Z — Integrate Public API v1 and webhooks into canonical Worker
+#246 closed closed/unmerged — Combine tenant-scoped Data Migration with canonical Public API Worker routes
+#254 closed merged 2026-11-29T06:28:14Z — Reject signed data archives across Preview and Production boundaries
+#283 closed closed/unmerged — Billing Preview: show proposed plans while publication is pending
+#60 closed closed/unmerged — Disconnect Wrangler Preview from production Supabase
+#63 closed closed/unmerged — Fail closed when enabled Worker routes lack runtime configuration
+#261 closed closed/unmerged — Port API & Webhooks Admin UI to latest canonical Worker branch
+#258 closed closed/unmerged — Add owner-only Admin API and Webhooks management UI
+#228 closed closed/unmerged — Integrate tenant-scoped Data Migration into the main-based Worker
+#134 closed closed/unmerged — Add Google Gemini provider to RecruitOS AI Assistant
+#117 closed closed/unmerged — Add durable, tenant-scoped AI credit reservations
+#35 closed closed/unmerged — Require audited offer documents before placement joining
+#11 closed merged 2026-11-24T09:38:19Z — Add Cloudflare-compatible encrypted private document storage
+#12 closed merged 2026-11-24T09:39:48Z — Add tenant-scoped durable Worker sessions
+#10 closed merged 2026-11-24T09:29:45Z — feat: add Worker-native tenant-scoped Supabase store adapter
+- Search metadata does not expose authoritative head/base refs or merge commit SHAs in this connector response. Therefore PR-to-branch dependency graph and exact merge ancestry are still blocked. Existing #313 merged and #314 closed-unmerged entries are corroborated by the earlier PR records in this handoff, but this search snapshot alone does not provide merge SHA.
+
+### Integration comparison
+- Fresh compare `main...`codex/recruitos-clean-consolidation-20261129`: 205 ahead / 1 behind; status diverged; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`. The branch is divergent; preserve both histories and do not merge/reset automatically.
+
+### Classification / next action
+- **Merged:** #313 (prior direct PR record says merged 2026-12-11; retain its ancestry; obtain merge SHA from direct PR metadata before final map sign-off).
+- **Closed unmerged:** #314 (prior direct PR record says closed without merge; its main-to-integration sync is not considered integrated).
+- **Pending:** the bounded fresh open results above; all remain unmerged in this search snapshot. Billing/Cashfree dependency stack (#299–#312 and #286–#295) must be reviewed parent-first; do not retarget/merge by title alone.
+- **Duplicate candidates only:** AI credit reservation variants, Worker AI billing r1/r2/main variants, Cashfree refund evidence/registry variants, and migration current/main variants. No duplicate is proven without branch heads, commit ancestry and patch/blob equality.
+- **Safe-to-clean:** none proven.
+- No PR/branch/ref mutation, Actions rerun, database operation, payment, deployment or secret operation was performed. The CI-fix task owns test/build/lint and verified CI blockers; this inventory task does not duplicate those changes.
