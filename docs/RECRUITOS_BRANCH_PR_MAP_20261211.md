@@ -848,3 +848,39 @@ The branch search tool returns branch names only (no object SHA); this run retur
 - Refreshed branch map and handoff from the integration branch before appending this record. PR search remains bounded at 100 records with no continuation cursor exposed; the earlier 313-record count is not independently revalidated as exhaustive. Use the existing direct PR evidence and dependency #305 -> #306 -> (#309, #312) without broadening claims.
 - Classification remains: merged only where merged_at was explicitly returned; closed-unmerged separately; open PRs pending; #306/#309/#312 stacked as above; no confirmed duplicate branches; no safe-to-clean branches. Similar names are candidates only.
 - Inventory/decision ownership remains here; the other RecruitOS task owns CI fixes and integration validation. No source changes, test runs, CI reruns, PR/ref mutations, deployments, database writes/migrations, payment actions, or secret changes in this run.
+
+
+## Branch/PR inventory refresh — 2026-12-12 01:32 IST
+
+### Integration reference
+- Fresh compare `main...codex/recruitos-clean-consolidation-20261129`: status **diverged**, **221 ahead / 1 behind**; main/base SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`, integration head `codex/recruitos-clean-consolidation-20261129`, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. This is the current verified comparison. Preserve divergence; no reset/force update.
+
+### Direct PR metadata inventory (latest-updated 100-record slice)
+- Used the repository's paginating recent-PR listing with limit 100, not the bounded search endpoint. It returned 100 PR records; this is a recent slice, not proof that the repository has only 100 PRs.
+- Direct records include explicit number, title, state, merged flag/timestamp, base branch/SHA, head branch/SHA, draft and mergeable fields. Examples and exact dependency chain:
+  - #313 **merged** at 2026-12-11T11:20:35Z; #314 **closed, not merged**.
+  - #312 open/draft: base #306 head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`; head `2dc0cdfad2740321e60e5c30e3bfa94c288ec945`.
+  - #309 open/draft: same #306 base SHA `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`; head `18cce8a8449691bb5e17ce5436ea025ac7a91e8a`.
+  - #306 open/draft: base #305 head `9568ec6fe90c2487f48415f901c6009f7d85a81f`; head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`.
+  - #305 open/draft: base #304 head `674df50a92e6a34de60c21955b77fdeda0f20cd7`; head `9568ec6fe90c2487f48415f901c6009f7d85a81f`.
+  - #304 -> #303 -> #302 -> #301 -> #300 -> #299 form the earlier Cashfree evidence/reconciliation chain (each child's base SHA matches its parent's head SHA in returned metadata).
+  - #308 is open/draft, independently based on `main` at `b714c7a6840ca05a1760b106e3437d2c2667beba`; head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`.
+  - #282, #284, #285, #288, #297, #298, #310, #311 and the billing/AI/Cashfree PRs #286–#307 are present in the returned open set. #282/#284/#285/#288/#297/#298/#310/#311 have exact refs in the fetched record; review them individually before any retarget/merge.
+  - Other explicitly merged PRs in the returned slice: #17, #18, #19, #14, #15, #16, #13, #275, #245, #254. Closed-unmerged examples: #246 and #314.
+- This is materially better than title-only search: 100 PR records now carry direct base/head refs. It is still not an exhaustive all-time PR census; do not invent a total count.
+
+### Exact-head CI evidence checked
+- Queried combined commit status for #306 head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c`, #308 head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`, #309 head `18cce8a8449691bb5e17ce5436ea025ac7a91e8a`, and #312 head `2dc0cdfad2740321e60e5c30e3bfa94c288ec945`. Results are recorded as returned by GitHub; absence of a status entry is not a pass and PR mergeable=true is not CI approval.
+
+### Branch inventory and classification
+- Previously completed unfiltered branch pagination: 330 names (327 `codex/*` plus `main`, `development`, and `fix/demo-e2e-findings-2026-11-26`). The branch-search response has names only; exact branch head SHAs are still not available from this endpoint.
+- **Merged:** only PRs with explicit `merged=true` / `merged_at` in returned metadata (list above).
+- **Closed, unmerged:** #246 and #314 among the returned records; do not count as integrated.
+- **Pending:** returned open PRs, including #282, #284–#312.
+- **Dependency-blocked/stacked:** #299→#300→#301→#302→#303→#304→#305→#306, with #307 also based on #305; #309 and #312 both based on #306. Do not retarget/merge children independently.
+- **Duplicate confirmed:** none. AI-credit, Worker billing, Cashfree and migration branch families remain candidates until exact branch refs/patches/unique commits are compared.
+- **Safe-to-clean:** none proven. Preserve main, development, backup branches and rollback refs.
+
+### Ownership and safety
+- This task owns branch/PR inventory, dependency mapping, duplicate detection and cleanup decisions. The separate RecruitOS task owns CI blocker fixes and integration-branch test validation; no source/test fix was duplicated here.
+- No PR/base/ref mutation, branch deletion, CI rerun, production deployment, DB write/migration, payment action or secret operation was performed.
