@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { extractResumeText, MAX_RESUME_BYTES } from './resumeTextExtraction.js'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -1114,6 +1115,15 @@ const server = createServer(async (request, response) => {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
+      if (request.method === 'POST' && url.pathname === '/api/ai/extract-resume') {
+        const input = await bodyOf(request, Math.ceil(MAX_RESUME_BYTES * 4 / 3) + 1_024)
+        if (typeof input.fileName !== 'string' || !input.fileName.trim() || input.fileName.length > 180 || typeof input.dataUrl !== 'string') {
+          return send(response, 400, { error: 'Choose a PDF, DOCX or UTF-8 TXT resume file.' })
+        }
+        const extracted = extractResumeText({ dataUrl: input.dataUrl, fileName: input.fileName })
+        await persistAuditEvents([auditEvent(actor, 'extracted', 'Resume text', 'local-preview', ['format', 'character_count', 'local_only'])])
+        return send(response, 200, extracted)
+      }
       if (request.method === 'GET' && url.pathname === '/api/ai/models') {
         try {
           const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
