@@ -6,6 +6,7 @@ import { handleDocumentRoute } from './worker-api/documentRoutes.js'
 import { handleWorkspaceRoute } from './worker-api/workspaceRoutes.js'
 import { handleTeamReadRoute } from './worker-api/teamReadRoutes.js'
 import { handleSettingsRoute } from './worker-api/settingsRoutes.js'
+import { handleBillingReadRoute } from './worker-api/billingReadRoutes.js'
 
 const PRODUCTION_HOST = 'recruitos.recruitos-app.workers.dev';
 const PRODUCTION_API_ORIGIN = 'https://recruitos-api.onrender.com';
@@ -154,6 +155,27 @@ export default {
         if (nativeResponse) return nativeResponse;
       } catch {
         return Response.json({ error: 'RecruitOS settings service is not configured correctly.' }, {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    }
+
+    if ((incomingUrl.pathname === '/api/billing/entitlements' || incomingUrl.pathname === '/api/billing/subscription' || (incomingUrl.pathname === '/api/billing/ai-ledger' && request.method === 'GET'))
+      && env.RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED === 'true'
+      && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+      try {
+        const repositoryConfig = {
+          supabaseUrl: env.SUPABASE_URL,
+          serviceRoleKey: env.SUPABASE_SECRET_KEY,
+          tenantId: env.RECRUITOS_TENANT_ID,
+        };
+        const stores = createTenantStoreRepository(repositoryConfig);
+        const sessions = createSessionRepository(repositoryConfig);
+        const nativeResponse = await handleBillingReadRoute(request, { sessions, stores });
+        if (nativeResponse) return nativeResponse;
+      } catch {
+        return Response.json({ error: 'RecruitOS billing service is not configured correctly.' }, {
           status: 503,
           headers: { 'Cache-Control': 'no-store' },
         });

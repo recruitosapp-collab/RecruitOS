@@ -144,3 +144,34 @@ test('returns optimistic conflict without overwriting newer user data', async ()
   });
   assert.deepEqual(await repository.replaceUsers([], []), { saved: false, reason: 'conflict' });
 });
+
+test('reads only the configured tenant AI credit ledger and maps its records', async () => {
+  let captured;
+  const row = {
+    id: 'ledger-1', entry_type: 'usage', bucket: 'included', credits_delta: -1,
+    month: '2026-11', task: 'candidate_summary', idempotency_key: 'usage-1',
+    reference_id: 'generation-1', reason: 'Successful generation',
+    actor_id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    created_at: '2026-11-24T12:00:00.000Z', expires_at: '2026-12-01T00:00:00.000Z',
+  };
+  const repository = createTenantStoreRepository({
+    ...config,
+    fetchImpl: async (url) => { captured = new URL(url); return Response.json([row]); },
+  });
+  const ledger = await repository.readAiCreditLedger();
+  assert.equal(captured.pathname, '/rest/v1/ai_credit_ledger');
+  assert.equal(captured.searchParams.get('tenant_id'), `eq.${config.tenantId}`);
+  assert.equal(captured.searchParams.get('limit'), '10000');
+  assert.deepEqual(ledger[0], {
+    id: 'ledger-1', type: 'usage', bucket: 'included', creditsDelta: -1,
+    month: '2026-11', task: 'candidate_summary', idempotencyKey: 'usage-1',
+    referenceId: 'generation-1', reason: 'Successful generation',
+    actorId: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566',
+    createdAt: '2026-11-24T12:00:00.000Z', expiresAt: '2026-12-01T00:00:00.000Z',
+  });
+});
+
+test('rejects invalid AI credit ledger limits', async () => {
+  const repository = createTenantStoreRepository({ ...config, fetchImpl: async () => Response.json([]) });
+  await assert.rejects(repository.readAiCreditLedger(0), /limit is invalid/i);
+});
