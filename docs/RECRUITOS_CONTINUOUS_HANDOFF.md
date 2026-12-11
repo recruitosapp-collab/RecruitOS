@@ -933,3 +933,13 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - Branch-name inventory remains 330 from completed pagination; branch-search endpoint does not expose per-branch HEAD SHA. No confirmed duplicates and no safe-to-clean branches.
 - No PR/ref mutation, branch deletion, CI rerun, DB/payment/deployment action. CI fixes remain with the separate validation task.
 - Branch map commit: 3b1960fe0a00491cbda97906f79917352cc5bc3b.
+
+
+## Branch inventory automation — 2026-12-12 01:59 IST
+
+- Updated `docs/RECRUITOS_BRANCH_PR_MAP_20261211.md` at commit `d0d60ddbeae8a282a599391ffb3273913b58178c` with fresh compare and PR-search limitations.
+- Fresh compare: integration branch `codex/recruitos-clean-consolidation-20261129` is diverged from main, 225 ahead / 1 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Fresh repository PR search returned 100 recent records, not exhaustive. Branch search fresh page returned 100 names and continuation cursor `MTAw`; prior full pagination recorded 330 names. Continue from cursor.
+- Exact branch HEAD SHA/ancestry remains unavailable from branch-search results. No duplicate branch is confirmed and no branch is approved for cleanup.
+- Dependency chain recorded from prior direct head/base inspection: #296→#299→#300→#301→#302→#303→#304→#305→#306; #307 based on #305; #309 and #312 based on #306. #308 is a separate disposable PostgreSQL verifier based on main. Refresh direct PR metadata before any state change.
+- CI fixes and integration validation remain assigned to the separate RecruitOS workstream. No CI rerun, PR mutation, ref deletion, production/database/payment/deployment action occurred.
