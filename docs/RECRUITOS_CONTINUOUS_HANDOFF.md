@@ -2360,3 +2360,35 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 ### Safety
 - No branch/worktree/fork/PR created; no existing branch deleted and no PR closed, retargeted or merged.
 - No main write. No Supabase read/write or migration apply, no write-capable E2E, deployment, Production modification, secret access/change, payment/refund or paid resource action.
+
+---
+
+## Core Modules automation run 11 — 2026-12-11 06:24 IST
+
+### Fresh repository state
+- Scope is recruitosapp-collab/RecruitOS only. Existing development remains the only write target; main is unchanged.
+- Live main...development comparison: 37 ahead, 0 behind; merge base c2c47cbd062e3427bb21c05bebce2554c35290d6.
+- Previous handoff blob: aff9ee4f0b852f7648b446bb78f12d807058f0a6. The leading section belongs to AI Billing automation; this Core Modules record is appended separately to preserve both workstreams.
+- Branch inventory is incomplete. Two pages of 100 branch results were read; continuation cursor MjAx remains. No branch was deleted and no PR was closed.
+
+### Candidate Intake #281 / PR #282
+- PR #282 is Open and Draft; latest PR body update observed at 2026-12-09T15:49:35Z. Keep Draft and Issue #281 open.
+- Source branch codex/candidate-intake-cv-bulk-281 compares 425 commits ahead and 38 behind development, with merge base b714c7a6840ca05a1760b106e3437d2c2667beba. Do not merge/cherry-pick the divergent branch wholesale.
+- PR #282 has 23 changed files. Candidate Intake files are mixed with a Supabase migration (20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql), billing/public API tests, and broad Worker, Cashfree, data-migration, workflow and deployment history. Selective dependency review is mandatory.
+- Re-fetched source blob SHAs: src/candidateBulkImport.js ed5dfd8416807a5500cf12bcfff5655df799924f; src/candidateBiff8Preflight.js dc46b683049303cc53cad5dd82050777236921a0; src/candidateBiff8Import.js c9db424a1a3d5b8cbeca7da9087e7e3d6b0e52e0; docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md 85bc92f1ab9b6190c9be3c560af3287d713d60a6.
+- PR description says the in-repository bounded CFB/BIFF8 implementation is present but not release-accepted. Four current-head Candidate Intake suites, full npm test, Vite build, oxlint and isolated Preview privacy/tenant acceptance remain required.
+- Source-level limits observed: 10 MiB file; 10,000 directory entries; 100,000 BIFF records; 8,224-byte BIFF records; 16 sheets; 100,000 SST strings; 32,767 characters/string; 5,001 worksheet rows; 256 columns; 100,000 cells. Adapter limits: 5,000 candidate rows, 4,096 characters/cell and 1,000,000 aggregate characters. No tests were executed here.
+- PR body preserves review/confirmation, duplicate checks, active recruiter/vendor resolution, private CV linking only after confirmation and failed-batch reporting. TabularJS 2.2.0 direct use remains NO-GO due to unbounded MiniFAT traversal, recursive directory-cycle risk, partial CFB chains and partial BIFF/SST acceptance.
+- Historical handoff text contains stale statements that binary XLS remains unsupported and describes an earlier structural-preflight-only stage. Current PR body and re-fetched source are newer, but this does not establish release acceptance.
+- Exact PR head SHA was not returned by search in this run. Re-fetch PR metadata/commit list before recording an exact head or salvaging commits.
+
+### Other Core Modules and verification
+- No application files were ported in this run: source branch divergence and mixed migration/billing/Worker changes make a blind integration unsafe.
+- Existing development reporting/dashboard helpers are recorded in prior handoff sections; this run did not execute their tests. Document saving remains runtime-unverified. Collections must continue excluding Draft invoices. Interview-to-requirement linking and Vendors badge remain runtime-unverified.
+- package.json scripts previously verified: npm test runs node --test server/*.test.js worker.test.js worker-api/*.test.js; build is vite build; lint is oxlint.
+- Tests actually executed in this run: none. No current-head CI pass was established.
+
+### Safety and next actions
+- No shared Supabase access/write, migration application, write-capable E2E, Worker mutation/deployment, Production change, secret read/change, payment/refund request, paid resource, branch deletion or PR closure.
+- Preview and Production share Supabase; isolated Preview DB remains unproven. No write-capable E2E or tenant-backed Preview enablement.
+- Next: obtain exact PR #282 head and full patches; reconcile the owner-setup migration with development schema without applying it; selectively port only proven Candidate Intake dependencies directly to development with exact source provenance; run four focused suites, then full npm test/build/lint in a trusted checkout.
