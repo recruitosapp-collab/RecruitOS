@@ -34,15 +34,28 @@ test('looks up only a live session inside the configured tenant', async () => {
     ...config,
     fetchImpl: async (url) => {
       requested = new URL(url)
-      return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
+      return Response.json([{ tenant_id: config.tenantId, user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
     },
   })
   const session = await repository.get('a'.repeat(43))
   assert.deepEqual(session, { userId, expiresAt: Date.parse('2026-11-24T11:00:00.000Z') })
   assert.equal(requested.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
+  assert.equal(requested.searchParams.get('select'), 'tenant_id,user_id,expires_at')
   assert.equal(requested.searchParams.get('expires_at'), 'gt.2026-11-24T10:00:00.000Z')
   assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/)
 })
+
+test('fails closed when Supabase returns a session from another tenant', async () => {
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async () => Response.json([{
+      tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      user_id: userId,
+      expires_at: '2026-11-24T11:00:00.000Z',
+    }]),
+  });
+  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant scope/);
+});
 
 test('returns null for malformed tokens or absent sessions', async () => {
   let calls = 0
