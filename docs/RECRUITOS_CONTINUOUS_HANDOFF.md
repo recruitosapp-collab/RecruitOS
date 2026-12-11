@@ -2585,3 +2585,18 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 ### Safety
 - No Supabase read/write or migration application, write-capable E2E, Worker mutation/deployment, Production change, secret access/change, payment/refund, paid resource, branch deletion, PR closure/retarget/merge, or main write.
 - Stable Preview/Production Supabase project and tenant isolation remain unproven. Keep write-capable Preview routes and E2E gated.
+
+### Run 11 supplemental immutable-source and inventory evidence — 2026-12-11 15:15 IST
+- PR #282 candidate files fetched at exact head 92e718340e5b4075ac7ce3d55d554f689cd0189c (source branch codex/candidate-intake-cv-bulk-281):
+  - src/candidateBulkImport.js blob ed5dfd8416807a5500cf12bcfff5655df799924f
+  - src/candidateBiff8Preflight.js blob dc46b683049303cc53cad5dd82050777236921a0
+  - src/candidateBiff8Import.js blob c9db424a1a3d5b8cbeca7da9087e7e3d6b0e52e0
+  - server/candidateBiff8Preflight.test.js blob 7dbdd0fe847e61df40423929ced922a53a144e52
+  - server/candidateBiff8Import.test.js blob 1e8bbfa92fb05d4cc196edabba043883745aff8e
+  - server/candidateBiff8Fixtures.test.js blob 1200a0cc7ba2feaccbadb2fbdb18855f05776602
+  - server/candidateBiff8Unsupported.test.js blob d97f4d9eb3d0de432a6a7df8d1e85b13b5f51360
+- The importer routes ZIP-signature workbooks to existing XLSX parsing and CFB-signature workbooks to bounded BIFF8 preflight plus normalizer. Source limits include 10 MiB workbook, 10,000 directory entries, 100,000 BIFF records, 16 sheets, 5,001 worksheet rows, 256 columns, 100,000 cells, 5,000 candidate records, 4,096 chars/cell and 1,000,000 aggregate cell chars. The adapter rejects unsupported cell types/control characters and requires exactly one worksheet for candidate row decoding. These are code-inspection facts; tests were not executed.
+- Full PR file inventory (23): docs/CANDIDATE_BIFF8_PARSER_SECURITY_REVIEW.md, docs/RECRUITOS_CONTINUOUS_HANDOFF.md, docs/RecruitOS-Candidate-Intake-Issue-281.md, server/candidateBiff8Fixtures.test.js, server/candidateBiff8Import.test.js, server/candidateBiff8Preflight.test.js, server/candidateBiff8Unsupported.test.js, server/candidateIntake.test.js, server/fixtures/CANDIDATE_INTAKE_BIFF8.md, server/fixtures/candidate-intake-biff8-fixtures.js, src/App.css, src/App.jsx, src/CandidateIntake.jsx, src/Candidates.jsx, src/aiDocumentExtraction.js, src/candidateBiff8Import.js, src/candidateBiff8Preflight.js, src/candidateBulkImport.js, src/candidateIntakePersistence.js, src/candidateProfileExtraction.js, supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql, worker-api/billingReadRoutes.test.js, worker-api/publicApiRoutes.test.js.
+- Unfiltered branch search pages 1–4: first three pages each returned 100 branches; page 4 returned 41 entries and continuation cursor MzQx. Inventory is incomplete until a later page returns cursor=null.
+- Open PR list page 1 confirms related open Draft PRs #285 (reporting tests), #288 (document storage preflight), #297 (issued-invoice Collections guard), #298 (interview requirement lifecycle), #310 (inactive CRM client edit), #311 (requirement TAT dates), and #313 (Phase 0 plan). This is not a complete PR inventory. No PR actions taken.
+- No local tests/build/lint were executed. No source files were ported. Current development is 44 commits ahead / 0 behind main after the handoff commits; main remains unchanged.
