@@ -1047,3 +1047,57 @@ The following exact head/base refs and SHAs were freshly returned:
 - Decision unchanged: #313 merged and #314 closed-unmerged from prior direct PR evidence; open PRs remain pending; #296→#299→#300→#301→#302→#303→#304→#305→#306 with #307 based on #305 and #309/#312 based on #306 remain stacked until direct current-head metadata/diff/CI reconciliation. #308 is the independent disposable PostgreSQL verifier; do not infer it is ready to merge.
 - Confirmed duplicate branches: none. Safe-to-clean branches: none. Exact branch HEAD SHAs/ancestry and full PR pagination remain unavailable from the search operations used; preserve main, development, integration and backups.
 - Inventory workstream only. No migration/test/CI execution (owned by the separate validation task), no PR retarget/merge/close, no branch deletion, no database write/migration, payment or deployment.
+
+
+## Authoritative refresh — 2026-12-12 05:26 IST
+
+Repository: `recruitosapp-collab/RecruitOS`. This section supersedes earlier approximate counts/status notes where they conflict.
+
+### Branch-name inventory
+- `search_branches` pagination returned 100 + 100 + 100 + 30 + 0 = **330 branch names**, with terminal cursor null on the final page.
+- This verifies names only. The branch-search result schema returns no commit SHA, so a 330-branch HEAD/ancestry/unique-commit audit is **not** verified. No branch is certified safe to delete.
+
+### Consolidation ref comparison
+- `codex/recruitos-clean-consolidation-20261129` vs `main`: **239 ahead / 1 behind**, status `diverged`, common base `b714c7a6840ca05a1760b106e3437d2c2667beba`, compare returned 199 changed files.
+- Same integration ref vs `development`: **239 ahead / 48 behind**, status `diverged`, same common base, compare returned 199 changed files.
+- These counts include documentation commits made on the integration ref; do not reset it or infer it can be merged wholesale.
+
+### PR inventory snapshot
+- `get_users_recent_prs_in_repo(state=all, limit=300)` returned 300 PR records: 279 open, 21 closed; among those 21 closed, 10 have a merge timestamp and 11 are closed-unmerged. This is the returned 300-record window, not a proven repository-wide total.
+- Direct PR metadata was fetched for #115 and #284–#314 (selected relevant range). Current decisive records:
+  - **#313 merged** at 2026-12-11 11:20:35Z; base `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; head `codex/recruitos-phase0-baseline-20261205` at `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9`; merge commit `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`.
+  - **#314 closed, not merged**; it attempted to sync `main` into the integration branch. Do not count as integrated.
+  - **#115 remains open** and targets `main`, not the clean-consolidation branch: head `codex/recruitos-consolidation-2026-11-27` at `d3fff523ef4f3a681fb0dfec975b230d3a94681f`, base SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`. It is a separate main-based consolidation candidate with substantial prior selective integrations and deferred dependencies; it is not the same branch as the 2026-11-29 integration branch.
+  - **#284 and #285** are open, base integration branch at old base SHA `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`; heads respectively `b5c3b05480b4a59d97b95ea6f80fad86530f4557` and `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`.
+  - **#310 and #311** are open, same integration base SHA `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`; heads `4633308cce36c3779c2094a149ebe9de3cdb34c2` and `839fdcc87f62576a886421ff5445f8e512f57d00`.
+  - **#308** is open and targets `main`; head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`. It is a disposable PostgreSQL verification workflow candidate, not evidence of a passing integration CI run.
+
+### Exact stacked dependency chain
+Direct base/head metadata confirms:
+- #296 head `213a091963a38bccda174804e586a0ae304db844` → #299 base at that exact SHA.
+- #299 head `bbd686f57414677e79224112578f47ac83ba113e` → #300 base at that exact SHA.
+- #300 head `e26f497050a015421253caf7fe148d9a66b2b738` → #301 base at that exact SHA.
+- #301 head `eb296ab1ec1605b6a2388ee08f07267d657c3067` → #302 base at that exact SHA.
+- #302 head `213ef50a501b296c0d5862cfa64f4d71e3047491` → #303 base at that exact SHA.
+- #303 head `739577a4f62441b26a4b53a86f0efc85770f85c1` → #304 base at that exact SHA.
+- #304 head `674df50a92e6a34de60c21955b77fdeda0f20cd7` → #305 base at that exact SHA.
+- #305 head `9568ec6fe90c2487f48415f901c6009f7d85a81f` → #306 base at that exact SHA; #307 also branches from this same #305 head.
+- #306 head `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` → #309 and #312 base at that exact SHA.
+- All listed PRs #296–#312 remain open at this snapshot. Their API `mergeable=true` flags are not CI evidence and do not remove the stacked dependency order.
+
+### CI blocker ownership and duplicate status
+- The #311 description records an older #313-head CI run with 880/881 passing and a stale billing entitlement fixture; it also says the 41-file migration tree had unique prefixes. That older failure is superseded by #313's later exact-head CI note: both RecruitOS CI and Quality checks passed at head `495e415c7a3eb4f12170aaba825f65dd934ef799` on 2026-12-06. This does not prove the current consolidation head passes.
+- The inventory task did not modify migration SQL, billing tests, or rerun CI. CI-fix/validation remains the separate workstream.
+- Confirmed duplicate **branches**: none proven. Duplicate migration prefix was previously identified in an older source snapshot and #313's merged PR description records renaming the owner-setup migration to `20261130084827`; current integration-tree ordering still needs the CI-validation workstream to inspect. Do not repeat the old claim that this exact duplicate remains unresolved without current source evidence.
+
+### Decision
+- Merged: #313 (and older merged PRs only where individually verified; do not extrapolate the 300-window count into a full list here).
+- Closed-unmerged: #314.
+- Pending: #115, #284–#312 (all direct metadata above where fetched show open); broader open PR set also exists in the 300-record window.
+- Dependency-blocked for independent merge: #299–#306 stacked chain; #307 branches from #305; #309/#312 branch from #306. #296 is the parent root of this chain.
+- Duplicate branches: none confirmed.
+- Safe-to-clean branches: **none proven** because per-branch SHA/unique commit audit is unavailable.
+- Preserve `main`, `development`, integration, and backups. No merge/retarget/close/delete, production migration/write, payment, or deployment was performed.
+
+### Unavoidable remaining evidence
+The GitHub branch search returns branch names only; it does not expose branch HEAD SHAs. A complete safe-cleanup decision requires a GitHub refs/heads listing with object SHAs (or equivalent per-branch metadata) and unique commit/patch comparison. Full PR pagination beyond the returned 300 records also remains unproven.
