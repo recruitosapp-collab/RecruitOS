@@ -130,17 +130,34 @@ export function resolveEntitlements(planDefinition, overrides = {}) {
   }
 }
 
+const featureLevels = ['basic', 'limited', 'standard', 'full', 'configurable', 'advanced']
+
+function nonNegativeCount(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0
+  if (typeof value !== 'string' || !/^(0|[1-9]\d*)$/.test(value.trim())) return false
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed >= 0
+}
+
 export function hasFeature(entitlements, featureKey, minimum = 'basic') {
-  const value = entitlements?.features?.[featureKey]
+  const features = entitlements?.features
+  if (!features || typeof featureKey !== 'string' || !Object.prototype.hasOwnProperty.call(features, featureKey)) return false
+  const minimumIndex = featureLevels.indexOf(minimum)
+  if (minimumIndex < 0) return false
+  const value = features[featureKey]
   if (value === true) return true
-  if (value === false || value == null) return false
-  if (typeof value !== 'string') return false
-  const levels = ['basic', 'limited', 'standard', 'full', 'configurable', 'advanced']
-  return levels.indexOf(value) >= levels.indexOf(minimum)
+  if (value === false || value == null || typeof value !== 'string') return false
+  const valueIndex = featureLevels.indexOf(value)
+  return valueIndex >= 0 && valueIndex >= minimumIndex
 }
 
 export function isWithinLimit(entitlements, limitKey, currentUsage) {
-  const limit = entitlements?.limits?.[limitKey]
-  if (limit == null) return true
-  return Number.isFinite(Number(limit)) && Number(currentUsage) < Number(limit)
+  const limits = entitlements?.limits
+  if (!limits || typeof limits !== 'object' || Array.isArray(limits)
+    || typeof limitKey !== 'string' || !Object.prototype.hasOwnProperty.call(limits, limitKey)) return false
+  const limit = limits[limitKey]
+  if (!nonNegativeCount(currentUsage)) return false
+  if (limit === null) return true
+  if (!nonNegativeCount(limit)) return false
+  return Number(currentUsage) < Number(limit)
 }
