@@ -2517,3 +2517,34 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 ### Safety
 - No Supabase read/write or migration application; no write-capable E2E; no Worker mutation/deployment; no Production change; no secrets access/change; no payment/refund; no paid resource; no branch deletion; no PR closure/retarget/merge; no main write.
 - Stable Preview/Production Supabase isolation remains unproven. Keep write routes disabled and release gates intact.
+
+
+## AI Billing automation run 13 — 2026-12-11 12:40 IST
+
+### Fresh repository and branch evidence
+- Repository scope revalidated: `recruitosapp-collab/RecruitOS` only. Existing `development` remains the sole integration target; `main` was not modified.
+- Live GitHub compare `main...development`: **42 commits ahead, 0 behind**; merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`. The comparison includes the AI credit ledger, SQL contract/migration and API test changes already present on development, alongside Reporting/Dashboard changes. This is presence/diff evidence, not test execution.
+- Branch inventory: codex-prefixed branch search paginated through 338 entries and then returned an empty page with null cursor, so that query is exhausted. A separate unfiltered branch query returned 100 entries with a continuation cursor; the complete repository branch inventory is therefore NOT yet established. No branches were deleted.
+- GitHub issue search for open PRs unexpectedly returned only Issue #281 (not PRs); closed-PR query returned none. This connector search response is not a reliable complete PR inventory. Existing PR-specific records (#282, #306, #308, #312) remain historical handoff evidence and must be re-fetched individually before any action. No PR was merged, closed, retargeted or modified.
+
+### AI credit ledger current-head source inspection
+- Re-fetched from `development`: `server/aiCreditLedger.js` (blob `36e6ff4d7e7c9fcae52ae60de8adc9d49574513b`), `server/aiCreditLedger.test.js` (blob `dc89f4acd80e6fa87e602a8a2bfd1eaa1a7cfacc`), `server/aiCreditLedgerApi.test.js` (blob `34a1898f57a10f2b2d609dc2773802f9c61086a2`), and `package.json` (blob `33acd41e39264f415f71a120ed4376053d743dcd`).
+- Current local API test covers owner-only ledger access, validation, same-payload idempotent replay, conflicting replay -> HTTP 409, one audit event, and backup/restore. Unit tests cover append idempotency/conflict and balance/grant behavior.
+- The Cloud RPC seam remains a distinct gap: the existing API test launches the local `server/index.js` and uses the local JSON store. It does NOT prove Cloud Supabase RPC duplicate success, conflicting replay behavior, absence of ledger/audit side effects on conflict, or fail-closed RPC errors. The SQL contract test is static source inspection, not a live PostgreSQL test. No unverified Cloud RPC refactor was attempted without a trusted checkout and executable regression harness.
+- Package scripts reconfirmed: `npm test` = `node --test server/*.test.js worker.test.js worker-api/*.test.js`; `build` = `vite build`; `lint` = `oxlint`.
+
+### Worker / Preview and safety
+- The latest durable Worker evidence remains the prior read-only confirmation: Production Worker `recruitos` deployment `f36583da-31bc-4ee8-95c3-55f0157209bb`; Stable Preview Worker `recruitos-platform-preview` deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`. This run did not obtain a newer Worker deployment/settings snapshot.
+- Stable Preview/Production Supabase project isolation and tenant isolation remain unproven. Keep write-capable AI Billing, Cashfree, AI-generation and Platform Admin routes gated. No write-capable E2E, database access/migration, Worker mutation/deployment, Production change, secret access/change, real payment/refund, DNS change or paid resource was used.
+
+### Work and verification actually performed
+- Re-fetched development handoff, package manifest, AI credit ledger implementation/unit/API tests; checked live main/development compare; exhausted the codex-prefixed branch query and confirmed the unfiltered branch listing still paginates.
+- No application code changed. No trusted local checkout was available through the connected GitHub tools. Tests executed: **none**. Full `npm test`, Vite build, oxlint, local PostgreSQL workflow and Cloud RPC integration tests were not run. No GitHub Actions run was triggered.
+- No new commit was created in this run. This entry records evidence only and does not claim billing/Cashfree readiness or release acceptance.
+
+### Next actions
+1. Obtain trusted local checkout of exact `development` HEAD; implement and test the narrow Cloud Supabase RPC idempotency/conflict/failure seam.
+2. Re-fetch exact current PR metadata/head SHAs and all open/closed PR pages through a reliable endpoint; reconcile PR #306/#308 duplicate workflow and PR #312 webhook hardening by exact immutable provenance.
+3. Continue unfiltered branch pagination and unique-code preservation audit; only then consider deletion. Preserve every unmerged unique source.
+4. Run focused ledger/RPC tests, disposable local PostgreSQL verification, then full test/build/lint. Do not run against shared Preview/Production Supabase.
+5. Keep Preview write gates closed until independent database and tenant isolation are proven.
