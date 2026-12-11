@@ -856,3 +856,13 @@ The branch map was refreshed in commit `947f7af6c2f23513c30e7ffe0064e48f9b7729be
 - Branch search continuation returned 100 + 100 + 30 entries through cursor `MzMw`; terminal empty-page check remains pending. Search returns names only, not exact branch HEAD SHAs.
 - PR search returned 100 open (connector cap; incomplete) and 32 closed records. It does not expose pagination or authoritative head/base/merge SHAs. Do not repeat prior unverified 313-total claim as a fresh exhaustive result.
 - Exact ancestry, unique-code preservation, duplicate confirmation and safe-to-clean list remain pending. No branch or PR mutation was made. CI fixes and test execution remain assigned to the separate validation workstream.
+
+
+## Branch inventory automation — 2026-12-11 22:30 IST
+
+- Directly re-fetched priority PR metadata #282, #306, #308, #309, #310, #311, #312, #313 and #314. Exact base/head refs, SHAs, state, draft and mergeability are recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.md`.
+- Fresh integration compare against main: 209 ahead / 1 behind; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. This supersedes earlier compare counts.
+- #313 directly confirms merged at 2026-12-11; merged head `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9`. #314 directly confirms closed without merge; it is not part of integration ancestry.
+- #306 -> #309 and #312 are a dependency stack; #306 itself is based on #305. #282, #310 and #311 target older integration base SHAs and need base refresh/revalidation before merge. #308 is a separate disposable PostgreSQL verification workflow PR; no current-head workflow run was found in the prior exact-head check.
+- No duplicate branch or safe-to-clean branch is proven. Branch search exposes names without head SHAs, and full PR enumeration remains incomplete. Do not delete branches or retarget/merge pending PRs until all heads, patches, dependencies and exact-head CI are reconciled.
+- No branch/PR/ref mutation, Actions rerun, database write/migration, payment, deployment or secret operation. CI/test work remains with the separate validation task.
