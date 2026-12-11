@@ -884,3 +884,25 @@ The branch search tool returns branch names only (no object SHA); this run retur
 ### Ownership and safety
 - This task owns branch/PR inventory, dependency mapping, duplicate detection and cleanup decisions. The separate RecruitOS task owns CI blocker fixes and integration-branch test validation; no source/test fix was duplicated here.
 - No PR/base/ref mutation, branch deletion, CI rerun, production deployment, DB write/migration, payment action or secret operation was performed.
+
+
+## Branch/PR inventory automation — 2026-12-12 01:59 IST
+
+### Fresh integration comparison
+- GitHub compare `main...codex/recruitos-clean-consolidation-20261129" reports status `diverged`, ahead_by=225, behind_by=1; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- This supersedes the prior handoff's 221-ahead observation. Do not infer an exact integration HEAD SHA from compare output; the compare response did not return it.
+
+### Fresh PR snapshot and dependency evidence
+- Repository-scoped PR search returned 100 most recently updated records. This is a bounded recent slice, not a complete all-time PR census; no cursor was supplied by this search operation.
+- Search results identify the current open work areas: Candidate CV intake (#282), Preview DB write guard (#309), document persistence (#288), Collections issued-invoice eligibility (#297), interview requirement linking (#298), refund stack (#296–#307/#306/#309/#312), reporting/dashboard regressions, requirement TAT and CRM inactive status. Re-fetch individual PR metadata/diffs before any state change.
+- Existing recorded direct-ref chain remains: #296 → #299 → #300 → #301 → #302 → #303 → #304 → #305 → #306; #307 also bases on #305; #309 and #312 base on #306. #308 is a separate disposable PostgreSQL verifier based on main. These dependency assertions are inherited from the previous exact head/base SHA inspection; refresh them before retarget/merge.
+- Merged PRs in the previously retrieved records include #313, #17, #18, #19, #14, #15, #16, #13, #275, #245 and #254. Closed-unmerged examples include #314 and #246. Do not treat closed-unmerged work as integrated.
+
+### Branch inventory limits
+- Complete prior branch-name pagination remains 330 names (327 codex/* plus main, development, and fix/demo-e2e-findings-2026-11-26). Fresh pagination has now restarted at 100 names with cursor `MTAw`; continue from that cursor rather than restarting.
+- Branch search returns names only, not branch HEAD SHAs. The exact 330-ref SHA/ancestry audit therefore remains blocked on an endpoint that enumerates refs with object SHAs (or an equivalent repository Git refs API).
+- Confirmed duplicate branches: none. Duplicate candidates: AI-credit reservations, Worker billing, Cashfree refund/webhook and data-migration families. Safe-to-clean branches: none approved.
+
+### Ownership and safety
+- This workstream owns inventory, dependency mapping, duplicate detection and cleanup decisions. The other RecruitOS workstream owns CI fixes and integration validation.
+- No PR retarget/merge/close, branch deletion, CI rerun, production deployment, database write/migration, live payment action or secret operation was performed.
