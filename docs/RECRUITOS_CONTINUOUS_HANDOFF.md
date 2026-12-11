@@ -2392,3 +2392,42 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - No shared Supabase access/write, migration application, write-capable E2E, Worker mutation/deployment, Production change, secret read/change, payment/refund request, paid resource, branch deletion or PR closure.
 - Preview and Production share Supabase; isolated Preview DB remains unproven. No write-capable E2E or tenant-backed Preview enablement.
 - Next: obtain exact PR #282 head and full patches; reconcile the owner-setup migration with development schema without applying it; selectively port only proven Candidate Intake dependencies directly to development with exact source provenance; run four focused suites, then full npm test/build/lint in a trusted checkout.
+
+---
+
+## Core Modules automation run 11 — 2026-12-11 09:15 IST
+
+### Fresh repository and issue evidence
+- Repository scope: `recruitosapp-collab/RecruitOS` only. Write target remains existing `development`; no new branch, PR, worktree or fork.
+- Live GitHub compare `main...development`: 38 commits ahead, 0 behind. Merge base and main anchor: `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Main was not modified.
+- Re-fetched handoff on development; current blob SHA before this update: `f94f4deb9166ae79a3f1a13b8a480699f13b161a`.
+- Issue #281 is still Open. Its acceptance explicitly requires PDF/DOCX minimum extraction, CSV and Excel (.xlsx/.xls), editable review before saving, duplicate/consent/retention/assignment/ownership behavior, private CV linkage, and isolated tenant-safe Preview acceptance.
+- PR #282 changed-file inventory was fetched completely (23 paths). It contains Candidate Intake application files/tests/fixtures and parser security docs, but also a Supabase migration, billing/public API tests, and shared App/Workspace files. This is not safe to merge wholesale.
+- The Candidate Intake branch remains highly divergent according to the latest durable handoff (425 ahead / 38 behind at its last comparison; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`). Reconfirm exact current PR head before salvaging; no current PR head SHA was returned by this run.
+- Candidate Intake changed paths observed: `src/CandidateIntake.jsx`, `src/Candidates.jsx`, `src/aiDocumentExtraction.js`, `src/candidateBiff8Import.js`, `src/candidateBiff8Preflight.js`, `src/candidateBulkImport.js`, `src/candidateIntakePersistence.js`, `src/candidateProfileExtraction.js`, associated server tests/fixtures and docs. Mixed paths include `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, `worker-api/billingReadRoutes.test.js`, and `worker-api/publicApiRoutes.test.js`; do not apply or port these as part of Candidate Intake without separate ownership/dependency review.
+- Latest handoff records bounded CFB/BIFF8 parser implementation on the source branch and a TabularJS 2.2.0 NO-GO decision. Keep XLS acceptance gated on current-head positive/negative parser tests and ownership/security acceptance; source presence alone is not a pass.
+- Branch inventory remains incomplete: current search page returned 100 branches and continuation cursor `MTAw`. No branch deletion or PR closure is permitted.
+
+### Current Core Modules evidence
+- The live `main...development` compare lists existing Reporting/Dashboard and Collections-related changes on development: `src/interviewMetrics.js`, `src/recentActivity.js`, `src/reportMetrics.js`, `src/App.jsx`, `src/WorkspaceModules.jsx`, and their regression suites. This confirms files are present, not that their current tests passed.
+- Document Saving remains runtime-unverified. No write-capable E2E is safe because isolated Preview Supabase is not proven.
+- Collections must continue excluding Draft invoices; do not weaken issued-invoice eligibility.
+- Interview-to-requirement, scheduled-interview reporting, average time-to-hire, activity deduplication and Vendors badge still require current-head executable regression verification.
+
+### Verification actually performed in this run
+- GitHub compare main...development: successful, 38 ahead / 0 behind.
+- Issue #281 fetched; PR #282 complete changed-file list fetched (23 paths); branch search page fetched (100 results, cursor remains).
+- Re-fetched durable handoff from development. No application code was changed because the mixed PR includes a Supabase migration and shared Worker/billing files, and no trusted local checkout is available for dependency and regression validation.
+- Tests actually run in this run: none. Full `npm test`, Vite build, oxlint and BIFF8 regression suites: not run. No GitHub Actions rerun triggered.
+- This update is a documentation-only handoff; it does not claim implementation or test completion.
+
+### Next highest-priority work
+1. Obtain exact current PR #282 head/commit list and inspect every relevant file patch at that immutable commit; map import dependencies and exact source provenance.
+2. Separate Candidate Intake-only code/tests from shared `App.jsx`/`Candidates.jsx`, Worker/billing tests and the owner-setup migration. Do not apply the migration.
+3. Use a trusted checkout to run the four Candidate Intake suites, then the report/interview/dashboard/document-focused tests, followed by full npm test, build and lint.
+4. Port only individually reviewed, dependency-complete Candidate Intake changes directly to development with exact source branch/commit/blob provenance; keep XLS unsupported unless the hardened parser passes positive and malformed fixtures.
+5. Continue the full paginated branch/PR inventory and unique-code preservation map. Do not delete branches or close PRs until complete.
+
+### Safety
+- No Supabase reads/writes or migration application; no write-capable E2E; no Worker mutation/deployment; no Production change; no secrets access/change; no payment/refund; no paid resource; no branch deletion; no PR closure/retarget/merge; no main write.
+- Stable Preview and Production share Supabase; database and tenant isolation remain unproven. Release acceptance is blocked on this gate.
