@@ -848,3 +848,11 @@ RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`.
 ## Branch inventory automation refresh — 2026-12-11 21:33 IST
 
 The branch map was refreshed in commit `947f7af6c2f23513c30e7ffe0064e48f9b7729be`. A fresh unfiltered branch search completed 330 names (100+100+100+30; next page empty). Search returns names only, not branch HEAD SHAs. Fresh PR searches returned 100 open and 100 closed records, both at the connector cap; neither is exhaustive and neither exposes authoritative PR head/base refs or merge SHAs. The integration branch remains divergent from main; exact counts and merge base are recorded in the branch map. #313 remains historically verified merged; #314 historically verified closed unmerged. No duplicate or safe-to-clean branch is proven. CI/test validation is left to the separate CI-fix task. No PR/ref/branch/database/payment/deployment mutation was performed.
+
+
+## Branch inventory automation — 2026-12-11 22:01 IST
+
+- Updated `docs/RECRUITOS_BRANCH_PR_MAP_20261211.md` with a fresh integration comparison and PR-search limitations. The integration branch compares as 207 ahead / 1 behind main; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Branch search continuation returned 100 + 100 + 30 entries through cursor `MzMw`; terminal empty-page check remains pending. Search returns names only, not exact branch HEAD SHAs.
+- PR search returned 100 open (connector cap; incomplete) and 32 closed records. It does not expose pagination or authoritative head/base/merge SHAs. Do not repeat prior unverified 313-total claim as a fresh exhaustive result.
+- Exact ancestry, unique-code preservation, duplicate confirmation and safe-to-clean list remain pending. No branch or PR mutation was made. CI fixes and test execution remain assigned to the separate validation workstream.
