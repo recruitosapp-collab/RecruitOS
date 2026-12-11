@@ -2600,3 +2600,25 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Unfiltered branch search pages 1–4: first three pages each returned 100 branches; page 4 returned 41 entries and continuation cursor MzQx. Inventory is incomplete until a later page returns cursor=null.
 - Open PR list page 1 confirms related open Draft PRs #285 (reporting tests), #288 (document storage preflight), #297 (issued-invoice Collections guard), #298 (interview requirement lifecycle), #310 (inactive CRM client edit), #311 (requirement TAT dates), and #313 (Phase 0 plan). This is not a complete PR inventory. No PR actions taken.
 - No local tests/build/lint were executed. No source files were ported. Current development is 44 commits ahead / 0 behind main after the handoff commits; main remains unchanged.
+
+## AI Billing automation run 10 — 2026-12-11 15:41 IST
+
+### Fresh state and scope
+- Repository: `recruitosapp-collab/RecruitOS` only. Existing `development` is the only write target; `main` remains unchanged.
+- Live compare `main...development`: 45 commits ahead, 0 behind; merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Unfiltered branch search page 1 returned 100 entries with cursor `MTAw`; full branch inventory remains incomplete. Codex-only inventory from prior runs is not a substitute.
+- GitHub issue search for `is:pr` again returned only Issue #281, not a reliable PR inventory. No PR merge/close/retarget and no branch deletion.
+- Package scripts verified: `npm test` = `node --test server/*.test.js worker.test.js worker-api/*.test.js`; build = `vite build`; lint = `oxlint`.
+
+### Implementation — fail-closed Cloud AI credit adjustment adapter
+- Source inspected at development before change: `server/cloudStore.js`, blob `eaeacf33c13bcfd681f8316cde0af77f72ef6bbf`; caller `server/index.js`, blob `2764fcc5bdfb1b56b6580153d7ea5eea0771caf7`; SQL RPC migration `supabase/migrations/20261210030000_ai_credit_adjustment_idempotency_conflict.sql`, blob `37222a295320f9e77aa517a81f29d7842895158c`.
+- Added response-contract validation to `adjustCloudAiCreditLedger`: require a result object, boolean duplicate/conflict flags, a structured entry with string ID/idempotency key, and reject the inconsistent conflict-without-duplicate state. Invalid RPC responses now throw before the API caller can write an audit event or return success.
+- Commit on `development`: `2c5f05d55d0b5d5b85041a29dcf4969d8eb6032a` — “Fail closed on invalid AI credit adjustment RPC results”. New blob: `cf67656806734a06015e3bd999755d16fd0f1ef1`.
+- Provenance: direct edit of the existing development adapter; no feature branch or PR source was salvaged for this change.
+
+### Verification and remaining risk
+- Source inspection confirms the API caller checks `result.conflict` and returns HTTP 409 before reading the ledger and before audit persistence; audit is emitted only for non-duplicate results.
+- Tests actually executed in this run: none. No trusted local checkout/runtime was available through the GitHub connector. No claim of test/build/lint success.
+- Cloud RPC duplicate/conflicting replay and audit side-effect behavior still need executable tests against a disposable local Supabase/Postgres environment. The migration itself was not executed.
+- No Worker inspection refresh was available in this run; previously recorded stable Preview/Production Supabase sharing and disabled write-route evidence remains the safety baseline. No DB/Worker/DNS mutation, payment/refund, secrets access, paid resource or Actions rerun.
+- Next: add a controllable Cloud RPC test seam and API tests; then reconcile exact current Cashfree PR #306/#308/#312 provenance; complete unfiltered branch pagination and reliable PR inventory before cleanup. Keep Stable Preview write routes disabled until genuine DB and tenant isolation are proven.
