@@ -2479,3 +2479,41 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`, 100% traffic, created `2026-11-30T09:17:59Z`.
 - Read-only settings metadata confirms the Stable Preview contains named bindings for Preview Supabase URL/key, tenant IDs and feature flags. Secret values and plain-text flag values were not read. The Supabase project identity/isolation and effective flag values are therefore NOT proven by this metadata-only check. Keep write routes disabled and do not infer database isolation from separate binding names.
 - This correction supersedes the run-12 sentence that said no fresh deployment verification was obtained. No Worker, setting, secret, database or DNS was changed.
+
+
+## Core Modules automation run 11 reconciliation — 2026-12-11 12:18 IST
+
+### Fresh repository state
+- Repository verified: `recruitosapp-collab/RecruitOS`; default branch remains `main`. All writes in this run were restricted to the existing `development` branch.
+- Live compare `main...development`: **41 commits ahead, 0 behind**; merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Do not reset or rewrite development. Main was not changed.
+- Re-fetched `package.json`: `npm test` = `node --test server/*.test.js worker.test.js worker-api/*.test.js`; build = `vite build`; lint = `oxlint`.
+- Re-fetched `worker-api/documentRoutes.test.js`, `src/WorkspaceModules.jsx`, and `src/Interviews.jsx` from development. Document route tests cover private-file hydration, role filtering and encrypted persistence/rollback paths; this is source presence only, not test execution. Collections UI source has invoice candidate selection and invoice eligibility logic. Interview form has `requirementId` state and requirement-derived role/client fields. No behavior was changed because no failing executable regression was established.
+
+### Candidate Intake #281 / PR #282
+- Issue #281 is Open. Its acceptance explicitly requires CSV and Excel (.xlsx/.xls), review before persistence, private CV linking, duplicate handling, tenant isolation, ownership/consent and partial-failure reporting.
+- PR #282 is Open, Draft, unmerged, currently reported mergeable=true; 23 changed files and 230 commits. Head branch: `codex/candidate-intake-cv-bulk-281`; base: `codex/recruitos-clean-consolidation-20261129`. The connector response did not expose `head_sha`, so no current immutable head SHA is asserted. Preserve PR state and do not merge or retarget it.
+- The fetched PR diff includes the Candidate BIFF8 parser security review and documents a strict structural preflight foundation. It explicitly states that preflight is not a complete cell-value parser and must not be wired to accept XLS until the positive LibreOffice fixture yields exactly two preview rows and malformed inputs reject. The review retains the NO-GO on direct TabularJS 2.2.0 use due to unbounded MiniFAT traversal, directory cycles and partial/truncated chain acceptance. The source review records MIT metadata but license does not mitigate those security defects.
+- Earlier handoff records parser/adapter files and source blob SHAs from prior immutable snapshots. Because the latest PR head SHA was not exposed in this fetch, those old SHAs are provenance history, not asserted current-head identity. Do not salvage from a moving branch until a current exact head and each blob are fetched together.
+- PR remains mixed with shared Worker/billing/API tests and a Supabase migration; no whole-PR merge or broad cherry-pick is safe.
+
+### Branch inventory progress
+- Branch search page 1: 100 entries, cursor `MTAw`.
+- Page 2: 100 entries, cursor `MjAw`.
+- Page 3: 100 entries, cursor `MzAw`.
+- Inventory remains incomplete; continue pagination until cursor is null, then audit open/closed PR heads and unique code before any cleanup. No branch was deleted.
+
+### Work and verification in this run
+- Re-fetched repository metadata, current development handoff, Issue #281, PR #282, live main/development comparison, three pages of branch inventory, package scripts and focused document/Collections/Interview source files.
+- Compare result is current: 41 ahead / 0 behind. PR #282 remains Open/Draft/unmerged and reports mergeable=true; its immutable head SHA is unavailable in the normalized response.
+- Tests actually executed in this run: none. No trusted local checkout was available through the connected GitHub interface. Full `npm test`, Vite build, oxlint, Candidate Intake BIFF8 suites and document/Collections/Interview tests were not run. No GitHub Actions rerun was triggered.
+- This entry records source/metadata evidence only. It does not claim Candidate Intake integration, runtime acceptance, or test success.
+
+### Next highest-priority actions
+1. Obtain the exact current PR #282 head SHA and fetch all 23 patches/files at that immutable commit; reconcile parser, fixtures, adapters, shared Worker changes and migration dependencies.
+2. Keep .xls rejected unless the hardened parser and actual preview adapter pass positive and malformed fixtures, with explicit review/confirmation, duplicate detection, private CV storage, recruiter/vendor ownership, tenant isolation and partial-failure behavior.
+3. Run focused local tests for Candidate Intake, document saving, invoice eligibility, interview requirement linking, reporting and activity deduplication; then full npm test, build and lint.
+4. Continue branch search from cursor `MzAw` and complete the PR/branch unique-code preservation audit before any deletion/closure.
+
+### Safety
+- No Supabase read/write or migration application; no write-capable E2E; no Worker mutation/deployment; no Production change; no secrets access/change; no payment/refund; no paid resource; no branch deletion; no PR closure/retarget/merge; no main write.
+- Stable Preview/Production Supabase isolation remains unproven. Keep write routes disabled and release gates intact.
