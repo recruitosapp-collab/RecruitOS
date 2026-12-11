@@ -520,3 +520,14 @@ PR #308 adds a manually dispatched workflow only. Its diff refuses linked Supaba
 5. Keep Production, main, development, backups, Render rollback, Supabase data and all branches unchanged until review and rollback gates pass.
 
 No PR was created, retargeted, merged or closed. No branch was deleted. No database write/migration, payment action, deployment, secret read or Actions rerun was performed.
+
+
+## Fresh reconciliation — 2026-12-11 18:59 IST
+
+- Current integration branch head: `26ba7f9442833e771cea526dec0fbcf2b9cb105b` (parent `f2f7b3fe329480539b8b80fc8e13c1902efa22b6`). Prior `cd1b014...` head in this map is stale.
+- Current compare against main: 198 ahead / 1 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Branch is divergent; preserve both histories.
+- Branch-name pagination snapshot remains **330**, not 341: 100 + 100 + 100 + 30 then empty cursor. This does not include exact branch HEAD/ancestry audit.
+- PR #282: Open/Draft; 23 files; base this integration branch at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; head `92e718340e5b4075ac7ce3d55d554f689cd0189c`; mergeable=false. Its description records successful full CI at earlier head `732cb34549264fe1d5cb888b7000bbec6c7808ef`; current head is newer, so no current-head pass inferred.
+- PR #313 merged 2026-12-11; preserve. PR #314 closed unmerged; not integrated.
+- PR #310/#311 historical CI notes report two failures on their then-current heads: duplicate prefix `20261130100000` and billing read expected 3/actual 0. These are historical, superseded neither by assumption nor by blind patch; inspect current tree and run current-head tests before changing source.
+- PR search result cap was 100, so full PR pagination remains incomplete. No safe-to-clean branch has yet been proven; all cleanup remains blocked pending exact branch SHA, PR ancestry and unique-commit/file audit.
