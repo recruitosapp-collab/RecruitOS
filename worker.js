@@ -27,7 +27,7 @@ export default {
 
     // This endpoint reports only the Cloudflare Worker runtime. It deliberately
     // does not proxy to the legacy API, so it cannot mask an upstream outage.
-    if (incomingUrl.pathname === '/api/edge-health') {
+    if (incomingUrl.pathname === '/api/edge-health' || incomingUrl.pathname === '/api/health') {
       if (request.method !== 'GET') {
         return Response.json({ error: 'Method not allowed.' }, {
           status: 405,
