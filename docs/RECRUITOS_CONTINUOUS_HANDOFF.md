@@ -995,3 +995,8 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - Fresh direct compare integration vs development: **235 ahead / 48 behind**, diverged; development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; same merge base. Do not merge/reset either ref automatically.
 - Open PR search is a bounded 100-record recent slice without cursor; not an exhaustive census. Prior exact SHA chain and migration/test evidence remain as recorded above.
 - Confirmed duplicates: none. Safe-to-clean refs: none. Keep main, development, consolidation and backup/rollback refs intact.
+
+
+## Branch inventory handoff — 2026-12-12 05:26 IST
+
+The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.md` (commit `484843265783dfee3eb2d9b440b919a8db8b3689`). Key corrections: branch pagination is 330 names with terminal empty page; integration compare is 239 ahead/1 behind main and 239 ahead/48 behind development; #313 is merged, #314 closed-unmerged, and #115 is a separate open consolidation PR targeting main. Exact metadata confirms the #296→#299→#300→#301→#302→#303→#304→#305→#306 stack, with #307 branching from #305 and #309/#312 from #306. #284/#285/#310/#311 are open against the integration branch at the earlier #313 merge commit. #308 is open against main. No branches are certified safe to clean because branch search exposes names but not per-branch HEAD SHAs. Do not duplicate migration/billing fixes here; CI-validation owns current-source and current-head test verification. Preserve main/development/backups; no merge, retarget, close, delete, production write/migration, payment, or deployment was performed.
