@@ -1,3 +1,5 @@
+import { isValidRetentionDate } from '../src/retentionDates.js';
+
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
 const MAX_DOCUMENT_BODY_BYTES = 24_000_000;
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'];
@@ -43,8 +45,13 @@ function documentAllowed(document, user, roles, action = 'read') {
   return Boolean(module && roleCan(user, roles, module, action));
 }
 
-function preserveCandidateRetentionFields(document, existing, actor) {
-  if (document.type !== 'Candidate CV' || actor.isOwner) return document;
+function candidateRetentionMetadataChanged(document, existing) {
+  return candidateRetentionFields.some((field) => Object.hasOwn(document, field)
+    && JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null));
+}
+
+function preserveCandidateRetentionFields(document, existing) {
+  if (document.type !== 'Candidate CV') return document;
   const safe = { ...document };
   for (const field of candidateRetentionFields) {
     if (existing && Object.hasOwn(existing, field)) safe[field] = existing[field];
@@ -66,7 +73,61 @@ function candidateForDocument(document, candidates = []) {
   return nameMatches.length === 1 ? nameMatches[0] : null;
 }
 
-function auditEvent(actor, action, entityType, entityId, changedFields = []) {
+function candidateCvLinkError(document, existing, candidates = []) {
+  if (document?.type !== 'Candidate CV') return '';
+  if (document.relatedRecordType != null && document.relatedRecordType !== 'Candidates') {
+    return 'Candidate CVs must link to a candidate record, not another record type.';
+  }
+  if (document.relatedRecordType === 'Candidates' && !String(document.relatedRecordId ?? '').trim()) {
+    return 'Candidate CVs must include the linked candidate record ID.';
+  }
+  if (document.candidateIds != null && (!Array.isArray(document.candidateIds) || document.candidateIds.length > 1)) {
+    return 'A candidate CV can link to exactly one candidate.';
+  }
+
+  const ids = [
+    document.relatedRecordType === 'Candidates' ? document.relatedRecordId : null,
+    document.candidateId,
+    ...(Array.isArray(document.candidateIds) ? document.candidateIds : []),
+  ].filter((id) => id != null).map((id) => String(id).trim()).filter(Boolean);
+  const uniqueIds = [...new Set(ids)];
+  if (uniqueIds.length > 1) return 'All candidate CV link fields must reference the same candidate.';
+
+  if (!uniqueIds.length) {
+    if (!existing || existing.type !== 'Candidate CV') return 'Link this candidate CV to a candidate profile by record ID.';
+    const linkFields = ['relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds', 'candidate', 'relatedTo'];
+    const linkChanged = linkFields.some((field) => JSON.stringify(existing[field] ?? null) !== JSON.stringify(document[field] ?? null));
+    if (linkChanged) return 'A legacy candidate CV cannot change its candidate link until the link is verified by record ID.';
+    if (!candidateForDocument(existing, candidates)) return 'Link this legacy CV to one unambiguous candidate before changing it.';
+    return '';
+  }
+
+  const candidateId = uniqueIds[0];
+  const matches = candidates.filter((candidate) => String(candidate?.id) === candidateId);
+  if (matches.length !== 1) return 'The linked candidate must exist exactly once in this workspace.';
+
+  if (existing?.type === 'Candidate CV') {
+    const previousIds = [
+      existing.relatedRecordType === 'Candidates' ? existing.relatedRecordId : null,
+      existing.candidateId,
+      ...(Array.isArray(existing.candidateIds) ? existing.candidateIds : []),
+    ].filter((id) => id != null).map((id) => String(id).trim()).filter(Boolean);
+    const previousUniqueIds = [...new Set(previousIds)];
+    if (previousUniqueIds.length > 1) return 'The existing candidate CV has conflicting candidate links; resolve them before editing.';
+    if (previousUniqueIds.length === 1 && previousUniqueIds[0] !== candidateId) {
+      return 'A candidate CV cannot be reassigned to another candidate.';
+    }
+    if (previousUniqueIds.length === 0) {
+      const legacyCandidate = candidateForDocument(existing, candidates);
+      if (!legacyCandidate || String(legacyCandidate.id) !== candidateId) {
+        return 'The legacy candidate CV link cannot be verified against the selected candidate.';
+      }
+    }
+  }
+  return '';
+}
+
+function auditEvent(actor, action, entityType, entityId, changedFields = [], at = new Date().toISOString()) {
   return {
     id: globalThis.crypto.randomUUID(),
     actorId: actor.id,
@@ -75,7 +136,7 @@ function auditEvent(actor, action, entityType, entityId, changedFields = []) {
     entityType,
     entityId: String(entityId || ''),
     changedFields: [...new Set(changedFields)],
-    at: new Date().toISOString(),
+    at,
   };
 }
 
@@ -98,7 +159,10 @@ function documentAuditDiff(before = [], after = [], actor) {
       if (fields.length) events.push(auditEvent(actor, 'updated', 'Document', id, fields));
     }
   }
-  for (const [id] of oldById) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId']));
+  for (const [id] of oldById) {
+    if (newById.has(id)) continue;
+    events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds', 'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']));
+  }
   return events;
 }
 
@@ -208,16 +272,33 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (!Array.isArray(parsed.value.documents)) return json({ error: 'Document list is invalid.' }, 400);
       if (parsed.value.documents.some((document) => typeof document?.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS)) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (parsed.value.documents.some((document) => !existingPrivateReferenceAllowed(document, documents))) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
+      const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
+      let candidates = [];
+      const writableCandidateDocuments = parsed.value.documents.filter((document) => document?.type === 'Candidate CV' && documentAllowed(document, actor, roles, 'write'));
+      if (writableCandidateDocuments.length) {
+        const workspace = await stores.readStore('workspace') ?? {};
+        if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
+        candidates = workspace.candidates || [];
+        for (const document of writableCandidateDocuments) {
+          const existing = existingById.get(String(document.id));
+          const linkError = candidateCvLinkError(document, existing, candidates);
+          if (linkError) return json({ error: linkError }, 409);
+          if (candidateRetentionMetadataChanged(document, existing)) {
+            return json({ error: 'Candidate CV retention metadata can only be changed through the retention review action.' }, 400);
+          }
+        }
+      }
       let next;
       if (current == null) {
-        const allowed = parsed.value.documents.filter((document) => documentAllowed(document, actor, roles, 'write'));
+        const allowed = parsed.value.documents
+          .filter((document) => documentAllowed(document, actor, roles, 'write'))
+          .map((document) => preserveCandidateRetentionFields(document, null));
         next = await secureDocumentList(allowed, files);
       } else {
         const preserved = documents.filter((document) => !documentAllowed(document, actor, roles, 'write') || (document.type === 'Candidate CV' && !actor.isOwner));
-        const existingById = new Map(documents.filter((document) => document?.id != null).map((document) => [String(document.id), document]));
         const allowed = await Promise.all(parsed.value.documents
           .filter((document) => documentAllowed(document, actor, roles, 'write'))
-          .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, existingById.get(String(document.id)), actor), existingById.get(String(document.id)), files)));
+          .map((document) => protectDocumentFile(preserveCandidateRetentionFields(document, existingById.get(String(document.id))), existingById.get(String(document.id)), files)));
         const allowedIds = new Set(allowed.filter((document) => document?.id != null).map((document) => String(document.id)));
         const retained = preserved.filter((document) => !documentAllowed(document, actor, roles, 'write') || !allowedIds.has(String(document.id)));
         next = [...allowed, ...retained];
@@ -238,15 +319,48 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       if (typeof document.fileData === 'string' && document.fileData.length > MAX_FILE_DATA_URL_CHARS) return json({ error: 'Uploaded file exceeds the 15 MB limit.' }, 413);
       if (!existingPrivateReferenceAllowed(document, documents)) return json({ error: 'Private document references can only be retained from an existing document.' }, 400);
       const existing = documents.find((item) => String(item.id) === String(document.id));
-      if (document.type === 'Candidate CV' && !actor.isOwner && candidateRetentionFields.some((field) => JSON.stringify(existing?.[field] ?? null) !== JSON.stringify(document[field] ?? null))) {
-        return json({ error: 'Only the workspace owner can update candidate CV retention reviews.' }, 403);
+      if (document.type === 'Candidate CV') {
+        const workspace = await stores.readStore('workspace') ?? {};
+        if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
+        const linkError = candidateCvLinkError(document, existing, workspace.candidates || []);
+        if (linkError) return json({ error: linkError }, 409);
+        if (candidateRetentionMetadataChanged(document, existing)) {
+          return json({ error: 'Candidate CV retention metadata can only be changed through the retention review action.' }, 400);
+        }
       }
-      const safe = await protectDocumentFile(preserveCandidateRetentionFields(document, existing, actor), existing, files);
+      const safe = await protectDocumentFile(preserveCandidateRetentionFields(document, existing), existing, files);
       const next = [safe, ...documents.filter((item) => String(item.id) !== String(document.id))];
       await stores.writeStore('documents', next);
       await deleteRemovedFiles(documents, next, files);
       await persistAudit(stores, documentAuditDiff(documents, next, actor));
       return json({ ok: true });
+    }
+
+    if (url.pathname === '/api/documents/retention/review-required' && request.method === 'POST') {
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const ids = parsed.value.documentIds;
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100
+        || ids.some((id) => (typeof id !== 'string' && typeof id !== 'number') || !String(id).trim())
+        || new Set(ids.map(String)).size !== ids.length) {
+        return json({ error: 'Provide 1–100 unique candidate CV document IDs.' }, 400);
+      }
+      if (!roleCan(actor, roles, 'Candidates', 'write')) return json({ error: 'This role cannot manage candidate CV retention.' }, 403);
+      const selected = ids.map((id) => documents.find((document) => String(document.id) === String(id)));
+      if (selected.some((document) => !document || document.type !== 'Candidate CV' || !documentAllowed(document, actor, roles, 'write'))) {
+        return json({ error: 'One or more candidate CV documents were not found or cannot be updated.' }, 404);
+      }
+      const instant = now();
+      const currentDate = new Date(instant);
+      if (!Number.isFinite(currentDate.getTime())) return json({ error: 'Current time could not be verified.' }, 503);
+      const at = currentDate.toISOString();
+      const selectedIds = new Set(ids.map(String));
+      const next = documents.map((document) => selectedIds.has(String(document.id))
+        ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
+        : document);
+      await stores.writeStore('documents', next);
+      await persistAudit(stores, documentAuditDiff(documents, next, actor));
+      return json({ documents: next.filter((document) => selectedIds.has(String(document.id))) });
     }
 
     const retentionMatch = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/);
@@ -259,6 +373,9 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       const id = decodeURIComponent(retentionMatch[1]);
       const target = documents.find((item) => String(item.id) === id);
       if (!target || target.type !== 'Candidate CV' || !documentAllowed(target, actor, roles, 'write')) return json({ error: 'Candidate CV not found.' }, 404);
+      const workspace = await stores.readStore('workspace') ?? {};
+      if (!Array.isArray(workspace.candidates ?? [])) return json({ error: 'Workspace candidate records are unavailable.' }, 503);
+      if (!candidateForDocument(target, workspace.candidates || [])) return json({ error: 'Link this CV to one unambiguous candidate before recording a retention review.' }, 409);
       const at = new Date(now()).toISOString();
       const updated = {
         ...target, retentionStatus: parsed.value.status, retentionReviewAt: at,
@@ -266,8 +383,21 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         retentionReason: parsed.value.status === 'Reviewed' ? 'Owner completed review' : parsed.value.reason === 'Candidate consent withdrawn' ? 'Candidate consent withdrawn' : 'Review reopened',
       };
       const next = documents.map((item) => String(item.id) === id ? updated : item);
+      const events = documentAuditDiff(documents, next, actor);
+      events.push(auditEvent(
+        actor,
+        parsed.value.status === 'Reviewed'
+          ? 'candidate_cv_retention_reviewed'
+          : target.retentionStatus === 'Reviewed'
+            ? 'candidate_cv_retention_review_reopened'
+            : 'candidate_cv_retention_review_requested',
+        'Document',
+        id,
+        ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'],
+        at,
+      ));
       await stores.writeStore('documents', next);
-      await persistAudit(stores, documentAuditDiff(documents, next, actor));
+      await persistAudit(stores, events);
       return json({ document: updated });
     }
 
@@ -283,11 +413,25 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const workspace = await stores.readStore('workspace') ?? {};
         const candidate = candidateForDocument(target, workspace.candidates || []);
         if (!candidate) return json({ error: 'Link this CV to one candidate before deletion.' }, 409);
-        const today = new Date(now()).toISOString().slice(0, 10);
-        if (!candidate.retentionUntil) return json({ error: 'Set the candidate retention review date before deleting this CV.' }, 409);
+        const instant = now();
+        const currentDate = new Date(instant);
+        if (!Number.isFinite(currentDate.getTime())) return json({ error: 'Current date could not be verified.' }, 503);
+        const today = currentDate.toISOString().slice(0, 10);
+        if (!isValidRetentionDate(today)) return json({ error: 'Current date could not be verified.' }, 503);
+        if (!isValidRetentionDate(candidate.retentionUntil)) return json({ error: 'Set a valid candidate retention review date before deleting this CV.' }, 409);
         if (candidate.retentionUntil > today) return json({ error: 'The candidate retention review date has not been reached.' }, 409);
         const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active === true);
-        if (target.retentionStatus !== 'Reviewed' || !reviewer) return json({ error: 'An active workspace owner must review this CV before deletion.' }, 409);
+        const reviewedAt = Date.parse(target.retentionReviewAt);
+        const auditEvents = await stores.readStore('audit-events') ?? [];
+        const hasReviewAudit = Array.isArray(auditEvents) && auditEvents.some((event) =>
+          event?.action === 'candidate_cv_retention_reviewed'
+          && event.entityType === 'Document'
+          && String(event.entityId) === id
+          && event.actorId === target.retentionReviewBy
+          && event.at === target.retentionReviewAt);
+        if (target.retentionStatus !== 'Reviewed' || !reviewer || !Number.isFinite(reviewedAt) || reviewedAt > instant || !hasReviewAudit) {
+          return json({ error: 'An active workspace owner must complete an audited server-recorded CV review before deletion.' }, 409);
+        }
       }
       const next = documents.filter((item) => String(item.id) !== id);
       await stores.writeStore('documents', next);

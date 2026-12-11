@@ -2,6 +2,17 @@ import { getDraftPlan } from './billingPlans.js'
 
 export const GST_PERCENT = 18
 
+function inrPaise(value) {
+  const raw = typeof value === 'number'
+    ? (Number.isFinite(value) ? String(value) : '')
+    : typeof value === 'string' ? value.trim() : ''
+  if (!raw || raw.length > 20) return null
+  const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(raw)
+  if (!match) return null
+  const paise = BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0') || '0')
+  return paise <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(paise) : null
+}
+
 export function quotePaidPlan(planId, billingInterval) {
   const plan = getDraftPlan(planId)
   if (!plan || plan.id === 'free' || plan.id === 'enterprise') return { ok: false, code: 'INVALID_PAID_PLAN' }
@@ -14,18 +25,60 @@ export function quotePaidPlan(planId, billingInterval) {
 
 export function matchVerifiedCashfreePayment({ pendingPayment, order, payments }) {
   if (!pendingPayment || !order || !Array.isArray(payments)) return { ok: false, code: 'PAYMENT_DATA_MISSING' }
-  if (String(order.order_id) !== String(pendingPayment.orderId)) return { ok: false, code: 'ORDER_ID_MISMATCH' }
-  if (String(order.order_currency || '').toUpperCase() !== 'INR') return { ok: false, code: 'CURRENCY_MISMATCH' }
-  const amount = Number(order.order_amount)
-  if (!Number.isFinite(amount) || amount !== Number(pendingPayment.totalInr)) return { ok: false, code: 'AMOUNT_MISMATCH' }
-  const successPayment = payments.find((payment) =>
-    String(payment.order_id || pendingPayment.orderId) === String(pendingPayment.orderId) &&
-    String(payment.payment_status || '').toUpperCase() === 'SUCCESS' &&
-    Number(payment.payment_amount) === Number(pendingPayment.totalInr) &&
-    String(payment.payment_currency || 'INR').toUpperCase() === 'INR',
-  )
-  if (String(order.order_status || '').toUpperCase() !== 'PAID' || !successPayment) {
-    return { ok: true, paid: false, orderStatus: order.order_status || 'UNKNOWN', paymentStatus: successPayment?.payment_status || 'PENDING' }
+
+  const expectedOrderId = String(pendingPayment.orderId ?? '').trim()
+  const actualOrderId = String(order.order_id ?? '').trim()
+  if (!expectedOrderId) return { ok: false, code: 'PENDING_ORDER_ID_MISSING' }
+  if (!actualOrderId) return { ok: false, code: 'ORDER_ID_MISSING' }
+  if (actualOrderId !== expectedOrderId) return { ok: false, code: 'ORDER_ID_MISMATCH' }
+
+  const orderCurrency = String(order.order_currency ?? '').trim().toUpperCase()
+  if (!orderCurrency) return { ok: false, code: 'CURRENCY_MISSING' }
+  if (orderCurrency !== 'INR') return { ok: false, code: 'CURRENCY_MISMATCH' }
+
+  const expectedAmountPaise = inrPaise(pendingPayment.totalInr)
+  const orderAmountPaise = inrPaise(order.order_amount)
+  if (expectedAmountPaise === null || expectedAmountPaise <= 0 || orderAmountPaise === null) {
+    return { ok: false, code: 'INVALID_AMOUNT' }
   }
-  return { ok: true, paid: true, paymentReference: String(successPayment.cf_payment_id || successPayment.payment_id || pendingPayment.orderId), paidAt: successPayment.payment_time || new Date().toISOString(), orderStatus: 'PAID', paymentStatus: 'SUCCESS' }
+  if (orderAmountPaise !== expectedAmountPaise) return { ok: false, code: 'AMOUNT_MISMATCH' }
+
+  const orderStatus = String(order.order_status || 'UNKNOWN').trim().toUpperCase()
+  const successfulPayments = payments.filter((payment) =>
+    String(payment?.payment_status ?? '').trim().toUpperCase() === 'SUCCESS',
+  )
+  if (successfulPayments.length > 1) return { ok: false, code: 'MULTIPLE_SUCCESS_PAYMENTS' }
+  if (successfulPayments.length === 0) {
+    if (orderStatus === 'PAID') return { ok: false, code: 'SUCCESS_PAYMENT_MISSING' }
+    return { ok: true, paid: false, orderStatus, paymentStatus: 'PENDING' }
+  }
+
+  const successPayment = successfulPayments[0]
+  const paymentOrderId = String(successPayment.order_id ?? '').trim()
+  if (!paymentOrderId) return { ok: false, code: 'PAYMENT_ORDER_ID_MISSING' }
+  if (paymentOrderId !== expectedOrderId) return { ok: false, code: 'PAYMENT_ORDER_ID_MISMATCH' }
+
+  const paymentCurrency = String(successPayment.payment_currency ?? '').trim().toUpperCase()
+  if (!paymentCurrency) return { ok: false, code: 'PAYMENT_CURRENCY_MISSING' }
+  if (paymentCurrency !== 'INR') return { ok: false, code: 'CURRENCY_MISMATCH' }
+
+  const paymentAmountPaise = inrPaise(successPayment.payment_amount)
+  if (paymentAmountPaise === null) return { ok: false, code: 'PAYMENT_AMOUNT_INVALID' }
+  if (paymentAmountPaise !== expectedAmountPaise) return { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH' }
+
+  const paymentReference = String(successPayment.cf_payment_id ?? successPayment.payment_id ?? '').trim()
+  if (!paymentReference) return { ok: false, code: 'PAYMENT_REFERENCE_MISSING' }
+
+  if (orderStatus !== 'PAID') {
+    return { ok: true, paid: false, orderStatus, paymentStatus: 'SUCCESS' }
+  }
+
+  return {
+    ok: true,
+    paid: true,
+    paymentReference,
+    paidAt: successPayment.payment_time || new Date().toISOString(),
+    orderStatus: 'PAID',
+    paymentStatus: 'SUCCESS',
+  }
 }

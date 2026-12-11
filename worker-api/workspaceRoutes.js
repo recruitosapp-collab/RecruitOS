@@ -1,5 +1,13 @@
 import { evaluateActiveJobLimit, isModuleEnabled, resolveWorkspaceEntitlements } from '../server/entitlementService.js';
 import { validateFinanceWorkspace } from '../server/financeValidation.js';
+import { applyReplacementGuaranteeLifecycle } from '../server/replacementGuarantees.js';
+import { applyOfferDocumentLifecycle } from '../server/offerDocumentLifecycle.js';
+import { applyInterviewLifecycle } from '../server/interviewLifecycle.js';
+import { applyCandidateSubmissionLifecycle } from '../server/candidateSubmissionLifecycle.js';
+import { toPlacementPersistenceRows } from '../server/placementPersistence.js';
+import { applyRecruiterIncentiveLifecycle } from '../server/recruiterIncentiveLifecycle.js';
+import { toRecruiterIncentivePersistenceRows } from '../server/recruiterIncentivePersistence.js';
+import { validateCandidatePrivacyDates } from '../src/retentionDates.js';
 
 const MAX_BODY_BYTES = 10_000_000;
 const workspaceDataFields = ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'];
@@ -200,6 +208,8 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
       const planEnforcement = { enabled: billingSettings.billing?.enforcementEnabled === true, entitlements };
       const merged = mergeWorkspaceForRole(parsed.value.workspace, current, actor, roles, planEnforcement);
       if (!merged) return { status: 403, body: { error: 'This role cannot modify workspace records or initialize the workspace.' } };
+      const candidateDateError = validateCandidatePrivacyDates(merged.candidates || []);
+      if (candidateDateError) return { status: 400, body: { error: candidateDateError } };
       if (billingSettings.billing?.enforcementEnabled === true) {
         const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || []);
         if (!check.allowed) return {
@@ -213,11 +223,117 @@ export async function handleWorkspaceRoute(request, { sessions, stores, now = ()
           },
         };
       }
-      const financeError = validateFinanceWorkspace(merged, current);
+      const instant = new Date(now());
+      let today = instant.toISOString().slice(0, 10);
+      try { today = new Intl.DateTimeFormat('en-CA', { timeZone: String(billingSettings.timezone || 'Asia/Kolkata') }).format(instant); } catch {}
+      const replacementResult = applyReplacementGuaranteeLifecycle(merged, current, actor, {
+        at: instant.toISOString(),
+        today,
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!replacementResult.ok) return { status: replacementResult.status || 400, body: { error: replacementResult.error } };
+      const offerResult = applyOfferDocumentLifecycle(replacementResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!offerResult.ok) return { status: offerResult.status || 400, body: { error: offerResult.error } };
+      const submissionResult = applyCandidateSubmissionLifecycle(offerResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        today,
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!submissionResult.ok) return { status: submissionResult.status || 400, body: { error: submissionResult.error } };
+      const interviewResult = applyInterviewLifecycle(submissionResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        today,
+        timeZone: String(billingSettings.timezone || 'Asia/Kolkata'),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!interviewResult.ok) return { status: interviewResult.status || 400, body: { error: interviewResult.error } };
+      const incentiveResult = applyRecruiterIncentiveLifecycle(interviewResult.workspace, current, actor, {
+        at: instant.toISOString(),
+        idFactory: () => globalThis.crypto.randomUUID(),
+      });
+      if (!incentiveResult.ok) return { status: incentiveResult.status || 400, body: { error: incentiveResult.error } };
+      const validatedWorkspace = incentiveResult.workspace;
+      const financeError = validateFinanceWorkspace(validatedWorkspace, current);
       if (financeError) return { status: 400, body: { error: financeError } };
-      await stores.writeStore('workspace', merged);
-      await persistAudit(stores, workspaceAuditDiff(current, merged, actor));
-      return { status: 200, body: { ok: true } };
+      const auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor);
+      let placementProjection;
+      let incentiveProjection = null;
+      try {
+        placementProjection = toPlacementPersistenceRows({
+          previousWorkspace: current,
+          workspace: validatedWorkspace,
+          actor,
+          at: instant.toISOString(),
+        });
+        if (incentiveResult.hasChanges) incentiveProjection = toRecruiterIncentivePersistenceRows(incentiveResult);
+      } catch (error) {
+        return { status: 400, body: { error: error?.message || 'Placement or recruiter incentive persistence validation failed.' } };
+      }
+      if (placementProjection.hasChanges || incentiveProjection?.hasChanges) {
+        if (typeof stores.recordPlacementWorkflow !== 'function') {
+          if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
+            return { status: 503, body: { error: 'Recruiter incentive relational persistence is not installed. Apply the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
+          }
+          return { status: 503, body: { error: 'Offer and placement relational persistence is not installed. Apply the placement lifecycle migration before changing placements.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
+        }
+        let persisted;
+        try {
+          persisted = await stores.recordPlacementWorkflow({
+            expectedWorkspace: current,
+            workspace: validatedWorkspace,
+            auditEvents,
+            submissions: submissionResult.changedSubmissions,
+            pipelineEvents: submissionResult.events,
+            interviews: interviewResult.changedInterviews,
+            interviewEvents: interviewResult.events,
+            placementRows: placementProjection.placementRows,
+            offerDocumentRows: placementProjection.offerDocumentRows,
+            offerDocumentEvents: placementProjection.offerDocumentEvents,
+            guaranteeRows: placementProjection.guaranteeRows,
+            guaranteeEvents: placementProjection.guaranteeEvents,
+            deletedPlacementIds: placementProjection.deletedPlacementIds,
+            incentiveRows: incentiveProjection?.incentiveRows || [],
+            incentiveEvents: incentiveProjection?.incentiveEventRows || [],
+          });
+        } catch {
+          if (incentiveProjection?.hasChanges && !placementProjection.hasChanges) {
+            return { status: 503, body: { error: 'Recruiter incentive relational persistence is unavailable. Apply and verify the recruiter incentive ledger migration.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' } };
+          }
+          return { status: 503, body: { error: 'Offer, placement and replacement guarantee changes could not be persisted atomically. Apply and verify the placement lifecycle migration.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' } };
+        }
+        if (!persisted.saved && persisted.reason === 'incentive_invalid') {
+          return { status: 400, body: { error: 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.', code: 'RECRUITER_INCENTIVE_INVALID' } };
+        }
+        if (!persisted.saved && ['incentive_conflict', 'incentive_link_conflict'].includes(persisted.reason)) {
+          return { status: 409, body: { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' } };
+        }
+        if (!persisted.saved && ['placement_conflict', 'placement_link_conflict', 'placement_event_conflict'].includes(persisted.reason)) {
+          return { status: 409, body: { error: 'A placement, offer-document or replacement guarantee record changed concurrently or conflicts with existing history. Reload and resolve the conflict.', code: 'PLACEMENT_RECORD_CONFLICT' } };
+        }
+        if (!persisted.saved) {
+          return { status: 409, body: { error: 'Workspace changed while offer or placement changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' } };
+        }
+      } else if (interviewResult.events.length) {
+        if (typeof stores.recordRecruitmentWorkflow !== 'function') return {status:503,body:{error:'Interview relational persistence is not installed. Apply the interview lifecycle migration before changing interviews.',code:'INTERVIEW_PERSISTENCE_UNAVAILABLE'}};
+        let persisted;
+        try { persisted=await stores.recordRecruitmentWorkflow({expectedWorkspace:current,workspace:validatedWorkspace,auditEvents,
+          submissions:submissionResult.changedSubmissions,pipelineEvents:submissionResult.events,interviews:interviewResult.changedInterviews,interviewEvents:interviewResult.events}); }
+        catch { return {status:503,body:{error:'Interview changes could not be persisted atomically. Apply and verify the interview lifecycle migration.',code:'INTERVIEW_PERSISTENCE_UNAVAILABLE'}}; }
+        if(!persisted.saved&&persisted.reason==='schedule_conflict') return {status:409,body:{error:'The interview slot conflicts with another scheduled candidate or interviewer. Choose a different slot.',code:'INTERVIEW_SCHEDULE_CONFLICT'}};
+        if(!persisted.saved&&persisted.reason==='interview_conflict') return {status:409,body:{error:'The interview reference or event already exists with different data. Reload and resolve the conflict.',code:'INTERVIEW_RECORD_CONFLICT'}};
+        if(!persisted.saved) return {status:409,body:{error:'Workspace changed while interview or pipeline changes were being saved. Reload and retry.',code:'WORKSPACE_CONFLICT'}};
+      } else if (submissionResult.events.length) {
+        if(typeof stores.recordCandidatePipeline!=='function') return {status:503,body:{error:'Candidate pipeline relational persistence is not installed. Apply the candidate pipeline migration before recording submissions.',code:'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE'}};
+        const persisted=await stores.recordCandidatePipeline({expectedWorkspace:current,workspace:validatedWorkspace,auditEvents,submissions:submissionResult.changedSubmissions,pipelineEvents:submissionResult.events});
+        if(!persisted.saved) return {status:409,body:{error:'Workspace changed while the candidate pipeline was being saved. Reload and retry.',code:'WORKSPACE_CONFLICT'}};
+      } else {
+        await stores.writeStore('workspace',validatedWorkspace);
+        await persistAudit(stores,auditEvents);
+      }
+      return { status: 200, body: { ok: true, workspace: workspaceVisibleTo(validatedWorkspace, actor, roles, planEnforcement) } };
     });
     writeQueue = operation.catch(() => {});
     try {

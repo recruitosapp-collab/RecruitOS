@@ -2,12 +2,12 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "recruitos",
   "main": "worker.js",
-  "previews": {},
   "compatibility_date": "2026-11-19",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/api", "/api/*"],
     "not_found_handling": "single-page-application"
-  }
+  },
+  "previews": {}
 }

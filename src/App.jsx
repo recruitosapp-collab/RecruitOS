@@ -7,10 +7,11 @@ import Documents from './Documents'
 import AIAssistant from './AIAssistant'
 import { nextRecordCode } from './recordIds'
 import AuthGate from './AuthGate'
+import { fetchWithRetry } from './apiRetry'
 import PlatformAdmin from './PlatformAdmin'
 import Billing from './Billing'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { readDocuments } from './documentStorage'
 import { readWorkspace, readWorkspaceSettings, writeWorkspace } from './workspaceStorage'
 import { invoiceAdjustedTotal } from './invoiceTotals'
@@ -64,18 +65,22 @@ function App() {
     let cancelled = false
     const loadSession = async () => {
       try {
-        const setupResponse = await fetch('/api/auth/setup-status', { credentials: 'same-origin' })
-        const setup = await setupResponse.json()
-        if (!setupResponse.ok) throw new Error(setup.error || 'Could not reach RecruitOS API.')
+        const setupResponse = await fetchWithRetry('/api/auth/setup-status', { credentials: 'same-origin' })
+        const setup = await setupResponse.json().catch(() => null)
+        if (!setup) throw new Error(`RecruitOS API returned invalid JSON (HTTP ${setupResponse.status}).`)
+        if (!setupResponse.ok) throw new Error(setup.error || `Could not reach RecruitOS API (HTTP ${setupResponse.status}).`)
         if (setup.setupRequired) {
           if (!cancelled) setAuthState({ status: 'setup', user: null, setupRequired: true, error: '' })
           return
         }
-        const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' })
-        if (sessionResponse.ok) {
-          const result = await sessionResponse.json()
-          if (!cancelled) setAuthState({ status: 'authenticated', user: result.user, setupRequired: false, error: '' })
-        } else if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+        const sessionResponse = await fetchWithRetry('/api/auth/session', { credentials: 'same-origin' })
+        if (sessionResponse.status === 401) {
+          if (!cancelled) setAuthState({ status: 'login', user: null, setupRequired: false, error: '' })
+          return
+        }
+        const sessionResult = await sessionResponse.json().catch(() => null)
+        if (!sessionResponse.ok || !sessionResult) throw new Error(sessionResult?.error || `Workspace session check failed (HTTP ${sessionResponse.status}).`)
+        if (!cancelled) setAuthState({ status: 'authenticated', user: sessionResult.user, setupRequired: false, error: '' })
       } catch (error) {
         if (!cancelled) setAuthState({ status: 'offline', user: null, setupRequired: false, error: error.message || 'Start the local API with npm run api.' })
       }
@@ -94,6 +99,45 @@ function WorkspaceApp({ user, onLogout }) {
   const accessiblePages = user.permissions?.modules || ['Dashboard']
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
   const canAccessPage = (page) => page === 'Platform Admin' ? isPlatformAdmin : page === 'Billing' ? Boolean(user.isOwner) : accessiblePages.includes(page) || (page === 'Clients' && accessiblePages.includes('Leads & CRM'))
+  const exportCurrentViewCsv = () => {
+    const root = document.querySelector('.page-content')
+    if (!root) return
+    const tables = [...root.querySelectorAll('table')]
+    let rows = []
+    if (tables.length) {
+      tables.forEach((table, index) => {
+        if (index) rows.push([])
+        const heading = table.closest('.panel, section')?.querySelector('h2, h3')?.textContent?.trim()
+        if (heading) rows.push([heading])
+        table.querySelectorAll('tr').forEach((tr) => rows.push([...tr.querySelectorAll('th, td')].map((cell) => cell.innerText.trim().replace(/\s+/g, ' '))))
+      })
+    } else {
+      const cards = [...root.querySelectorAll('.stats-grid .stat-card, .reports-grid .report-card')]
+      if (cards.length) rows = [['Metric', 'Value', 'Details'], ...cards.map((card) => {
+        const parts = [...card.querySelectorAll('span, strong, small')].map((node) => node.innerText.trim())
+        return [parts[0] || '', parts[1] || '', parts.slice(2).join(' ')]
+      })]
+    }
+    if (!rows.length) {
+      window.alert('There is no tabular or summary data available to export on this page.')
+      return
+    }
+    const csv = '\uFEFF' + rows.map((row) => row.map((value) => {
+      const safe = String(value ?? '').replace(/^[=+\-@]/, "'$&")
+      return '"' + safe.replaceAll('"', '""') + '"'
+    }).join(',')).join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'RecruitOS-' + activePage.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 10) + '.csv'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    setExportMenuOpen(false)
+  }
+
   const [activePage, setActivePage] = useState(() => {
     try {
       const orderId = new URLSearchParams(window.location.search).get('order_id')
@@ -106,6 +150,8 @@ function WorkspaceApp({ user, onLogout }) {
     }
   })
   const [search, setSearch] = useState('')
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false)
+  const [exportMenuOpen, setExportMenuOpen] = useState(false)
   const [dashboardPeriod, setDashboardPeriod] = useState('This month')
   const [dashboardNow] = useState(() => new Date())
   const [customDashboardStart, setCustomDashboardStart] = useState(() => dateInputValue(dashboardNow))
@@ -118,6 +164,8 @@ function WorkspaceApp({ user, onLogout }) {
   const [documents, setDocuments] = useState([])
   const [documentsReady, setDocumentsReady] = useState(false)
   const [workspaceReady, setWorkspaceReady] = useState(false)
+  const [workspaceSaveError, setWorkspaceSaveError] = useState('')
+  const suppressNextWorkspaceErrorClear = useRef(false)
   const [workspaceSettings, setWorkspaceSettings] = useState(defaultWorkspaceSettings)
 
   useEffect(() => {
@@ -181,8 +229,69 @@ const [selectedClient, setSelectedClient] = useState(null)
 
   useEffect(() => {
     if (!workspaceReady || user.permissions?.canEdit === false) return
-    writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).catch((error) => {
+    const submittedPlacements = workspaceData.Placements || []
+    const submittedCandidates = candidates
+    const submittedRequirements = requirements
+    const submittedRecruiters = workspaceData.Recruiters || []
+    writeWorkspace({ clients, requirements, candidates, interviews, workspaceData }).then((savedWorkspace) => {
+      if (suppressNextWorkspaceErrorClear.current) suppressNextWorkspaceErrorClear.current = false
+      else setWorkspaceSaveError('')
+      if (Array.isArray(savedWorkspace?.candidates)) {
+        setCandidates((current) => JSON.stringify(current) === JSON.stringify(submittedCandidates)
+          && JSON.stringify(current) !== JSON.stringify(savedWorkspace.candidates) ? savedWorkspace.candidates : current)
+      }
+      if (Array.isArray(savedWorkspace?.requirements)) {
+        setRequirements((current) => JSON.stringify(current) === JSON.stringify(submittedRequirements)
+          && JSON.stringify(current) !== JSON.stringify(savedWorkspace.requirements) ? savedWorkspace.requirements : current)
+      }
+      const savedPlacements = savedWorkspace?.workspaceData?.Placements
+      const savedRecruiters = savedWorkspace?.workspaceData?.Recruiters
+      if (!Array.isArray(savedPlacements) && !Array.isArray(savedRecruiters)) return
+      setWorkspaceData((current) => {
+        let next = current
+        if (Array.isArray(savedPlacements)
+          && JSON.stringify(current.Placements || []) === JSON.stringify(submittedPlacements)
+          && JSON.stringify(current.Placements || []) !== JSON.stringify(savedPlacements)) {
+          next = { ...next, Placements: savedPlacements }
+        }
+        if (Array.isArray(savedRecruiters)
+          && JSON.stringify(current.Recruiters || []) === JSON.stringify(submittedRecruiters)
+          && JSON.stringify(current.Recruiters || []) !== JSON.stringify(savedRecruiters)) {
+          next = { ...next, Recruiters: savedRecruiters }
+        }
+        return next
+      })
+    }).catch(async (error) => {
+      setWorkspaceSaveError(error?.message || 'Could not save the RecruitOS workspace. Retry after checking the form details.')
       console.error('Could not save the RecruitOS workspace.', error)
+      try {
+        const latestWorkspace = await readWorkspace()
+        if (Array.isArray(latestWorkspace?.candidates)) {
+          setCandidates((current) => {
+            if (JSON.stringify(current) !== JSON.stringify(submittedCandidates)) return current
+            if (JSON.stringify(current) === JSON.stringify(latestWorkspace.candidates)) return current
+            suppressNextWorkspaceErrorClear.current = true
+            return latestWorkspace.candidates
+          })
+        }
+        if (Array.isArray(latestWorkspace?.requirements)) {
+          setRequirements((current) => {
+            if (JSON.stringify(current) !== JSON.stringify(submittedRequirements)) return current
+            if (JSON.stringify(current) === JSON.stringify(latestWorkspace.requirements)) return current
+            suppressNextWorkspaceErrorClear.current = true
+            return latestWorkspace.requirements
+          })
+        }
+        const latestRecruiters = latestWorkspace?.workspaceData?.Recruiters
+        if (Array.isArray(latestRecruiters)) {
+          setWorkspaceData((current) => {
+            if (JSON.stringify(current.Recruiters || []) !== JSON.stringify(submittedRecruiters)) return current
+            if (JSON.stringify(current.Recruiters || []) === JSON.stringify(latestRecruiters)) return current
+            suppressNextWorkspaceErrorClear.current = true
+            return { ...current, Recruiters: latestRecruiters }
+          })
+        }
+      } catch {}
     })
   }, [workspaceReady, user.permissions?.canEdit, clients, requirements, candidates, interviews, workspaceData])
 
@@ -296,7 +405,7 @@ const convertToClient = (id) => {
     ...candidates.flatMap((candidate) => (candidate.activities || []).map((item) => ({ id: item.id, title: item.action || 'Candidate updated', detail: [candidate.name, item.details].filter(Boolean).join(' · '), at: item.at, icon: '♙' }))),
     ...invoices.flatMap((invoice) => (invoice.approvalHistory || []).map((item) => ({ id: `${invoice.id}-${item.at}`, title: `Invoice ${String(item.status || 'updated').toLowerCase()}`, detail: `${invoice.invoice} · ${invoice.client}`, at: item.at, icon: '₹' }))),
     ...(workspaceData.Agreements || []).flatMap((agreement) => (agreement.approvalHistory || []).map((item) => ({ id: `${agreement.id}-${item.at}`, title: `Agreement ${String(item.status || 'updated').toLowerCase()}`, detail: `${agreement.agreement} · ${agreement.client}`, at: item.at, icon: '▤' }))),
-  ].filter((item) => item.at).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5)
+  ].filter((item) => item.at).sort((a, b) => new Date(b.at) - new Date(a.at)).filter((item, index, all) => all.findIndex((candidate) => candidate.title === item.title && candidate.detail === item.detail && candidate.at === item.at) === index).slice(0, 5)
   const dashboardStats = [
     { label: 'Total Clients', page: 'Clients', value: clients.length.toLocaleString('en-IN'), change: clients.filter((client) => client.status === 'Active').length + ' active', icon: '▣', tone: 'blue' },
     { label: 'Active Requirements', page: 'Requirements', value: activeRequirements.length.toLocaleString('en-IN'), change: requirements.length + ' total roles', icon: '▧', tone: 'purple' },
@@ -363,7 +472,7 @@ const convertToClient = (id) => {
                 >
                   <span className="nav-icon">{icon}</span>
                   <span>{label}</span>
-                  {label === 'Vendors' && <span className="nav-count">24</span>}
+                  {label === 'Vendors' && (workspaceData.Vendors || []).length > 0 && <span className="nav-count">{(workspaceData.Vendors || []).length}</span>}
                 </button>
               ))}
             </div>
@@ -406,6 +515,7 @@ const convertToClient = (id) => {
             <button className="top-avatar" title={user.email}>{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</button>
           </div>
         </header>
+        {workspaceSaveError && <div className="document-error" role="alert">{workspaceSaveError}</div>}
 
         <div className={`page-content ${user.permissions?.canEdit === false ? 'role-read-only' : ''}`}>
           <div className="welcome-row">
@@ -415,8 +525,31 @@ const convertToClient = (id) => {
               <p>{pageDescriptions[activePage]}</p>
             </div>
             {activePage !== 'Platform Admin' && <div className="welcome-actions">
-              <button className="secondary-button" onClick={() => window.print()}>↓ Export</button>
-              <button className="primary-button" onClick={() => setActivePage(canAccessPage('Requirements') ? 'Requirements' : canAccessPage('Clients') ? 'Clients' : 'Dashboard')}>＋ Quick action</button>
+              <div className="quick-actions-wrap">
+                <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={exportMenuOpen} onClick={() => setExportMenuOpen((open) => !open)}>↓ Export</button>
+                {exportMenuOpen && <div className="quick-actions-menu export-menu" role="menu" aria-label="Export formats">
+                  <strong>Download current view</strong>
+                  <button type="button" role="menuitem" onClick={exportCurrentViewCsv}><span>CSV (.csv)</span><small>Download table or summary data for Excel</small></button>
+                  <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); window.print() }}><span>Print / Save as PDF</span><small>Open the browser print dialog</small></button>
+                </div>}
+              </div>
+              <div className="quick-actions-wrap">
+                <button type="button" className="primary-button" aria-haspopup="menu" aria-expanded={quickActionsOpen} onClick={() => setQuickActionsOpen((open) => !open)}>＋ Quick action</button>
+                {quickActionsOpen && <div className="quick-actions-menu" role="menu" aria-label="Quick actions">
+                  <strong>Quick actions</strong>
+                  {[
+                    ['Clients', 'Open client records'],
+                    ['Leads & CRM', 'Manage and convert leads'],
+                    ['Requirements', 'Create or update a job'],
+                    ['Candidates', 'Add and manage candidates'],
+                    ['Interviews', 'Schedule an interview'],
+                    ['Placements', 'Manage offers and joining'],
+                    ['Invoices', 'Create and manage invoices'],
+                    ['Collections', 'Record received payments'],
+                  ].filter(([page]) => canAccessPage(page)).map(([page, description]) => <button type="button" role="menuitem" key={page} onClick={() => { setActivePage(page); setQuickActionsOpen(false) }}><span>{page}</span><small>{description}</small></button>)}
+                  {!['Clients', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Placements', 'Invoices', 'Collections'].some((page) => canAccessPage(page)) && <p>No modules are available for your role.</p>}
+                </div>}
+              </div>
             </div>}
           </div>
 

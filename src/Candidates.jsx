@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
-import { updateDocumentRetention } from './documentStorage'
+import { updateDocumentsRetentionReviewRequired } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
+import { validateCandidatePrivacyDates } from './retentionDates'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
@@ -26,7 +27,7 @@ const blankCandidate = {
   vendorName: '',
 }
 
-function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], setRequirements, vendors = [], recruiters = [], documents = [], setDocuments, user }) {
+function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requirements = [], vendors = [], recruiters = [], documents = [], setDocuments }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [page, setPage] = useState(1)
@@ -37,6 +38,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const [formOpen, setFormOpen] = useState(false)
   const [submissionOpen, setSubmissionOpen] = useState(false)
   const [submissionForm, setSubmissionForm] = useState({ requirementId: '', notes: '' })
+  const [submissionError, setSubmissionError] = useState('')
   const [retentionError, setRetentionError] = useState('')
 
   const counts = useMemo(() => ({
@@ -64,30 +66,49 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
   const normalizedEmail = (form.email || '').trim().toLowerCase()
   const normalizedPhone = (form.phone || '').replace(/\D/g, '')
   const potentialDuplicates = candidates.filter((person) => person.id !== editing?.id && ((normalizedEmail && (person.email || '').trim().toLowerCase() === normalizedEmail) || (normalizedPhone.length >= 7 && (person.phone || '').replace(/\D/g, '') === normalizedPhone)))
-  const submissionStages = ['Submitted', 'Screening', 'Shortlisted', 'Interview', 'Offer', 'Placed', 'Rejected', 'Withdrawn']
-  const availableRequirements = requirements.filter((requirement) => ['Active', 'In Progress', 'Candidates Submitted', 'Interview', 'Offer'].includes(requirement.status) && !(selected?.submissions || []).some((submission) => String(submission.requirementId) === String(requirement.id)))
+  const submissionTransitions = {
+    Submitted: ['Screening', 'Shortlisted', 'Rejected', 'Withdrawn'],
+    Screening: ['Shortlisted', 'Rejected', 'Withdrawn'],
+    Shortlisted: ['Interview', 'Rejected', 'Withdrawn'],
+    Interview: ['Selected', 'Offer', 'Rejected', 'Withdrawn'],
+    Selected: ['Offer', 'Rejected', 'Withdrawn'],
+    Offer: ['Rejected', 'Withdrawn'],
+    Placed: [], Rejected: [], Withdrawn: [],
+  }
+  const availableRequirements = requirements.filter((requirement) =>
+    ['Open', 'Active', 'In Progress', 'Candidates Submitted', 'Interview', 'Offer'].includes(requirement.status)
+    && !(selected?.submissions || []).some((submission) => String(submission.requirementId) === String(requirement.id)))
   const submitCandidate = (event) => {
     event.preventDefault()
+    setSubmissionError('')
     const requirement = requirements.find((item) => String(item.id) === String(submissionForm.requirementId))
-    if (!selected || !requirement || selected.consentStatus === 'Withdrawn') return
-    const at = isoNow()
-    const submission = { id: 'SUB-' + timestampNow(), requirementId: requirement.id, requirementCode: requirement.recordCode || '', requirement: requirement.role, client: requirement.client || '', stage: 'Submitted', notes: submissionForm.notes.trim(), createdAt: at, updatedAt: at, stageHistory: [{ stage: 'Submitted', at, by: user?.name || '' }] }
-    setCandidates((items) => items.map((person) => person.id === selected.id ? { ...person, submissions: [...(person.submissions || []), submission], activities: [{ id: 'ACT-' + timestampNow(), action: 'Submitted to requirement', details: requirement.role + ' · ' + (requirement.client || 'Client not set'), at }, ...(person.activities || [])] } : person))
-    if (setRequirements) setRequirements((items) => items.map((item) => item.id === requirement.id && ['Active', 'In Progress'].includes(item.status) ? { ...item, status: 'Candidates Submitted' } : item))
+    if (!selected || !requirement) {
+      setSubmissionError('Select a candidate and an open requirement before submitting.')
+      return
+    }
+    if (selected.consentStatus !== 'Captured' || !selected.consentDate) {
+      setSubmissionError('A dated candidate consent must be captured before submitting this profile.')
+      return
+    }
+    const submission = {
+      id: 'SUB-' + (globalThis.crypto?.randomUUID?.() || timestampNow()),
+      requirementId: requirement.id,
+      stage: 'Submitted',
+      notes: submissionForm.notes.trim(),
+    }
+    setCandidates((items) => items.map((person) => person.id === selected.id
+      ? { ...person, submissions: [...(person.submissions || []), submission] }
+      : person))
     setSubmissionForm({ requirementId: '', notes: '' })
     setSubmissionOpen(false)
   }
   const updateSubmissionStage = (submissionId, stage) => {
-    const at = isoNow()
     const currentSubmission = (selected?.submissions || []).find((item) => item.id === submissionId)
-    const requirement = requirements.find((item) => String(item.id) === String(currentSubmission?.requirementId))
-    if (setRequirements && requirement) {
-      const stageStatus = { Screening: 'In Progress', Shortlisted: 'In Progress', Interview: 'Interview', Offer: 'Offer', Submitted: 'Candidates Submitted' }[stage]
-      const placedCount = candidates.reduce((sum, person) => sum + (person.submissions || []).filter((item) => String(item.requirementId) === String(requirement.id) && (person.id === selected?.id && item.id === submissionId ? stage : item.stage) === 'Placed').length, 0)
-      const nextStatus = stage === 'Placed' ? (placedCount >= (Number(requirement.openings) || 1) ? 'Filled' : 'Offer') : stageStatus
-      if (nextStatus) setRequirements((items) => items.map((item) => item.id === requirement.id ? { ...item, status: nextStatus } : item))
-    }
-    setCandidates((items) => items.map((person) => person.id === selected?.id ? { ...person, submissions: (person.submissions || []).map((submission) => submission.id === submissionId ? { ...submission, stage, updatedAt: at, stageHistory: [...(submission.stageHistory || []), { stage, at, by: user?.name || '' }] } : submission), activities: [{ id: 'ACT-' + timestampNow(), action: 'Submission stage changed', details: stage, at }, ...(person.activities || [])] } : person))
+    if (!currentSubmission || !(submissionTransitions[currentSubmission.stage] || []).includes(stage)) return
+    setCandidates((items) => items.map((person) => person.id === selected?.id
+      ? { ...person, submissions: (person.submissions || []).map((submission) =>
+        submission.id === submissionId ? { ...submission, stage } : submission) }
+      : person))
   }
   const recordConsentWithdrawal = (person) => {
     const at = isoNow()
@@ -95,16 +116,16 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     reviewWithdrawnCandidateDocuments(person, at)
   }
 
-  const reviewWithdrawnCandidateDocuments = async (person, at) => {
+  const reviewWithdrawnCandidateDocuments = async (person) => {
     const linked = documents.filter((document) => document.type === 'Candidate CV' && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
-    const updated = linked.filter((document) => document.retentionStatus !== 'Review Required').map((document) => ({ ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReason: 'Candidate consent withdrawn' }))
-    if (!updated.length || !setDocuments) return
+    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required' || document.retentionReason !== 'Candidate consent withdrawn' || document.retentionReviewBy != null)
+    if (!pending.length || !setDocuments) return
     try {
-      const reviewed = await Promise.all(updated.map((document) => updateDocumentRetention(document.id, 'Review Required', 'Candidate consent withdrawn')))
+      const reviewed = await updateDocumentsRetentionReviewRequired(pending.map((document) => document.id))
       setDocuments((items) => items.map((document) => reviewed.find((next) => String(next.id) === String(document.id)) || document))
       setRetentionError('')
     } catch {
-      setRetentionError('Consent withdrawal was recorded, but one or more linked CVs could not be flagged for retention review. Retry by opening that candidate’s CV documents.')
+      setRetentionError('Consent withdrawal was recorded, but the linked CV review update failed. No partial CV review updates were saved; retry the retention review.')
     }
   }
 
@@ -116,6 +137,9 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const saveCandidate = (event) => {
     event.preventDefault()
+    const privacyDateError = validateCandidatePrivacyDates([form])
+    if (privacyDateError) { setRetentionError(privacyDateError); return }
+    setRetentionError('')
     if (potentialDuplicates.length && !window.confirm('Possible existing candidate: ' + potentialDuplicates.map((person) => person.name + ' (' + (person.recordCode || person.email || person.phone) + ')').join(', ') + '. Save as a separate profile anyway?')) return
     const at = isoNow()
     const consentChanged = editing && (editing.consentStatus !== form.consentStatus || editing.consentDate !== form.consentDate || editing.retentionUntil !== form.retentionUntil)
@@ -128,7 +152,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
     delete record.educationText
     if (editing) {
       setCandidates((items) => items.map((person) => person.id === editing.id ? { ...person, ...record } : person))
-      if (record.consentStatus === 'Withdrawn' && editing.consentStatus !== 'Withdrawn') reviewWithdrawnCandidateDocuments(record, at)
+      if (record.consentStatus === 'Withdrawn' && editing.consentStatus !== 'Withdrawn') reviewWithdrawnCandidateDocuments(record)
     } else {
       const id = timestampNow()
       setCandidates((items) => [{ ...record, id, recordCode: record.recordCode || nextRecordCode(items, 'CND'), createdAt: record.createdAt || isoNow() }, ...items])
@@ -205,7 +229,7 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
               <div className="candidate-detail"><span>Experience</span><strong>{selected.experience || '—'}</strong></div>
               <div className="candidate-detail"><span>Recruiter</span><strong>{selected.recruiter || 'Unassigned'}</strong></div>
               <div className="candidate-detail"><span>Source</span><strong>{selected.source || '—'}</strong></div>
-              <div className="candidate-submissions"><div className="candidate-submissions-heading"><span>Requirement submissions</span><strong>{(selected.submissions || []).length}</strong><button className="text-button" onClick={() => setSubmissionOpen((value) => !value)} disabled={!availableRequirements.length || selected.consentStatus === 'Withdrawn'}>{submissionOpen ? 'Cancel' : '+ Submit to role'}</button></div>{selected.consentStatus === 'Withdrawn' && <small role="status">Consent withdrawn{selected.consentWithdrawnAt ? ' · ' + new Date(selected.consentWithdrawnAt).toLocaleDateString('en-IN') : ''}. New submissions are blocked; review linked documents and retention obligations.</small>}{submissionOpen && <form className="candidate-submission-form" onSubmit={submitCandidate}><select aria-label="Requirement" value={submissionForm.requirementId} onChange={(event) => setSubmissionForm({ ...submissionForm, requirementId: event.target.value })} required><option value="">Select active requirement</option>{availableRequirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.recordCode || ''} · {requirement.role} · {requirement.client || 'Client not set'}</option>)}</select><textarea aria-label="Submission notes" rows="2" placeholder="Optional recruiter notes" value={submissionForm.notes} onChange={(event) => setSubmissionForm({ ...submissionForm, notes: event.target.value })} /><button className="secondary-button" type="submit">Save submission</button></form>}{(selected.submissions || []).length ? <div className="candidate-submission-list">{selected.submissions.map((submission) => <article key={submission.id}><div><strong>{submission.requirement}</strong><small>{[submission.requirementCode, submission.client].filter(Boolean).join(' · ')}</small></div><select aria-label={'Stage for ' + submission.requirement} value={submission.stage} onChange={(event) => updateSubmissionStage(submission.id, event.target.value)}>{submissionStages.map((stage) => <option key={stage}>{stage}</option>)}</select>{submission.notes && <p>{submission.notes}</p>}<details><summary>Stage history · {(submission.stageHistory || []).length}</summary><div>{(submission.stageHistory || []).map((entry, index) => <small key={index}>{entry.stage} · {entry.at ? new Date(entry.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Date not recorded'}{entry.by ? ' · ' + entry.by : ''}</small>)}</div></details></article>)}</div> : <small className="candidate-submissions-empty">No roles submitted yet.</small>}</div>
+              <div className="candidate-submissions"><div className="candidate-submissions-heading"><span>Requirement submissions</span><strong>{(selected.submissions || []).length}</strong><button className="text-button" onClick={() => setSubmissionOpen((value) => !value)} disabled={!availableRequirements.length || selected.consentStatus === 'Withdrawn'}>{submissionOpen ? 'Cancel' : '+ Submit to role'}</button></div>{selected.consentStatus === 'Withdrawn' && <small role="status">Consent withdrawn{selected.consentWithdrawnAt ? ' · ' + new Date(selected.consentWithdrawnAt).toLocaleDateString('en-IN') : ''}. New submissions are blocked; review linked documents and retention obligations.</small>}{submissionError && <div className="document-error" role="alert">{submissionError}</div>}{submissionOpen && <form className="candidate-submission-form" onSubmit={submitCandidate}><select aria-label="Requirement" value={submissionForm.requirementId} onChange={(event) => setSubmissionForm({ ...submissionForm, requirementId: event.target.value })} required><option value="">Select active requirement</option>{availableRequirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.recordCode || ''} · {requirement.role} · {requirement.client || 'Client not set'}</option>)}</select><textarea aria-label="Submission notes" rows="2" placeholder="Optional recruiter notes" value={submissionForm.notes} onChange={(event) => setSubmissionForm({ ...submissionForm, notes: event.target.value })} /><button className="secondary-button" type="submit">Save submission</button></form>}{(selected.submissions || []).length ? <div className="candidate-submission-list">{selected.submissions.map((submission) => <article key={submission.id}><div><strong>{submission.requirement}</strong><small>{[submission.requirementCode, submission.client].filter(Boolean).join(' · ')}</small></div><select aria-label={'Stage for ' + submission.requirement} value={submission.stage} disabled={!(submissionTransitions[submission.stage] || []).length} onChange={(event) => updateSubmissionStage(submission.id, event.target.value)}>{[submission.stage, ...(submissionTransitions[submission.stage] || [])].map((stage) => <option key={stage} value={stage}>{stage}</option>)}</select>{submission.notes && <p>{submission.notes}</p>}<details><summary>Stage history · {(submission.stageHistory || []).length}</summary><div>{(submission.stageHistory || []).map((entry, index) => <small key={index}>{entry.stage} · {entry.at ? new Date(entry.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Date not recorded'}{(entry.actorName || entry.by) ? ' · ' + (entry.actorName || entry.by) : ''}</small>)}</div></details></article>)}</div> : <small className="candidate-submissions-empty">No roles submitted yet.</small>}</div>
               <div className="candidate-skills"><span>Skills</span><div>{(Array.isArray(selected.skills) ? selected.skills : []).length ? (Array.isArray(selected.skills) ? selected.skills : []).map((skill) => <i key={skill}>{skill}</i>) : <small>No skills added</small>}</div></div>
 <div className="candidate-detail"><span>Consent</span><strong>{selected.consentStatus || 'Not captured'}{selected.consentDate ? ' · ' + selected.consentDate : ''}</strong></div>{selected.retentionUntil && <div className="candidate-detail"><span>Data retention review</span><strong>{selected.retentionUntil}</strong></div>}{(selected.workHistory?.length > 0 || selected.education?.length > 0) && <details className="candidate-activity"><summary>Work & education history</summary>{(selected.workHistory || []).map((item, index) => <small key={'work' + index}>Work · {item}</small>)}{(selected.education || []).map((item, index) => <small key={'edu' + index}>Education · {item}</small>)}</details>}{selected.activities?.length > 0 && <div className="candidate-activity"><span>Recent activity</span>{selected.activities.slice(0, 4).map((activity) => <small key={activity.id}>{activity.action} · {activity.at ? new Date(activity.at).toLocaleDateString('en-IN') : ''}</small>)}</div>}
             </>

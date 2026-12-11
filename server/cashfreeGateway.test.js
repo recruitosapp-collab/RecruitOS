@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { cashfreeConfig, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhook } from './cashfreeGateway.js'
+import { cashfreeConfig, cashfreeSandboxReadiness, createCashfreeOrder, fetchCashfreeOrder, fetchCashfreePayments, verifyCashfreeWebhook } from './cashfreeGateway.js'
 
 const config = cashfreeConfig({ CASHFREE_ENV: 'sandbox', CASHFREE_CLIENT_ID: 'test-id', CASHFREE_CLIENT_SECRET: 'test-secret' })
 const fakeFetch = async (url, init) => ({
@@ -16,6 +16,29 @@ test('Cashfree defaults to sandbox and remains disabled without credentials', ()
   assert.equal(empty.mode, 'sandbox')
   assert.equal(empty.baseUrl, 'https://sandbox.cashfree.com/pg')
   assert.equal(cashfreeConfig({ CASHFREE_ENV: 'production', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret' }).baseUrl, 'https://api.cashfree.com/pg')
+})
+
+test('sandbox readiness reports only missing names and never exposes credentials', () => {
+  const missing = cashfreeSandboxReadiness({})
+  assert.deepEqual(missing, {
+    ready: false,
+    mode: 'sandbox',
+    baseUrl: 'https://sandbox.cashfree.com/pg',
+    missing: ['CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET'],
+  })
+  const ready = cashfreeSandboxReadiness({ CASHFREE_ENV: 'sandbox', CASHFREE_CLIENT_ID: 'test-id', CASHFREE_CLIENT_SECRET: 'sandbox-secret' })
+  assert.deepEqual(ready, { ready: true, mode: 'sandbox', baseUrl: 'https://sandbox.cashfree.com/pg', missing: [] })
+  assert.equal(JSON.stringify(ready).includes('sandbox-secret'), false)
+})
+
+test('sandbox readiness blocks production and unknown modes even when credentials exist', () => {
+  const production = cashfreeSandboxReadiness({ CASHFREE_ENV: 'production', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret' })
+  assert.equal(production.ready, false)
+  assert.equal(production.reason, 'PRODUCTION_MODE_NOT_ALLOWED_FOR_SANDBOX')
+  assert.equal('baseUrl' in production, false)
+  const unknown = cashfreeSandboxReadiness({ CASHFREE_ENV: 'live', CASHFREE_CLIENT_ID: 'id', CASHFREE_CLIENT_SECRET: 'secret' })
+  assert.equal(unknown.ready, false)
+  assert.equal(unknown.reason, 'UNSUPPORTED_CASHFREE_ENVIRONMENT')
 })
 
 test('create order sends server-calculated INR amount and required headers', async () => {

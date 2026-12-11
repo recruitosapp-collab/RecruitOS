@@ -6,9 +6,13 @@ const blankInterview = {
   candidateId: '',
   requirementId: '',
   role: '',
+  round: 'Round 1',
   client: '',
   date: '',
   time: '',
+  timeZone: 'Asia/Kolkata',
+  durationMinutes: 60,
+  meetingLink: '',
   type: 'Video',
   interviewer: '',
   status: 'Scheduled',
@@ -57,7 +61,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
   const openForm = (item = null, reschedule = false) => {
     setEditing(item)
     setRescheduling(reschedule)
-    setForm(item ? { ...blankInterview, ...item, ...(reschedule ? { status: 'Scheduled' } : {}) } : { ...blankInterview, date: today, recordCode: nextRecordCode(interviews, 'INT') })
+    setForm(item ? { ...blankInterview, ...item, candidateId: item.candidateId || candidates.find((person) => person.name === item.candidate)?.id || '', clientId: item.clientId || '', timeZone: item.timeZone || 'Asia/Kolkata', ...(reschedule ? { status: 'Scheduled', outcome: '', followUpDate: '' } : {}) } : { ...blankInterview, date: today, recordCode: nextRecordCode(interviews, 'INT') })
     setFormOpen(true)
   }
 
@@ -67,23 +71,27 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
       ...previous,
       [name]: value,
       ...(name === 'candidateId' && value ? (() => { const person = candidates.find((entry) => String(entry.id) === value); return { candidate: person?.name || '', candidateCode: person?.recordCode || '', role: person?.role || previous.role } })() : {}),
-      ...(name === 'requirementId' && value ? (() => { const requirement = requirements.find((entry) => String(entry.id) === value); return { role: requirement?.role || previous.role, client: requirement?.client || previous.client } })() : {}),
+      ...(name === 'requirementId' && value ? (() => { const requirement = requirements.find((entry) => String(entry.id) === value); return { role: requirement?.role || previous.role, client: requirement?.client || previous.client, clientId: requirement?.clientId || previous.clientId || '' } })() : {}),
     }))
   }
 
   const saveInterview = (event) => {
     event.preventDefault()
-    const candidate = candidates.find((person) => String(person.id) === String(form.candidateId)) || candidates.find((person) => person.name === form.candidate)
-    const previous = editing || {}
-    const changes = ['date', 'time', 'interviewer', 'type', 'status', 'feedback', 'outcome', 'followUpDate'].filter((key) => String(previous[key] || '') !== String(form[key] || ''))
-    const history = [...(previous.history || []), ...(editing && changes.length ? [{ at: new Date().toISOString(), by: '', changes, from: Object.fromEntries(changes.map((key) => [key, previous[key] || ''])), to: Object.fromEntries(changes.map((key) => [key, form[key] || ''])) }] : !editing ? [{ at: new Date().toISOString(), changes: ['created'], to: { date: form.date, time: form.time, status: form.status } }] : [])]
-    const record = { ...form, candidate: candidate?.name || form.candidate, candidateId: candidate?.id || form.candidateId, candidateCode: candidate?.recordCode || form.candidateCode, history }
+    const candidate = candidates.find((person) => String(person.id) === String(form.candidateId))
+    if (!candidate) return
+    const record = {
+      ...form,
+      candidate: candidate.name,
+      candidateId: candidate.id,
+      candidateCode: candidate.recordCode || '',
+      history: editing?.history || [],
+    }
     if (editing) {
       setInterviews((items) => items.map((item) => item.id === editing.id ? { ...item, ...record } : item))
     } else {
       setInterviews((items) => [{ ...record, id: Date.now(), recordCode: form.recordCode || nextRecordCode(items, 'INT') }, ...items])
     }
-    if (setCandidates && user?.permissions?.modules?.includes('Candidates') && candidate) {
+    if (setCandidates && user?.permissions?.modules?.includes('Candidates')) {
       const matchedRequirement = requirements.find((requirement) => String(requirement.id) === String(form.requirementId))
       const targetStage = form.status === 'Completed' && form.outcome === 'Positive' ? 'Shortlisted' : form.status === 'Completed' && form.outcome === 'Negative' ? 'Rejected' : ['Scheduled', 'Awaiting Feedback'].includes(form.status) ? 'Interview' : ''
       const candidateStatus = ['Scheduled', 'Awaiting Feedback'].includes(form.status) ? 'Interview' : ''
@@ -137,15 +145,15 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
         {filtered.length ? (
           <div className="table-wrap">
             <table className="interview-table">
-              <thead><tr><th>DATE & TIME</th><th>CANDIDATE</th><th>POSITION</th><th>CLIENT</th><th>INTERVIEWER</th><th>TYPE</th><th>STATUS</th><th /></tr></thead>
+              <thead><tr><th>DATE & TIME</th><th>CANDIDATE</th><th>POSITION / ROUND</th><th>CLIENT</th><th>INTERVIEWER</th><th>TYPE</th><th>STATUS</th><th /></tr></thead>
               <tbody>
                 {pageRows.map((item) => (
                   <tr key={item.id}>
-                    <td><strong>{item.date}</strong><small>{item.recordCode} · {item.time}</small></td>
-                    <td><strong>{item.candidate}</strong><small>{item.candidateCode || candidates.find((person) => String(person.id) === String(item.candidateId))?.recordCode || ''}</small></td><td>{item.role}</td><td>{item.client}</td>
+                    <td><strong>{item.date}</strong><small>{item.recordCode} · {item.time} · {item.durationMinutes || 60} min · {item.timeZone || 'Asia/Kolkata'}</small></td>
+                    <td><strong>{item.candidate}</strong><small>{item.candidateCode || candidates.find((person) => String(person.id) === String(item.candidateId))?.recordCode || ''}</small></td><td><strong>{item.role}</strong><small>{item.round || 'Round 1'}</small></td><td>{item.client}</td>
                     <td>{item.interviewer || 'Unassigned'}</td><td>{item.type}</td>
                     <td><span className={'status interview-status-' + item.status.toLowerCase().replaceAll(' ', '-')}>{item.status}</span></td>
-                    <td><div className="register-row-actions">{!['Completed', 'Cancelled'].includes(item.status) && <button className="text-button" onClick={() => openForm(item, true)}>Reschedule</button>}<button className="text-button" onClick={() => openForm(item)}>Edit</button></div></td>
+                    <td><div className="register-row-actions">{!['Completed', 'Cancelled'].includes(item.status) && <><button className="text-button" onClick={() => openForm(item, true)}>Reschedule</button><button className="text-button" onClick={() => openForm(item)}>Edit</button></>}</div></td>
                   </tr>
                 ))}
               </tbody>
@@ -166,18 +174,22 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
               <div className="crm-form-grid">
                 <label>Interview ID<input readOnly value={form.recordCode || editing?.recordCode || ''} /></label>
                 <label>Candidate<select required name="candidateId" value={form.candidateId || candidates.find((person) => person.name === form.candidate)?.id || ''} onChange={updateField}><option value="">Select a candidate</option>{candidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.recordCode || `ID ${person.id}`} · {person.email || person.phone || 'No contact'}</option>)}</select></label>
-                <label>Requirement<select name="requirementId" value={form.requirementId || ''} onChange={updateField}><option value="">Select role (optional)</option>{requirements.filter((item) => item.status === 'Active' || String(item.id) === String(form.requirementId)).map((item) => <option key={item.id} value={item.id}>{item.recordCode || `REQ-${item.id}`} · {item.role} · {item.client || 'Client not set'}</option>)}</select></label>
+                <label>Requirement<select name="requirementId" value={form.requirementId || ''} onChange={updateField}><option value="">Select role (optional)</option>{requirements.filter((item) => !['closed', 'filled', 'cancelled', 'on hold', 'inactive'].includes(String(item.status || '').trim().toLowerCase()) || String(item.id) === String(form.requirementId)).map((item) => <option key={item.id} value={item.id}>{item.recordCode || `REQ-${item.id}`} · {item.role} · {item.client || 'Client not set'}</option>)}</select></label>
                 <label>Position<input required name="role" value={form.role} onChange={updateField} /></label>
                 <label>Client<input name="client" value={form.client} onChange={updateField} placeholder="Client company" /></label>
                 <label>Interviewer<input name="interviewer" value={form.interviewer} onChange={updateField} placeholder="Interviewer name" /></label>
-                <label>Date<input required type="date" name="date" value={form.date} onChange={updateField} /></label>
+                <label>Date<input required type="date" min={!editing || rescheduling ? today : undefined} name="date" value={form.date} onChange={updateField} /></label>
                 <label>Time<input required type="time" name="time" value={form.time} onChange={updateField} /></label>
+                <label>Duration (minutes)<input required type="number" min="15" max="480" step="5" name="durationMinutes" value={form.durationMinutes ?? 60} onChange={updateField} /></label>
+                <label>Time zone<input required name="timeZone" value={form.timeZone || 'Asia/Kolkata'} onChange={updateField} placeholder="Asia/Kolkata" /></label>
+                <label>Meeting link<input type="url" name="meetingLink" value={form.meetingLink || ''} onChange={updateField} placeholder="https://meet.example.com/..." /></label>
+                <label>Interview round<input required maxLength={80} name="round" value={form.round || 'Round 1'} onChange={updateField} placeholder="Round 1 / Technical / HR" /></label>
                 <label>Interview type<select name="type" value={form.type} onChange={updateField}><option>Video</option><option>Phone</option><option>In-person</option></select></label>
-                <label>Status<select name="status" value={form.status} onChange={updateField}><option>Scheduled</option><option>Awaiting Feedback</option><option>Completed</option><option>Cancelled</option></select></label>
-                <label>Outcome<select name="outcome" value={form.outcome || ''} onChange={updateField}><option value="">Not recorded</option><option>Positive</option><option>Hold</option><option>Negative</option><option>Reschedule</option></select></label>
-                <label>Follow-up date<input type="date" name="followUpDate" value={form.followUpDate || ''} onChange={updateField} /></label>
+                <label>Status<select name="status" value={form.status} onChange={updateField}>{editing ? <><option>Scheduled</option><option>Awaiting Feedback</option><option>Completed</option><option>Cancelled</option></> : <option>Scheduled</option>}</select></label>
+                <label>Outcome<select required={form.status === 'Completed'} name="outcome" value={form.outcome || ''} onChange={updateField}><option value="">Not recorded</option><option>Positive</option><option>Hold</option><option>Negative</option><option>Reschedule</option></select></label>
+                <label>Follow-up date<input required={form.status === 'Awaiting Feedback'} min={form.date || today} type="date" name="followUpDate" value={form.followUpDate || ''} onChange={updateField} /></label>
                 <label className="form-wide">Feedback / notes<textarea name="feedback" rows="3" value={form.feedback} onChange={updateField} placeholder="Notes and next steps" /></label>
-                {editing && <label className="form-wide">Activity history<textarea readOnly rows="2" value={(form.history || []).map((entry) => `${new Date(entry.at).toLocaleString()} · ${entry.changes.join(', ')}`).join('\n') || 'No changes yet'} /></label>}
+                {editing && <label className="form-wide">Activity history<textarea readOnly rows="2" value={(form.history || []).map((entry) => `${new Date(entry.at).toLocaleString()} · ${entry.actorName || entry.by || 'Legacy activity'} · ${(entry.changes || []).join(', ')}`).join('\n') || 'No changes yet'} /></label>}
               </div>
               <div className="crm-form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>Cancel</button><button type="submit" className="primary-button">{editing ? 'Save changes' : 'Save interview'}</button></div>
             </form>

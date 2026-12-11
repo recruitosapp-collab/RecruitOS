@@ -1,11 +1,20 @@
 import { createServer } from 'node:http'
+import { extractResumeText, MAX_RESUME_BYTES } from './resumeTextExtraction.js'
+import { isValidRetentionDate, validateCandidatePrivacyDates } from '../src/retentionDates.js'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { applyReplacementGuaranteeLifecycle } from './replacementGuarantees.js'
+import { applyOfferDocumentLifecycle } from './offerDocumentLifecycle.js'
+import { applyInterviewLifecycle } from './interviewLifecycle.js'
+import { applyCandidateSubmissionLifecycle } from './candidateSubmissionLifecycle.js'
+import { toPlacementPersistenceRows } from './placementPersistence.js'
+import { applyRecruiterIncentiveLifecycle } from './recruiterIncentiveLifecycle.js'
+import { toRecruiterIncentivePersistenceRows } from './recruiterIncentivePersistence.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, recordCloudCandidatePipeline, recordCloudRecruitmentWorkflow, recordCloudPlacementWorkflow, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -448,7 +457,10 @@ function documentAuditDiff(before = [], after = [], actor) {
       if (changed.length || previous.content !== document.content || previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) events.push(auditEvent(actor, 'updated', 'Document', id, [...changed, ...(previous.content !== document.content ? ['content'] : []), (previous.fileData !== document.fileData || previous.privateFile !== document.privateFile || previous.fileSize !== document.fileSize) ? ['file'] : []].flat()))
     }
   }
-  for (const [id] of oldById) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId']))
+  for (const [id] of oldById) {
+    if (newById.has(id)) continue
+    events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds', 'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason']))
+  }
   return events
 }
 
@@ -1114,6 +1126,15 @@ const server = createServer(async (request, response) => {
       const actor = userForRequest(request)
       if (!actor) return send(response, 401, { error: 'Sign in required.' })
       if (!roleCan(actor, 'AI Assistant')) return send(response, 403, { error: 'Ask the workspace owner to enable AI Assistant for your role.' })
+      if (request.method === 'POST' && url.pathname === '/api/ai/extract-resume') {
+        const input = await bodyOf(request, Math.ceil(MAX_RESUME_BYTES * 4 / 3) + 1_024)
+        if (typeof input.fileName !== 'string' || !input.fileName.trim() || input.fileName.length > 180 || typeof input.dataUrl !== 'string') {
+          return send(response, 400, { error: 'Choose a PDF, DOCX or UTF-8 TXT resume file.' })
+        }
+        const extracted = extractResumeText({ dataUrl: input.dataUrl, fileName: input.fileName })
+        await persistAuditEvents([auditEvent(actor, 'extracted', 'Resume text', 'local-preview', ['format', 'character_count', 'local_only'])])
+        return send(response, 200, extracted)
+      }
       if (request.method === 'GET' && url.pathname === '/api/ai/models') {
         try {
           const responseFromModel = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(4_000) })
@@ -1175,8 +1196,25 @@ const server = createServer(async (request, response) => {
         if (!input.workspace || typeof input.workspace !== 'object' || Array.isArray(input.workspace)) return send(response, 400, { error: 'Workspace data is invalid.' })
         let denied = false
         let financeError = ''
+        let replacementError = null
+        let offerError = null
+        let interviewError = null
+        let submissionError = null
+        let submissionConflict = false
+        let submissionPersistenceError = false
+        let interviewPersistenceError = false
+        let placementPersistenceError = false
+        let placementConflictReason = ''
+        let placementValidationError = ''
+        let incentiveError = null
+        let incentiveValidationError = ''
+        let incentivePersistenceError = false
+        let incentiveConflictReason = ''
+        let recruitmentConflictReason = ''
+        let auditPersistedAtomically = false
         let activeJobLimitError = null
         let auditEvents = []
+        let savedWorkspace = null
         await queueWrite('workspace', async () => {
           const current = await readStore(workspaceFile)
           const billingSettings = await readStore(settingsFile) || {}
@@ -1185,23 +1223,168 @@ const server = createServer(async (request, response) => {
           const merged = mergeWorkspaceForRole(input.workspace, current, actor, planEnforcement)
           if (!merged) { denied = true; return }
           if (billingSettings.billing?.enforcementEnabled === true) {
-            const { entitlements } = resolveWorkspaceEntitlements(billingSettings)
             const check = evaluateActiveJobLimit(entitlements, current?.requirements || [], merged.requirements || [])
             if (!check.allowed) {
               activeJobLimitError = { error: 'Active job limit reached for this plan. Close, fill, cancel, or put a job on hold before adding another.', code: 'ACTIVE_JOB_LIMIT', limit: check.limit, current: check.current, requested: check.next }
               return
             }
           }
-          financeError = validateFinanceWorkspace(merged, current)
+          const now = new Date()
+          let today = now.toISOString().slice(0, 10)
+          try { today = new Intl.DateTimeFormat('en-CA', { timeZone: String(billingSettings.timezone || 'Asia/Kolkata') }).format(now) } catch {}
+          const replacementResult = applyReplacementGuaranteeLifecycle(merged, current, actor, {
+            at: now.toISOString(),
+            today,
+            idFactory: randomUUID,
+          })
+          if (!replacementResult.ok) { replacementError = replacementResult; return }
+          const offerResult = applyOfferDocumentLifecycle(replacementResult.workspace, current, actor, {
+            at: now.toISOString(),
+            idFactory: randomUUID,
+          })
+          if (!offerResult.ok) { offerError = offerResult; return }
+          const submissionResult = applyCandidateSubmissionLifecycle(offerResult.workspace, current, actor, {
+            at: now.toISOString(),
+            today,
+            idFactory: randomUUID,
+          })
+          if (!submissionResult.ok) { submissionError = submissionResult; return }
+          const interviewResult = applyInterviewLifecycle(submissionResult.workspace, current, actor, {
+            at: now.toISOString(),
+            today,
+            timeZone: String(billingSettings.timezone || 'Asia/Kolkata'),
+            idFactory: randomUUID,
+          })
+          if (!interviewResult.ok) { interviewError = interviewResult; return }
+          const incentiveResult = applyRecruiterIncentiveLifecycle(interviewResult.workspace, current, actor, {
+            at: now.toISOString(),
+            idFactory: randomUUID,
+          })
+          if (!incentiveResult.ok) { incentiveError = incentiveResult; return }
+          const validatedWorkspace = incentiveResult.workspace
+          financeError = validateCandidatePrivacyDates(validatedWorkspace.candidates || []) || validateFinanceWorkspace(validatedWorkspace, current)
           if (financeError) return
-          await writeStore(workspaceFile, merged)
-          auditEvents = workspaceAuditDiff(current, merged, actor)
+          auditEvents = workspaceAuditDiff(current, validatedWorkspace, actor)
+          let placementProjection = null
+          let incentiveProjection = null
+          if (cloudPersistenceEnabled) {
+            try {
+              placementProjection = toPlacementPersistenceRows({
+                previousWorkspace: current,
+                workspace: validatedWorkspace,
+                actor,
+                at: now.toISOString(),
+              })
+            } catch (error) {
+              placementValidationError = error?.message || 'Placement persistence validation failed.'
+              return
+            }
+            if (incentiveResult.hasChanges) {
+              try {
+                incentiveProjection = toRecruiterIncentivePersistenceRows(incentiveResult)
+              } catch (error) {
+                incentiveValidationError = error?.message || 'Recruiter incentive persistence validation failed.'
+                return
+              }
+            }
+          }
+          if (placementProjection?.hasChanges || incentiveProjection?.hasChanges) {
+            try {
+              const persisted = await recordCloudPlacementWorkflow({
+                expectedWorkspace: current,
+                workspace: validatedWorkspace,
+                auditEvents,
+                submissions: submissionResult.changedSubmissions,
+                pipelineEvents: submissionResult.events,
+                interviews: interviewResult.changedInterviews,
+                interviewEvents: interviewResult.events,
+                placementRows: placementProjection.placementRows,
+                offerDocumentRows: placementProjection.offerDocumentRows,
+                offerDocumentEvents: placementProjection.offerDocumentEvents,
+                guaranteeRows: placementProjection?.guaranteeRows || [],
+                guaranteeEvents: placementProjection?.guaranteeEvents || [],
+                deletedPlacementIds: placementProjection?.deletedPlacementIds || [],
+                incentiveRows: incentiveProjection?.incentiveRows || [],
+                incentiveEvents: incentiveProjection?.incentiveEventRows || [],
+              })
+              if (!persisted.saved) {
+                if (persisted.reason === 'incentive_invalid') {
+                  incentiveValidationError = 'Recruiter incentive ledger rejected an invalid amount, status or event snapshot.'
+                  return
+                }
+                if (['incentive_conflict', 'incentive_link_conflict'].includes(persisted.reason)) {
+                  incentiveConflictReason = persisted.reason
+                  return
+                }
+                placementConflictReason = persisted.reason || 'conflict'
+                return
+              }
+              auditPersistedAtomically = true
+            } catch {
+              if (placementProjection?.hasChanges) placementPersistenceError = true
+              if (incentiveProjection?.hasChanges) incentivePersistenceError = true
+              return
+            }
+          } else if (interviewResult.events.length && cloudPersistenceEnabled) {
+            try {
+              const persisted = await recordCloudRecruitmentWorkflow({
+                expectedWorkspace: current,
+                workspace: validatedWorkspace,
+                auditEvents,
+                submissions: submissionResult.changedSubmissions,
+                pipelineEvents: submissionResult.events,
+                interviews: interviewResult.changedInterviews,
+                interviewEvents: interviewResult.events,
+              })
+              if (!persisted.saved) { recruitmentConflictReason = persisted.reason || 'conflict'; return }
+              auditPersistedAtomically = true
+            } catch {
+              interviewPersistenceError = true
+              return
+            }
+          } else if (submissionResult.events.length && cloudPersistenceEnabled) {
+            try {
+              const persisted = await recordCloudCandidatePipeline({
+                expectedWorkspace: current,
+                workspace: validatedWorkspace,
+                auditEvents,
+                submissions: submissionResult.changedSubmissions,
+                pipelineEvents: submissionResult.events,
+              })
+              if (!persisted.saved) { submissionConflict = true; return }
+              auditPersistedAtomically = true
+            } catch {
+              submissionPersistenceError = true
+              return
+            }
+          } else {
+            await writeStore(workspaceFile, validatedWorkspace)
+          }
+          savedWorkspace = workspaceVisibleTo(validatedWorkspace, actor, planEnforcement)
         })
         if (denied) return send(response, 403, { error: 'This role cannot modify workspace records or initialize the workspace.' })
         if (activeJobLimitError) return send(response, 409, activeJobLimitError)
+        if (replacementError) return send(response, replacementError.status || 400, { error: replacementError.error })
+        if (offerError) return send(response, offerError.status || 400, { error: offerError.error })
+        if (submissionError) return send(response, submissionError.status || 400, { error: submissionError.error })
+        if (interviewError) return send(response, interviewError.status || 400, { error: interviewError.error })
+        if (placementValidationError) return send(response, 400, { error: placementValidationError })
+        if (incentiveError) return send(response, incentiveError.status || 400, { error: incentiveError.error })
+        if (incentiveValidationError) return send(response, 400, { error: incentiveValidationError })
+        if (incentiveConflictReason) return send(response, 409, { error: 'Recruiter incentive changed concurrently or conflicts with its joined placement. Reload and resolve the conflict.', code: 'RECRUITER_INCENTIVE_CONFLICT' })
         if (financeError) return send(response, 400, { error: financeError })
-        await persistAuditEvents(auditEvents)
-        return send(response, 200, { ok: true })
+        if (submissionConflict) return send(response, 409, { error: 'Workspace changed while the candidate pipeline was being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
+        if (submissionPersistenceError) return send(response, 503, { error: 'Candidate pipeline relational persistence is unavailable. Apply the candidate pipeline migration before recording submissions.', code: 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE' })
+        if (recruitmentConflictReason === 'schedule_conflict') return send(response, 409, { error: 'The interview slot conflicts with another scheduled candidate or interviewer. Choose a different slot.', code: 'INTERVIEW_SCHEDULE_CONFLICT' })
+        if (recruitmentConflictReason === 'interview_conflict') return send(response, 409, { error: 'The interview reference or event already exists with different data. Reload and resolve the conflict.', code: 'INTERVIEW_RECORD_CONFLICT' })
+        if (recruitmentConflictReason) return send(response, 409, { error: 'Workspace changed while interview or pipeline changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
+        if (placementConflictReason && ['placement_conflict', 'placement_link_conflict', 'placement_event_conflict'].includes(placementConflictReason)) return send(response, 409, { error: 'A placement, offer-document or replacement guarantee record changed concurrently or conflicts with existing history. Reload and resolve the conflict.', code: 'PLACEMENT_RECORD_CONFLICT' })
+        if (placementConflictReason) return send(response, 409, { error: 'Workspace changed while offer or placement changes were being saved. Reload and retry.', code: 'WORKSPACE_CONFLICT' })
+        if (placementPersistenceError) return send(response, 503, { error: 'Offer, placement and replacement guarantee persistence is unavailable. Apply and verify the placement lifecycle migration before changing placements.', code: 'PLACEMENT_PERSISTENCE_UNAVAILABLE' })
+        if (incentivePersistenceError) return send(response, 503, { error: 'Recruiter incentive relational persistence is unavailable. Apply and verify the recruiter incentive ledger migration before changing incentives.', code: 'RECRUITER_INCENTIVE_PERSISTENCE_UNAVAILABLE' })
+        if (interviewPersistenceError) return send(response, 503, { error: 'Interview relational persistence is unavailable. Apply and verify the interview lifecycle migration before changing interviews.', code: 'INTERVIEW_PERSISTENCE_UNAVAILABLE' })
+        if (!auditPersistedAtomically) await persistAuditEvents(auditEvents)
+        return send(response, 200, { ok: true, workspace: savedWorkspace })
       }
       if (url.pathname === '/api/documents' && request.method === 'GET') {
         let documents = null
@@ -1270,6 +1453,34 @@ const server = createServer(async (request, response) => {
         await persistAuditEvents(auditEvents)
         return send(response, 200, { ok: true })
       }
+      if (url.pathname === '/api/documents/retention/review-required' && request.method === 'POST') {
+        if (!roleCan(actor, 'Candidates', 'write')) return send(response, 403, { error: 'This role cannot manage candidate CV retention.' })
+        const input = await bodyOf(request)
+        const ids = input.documentIds
+        if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100
+          || ids.some((id) => (typeof id !== 'string' && typeof id !== 'number') || !String(id).trim())
+          || new Set(ids.map(String)).size !== ids.length) {
+          return send(response, 400, { error: 'Provide 1–100 unique candidate CV document IDs.' })
+        }
+        let updatedDocuments = null
+        let auditEvents = []
+        await queueWrite('documents', async () => {
+          const current = await readStore(documentsFile) || []
+          const selected = ids.map((id) => current.find((document) => String(document.id) === String(id)))
+          if (selected.some((document) => !document || document.type !== 'Candidate CV' || !documentAllowed(document, actor, 'write'))) return
+          const at = new Date().toISOString()
+          const selectedIds = new Set(ids.map(String))
+          const next = current.map((document) => selectedIds.has(String(document.id))
+            ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
+            : document)
+          await writeStore(documentsFile, next)
+          updatedDocuments = next.filter((document) => selectedIds.has(String(document.id)))
+          auditEvents = documentAuditDiff(current, next, actor)
+        })
+        if (!updatedDocuments) return send(response, 404, { error: 'One or more candidate CV documents were not found or cannot be updated.' })
+        await persistAuditEvents(auditEvents)
+        return send(response, 200, { documents: updatedDocuments })
+      }
       const retentionRoute = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/)
       if (retentionRoute && request.method === 'PATCH') {
         const input = await bodyOf(request)
@@ -1313,7 +1524,7 @@ const server = createServer(async (request, response) => {
             const candidate = candidateForDocument(target, workspace.candidates || [])
             if (!candidate) { deniedStatus = 409; denialMessage = 'Link this CV to one candidate before deletion.'; return }
             const today = new Date().toISOString().slice(0, 10)
-            if (!candidate.retentionUntil) { deniedStatus = 409; denialMessage = 'Set the candidate retention review date before deleting this CV.'; return }
+            if (!isValidRetentionDate(candidate.retentionUntil)) { deniedStatus = 409; denialMessage = 'Set a valid candidate retention review date before deleting this CV.'; return }
             if (candidate.retentionUntil > today) { deniedStatus = 409; denialMessage = 'The candidate retention review date has not been reached.'; return }
             const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active)
             if (target.retentionStatus !== 'Reviewed' || !reviewer) { deniedStatus = 409; denialMessage = 'An active workspace owner must review this CV before deletion.'; return }

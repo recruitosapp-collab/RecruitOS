@@ -1,3 +1,5 @@
+import { toInterviewPersistenceRows } from '../server/interviewPersistence.js';
+
 const STORE_KEYS = new Set([
   'users',
   'workspace',
@@ -48,7 +50,9 @@ export function createTenantStoreRepository({
   const projectUrl = normalizeProjectUrl(supabaseUrl);
   const secret = String(serviceRoleKey || '').trim();
   if (!secret) throw new Error('RecruitOS Supabase service key is required.');
-  if (!UUID_PATTERN.test(String(tenantId || '').trim())) throw new Error('RecruitOS tenant ID must be a valid UUID.');
+  const configuredTenantId = String(tenantId || '').trim();
+  if (!UUID_PATTERN.test(configuredTenantId)) throw new Error('RecruitOS tenant ID must be a valid UUID.');
+  const tenant = configuredTenantId.toLowerCase();
   if (typeof fetchImpl !== 'function') throw new Error('RecruitOS cloud store fetch implementation is unavailable.');
 
   async function request(path, init) {
@@ -69,8 +73,8 @@ export function createTenantStoreRepository({
     async readStore(storeKey) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
-      url.searchParams.set('select', 'payload');
-      url.searchParams.set('tenant_id', `eq.${tenantId}`);
+      url.searchParams.set('select', 'tenant_id,store_key,payload');
+      url.searchParams.set('tenant_id', `eq.${tenant}`);
       url.searchParams.set('store_key', `eq.${storeKey}`);
       const response = await request(url.pathname + url.search, { method: 'GET' });
       let rows;
@@ -80,7 +84,12 @@ export function createTenantStoreRepository({
         throw new Error('RecruitOS cloud store returned an invalid response.');
       }
       if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS cloud store returned an unexpected result.');
-      return rows[0]?.payload ?? null;
+      const row = rows[0];
+      if (!row) return null;
+      if (String(row.tenant_id || '').trim().toLowerCase() !== tenant || row.store_key !== storeKey) {
+        throw new Error('RecruitOS cloud store returned a row outside the requested tenant scope.');
+      }
+      return row.payload ?? null;
     },
 
 
@@ -89,7 +98,7 @@ export function createTenantStoreRepository({
       const response = await request('/rest/v1/rpc/recruitos_bootstrap_workspace_owner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_user: user }),
+        body: JSON.stringify({ p_tenant_id: tenant, p_user: user }),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS owner bootstrap returned an invalid response.'); }
@@ -100,12 +109,122 @@ export function createTenantStoreRepository({
     },
 
 
+    async readAiCreditLedger(limit = 10_000) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) throw new Error('RecruitOS AI credit ledger limit is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_export_ai_credit_ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenant, p_limit: limit }),
+      });
+      let snapshot;
+      try { snapshot = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger snapshot is invalid.'); }
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)
+        || !Number.isSafeInteger(snapshot.total) || snapshot.total < 0 || snapshot.total > limit
+        || !Array.isArray(snapshot.entries) || snapshot.entries.length !== snapshot.total) {
+        throw new Error('RecruitOS AI credit ledger snapshot is incomplete or exceeds the configured limit.');
+      }
+
+      const expectedTenantId = tenant;
+      const seenIds = new Set();
+      const seenKeys = new Set();
+      return snapshot.entries.map((row) => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)
+          || !UUID_PATTERN.test(String(row.id || ''))
+          || !UUID_PATTERN.test(String(row.tenant_id || ''))
+          || String(row.tenant_id).toLowerCase() !== expectedTenantId
+          || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(row.entry_type)
+          || !['included', 'purchased', 'admin', 'unmetered'].includes(row.bucket)
+          || !Number.isSafeInteger(row.credits_delta) || row.credits_delta === 0
+          || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month || ''))
+          || typeof row.idempotency_key !== 'string' || !row.idempotency_key.trim()
+          || row.idempotency_key.length > 128
+          || !Number.isFinite(Date.parse(row.created_at))
+          || (row.expires_at !== null && row.expires_at !== undefined && !Number.isFinite(Date.parse(row.expires_at)))
+          || (row.task !== null && row.task !== undefined && typeof row.task !== 'string')
+          || (row.reference_id !== null && row.reference_id !== undefined && typeof row.reference_id !== 'string')
+          || (row.reason !== null && row.reason !== undefined && (typeof row.reason !== 'string' || row.reason.length > 300))
+          || (row.actor_id !== null && row.actor_id !== undefined && typeof row.actor_id !== 'string')
+          || seenIds.has(row.id)
+          || seenKeys.has(row.idempotency_key)) {
+          throw new Error('RecruitOS AI credit ledger snapshot contains an invalid or cross-tenant entry.');
+        }
+        seenIds.add(row.id);
+        seenKeys.add(row.idempotency_key);
+        return {
+          id: row.id,
+          type: row.entry_type,
+          bucket: row.bucket,
+          creditsDelta: row.credits_delta,
+          month: row.month,
+          ...(row.task ? { task: row.task } : {}),
+          idempotencyKey: row.idempotency_key,
+          ...(row.reference_id ? { referenceId: row.reference_id } : {}),
+          ...(row.reason ? { reason: row.reason } : {}),
+          ...(row.actor_id ? { actorId: row.actor_id } : {}),
+          createdAt: row.created_at,
+          ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+        };
+      });
+    },
+
+    async importAiCreditLedger(entries) {
+      if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('RecruitOS AI credit ledger backup is invalid.');
+      const seenKeys = new Set();
+      const rows = entries.map((entry) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+          || !UUID_PATTERN.test(String(entry.id || ''))
+          || !['included_grant', 'usage', 'refund', 'purchase', 'admin_adjustment', 'expiration'].includes(entry.type)
+          || !['included', 'purchased', 'admin', 'unmetered'].includes(entry.bucket)
+          || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
+          || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.month || ''))
+          || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()
+          || entry.idempotencyKey.length > 128
+          || seenKeys.has(entry.idempotencyKey)
+          || (entry.task !== undefined && typeof entry.task !== 'string')
+          || (entry.referenceId !== undefined && typeof entry.referenceId !== 'string')
+          || (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 300))
+          || (entry.actorId !== undefined && entry.actorId !== null && typeof entry.actorId !== 'string')
+          || (entry.createdAt !== undefined && !Number.isFinite(Date.parse(entry.createdAt)))
+          || (entry.expiresAt !== undefined && entry.expiresAt !== null && !Number.isFinite(Date.parse(entry.expiresAt)))) {
+          throw new Error('RecruitOS AI credit ledger backup is invalid.');
+        }
+        seenKeys.add(entry.idempotencyKey);
+        return {
+          entry_type: entry.type,
+          bucket: entry.bucket,
+          credits_delta: entry.creditsDelta,
+          month: entry.month,
+          task: entry.task || null,
+          idempotency_key: entry.idempotencyKey,
+          reference_id: entry.referenceId || null,
+          reason: entry.reason || null,
+          actor_id: entry.actorId || null,
+          created_at: entry.createdAt || null,
+          expires_at: entry.expiresAt || null,
+        };
+      });
+      const response = await request('/rest/v1/rpc/recruitos_import_ai_credit_ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_tenant_id: tenant, p_entries: rows }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS AI credit ledger import result is invalid.'); }
+      if (!result || typeof result !== 'object'
+        || !Number.isInteger(result.imported) || result.imported < 0
+        || !Number.isInteger(result.skipped) || result.skipped < 0
+        || result.imported + result.skipped !== rows.length) {
+        throw new Error('RecruitOS AI credit ledger import result is invalid.');
+      }
+      return { imported: result.imported, skipped: result.skipped };
+    },
+
     async replaceUsers(expectedUsers, users) {
       if (!Array.isArray(expectedUsers) || !Array.isArray(users)) throw new Error('RecruitOS user collections must be arrays.');
       const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_expected_users: expectedUsers, p_users: users }),
+        body: JSON.stringify({ p_tenant_id: tenant, p_expected_users: expectedUsers, p_users: users }),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS user update returned an invalid response.'); }
@@ -113,12 +232,207 @@ export function createTenantStoreRepository({
       return { saved: result.saved, reason: result.reason || null };
     },
 
+    async recordCandidatePipeline({ expectedWorkspace, workspace, auditEvents, submissions, pipelineEvents }) {
+      if (!workspace || typeof workspace !== 'object' || !Array.isArray(auditEvents)
+        || !Array.isArray(submissions) || !Array.isArray(pipelineEvents) || !pipelineEvents.length) {
+        throw new Error('RecruitOS candidate pipeline transaction is invalid.');
+      }
+      const submissionRows = submissions.map((row) => ({
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateRecordId,
+        requirement_record_id: row.requirementRecordId,
+        client_record_id: row.clientRecordId,
+        recruiter_id: row.recruiterId,
+        vendor_id: row.vendorId,
+        source: row.source,
+        stage: row.stage,
+        notes: row.notes,
+        submitted_at: row.submittedAt,
+        created_at: row.createdAt,
+        created_by: row.createdBy,
+        created_by_name: row.createdByName,
+        updated_at: row.updatedAt,
+        updated_by: row.updatedBy,
+        updated_by_name: row.updatedByName,
+        version: row.version,
+        server_created: row.serverCreated === true,
+      }));
+      const eventRows = pipelineEvents.map((row) => ({
+        event_id: row.id,
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateId,
+        requirement_record_id: row.requirementId,
+        client_record_id: row.clientId || null,
+        from_stage: row.fromStage || null,
+        to_stage: row.stage,
+        action: row.action,
+        actor_id: row.actorId,
+        actor_name: row.actorName,
+        notes: row.notes || '',
+        occurred_at: row.at,
+      }));
+      const response = await request('/rest/v1/rpc/recruitos_record_candidate_pipeline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_expected_workspace: expectedWorkspace,
+          p_workspace: workspace,
+          p_audit_events: auditEvents,
+          p_submissions: submissionRows,
+          p_pipeline_events: eventRows,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS candidate pipeline RPC returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS candidate pipeline RPC returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
+    },
+
+    async recordRecruitmentWorkflow({ expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [], interviews, interviewEvents }) {
+      if (!workspace || typeof workspace !== 'object' || !Array.isArray(auditEvents)
+        || !Array.isArray(submissions) || !Array.isArray(pipelineEvents)) {
+        throw new Error('RecruitOS recruitment transaction is invalid.');
+      }
+      const submissionRows = submissions.map((row) => ({
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateRecordId,
+        requirement_record_id: row.requirementRecordId,
+        client_record_id: row.clientRecordId,
+        recruiter_id: row.recruiterId,
+        vendor_id: row.vendorId,
+        source: row.source,
+        stage: row.stage,
+        notes: row.notes,
+        submitted_at: row.submittedAt,
+        created_at: row.createdAt,
+        created_by: row.createdBy,
+        created_by_name: row.createdByName,
+        updated_at: row.updatedAt,
+        updated_by: row.updatedBy,
+        updated_by_name: row.updatedByName,
+        version: row.version,
+        server_created: row.serverCreated === true,
+      }));
+      const pipelineEventRows = pipelineEvents.map((row) => ({
+        event_id: row.id,
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateId,
+        requirement_record_id: row.requirementId,
+        client_record_id: row.clientId || null,
+        from_stage: row.fromStage || null,
+        to_stage: row.stage,
+        action: row.action,
+        actor_id: row.actorId,
+        actor_name: row.actorName,
+        notes: row.notes || '',
+        occurred_at: row.at,
+      }));
+      const { interviewRows, interviewEventRows } = toInterviewPersistenceRows({ interviews, events: interviewEvents });
+      const response = await request('/rest/v1/rpc/recruitos_record_recruitment_workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_expected_workspace: expectedWorkspace,
+          p_workspace: workspace,
+          p_audit_events: auditEvents,
+          p_submissions: submissionRows,
+          p_pipeline_events: pipelineEventRows,
+          p_interviews: interviewRows,
+          p_interview_events: interviewEventRows,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS recruitment RPC returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS recruitment RPC returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
+    },
+
+    async recordPlacementWorkflow({
+      expectedWorkspace, workspace, auditEvents, submissions = [], pipelineEvents = [],
+      interviews = [], interviewEvents = [], placementRows = [], offerDocumentRows = [],
+      offerDocumentEvents = [], guaranteeRows = [], guaranteeEvents = [], deletedPlacementIds = [],
+      incentiveRows = [], incentiveEvents = [],
+    }) {
+      const arrays = [auditEvents, submissions, pipelineEvents, interviews, interviewEvents, placementRows,
+        offerDocumentRows, offerDocumentEvents, guaranteeRows, guaranteeEvents, deletedPlacementIds, incentiveRows, incentiveEvents];
+      if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) || arrays.some((value) => !Array.isArray(value))) {
+        throw new Error('RecruitOS placement transaction payload is invalid.');
+      }
+      const submissionRows = submissions.map((row) => ({
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateRecordId,
+        requirement_record_id: row.requirementRecordId,
+        client_record_id: row.clientRecordId,
+        recruiter_id: row.recruiterId,
+        vendor_id: row.vendorId,
+        source: row.source,
+        stage: row.stage,
+        notes: row.notes,
+        submitted_at: row.submittedAt,
+        created_at: row.createdAt,
+        created_by: row.createdBy,
+        created_by_name: row.createdByName,
+        updated_at: row.updatedAt,
+        updated_by: row.updatedBy,
+        updated_by_name: row.updatedByName,
+        version: row.version,
+        server_created: row.serverCreated === true,
+      }));
+      const pipelineEventRows = pipelineEvents.map((row) => ({
+        event_id: row.id,
+        submission_id: row.submissionId,
+        candidate_record_id: row.candidateId,
+        requirement_record_id: row.requirementId,
+        client_record_id: row.clientId || null,
+        from_stage: row.fromStage || null,
+        to_stage: row.stage,
+        action: row.action,
+        actor_id: row.actorId,
+        actor_name: row.actorName,
+        notes: row.notes || '',
+        occurred_at: row.at,
+      }));
+      if (interviews.length && !interviewEvents.length) throw new Error('RecruitOS interview event payload is incomplete.');
+      if (incentiveRows.length !== incentiveEvents.length) throw new Error('RecruitOS recruiter incentive event payload is incomplete.');
+      const { interviewRows, interviewEventRows } = interviewEvents.length
+        ? toInterviewPersistenceRows({ interviews, events: interviewEvents })
+        : { interviewRows: [], interviewEventRows: [] };
+      const response = await request('/rest/v1/rpc/recruitos_record_placement_workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenant,
+          p_expected_workspace: expectedWorkspace,
+          p_workspace: workspace,
+          p_audit_events: auditEvents,
+          p_submissions: submissionRows,
+          p_pipeline_events: pipelineEventRows,
+          p_interviews: interviewRows,
+          p_interview_events: interviewEventRows,
+          p_placements: placementRows,
+          p_offer_documents: offerDocumentRows,
+          p_offer_document_events: offerDocumentEvents,
+          p_guarantees: guaranteeRows,
+          p_guarantee_events: guaranteeEvents,
+          p_deleted_placement_ids: deletedPlacementIds,
+          p_recruiter_incentives: incentiveRows,
+          p_recruiter_incentive_events: incentiveEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS placement workflow RPC returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS placement workflow RPC returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null, duplicate: result.duplicate === true };
+    },
+
     async writeStore(storeKey, payload) {
       validateStoreKey(storeKey);
       const url = new URL('/rest/v1/workspace_stores', projectUrl);
       url.searchParams.set('on_conflict', 'tenant_id,store_key');
       const body = JSON.stringify([{
-        tenant_id: tenantId,
+        tenant_id: tenant,
         store_key: storeKey,
         payload,
         updated_at: now().toISOString(),

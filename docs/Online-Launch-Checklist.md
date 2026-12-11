@@ -1,6 +1,6 @@
 # RecruitOS Online Launch Checklist
 
-Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the connected GitHub, Cloudflare and Supabase state; it is not a declaration that production is ready.
+Last verified: 2026-11-27. Scope: RecruitOS only. This checklist reflects the connected GitHub, Cloudflare and Supabase state; it is not a declaration that production is ready.
 
 ## Verified live state
 
@@ -24,7 +24,15 @@ Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the co
 - [ ] Resolve the verified live-schema mismatch: migration history records the tenant-admin foundation, but the expected `platform_tenants`, `platform_tenant_memberships`, and `platform_plans` registry tables are absent.
 - [ ] Review every draft PR #3 migration against the actual live schema and apply in a non-production environment first.
 - [ ] Validate durable sessions, owner provisioning, invitations, vendor membership, candidate submission and import against real PostgreSQL, including concurrent and cross-tenant cases.
+- [ ] Validate draft migration `20261127100000_recruitos_worker_session_membership_guard.sql` in disposable non-production PostgreSQL: existing-user membership backfill, active-member login, inactive-member rejection, concurrent suspension/session creation, digest rebinding, and same-user cross-tenant session isolation. Do not apply to the connected shared/production project.
+- [ ] Validate request-scoped tenant selection with two synthetic tenants in a disposable Worker/Supabase environment: concurrent auth requests, same-token cross-tenant rejection, every session/store query bound to one tenant, selector disabled by default, and Preview collision/override rejection. Do not enable the selector in a shared or production environment before this drill.
+- [ ] Replace isolate-local login throttling with Cloudflare distributed rate limiting or a tenant-keyed Durable Object before treating brute-force protection as production-grade.
+- [ ] Apply candidate pipeline (`20261126140000`), interview (`20261126150000`), placement (`20261126160000`) and recruiter incentive (`20261126170000`) migrations only in disposable non-production PostgreSQL/Supabase; execute rollback/replay/concurrency and cross-tenant tests before any release.
+- [ ] Run read-only `supabase/verification/placement_incentive_security_postflight.sql` after those migrations in isolated staging; confirm all seven trigger functions and both placement workflow RPC overloads have the expected trusted search paths and EXECUTE boundaries.
+- [ ] Apply AI credit backup import (`20261126221000`), append-only (`20261126223000`) and snapshot export (`20261126233500`) migrations only in disposable non-production Supabase; run `supabase/verification/ai_credit_ledger_append_only_postflight.sql` and verify usage/adjustment/import/export all share the tenant advisory lock.
+- [ ] Configure a separate `RECRUITOS_BACKUP_SIGNING_KEY` from the private-document encryption key in isolated staging; verify signed v2 backup export, tampered/cross-tenant rejection before reads/writes, AI-ledger preflight, private-file staging and compensating rollback. Keep `RECRUITOS_WORKER_BACKUP_ROUTES_ENABLED` off until the full drill passes.
 - [ ] Reconcile tenant authorization and RLS. Supabase Security Advisor currently reports seven public tables with RLS enabled but no policies. Confirm intended service-role-only access, grants, and API authorization before public exposure.
+- [ ] Run the read-only `supabase/verification/live_tenant_rls_grants_postflight.sql` in an isolated non-production project; review browser-role privileges, service-role bypass and policy summaries using `docs/live-tenant-rls-postflight.md`. This does not prove tenant predicates or replace two-tenant authorization tests.
 - [ ] Re-run Supabase security and performance advisors after policy/schema changes.
 
 ## Remaining migration and release work
@@ -34,6 +42,9 @@ Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the co
 - [ ] Verify secrets and bindings in the correct RecruitOS Cloudflare account; never commit secrets.
 - [ ] Add production health/readiness checks and structured error logging.
 - [ ] Run end-to-end tests for login, roles, client/requirement/candidate workflows, vendor portal, finance, exports and AI boundaries.
+- [ ] Validate gated Worker billing entitlements/subscription/AI-ledger routes in isolated staging. Keep `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED` off until trial/subscription writes use durable cross-isolate atomic RPCs and Cashfree checkout/webhook parity is proven.
+- [ ] Verify candidate consent/retention dates and batch consent-withdrawal review in signed-in Node/Worker E2E: canonical leap-day/impossible-date cases, 1–100 unique IDs, all-or-nothing missing/unauthorized document rejection, one document-store write, and privacy-safe deletion audit.
+- [ ] Verify transient API retry behavior for 429/502/503/504, capped `Retry-After`, non-retry of 401/4xx, and confirm Worker diagnostics never log query parameters, tokens or file data.
 - [ ] Demonstrate backup and restore; retain rollback path.
 - [ ] Remove Render services/secrets/configuration only after no production request or scheduled job depends on them.
 - [ ] Run final production smoke tests and verify there are no Render API requests in browser/network or Worker logs.
@@ -52,3 +63,5 @@ Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the co
 - Cloudflare proxy PR: https://github.com/recruitosapp-collab/RecruitOS/pull/4
 - Cloudflare proxy recovery notes: `docs/cloudflare-api-proxy-recovery.md`
 - Implementation roadmap: `docs/RecruitOS-Implementation-Roadmap.md`
+- Live tenant RLS/grant postflight: `supabase/verification/live_tenant_rls_grants_postflight.sql`
+- Live tenant RLS/grant postflight procedure: `docs/live-tenant-rls-postflight.md`

@@ -174,3 +174,16 @@ Implement **server-side identity/membership resolution and secure platform-admin
 - UI foundation: a Platform section appears only for active platform admins and contains a read-only workspace registry with tenant ID, member count, store count, created date, and last update.
 - Platform Admin currently requires Supabase cloud persistence. No cross-tenant data operations, billing changes, plan edits, or payment actions are enabled yet.
 - Before deploying, configure `RECRUITOS_PLATFORM_ADMIN_EMAILS` with the exact email of the intended platform admin account in the API hosting environment. Do not use workspace role labels as a substitute.
+
+## Entitlement fail-closed hardening (2026-11-26)
+
+A focused safety slice hardens the existing draft-plan entitlement helpers and the shared Node/Worker entitlement service:
+
+- Unknown module names now deny access; only explicitly mapped modules with a `null` feature mapping are treated as included.
+- Unknown feature keys and invalid minimum capability levels deny access.
+- A missing, undefined, negative, fractional or malformed seat/job/storage limit is not interpreted as unlimited. Only an explicit `null` limit means unlimited.
+- Invalid usage counts cannot authorize additional seats/jobs. Where limit configuration is missing or invalid, non-growth operations (deactivation, closing/filling/cancelling/on-hold jobs) remain possible, but usage increases are denied.
+- Usage summaries distinguish invalid/missing limit configuration from explicit unlimited plans and do not advertise additional capacity.
+- These guards do not publish or approve draft commercial prices, enable checkout, turn on billing enforcement, or change any workspace plan. Enforcement remains controlled by the existing server-side setting and requires commercial approval plus integration/release validation.
+
+Focused regression coverage is in `server/entitlementSafety.test.js`. GitHub Actions were intentionally deferred under the runner-quota hold; no workflow was dispatched, rerun or retried.

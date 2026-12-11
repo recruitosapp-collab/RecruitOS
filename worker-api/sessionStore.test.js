@@ -16,15 +16,16 @@ test('creates a random bearer token but persists only its SHA-256 digest', async
   let captured
   const repository = createSessionRepository({
     ...config,
-    fetchImpl: async (_url, init) => { captured = { init, body: JSON.parse(init.body) }; return new Response(null, { status: 201 }) },
+    fetchImpl: async (url, init) => { captured = { url: new URL(url), init, body: JSON.parse(init.body) }; return new Response(null, { status: 204 }) },
   })
   const session = await repository.create(userId)
   assert.equal(session.token.length, 43)
-  assert.equal(captured.body.tenant_id, config.tenantId)
-  assert.equal(captured.body.user_id, userId)
-  assert.match(captured.body.token_hash, /^[a-f0-9]{64}$/)
-  assert.notEqual(captured.body.token_hash, session.token)
-  assert.equal(captured.body.expires_at, '2026-11-24T18:00:00.000Z')
+  assert.equal(captured.url.pathname, '/rest/v1/rpc/recruitos_create_worker_session')
+  assert.equal(captured.body.p_tenant_id, config.tenantId)
+  assert.equal(captured.body.p_user_id, userId)
+  assert.match(captured.body.p_token_hash, /^[a-f0-9]{64}$/)
+  assert.notEqual(captured.body.p_token_hash, session.token)
+  assert.equal(captured.body.p_expires_at, '2026-11-24T18:00:00.000Z')
   assert.equal(captured.init.headers.Authorization, `Bearer ${config.serviceRoleKey}`)
 })
 
@@ -34,15 +35,28 @@ test('looks up only a live session inside the configured tenant', async () => {
     ...config,
     fetchImpl: async (url) => {
       requested = new URL(url)
-      return Response.json([{ user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
+      return Response.json([{ tenant_id: config.tenantId, user_id: userId, expires_at: '2026-11-24T11:00:00.000Z' }])
     },
   })
   const session = await repository.get('a'.repeat(43))
   assert.deepEqual(session, { userId, expiresAt: Date.parse('2026-11-24T11:00:00.000Z') })
   assert.equal(requested.searchParams.get('tenant_id'), `eq.${config.tenantId}`)
+  assert.equal(requested.searchParams.get('select'), 'tenant_id,user_id,expires_at')
   assert.equal(requested.searchParams.get('expires_at'), 'gt.2026-11-24T10:00:00.000Z')
   assert.match(requested.searchParams.get('token_hash'), /^eq\.[a-f0-9]{64}$/)
 })
+
+test('fails closed when Supabase returns a session from another tenant', async () => {
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async () => Response.json([{
+      tenant_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      user_id: userId,
+      expires_at: '2026-11-24T11:00:00.000Z',
+    }]),
+  });
+  await assert.rejects(repository.get('a'.repeat(43)), /outside the requested tenant scope/);
+});
 
 test('returns null for malformed tokens or absent sessions', async () => {
   let calls = 0
@@ -84,4 +98,18 @@ test('enforces a bounded session lifetime', async () => {
   const repository = createSessionRepository({ ...config, fetchImpl: async () => new Response(null, { status: 201 }) })
   await assert.rejects(repository.create(userId, 1000), /lifetime is invalid/)
   await assert.rejects(repository.create(userId, 31 * 24 * 60 * 60 * 1000), /lifetime is invalid/)
+})
+
+
+test('fails closed when the membership-guarded session RPC rejects inactive users', async () => {
+  let requested
+  const repository = createSessionRepository({
+    ...config,
+    fetchImpl: async (url) => {
+      requested = new URL(url)
+      return new Response('permission denied', { status: 403 })
+    },
+  })
+  await assert.rejects(repository.create(userId), /HTTP 403/)
+  assert.equal(requested.pathname, '/rest/v1/rpc/recruitos_create_worker_session')
 })

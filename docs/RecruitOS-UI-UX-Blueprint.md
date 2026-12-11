@@ -18,16 +18,16 @@ Status: implementation blueprint based on PRD v1.0 and the owner-managed role hi
 | Agreements | Agreement register → client-mapped create/upload/view/edit/version; commercial terms and approval/renewal history |
 | Requirements | Requirement list and detail; create from client; assign recruiter/account manager; track TAT and linked candidates, interviews and placements |
 | Candidates | Searchable ATS register → profile, consent, resume, skills, employment/education, activity, submissions and duplicate review |
-| Interviews | Calendar/list, round detail, interviewer/meeting info, feedback, reminders and reschedule history |
-| Placements | Offer/joining tracker, document checklist, recruiter attribution, fee and replacement guarantee lifecycle |
+| Interviews | Calendar/list with conflict-aware slot selection, round detail, interviewer/meeting info, feedback, consent-aware cancellation, reschedule history and follow-up queue |
+| Placements | Offer/joining tracker with required/optional document checklist, progress counter, completion actor/time and required-document gate before joining; recruiter attribution, fee and replacement guarantee lifecycle with immutable joined terms and append-only case history |
 | Invoices | Register with auto-number, editable line items and multiple candidates, client/agreement mapping, GST/TDS, approval, PDF and status history |
 | Collections | Client/invoice ageing, partial payment allocation, receipts, follow-up owner/notes, reconciliation and overdue actions |
-| Recruiters | Team profile, owned requirements/candidates, workload, goals and performance breakdown |
+| Recruiters | Team profile, owned requirements/candidates, workload, goals and performance breakdown; placement-linked incentive drafts, approval/payment status and event history |
 | Vendors | Vendor register/detail, agreements, submissions, commission, invoices/payouts and performance |
 | Reports | KPI reports with dates/filters and CSV export; dashboard totals link back to source rows |
 | Documents | Templates, edit/upload/view/delete, linked entity, version and Word/PDF export; access follows record permissions |
 | Settings | Agency/legal/billing defaults; owner-managed role matrix; interactive reporting hierarchy; member add/disable/role/supervisor assignment; audit and export controls |
-| AI workspace | Resume parsing, JD drafting, matching and email drafts as reviewable suggestions with source links and accept/reject actions |
+| AI workspace | Resume parsing from pasted text or PDF/DOCX/TXT upload, editable extraction preview with warnings, JD drafting, matching and email drafts as reviewable suggestions with source links and accept/reject actions |
 
 ## Owner-managed roles and hierarchy
 

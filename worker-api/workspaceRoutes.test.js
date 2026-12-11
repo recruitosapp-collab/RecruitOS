@@ -6,6 +6,8 @@ const owner = { id: 'f1c5e3d0-5b2a-4d4e-8f10-112233445566', name: 'Owner', email
 const roles = [
   { id: 'owner', name: 'Agency Owner', modules: ['Dashboard', 'Leads & CRM', 'Requirements', 'Candidates', 'Interviews', 'Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors'], canEdit: true, canManageTeam: true },
   { id: 'recruiter', name: 'Recruiter', modules: ['Candidates'], canEdit: true, canManageTeam: false },
+  { id: 'placement-manager', name: 'Placement Manager', modules: ['Placements'], canEdit: true, canManageTeam: false },
+  { id: 'interview-coordinator', name: 'Interview Coordinator', modules: ['Interviews'], canEdit: true, canManageTeam: false },
 ];
 const token = 'session-token-abcdefghijklmnopqrstuvwxyz';
 const baseWorkspace = () => ({
@@ -25,12 +27,26 @@ function request(method = 'GET', workspace, headers = {}) {
 function harness({ actor = owner, workspace = baseWorkspace(), settings = {} } = {}) {
   const data = { users: [actor], roles, workspace, settings, 'audit-events': [] };
   const writes = [];
+  const recruitmentCalls = [];
+  const placementCalls = [];
   const stores = {
     async readStore(key) { return data[key] ?? null; },
     async writeStore(key, value) { data[key] = value; writes.push({ key, value }); },
+    async recordRecruitmentWorkflow(payload) {
+      recruitmentCalls.push(payload);
+      data.workspace = payload.workspace;
+      data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
+      return {saved:true,reason:null,duplicate:false};
+    },
+    async recordPlacementWorkflow(payload) {
+      placementCalls.push(payload);
+      data.workspace = payload.workspace;
+      data['audit-events'] = [...(data['audit-events'] || []), ...payload.auditEvents];
+      return {saved:true,reason:null,duplicate:false};
+    },
   };
   const sessions = { async get(value) { assert.equal(value, token); return { userId: actor.id, expiresAt: Date.now() + 60_000 }; }, async revoke() {} };
-  return { data, writes, stores, sessions };
+  return { data, writes, stores, sessions, recruitmentCalls, placementCalls };
 }
 
 test('GET returns workspace data filtered by role permissions and plan entitlements', async () => {
@@ -87,6 +103,211 @@ test('rejects invalid invoice and collection changes using finance validation', 
   assert.match((await response.json()).error, /positive, valid total/i);
 });
 
+test('Worker owner opens a replacement case on an existing joined placement and receives server-stamped case history', async () => {
+  const previous = baseWorkspace();
+  previous.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  previous.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  previous.workspaceData.Placements = [{
+    id: 'placement-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    requirementId: 'job-1',
+    role: 'Sales Manager',
+    status: 'Joined',
+    joiningDate: '2026-01-01',
+    guaranteeDays: 90,
+    guaranteeUntil: '',
+    replacementCaseStatus: 'Not applicable',
+  }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Placements[0].replacementCaseStatus = 'Reported';
+  input.workspaceData.Placements[0].replacementReason = 'Candidate resigned shortly after joining.';
+  input.workspaceData.Placements[0].requestedResolution = 'Replacement candidate';
+  const fixedNow = () => new Date('2026-02-01T10:00:00.000Z').getTime();
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: fixedNow });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  const saved = body.workspace.workspaceData.Placements[0];
+  assert.equal(saved.guaranteeUntil, '2026-04-01');
+  assert.equal(saved.replacementReportedAt, '2026-02-01');
+  assert.equal(saved.replacementOpenedBy, owner.id);
+  assert.equal(saved.replacementCaseHistory.length, 1);
+  assert.equal(saved.replacementCaseHistory[0].actorId, owner.id);
+  assert.equal(h.placementCalls.length, 1);
+  assert.equal(h.placementCalls[0].placementRows[0].placement_id, 'placement-1');
+  assert.equal(h.placementCalls[0].guaranteeRows[0].case_status, 'Reported');
+  assert.equal(h.placementCalls[0].guaranteeEvents.length, 1);
+  assert.equal(h.data['audit-events'].some((event) => event.entityType === 'Placement'), true);
+});
+
+test('Worker rejects replacement claims with cross-workspace client links', async () => {
+  const previous = baseWorkspace();
+  previous.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  previous.requirements = [];
+  previous.workspaceData.Placements = [{
+    id: 'placement-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    status: 'Joined',
+    joiningDate: '2026-01-01',
+    guaranteeDays: 90,
+    guaranteeUntil: '2026-04-01',
+    replacementCaseStatus: 'Not applicable',
+  }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Placements[0].clientId = 'another-workspace-client';
+  input.workspaceData.Placements[0].replacementCaseStatus = 'Reported';
+  input.workspaceData.Placements[0].replacementReason = 'Candidate resigned shortly after joining.';
+  input.workspaceData.Placements[0].requestedResolution = 'Other';
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-02-01T10:00:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /client in this workspace/i);
+  assert.equal(h.data.workspace.workspaceData.Placements[0].clientId, 'client-1');
+});
+
+test('Worker placement manager cannot close a replacement case', async () => {
+  const manager = { ...owner, id: 'manager-1', roleId: 'placement-manager', isOwner: false };
+  const previous = baseWorkspace();
+  previous.workspaceData.Placements = [{
+    id: 'placement-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    status: 'Joined',
+    joiningDate: '2026-01-01',
+    guaranteeDays: 90,
+    guaranteeUntil: '2026-04-01',
+    replacementCaseStatus: 'Under review',
+    replacementCaseId: 'case-1',
+    replacementReason: 'Candidate resigned shortly after joining.',
+    requestedResolution: 'Fee credit',
+  }];
+  const h = harness({ actor: manager, workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Placements[0].replacementCaseStatus = 'Resolved';
+  input.workspaceData.Placements[0].resolutionNotes = 'Fee credit approved after review.';
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-02-01T10:00:00.000Z').getTime() });
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /workspace owner/i);
+  assert.equal(h.data.workspace.workspaceData.Placements[0].replacementCaseStatus, 'Under review');
+});
+
+test('Worker creates a new offer draft with server-generated required document rows', async () => {
+  const h = harness();
+  const input = baseWorkspace();
+  input.workspaceData.Placements = [{
+    id: 'placement-offer-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    status: 'Offer Draft',
+    offerChecklist: [],
+  }];
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T08:30:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).workspace.workspaceData.Placements[0];
+  assert.equal(saved.offerChecklist.length, 7);
+  assert.equal(new Set(saved.offerChecklist.map((item) => item.id)).size, 7);
+  assert.ok(saved.offerChecklist.every((item) => item.required && !item.done));
+  assert.equal(h.placementCalls.length, 1);
+  assert.equal(h.placementCalls[0].placementRows[0].placement_id, 'placement-offer-1');
+  assert.equal(h.placementCalls[0].offerDocumentRows.length, 7);
+});
+
+test('Worker fails closed when placement relational persistence is unavailable', async () => {
+  const h = harness();
+  delete h.stores.recordPlacementWorkflow;
+  const input = baseWorkspace();
+  input.workspaceData.Placements = [{
+    id: 'placement-unavailable-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    status: 'Offer Draft',
+  }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.code, 'PLACEMENT_PERSISTENCE_UNAVAILABLE');
+  assert.deepEqual(h.data.workspace.workspaceData.Placements, []);
+});
+
+test('Worker blocks joining until required offer documents are complete', async () => {
+  const previous = baseWorkspace();
+  previous.workspaceData.Placements = [{
+    id: 'placement-accepted-1',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    offerDate: '2026-11-01',
+    offerAmount: 1200000,
+    status: 'Offer Accepted',
+    guaranteeDays: 90,
+    replacementCaseStatus: 'Not applicable',
+    offerChecklist: [
+      { id: 'doc-offer', label: 'Offer letter', required: true, done: false, completedAt: '', completedBy: '' },
+      { id: 'doc-joining', label: 'Joining confirmation', required: true, done: false, completedAt: '', completedBy: '' },
+    ],
+  }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  input.workspaceData.Placements[0].status = 'Joined';
+  input.workspaceData.Placements[0].joiningDate = '2026-11-26';
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T08:30:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Complete every required offer document/i);
+  assert.equal(h.data.workspace.workspaceData.Placements[0].status, 'Offer Accepted');
+});
+
+test('Worker stamps document completion from the authenticated actor before accepting a joined placement', async () => {
+  const previous = baseWorkspace();
+  previous.workspaceData.Placements = [{
+    id: 'placement-accepted-2',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    offerDate: '2026-11-01',
+    offerAmount: 1200000,
+    status: 'Offer Accepted',
+    guaranteeDays: 90,
+    replacementCaseStatus: 'Not applicable',
+    offerChecklist: [
+      { id: 'doc-offer', label: 'Offer letter', required: true, done: false, completedAt: '', completedBy: '' },
+      { id: 'doc-joining', label: 'Joining confirmation', required: true, done: false, completedAt: '', completedBy: '' },
+    ],
+  }];
+  const h = harness({ workspace: previous });
+  const input = structuredClone(previous);
+  const placement = input.workspaceData.Placements[0];
+  placement.status = 'Joined';
+  placement.joiningDate = '2026-11-26';
+  placement.offerChecklist = placement.offerChecklist.map((item) => ({ ...item, done: true, completedAt: '2000-01-01T00:00:00.000Z', completedBy: 'attacker' }));
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T08:30:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).workspace.workspaceData.Placements[0];
+  assert.equal(saved.status, 'Joined');
+  assert.ok(saved.offerChecklist.every((item) => item.completedAt === '2026-11-26T08:30:00.000Z' && item.completedBy === owner.id));
+  assert.equal(saved.offerChecklistHistory.length, 2);
+  assert.ok(saved.offerChecklistHistory.every((event) => event.actorId === owner.id));
+});
+
 test('falls back to legacy API when tenant users are not yet migrated', async () => {
   const h = harness();
   h.stores.readStore = async (key) => key === 'users' ? null : h.data[key] ?? null;
@@ -98,3 +319,279 @@ test('rejects cross-origin workspace requests', async () => {
   const response = await handleWorkspaceRoute(request('GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
 });
+
+
+function interviewWorkspace(base = baseWorkspace(), overrides = {}) {
+  base.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  base.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  base.candidates = [{ id: 'candidate-1', name: 'Candidate One', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] }];
+  base.interviews = [{
+    id: 'interview-1',
+    recordCode: 'INT-0001',
+    candidateId: 'candidate-1',
+    candidate: 'Candidate One',
+    requirementId: 'job-1',
+    clientId: 'client-1',
+    client: 'Client One',
+    role: 'Sales Manager',
+    round: 'Round 1',
+    date: '2026-11-27',
+    time: '10:30',
+    timeZone: 'Asia/Kolkata',
+    durationMinutes: 60,
+    type: 'Video',
+    interviewer: 'Hiring Manager',
+    meetingLink: 'https://meet.example.test/room/1',
+    status: 'Scheduled',
+    outcome: '',
+    feedback: '',
+    followUpDate: '',
+    history: [],
+    ...overrides,
+  }];
+  return base;
+}
+
+test('Worker persists a scheduled interview with server-owned actor and activity history', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  const fixedNow = () => new Date('2026-11-26T09:00:00.000Z').getTime();
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: fixedNow });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  const saved = body.workspace.interviews[0];
+  assert.equal(saved.createdBy, owner.id);
+  assert.equal(saved.updatedBy, owner.id);
+  assert.equal(saved.history.length, 1);
+  assert.equal(saved.history[0].actorId, owner.id);
+  assert.equal(saved.history[0].action, 'scheduled');
+  assert.equal(saved.history[0].at, '2026-11-26T09:00:00.000Z');
+  assert.equal(h.data.workspace.interviews[0].meetingLink, 'https://meet.example.test/room/1');
+  assert.equal(h.recruitmentCalls.length, 1);
+  assert.equal(h.recruitmentCalls[0].interviews[0].startAtUtc, '2026-11-27T05:00:00.000Z');
+  assert.equal(h.recruitmentCalls[0].interviewEvents[0].action, 'scheduled');
+});
+
+test('Worker rejects forged interview history before workspace persistence', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.interviews[0].history = [{ id: 'fake-event', actorId: 'attacker', at: '2000-01-01T00:00:00.000Z' }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /cannot supply their own activity history/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Worker rejects an interview candidate ID outside the current workspace', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.interviews[0].candidateId = 'candidate-from-another-tenant';
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /candidate could not be found/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Interview-only role can schedule interviews without gaining candidate write access', async () => {
+  const coordinator = { ...owner, id: 'coordinator-1', roleId: 'interview-coordinator', isOwner: false };
+  const current = baseWorkspace();
+  current.clients = [{ id: 'client-1', name: 'Client One', company: 'Client One' }];
+  current.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  current.candidates = [{ id: 'candidate-1', name: 'Candidate One', submissions: [{ requirementId: 'job-1', stage: 'Interview' }] }];
+  const h = harness({ actor: coordinator, workspace: current });
+  const input = interviewWorkspace(structuredClone(current));
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  assert.equal(h.data.workspace.interviews.length, 1);
+  assert.equal(h.data.workspace.candidates[0].name, 'Candidate One');
+  assert.equal(h.data.workspace.interviews[0].history[0].actorId, coordinator.id);
+});
+
+test('Candidate-only role cannot inject interview records through a workspace write', async () => {
+  const recruiter = { ...owner, id: 'recruiter-2', roleId: 'recruiter', isOwner: false };
+  const h = harness({ actor: recruiter });
+  const input = interviewWorkspace();
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+
+test('Worker requires dated Captured consent before creating an interview', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.candidates[0].consentStatus = 'Not captured';
+  input.candidates[0].consentDate = '';
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /valid, dated Captured candidate consent/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Worker rejects scheduling against a rejected submission or closed requirement', async () => {
+  const rejectedHarness = harness();
+  const rejected = interviewWorkspace();
+  rejected.candidates[0].submissions[0].stage = 'Rejected';
+  const rejectedResponse = await handleWorkspaceRoute(request('PUT', rejected), { ...rejectedHarness, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(rejectedResponse.status, 400);
+  assert.match((await rejectedResponse.json()).error, /exactly one active submission/);
+  assert.equal(rejectedHarness.data.workspace.interviews.length, 0);
+
+  const closedHarness = harness();
+  const closed = interviewWorkspace();
+  closed.requirements[0].status = 'Closed';
+  const closedResponse = await handleWorkspaceRoute(request('PUT', closed), { ...closedHarness, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(closedResponse.status, 400);
+  assert.match((await closedResponse.json()).error, /closed or inactive requirement/);
+  assert.equal(closedHarness.data.workspace.interviews.length, 0);
+});
+
+test('Worker auto-cancels a scheduled interview after candidate consent withdrawal with an audited reason', async () => {
+  const previous = interviewWorkspace();
+  const h = harness({ workspace: previous });
+  const next = structuredClone(previous);
+  next.candidates[0].consentStatus = 'Withdrawn';
+  next.candidates[0].consentWithdrawnAt = '2026-11-26T08:55:00.000Z';
+  const response = await handleWorkspaceRoute(request('PUT', next), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).workspace.interviews[0];
+  assert.equal(saved.status, 'Cancelled');
+  assert.equal(saved.cancelReason, 'Candidate consent withdrawn');
+  assert.equal(saved.history.at(-1).action, 'cancelled_consent');
+});
+
+test('Worker rejects a double-booked interviewer across overlapping interview windows', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.candidates.push({ id: 'candidate-2', name: 'Candidate Two', consentStatus: 'Captured', consentDate: '2026-11-20', submissions: [] });
+  input.interviews.push({
+    ...input.interviews[0],
+    id: 'interview-2',
+    recordCode: 'INT-0002',
+    candidateId: 'candidate-2',
+    candidate: 'Candidate Two',
+    requirementId: '',
+    clientId: '',
+    client: '',
+    role: 'Account Manager',
+    time: '11:00',
+    interviewer: ' hiring manager ',
+    history: [],
+  });
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Interviewer.*overlapping scheduled interview/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+test('Worker rejects overlapping interviews for the same candidate across different interviewers', async () => {
+  const h = harness();
+  const input = interviewWorkspace();
+  input.interviews.push({
+    ...input.interviews[0],
+    id: 'interview-2',
+    recordCode: 'INT-0002',
+    requirementId: '',
+    clientId: '',
+    client: '',
+    role: 'Another role',
+    time: '11:00',
+    interviewer: 'Different Panelist',
+    history: [],
+  });
+  const response = await handleWorkspaceRoute(request('PUT', input), { ...h, now: () => new Date('2026-11-26T09:00:00.000Z').getTime() });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Candidate already has an overlapping scheduled interview/);
+  assert.equal(h.data.workspace.interviews.length, 0);
+});
+
+
+test('candidate submissions are server-stamped and atomically projected to the tenant ledger', async () => {
+  const h = harness();
+  h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
+  h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One', openings: 1 }];
+  h.data.workspace.candidates[0].consentStatus = 'Captured';
+  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+  const input = structuredClone(h.data.workspace);
+  input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted', notes: 'Relevant profile' }];
+  let captured;
+  h.stores.recordCandidatePipeline = async (payload) => {
+    captured = payload;
+    h.data.workspace = payload.workspace;
+    h.data['audit-events'] = [...h.data['audit-events'], ...payload.auditEvents];
+    return { saved: true, duplicate: false };
+  };
+  const response = await handleWorkspaceRoute(request('PUT', input), {
+    ...h,
+    now: () => Date.parse('2026-11-26T12:00:00.000Z'),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  const saved = body.workspace.candidates[0].submissions[0];
+  assert.equal(saved.createdBy, owner.id);
+  assert.equal(saved.stageHistory[0].actorId, owner.id);
+  assert.equal(captured.submissions.length, 1);
+  assert.equal(captured.submissions[0].serverCreated, true);
+  assert.equal(captured.pipelineEvents[0].actorId, owner.id);
+  assert.equal(captured.pipelineEvents[0].action, 'submitted');
+  assert.equal(body.workspace.requirements[0].status, 'Candidates Submitted');
+  assert.equal(h.writes.some((item) => item.key === 'workspace'), false);
+});
+
+test('candidate pipeline changes fail closed when the atomic persistence RPC is unavailable', async () => {
+  const h = harness();
+  h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
+  h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  h.data.workspace.candidates[0].consentStatus = 'Captured';
+  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+  const input = structuredClone(h.data.workspace);
+  input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, 'CANDIDATE_PIPELINE_PERSISTENCE_UNAVAILABLE');
+  assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
+  assert.equal(h.writes.length, 0);
+});
+
+test('candidate pipeline optimistic conflicts do not overwrite the latest workspace', async () => {
+  const h = harness();
+  h.data.workspace.clients = [{ id: 'client-1', company: 'Client One', name: 'Client One' }];
+  h.data.workspace.requirements = [{ id: 'job-1', status: 'Open', role: 'Sales Manager', clientId: 'client-1', client: 'Client One' }];
+  h.data.workspace.candidates[0].consentStatus = 'Captured';
+  h.data.workspace.candidates[0].consentDate = '2026-11-20';
+  const input = structuredClone(h.data.workspace);
+  input.candidates[0].submissions = [{ id: 'SUB-1', requirementId: 'job-1', stage: 'Submitted' }];
+  h.stores.recordCandidatePipeline = async () => ({ saved: false, reason: 'conflict' });
+  const response = await handleWorkspaceRoute(request('PUT', input), h);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'WORKSPACE_CONFLICT');
+  assert.equal((h.data.workspace.candidates[0].submissions || []).length, 0);
+});
+
+
+test('Worker fails closed when relational interview persistence is unavailable',async()=>{const h=harness();delete h.stores.recordRecruitmentWorkflow;const response=await handleWorkspaceRoute(request('PUT',interviewWorkspace()),{...h,now:()=>new Date('2026-11-26T09:00:00.000Z').getTime()});assert.equal(response.status,503);assert.equal((await response.json()).code,'INTERVIEW_PERSISTENCE_UNAVAILABLE');assert.equal(h.data.workspace.interviews.length,0);assert.equal(h.writes.length,0);});
+test('Worker maps database overlap violations to a readable schedule conflict',async()=>{const h=harness();h.stores.recordRecruitmentWorkflow=async()=>({saved:false,reason:'schedule_conflict'});const response=await handleWorkspaceRoute(request('PUT',interviewWorkspace()),{...h,now:()=>new Date('2026-11-26T09:00:00.000Z').getTime()});assert.equal(response.status,409);assert.equal((await response.json()).code,'INTERVIEW_SCHEDULE_CONFLICT');assert.equal(h.data.workspace.interviews.length,0);});
+
+
+test('rejects malformed candidate consent and retention dates before saving workspace', async () => {
+  for (const [field, value] of [['consentDate', '2026-02-30'], ['retentionUntil', '2026-13-01'], ['retentionUntil', 'not-a-date']]) {
+    const h = harness()
+    const input = baseWorkspace()
+    input.candidates[0][field] = value
+    const response = await handleWorkspaceRoute(request('PUT', input), h)
+    assert.equal(response.status, 400)
+    assert.match((await response.json()).error, /valid YYYY-MM-DD calendar date/i)
+    assert.deepEqual(h.data.workspace, baseWorkspace())
+    assert.equal(h.writes.length, 0)
+  }
+})
+
+test('accepts valid leap-day candidate consent and retention dates', async () => {
+  const h = harness()
+  const input = baseWorkspace()
+  input.candidates[0].consentDate = '2024-02-29'
+  input.candidates[0].retentionUntil = '2028-02-29'
+  const response = await handleWorkspaceRoute(request('PUT', input), h)
+  assert.equal(response.status, 200)
+  assert.equal(h.data.workspace.candidates[0].retentionUntil, '2028-02-29')
+})

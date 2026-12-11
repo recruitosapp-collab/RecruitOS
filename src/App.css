@@ -368,3 +368,87 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 .invoice-status{text-transform:capitalize}
 
 .auth-mode-switch{display:block;width:100%;margin:14px 0 0;padding:8px;border:0;background:transparent;color:#3764db;font-size:12px;font-weight:600;text-align:center;cursor:pointer}.auth-mode-switch:hover{text-decoration:underline}
+
+
+.quick-actions-wrap { position: relative; }
+.quick-actions-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; width: 245px; padding: 8px; background: #fff; border: 1px solid #e4e9f1; border-radius: 10px; box-shadow: 0 12px 32px #15274420; }
+.quick-actions-menu > strong { display: block; padding: 8px 10px 9px; color: #27364e; font-size: 11px; }
+.quick-actions-menu > button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; background: transparent; color: #26364e; text-align: left; cursor: pointer; }
+.quick-actions-menu > button:hover { background: #f2f6fc; }
+.quick-actions-menu > button span { font-size: 11px; font-weight: 650; }
+.quick-actions-menu > button small { margin-top: 3px; color: #8793a7; font-size: 9px; }
+.quick-actions-menu > p { padding: 8px 10px; color: #8793a7; font-size: 10px; }
+
+
+.offer-checklist-editor {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--border, #dbe2ea);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--surface, #fff);
+}
+.offer-checklist-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.offer-checklist-heading > div {
+  display: grid;
+  gap: 4px;
+}
+.offer-checklist-heading strong {
+  color: var(--text, #172033);
+  font-size: 14px;
+}
+.offer-checklist-heading small,
+.offer-checklist-hint,
+.offer-checklist-attribution {
+  color: var(--muted, #667085);
+  font-size: 12px;
+}
+.offer-checklist-hint {
+  margin: 0;
+}
+.offer-checklist-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto minmax(150px, auto) auto;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border, #e5e9ef);
+}
+.offer-checklist-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.offer-checklist-label > input[type="text"],
+.offer-checklist-label > input:not([type]) {
+  min-width: 0;
+  width: 100%;
+}
+.offer-checklist-required {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.offer-checklist-attribution {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .offer-checklist-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .offer-checklist-label {
+    grid-column: 1 / -1;
+  }
+  .offer-checklist-attribution {
+    grid-column: 1 / -1;
+  }
+}
