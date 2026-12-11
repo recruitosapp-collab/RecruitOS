@@ -823,3 +823,14 @@ RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`.
 - PR #310 and #311 descriptions both report their focused added tests passed, but full suite on those recorded heads had two failures: duplicate migration prefix `20261130100000` and billing entitlement expectation 3 vs actual 0. These reports predate the merged #313 baseline; they are not evidence of current integration-branch failures. Re-run on the current integration head only when CI capacity is intentionally approved. Do not patch by guesswork.
 - Search PR snapshot is capped at 100 results; it is not exhaustive. Open PR metadata must be paginated separately before final classification. Branch-name inventory is complete only for the recorded query snapshot; exact branch SHAs and unique commits remain unaudited.
 - No branch deletion, PR closure/merge/retarget, migration application, database write, deployment, payment action, secret change, or workflow rerun was performed. Next: paginate all PRs, record every branch head SHA, compare duplicate families by commit ancestry and unique file changes, then classify safe-to-clean only after preservation evidence.
+
+## 2026-12-11 20:28 IST — branch/PR automation reconciliation
+
+- Continued on codex/recruitos-clean-consolidation-20261129; no replacement branch or worktree created.
+- Fresh compare against main: 201 ahead / 1 behind; main c2c47cbd062e3427bb21c05bebce2554c35290d6; merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Fresh compare against development: 201 ahead / 48 behind; development ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6; same merge base. Both comparisons are diverged; do not merge/reset automatically.
+- The existing 330 branch-name snapshot remains the last completed full pagination. The new branch query only returned page one (100 entries plus cursor), not a new complete count.
+- Open/closed PR searches were incomplete (open returned #281 only; closed returned none). Historical PR rows must not be represented as freshly verified statuses.
+- Combined status query for historical SHA 85f434b6b1eebbe2a856f7eb5025c0be730124f6 returned no status records, not a passing check. Current branch head and CI evidence still require a branch-ref/PR metadata read.
+- No code/migration change, merge, retarget, PR close, branch deletion, Actions rerun, Worker/deployment/database/payment action was performed.
+- Highest-priority blocker: reliable full PR metadata and exact heads for all branch refs. The migration filename uniqueness and deterministic billing fixture are source-level findings only; no replay or test run was performed.
