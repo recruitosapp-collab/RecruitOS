@@ -85,12 +85,40 @@ test('rejects a client-supplied private storage reference for a new document', a
 });
 
 test('DELETE enforces candidate CV retention review before removing private file', async () => {
-  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
-  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2000-01-01' }] } });
+  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewAt: '2026-11-26T10:00:00.000Z', retentionReviewBy: owner.id, retentionReason: 'Owner completed review' };
+  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Sensitive Candidate Name', retentionUntil: '2000-01-01' }] } });
   const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
   assert.equal(response.status, 200);
   assert.equal(h.data.documents.length, 0);
   assert.deepEqual(h.fileCalls.remove, ['private-key']);
+  const deletion = h.data['audit-events'].find((event) => event.action === 'deleted' && event.entityId === 'cv-1');
+  assert.ok(deletion);
+  assert.equal(deletion.actorId, owner.id);
+  assert.deepEqual(deletion.changedFields, [
+    'type', 'relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds',
+    'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason',
+  ]);
+  assert.equal(JSON.stringify(deletion).includes('2026-11-26T10:00:00.000Z'), false);
+  assert.equal(JSON.stringify(deletion).includes('Sensitive Candidate Name'), false);
+});
+
+test('rejects malformed candidate retention dates before deleting a CV', async () => {
+  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
+  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2000-99-99' }] } });
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), h);
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /valid candidate retention review date/i);
+  assert.equal(h.data.documents.length, 1);
+  assert.equal(h.fileCalls.remove.length, 0);
+});
+
+test('fails closed when the Worker clock is invalid before deleting a CV', async () => {
+  const doc = { id: 'cv-1', title: 'Candidate CV', type: 'Candidate CV', candidateId: 'candidate-1', privateFile: true, privateFileKey: 'private-key', retentionStatus: 'Reviewed', retentionReviewBy: owner.id };
+  const h = harness({ docs: [doc], workspace: { candidates: [{ id: 'candidate-1', name: 'Candidate', retentionUntil: '2000-01-01' }] } });
+  const response = await handleDocumentRoute(request('/api/documents/cv-1', 'DELETE'), { ...h, now: () => Number.NaN });
+  assert.equal(response.status, 503);
+  assert.equal(h.data.documents.length, 1);
+  assert.deepEqual(h.fileCalls.remove, []);
 });
 
 test('rejects candidate CV deletion before retention date', async () => {
@@ -112,4 +140,38 @@ test('rejects cross-origin document API requests', async () => {
   const h = harness();
   const response = await handleDocumentRoute(request('/api/documents', 'GET', undefined, { Origin: 'https://attacker.example' }), h);
   assert.equal(response.status, 403);
+});
+
+test('batch consent-withdrawal review updates all linked CVs in one write and audit', async () => {
+  const docs = [
+    { id: 'cv-1', title: 'Candidate CV 1', type: 'Candidate CV', candidateId: 'candidate-1', retentionStatus: 'Reviewed', retentionReviewBy: owner.id },
+    { id: 'cv-2', title: 'Candidate CV 2', type: 'Candidate CV', candidateId: 'candidate-1', retentionStatus: 'Reviewed', retentionReviewBy: owner.id },
+    { id: 'other', title: 'Other CV', type: 'Candidate CV', candidateId: 'candidate-2' },
+  ];
+  const h = harness({ docs });
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-2'] }), h);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.documents.length, 2);
+  assert.deepEqual(h.data.documents.map((document) => document.retentionStatus), ['Review Required', 'Review Required', undefined]);
+  assert.equal(h.writes.filter((write) => write.key === 'documents').length, 1);
+  assert.equal(h.data['audit-events'].filter((event) => event.action === 'updated').length, 2);
+  assert.ok(h.data.documents.slice(0, 2).every((document) => document.retentionReviewBy === null && document.retentionReason === 'Candidate consent withdrawn'));
+});
+
+test('batch consent-withdrawal review rejects the whole batch when any CV is missing', async () => {
+  const h = harness({ docs: [
+    { id: 'cv-1', title: 'Candidate CV 1', type: 'Candidate CV', candidateId: 'candidate-1' },
+  ] });
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'missing'] }), h);
+  assert.equal(response.status, 404);
+  assert.equal(h.data.documents[0].retentionStatus, undefined);
+  assert.equal(h.writes.filter((write) => write.key === 'documents').length, 0);
+});
+
+test('batch consent-withdrawal review validates unique bounded IDs', async () => {
+  const h = harness();
+  const response = await handleDocumentRoute(request('/api/documents/retention/review-required', 'POST', { documentIds: ['cv-1', 'cv-1'] }), h);
+  assert.equal(response.status, 400);
+  assert.equal(h.writes.length, 0);
 });

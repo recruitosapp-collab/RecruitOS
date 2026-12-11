@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { nextRecordCode } from './recordIds'
-import { updateDocumentRetention } from './documentStorage'
+import { updateDocumentsRetentionReviewRequired } from './documentStorage'
 import { linkedCandidateForDocument } from './candidateCvRetention'
+import { validateCandidatePrivacyDates } from './retentionDates'
 
 const timestampNow = () => Date.now()
 const isoNow = () => new Date().toISOString()
@@ -97,14 +98,14 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const reviewWithdrawnCandidateDocuments = async (person, at) => {
     const linked = documents.filter((document) => document.type === 'Candidate CV' && String(linkedCandidateForDocument(document, candidates)?.id || '') === String(person.id))
-    const updated = linked.filter((document) => document.retentionStatus !== 'Review Required').map((document) => ({ ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReason: 'Candidate consent withdrawn' }))
-    if (!updated.length || !setDocuments) return
+    const pending = linked.filter((document) => document.retentionStatus !== 'Review Required' || document.retentionReason !== 'Candidate consent withdrawn' || document.retentionReviewBy != null)
+    if (!pending.length || !setDocuments) return
     try {
-      const reviewed = await Promise.all(updated.map((document) => updateDocumentRetention(document.id, 'Review Required', 'Candidate consent withdrawn')))
+      const reviewed = await updateDocumentsRetentionReviewRequired(pending.map((document) => document.id))
       setDocuments((items) => items.map((document) => reviewed.find((next) => String(next.id) === String(document.id)) || document))
       setRetentionError('')
     } catch {
-      setRetentionError('Consent withdrawal was recorded, but one or more linked CVs could not be flagged for retention review. Retry by opening that candidate’s CV documents.')
+      setRetentionError('Consent withdrawal was recorded, but the linked CV review update failed. No partial CV review updates were saved; retry the retention review.')
     }
   }
 
@@ -116,6 +117,9 @@ function Candidates({ candidates, setCandidates, selectedId, setSelectedId, requ
 
   const saveCandidate = (event) => {
     event.preventDefault()
+    const privacyDateError = validateCandidatePrivacyDates([form])
+    if (privacyDateError) { setRetentionError(privacyDateError); return }
+    setRetentionError('')
     if (potentialDuplicates.length && !window.confirm('Possible existing candidate: ' + potentialDuplicates.map((person) => person.name + ' (' + (person.recordCode || person.email || person.phone) + ')').join(', ') + '. Save as a separate profile anyway?')) return
     const at = isoNow()
     const consentChanged = editing && (editing.consentStatus !== form.consentStatus || editing.consentDate !== form.consentDate || editing.retentionUntil !== form.retentionUntil)

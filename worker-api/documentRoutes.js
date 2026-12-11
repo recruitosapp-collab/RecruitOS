@@ -1,3 +1,5 @@
+import { isValidRetentionDate } from '../src/retentionDates.js';
+
 const MAX_FILE_DATA_URL_CHARS = 22_000_000;
 const MAX_DOCUMENT_BODY_BYTES = 24_000_000;
 const candidateRetentionFields = ['retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason'];
@@ -98,7 +100,13 @@ function documentAuditDiff(before = [], after = [], actor) {
       if (fields.length) events.push(auditEvent(actor, 'updated', 'Document', id, fields));
     }
   }
-  for (const [id] of oldById) if (!newById.has(id)) events.push(auditEvent(actor, 'deleted', 'Document', id, ['type', 'relatedRecordType', 'relatedRecordId']));
+  for (const [id] of oldById) {
+    if (newById.has(id)) continue;
+    events.push(auditEvent(actor, 'deleted', 'Document', id, [
+      'type', 'relatedRecordType', 'relatedRecordId', 'candidateId', 'candidateIds',
+      'retentionStatus', 'retentionReviewAt', 'retentionReviewBy', 'retentionReason',
+    ]));
+  }
   return events;
 }
 
@@ -249,6 +257,31 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
       return json({ ok: true });
     }
 
+    if (url.pathname === '/api/documents/retention/review-required' && request.method === 'POST') {
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const ids = parsed.value.documentIds;
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100
+        || ids.some((id) => (typeof id !== 'string' && typeof id !== 'number') || !String(id).trim())
+        || new Set(ids.map(String)).size !== ids.length) {
+        return json({ error: 'Provide 1–100 unique candidate CV document IDs.' }, 400);
+      }
+      if (!roleCan(actor, roles, 'Candidates', 'write')) return json({ error: 'This role cannot manage candidate CV retention.' }, 403);
+      const selected = ids.map((id) => documents.find((document) => String(document.id) === String(id)));
+      if (selected.some((document) => !document || document.type !== 'Candidate CV' || !documentAllowed(document, actor, roles, 'write'))) {
+        return json({ error: 'One or more candidate CV documents were not found or cannot be updated.' }, 404);
+      }
+      const at = new Date(now()).toISOString();
+      if (!Number.isFinite(Date.parse(at))) return json({ error: 'Current time could not be verified.' }, 503);
+      const selectedIds = new Set(ids.map(String));
+      const next = documents.map((document) => selectedIds.has(String(document.id))
+        ? { ...document, retentionStatus: 'Review Required', retentionReviewAt: at, retentionReviewBy: null, retentionReason: 'Candidate consent withdrawn' }
+        : document);
+      await stores.writeStore('documents', next);
+      await persistAudit(stores, documentAuditDiff(documents, next, actor));
+      return json({ documents: next.filter((document) => selectedIds.has(String(document.id))) });
+    }
+
     const retentionMatch = url.pathname.match(/^\/api\/documents\/([^/]+)\/retention$/);
     if (retentionMatch && request.method === 'PATCH') {
       const parsed = await readJson(request);
@@ -283,8 +316,11 @@ export async function handleDocumentRoute(request, { sessions, stores, files, no
         const workspace = await stores.readStore('workspace') ?? {};
         const candidate = candidateForDocument(target, workspace.candidates || []);
         if (!candidate) return json({ error: 'Link this CV to one candidate before deletion.' }, 409);
-        const today = new Date(now()).toISOString().slice(0, 10);
-        if (!candidate.retentionUntil) return json({ error: 'Set the candidate retention review date before deleting this CV.' }, 409);
+        const currentDate = new Date(now());
+        if (!Number.isFinite(currentDate.getTime())) return json({ error: 'Current date could not be verified.' }, 503);
+        const today = currentDate.toISOString().slice(0, 10);
+        if (!isValidRetentionDate(today)) return json({ error: 'Current date could not be verified.' }, 503);
+        if (!isValidRetentionDate(candidate.retentionUntil)) return json({ error: 'Set a valid candidate retention review date before deleting this CV.' }, 409);
         if (candidate.retentionUntil > today) return json({ error: 'The candidate retention review date has not been reached.' }, 409);
         const reviewer = users.find((user) => user.id === target.retentionReviewBy && user.isOwner && user.active === true);
         if (target.retentionStatus !== 'Reviewed' || !reviewer) return json({ error: 'An active workspace owner must review this CV before deletion.' }, 409);
