@@ -1001,3 +1001,29 @@ The following exact head/base refs and SHAs were freshly returned:
 - Confirmed duplicate branches: none. Duplicate candidates remain AI-credit reservation, billing registry/worker migration, Cashfree and data-migration families pending exact ref SHA and patch-equivalence evidence.
 - Safe-to-clean branches: none approved. Preserve `main`, `development`, consolidation, demo backup and all unclassified refs.
 - No PR retarget/merge/close, branch deletion, CI rerun, database/migration/payment/deployment/secret action occurred in this inventory run.
+
+
+## Automation reconciliation — 2026-12-12 04:05 IST
+
+### Fresh integration compare (direct GitHub compare)
+- `main...codex/recruitos-clean-consolidation-20261129`: **diverged, 233 ahead / 1 behind**; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- This supersedes the 231-ahead and earlier hourly figures. Do not merge/reset automatically; preserve main, development, integration and backups.
+- Compare reports a broad integration delta (Worker/API, billing, Cashfree, data migrations, workflows, tenant isolation, docs and UI), not a docs-only branch.
+
+### Fresh branch pagination
+- New page 1 returned 100 names with cursor `MTAw`; page 2 resumed at that cursor and returned 100 with cursor `MjAw`; page 3 resumed at `MjAw` and returned 100 names with cursor `MzAw`.
+- Branch search exposes branch names only, not branch object/HEAD SHAs. The historical 330-name pagination is not a commit ancestry or patch-equivalence audit. Exact ref SHA audit remains unverified; no duplicate or safe-to-clean branch is certified.
+
+### PR and migration evidence boundaries
+- Fresh open-PR search returned 100 records without a continuation cursor; this is a recent bounded slice, not a complete PR census. Do not infer total PR counts or classify every closed PR from search snippets.
+- Exact SHA dependency evidence already recorded for refund stack: #296 → #299 → #300 → #301 → #302 → #303 → #304 → #305 → #306; #307 also bases on #305; #309 and #312 base on #306. #308 is a separate main-based disposable PostgreSQL verifier. Preserve the stack order.
+- Current integration compare includes collision marker `20261128120000`, renumbered `20261128121000` and `20261128122000` migrations and `server/migrationVersionUniqueness.test.js`. The test asserts unique 14-digit prefixes across migration filenames. This is source-tree evidence only; no full SQL replay or production migration reconciliation occurred.
+- Historical #311 CI run #46885755317 reported 884/886 tests passing, with duplicate prefix `20261130100000` and billing expected 3/actual 0. This is historical PR-body evidence, not a current-head result. CI-fix ownership remains with the separate validation workstream; no tests or CI were run in this inventory run.
+
+### Classification / safety
+- Merged: #313 is directly established in prior PR metadata. Closed unmerged: #314 is directly established. Other PRs must be fetched individually before definitive merged/closed classification.
+- Pending: open PRs from the bounded search, including the candidate intake, document, reporting, collections, interview, billing verifier and Cashfree work.
+- Dependency blocked/stacked: #296–#306 chain and children #307/#309/#312. #308 remains independent but gated on disposable PostgreSQL verification. Older-base PRs require fresh diff and CI before retargeting.
+- Confirmed duplicate branches: none. Similar AI credit reservation, billing migration/worker, Cashfree and candidate-registry branch families remain unproven candidates.
+- Safe-to-clean branches: none approved. Branch endpoint supplies no HEAD SHAs; preserve main, development, integration, backup and all unclassified refs.
+- No PR retarget/merge/close, branch deletion, test/CI rerun, database/migration/payment/deployment/secret action occurred.
