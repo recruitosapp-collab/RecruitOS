@@ -710,3 +710,13 @@ No PR was created, retargeted, merged or closed. No branch was deleted. No datab
 - **Duplicate candidates only:** AI credit reservation variants, Worker AI billing r1/r2/main variants, Cashfree refund evidence/registry variants, and migration current/main variants. No duplicate is proven without branch heads, commit ancestry and patch/blob equality.
 - **Safe-to-clean:** none proven.
 - No PR/branch/ref mutation, Actions rerun, database operation, payment, deployment or secret operation was performed. The CI-fix task owns test/build/lint and verified CI blockers; this inventory task does not duplicate those changes.
+
+
+## Branch/PR automation refresh — 2026-12-11 22:01 IST
+
+- Fresh comparison against `main`: `codex/recruitos-clean-consolidation-20261129` is **207 commits ahead / 1 behind**, status `diverged`, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. The comparison reports 198 changed files. Preserve both histories; do not reset or merge automatically.
+- Branch-name pagination was resumed from the prior durable inventory rather than restarted: pages returned 100 (cursor `MTAw`), 100 (cursor `MjAw`), and 30 (cursor `MzMw`). A final request using cursor `MzMw` is required to confirm terminal pagination; this run received 30 entries and cursor `MzMw`, so the terminal empty-page check is still pending. The earlier 330-name snapshot remains the latest completed terminal inventory. Search results contain branch names only, not HEAD SHAs.
+- Fresh PR search: 100 open records returned (connector topn cap; therefore open inventory is incomplete) and 32 closed records returned. Search result metadata did not expose authoritative head/base refs, merge commit SHAs, or pagination cursor. Do not infer complete PR count from these bounded results. #313 remains previously verified merged; #314 remains previously verified closed-unmerged. #282 remains a draft candidate-intake PR in the prior direct metadata record.
+- Exact branch HEAD SHA inventory, complete PR head/base mapping, unique-commit/patch-equivalence analysis and safe-to-clean classification remain blocked by the available connector's branch-search and PR-search response fields. No duplicate or safe-to-clean branch is proven.
+- Migration and billing source/test validation belongs to the separate CI-fix workstream; this inventory run did not change those files or rerun CI.
+- No branch/PR mutation, deployment, database write/migration, payment action, secret operation or branch deletion was performed.
