@@ -2471,3 +2471,11 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 6. Complete branch pagination and unique-code preservation audit before any branch cleanup.
 
 ---
+
+
+### Run 12 follow-up correction — Cloudflare GET completed
+- After the initial response-shape mismatch, the read-only Cloudflare query was corrected and successfully returned deployment histories for both Workers.
+- Production `recruitos`: deployment `f36583da-31bc-4ee8-95c3-55f0157209bb`, version `a7c53faf-4ba0-45cf-aa8c-a889da6fd128`, 100% traffic, created `2026-12-09T06:47:51Z`.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`, 100% traffic, created `2026-11-30T09:17:59Z`.
+- Read-only settings metadata confirms the Stable Preview contains named bindings for Preview Supabase URL/key, tenant IDs and feature flags. Secret values and plain-text flag values were not read. The Supabase project identity/isolation and effective flag values are therefore NOT proven by this metadata-only check. Keep write routes disabled and do not infer database isolation from separate binding names.
+- This correction supersedes the run-12 sentence that said no fresh deployment verification was obtained. No Worker, setting, secret, database or DNS was changed.
