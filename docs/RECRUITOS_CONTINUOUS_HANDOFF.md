@@ -1,0 +1,800 @@
+# RecruitOS Continuous Handoff
+
+Date: 2026-12-06
+Repository: `recruitosapp-collab/RecruitOS`
+Workstream: Platform Foundation
+Scope: RecruitOS only.
+
+## Current Git baseline
+
+- Canonical branch: `codex/recruitos-clean-consolidation-20261129`
+- Canonical HEAD: `cd1b014badfa050fdf91e8ed2acec613d41e069b`
+- Current Phase 0 review branch: `codex/recruitos-phase0-baseline-20261205`
+- Current Phase 0 PR: #313, Draft / Open / unmerged.
+- PR #313 head: `495e415c7a3eb4f12170aaba825f65dd934ef799`.
+- PR #313 base SHA: `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Repository default branch is `main`; it is not the clean integration baseline.
+- Repository is private; authenticated RecruitOS GitHub connection has admin/push access.
+
+## Latest CI evidence
+
+At the exact PR #313 head `495e415c7a3eb4f12170aaba825f65dd934ef799`:
+
+- RecruitOS CI run [47518703879](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/47518703879): npm ci, npm test, production build and lint completed successfully.
+- Quality checks run [47518703869](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/47518703869): dependency installation, tests, production build and lint completed successfully.
+- This supersedes the earlier historical 880/881 test result on the older PR #313 head.
+- No new Actions run was triggered during this handoff update.
+
+## Supabase environments — fresh read-only inspection
+
+### Production
+
+- Project: `smabksaqfsnycavanyyv` (RecruitOS).
+- Region: `ap-south-1`; PostgreSQL 17.12; status `ACTIVE_HEALTHY`.
+- Applied migration ledger contains 11 versions:
+  `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- The two Cashfree migrations `20261125063529` and `20261125063811` are already applied. Preserve them; do not replay or reconstruct their SQL against Production.
+- A read-only catalog query observed eight public tables. Previous Advisor evidence reports eight INFO findings for RLS-enabled tables without policies and three INFO unused-index findings. Reassess grants and SECURITY DEFINER/application paths before any policy change.
+
+### Development
+
+- Project: `pwgmfghqmujgvofjmyqf` (RecruitOS-Development).
+- Region: `ap-south-1`; PostgreSQL 17.12; status `ACTIVE_HEALTHY`.
+- Fresh migration-list query returned zero migrations.
+- Read-only catalog query returned zero public tables.
+- No SQL has been applied to Development. Keep it blank until the complete ordered chain has unique versions and has passed disposable PostgreSQL replay/rollback.
+
+## Cloudflare — fresh read-only settings inspection
+
+Account: RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`.
+
+### Production Worker `recruitos`
+
+- Supabase URL resolves to Production project `smabksaqfsnycavanyyv`.
+- Production tenant reference is configured.
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`.
+- No production environment marker was verified in the current settings inspection.
+- Secret binding types were inspected without retrieving secret values.
+
+### Stable Preview Worker `recruitos-platform-preview`
+
+- `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`.
+- `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`.
+- Preview tenant UUID differs from Production tenant UUID.
+- Critically, `RECRUITOS_PREVIEW_SUPABASE_URL` is exactly the same Production Supabase URL: `https://smabksaqfsnycavanyyv.supabase.co`.
+- Auth, Workspace and Health route bindings are present/enabled in the recorded configuration; higher-risk billing, Cashfree, backup and AI routes remain disabled in the earlier route audit.
+- Different tenant UUIDs do not prove database isolation. No tenant-backed writes or E2E are authorized.
+
+### Preserved cutover Workers
+
+- `recruitos-cutover-pr188-20261128-run11`
+- `recruitos-cutover-staging-20261128-r11`
+
+Earlier settings inspection found secret-named bindings typed as `plain_text` on these synthetic-only Workers. Do not use them with customer data or promote them. No configuration, route, deployment, DNS or traffic was changed during this run.
+
+### PR branch Preview
+
+PR #313 has an automatic Cloudflare preview bot record for commit `495e415`:
+- Deployment: `c9e00ff5-6b54-430a-ab97-23dea4030d26`.
+- URL: `https://c9e00ff5-recruitos.recruitos-app.workers.dev`.
+- This is CI integration evidence only; no request/smoke test was sent and it is not evidence of isolated DB access.
+
+## Migration and package baseline
+
+PR #313 records 41 SQL migration files on the clean baseline with zero duplicate 14-digit version prefixes. It corrects the duplicate owner-setup filename to `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, matching the already-recorded Production version; the SQL body is unchanged. The same filename correction was recorded on the Candidate Intake branch.
+
+Phase 0 requires full ordered disposable PostgreSQL replay and rollback before applying any migration to Development. Production must never be used for migration validation.
+
+## Open foundation PRs
+
+- #313 Phase 0 baseline and phased plan — Draft; exact-head CI green, but DB replay and environment isolation gates remain.
+- #309 Preview write guard — Draft; stacked dependency must be respected.
+- #308 disposable billing PostgreSQL verifier — Draft.
+- #312 Cashfree webhook fail-closed hardening — Draft and stacked on billing ancestry.
+- #306 refund terminal-outcome control — Draft.
+- #288 private document persistence — Draft.
+
+Other open PRs returned by the current search include #311, #310, #307, #305, #304, #303, #302, #301, #300, #299, #298, #297, #296, #295 and #294. Preserve ancestry and review status; do not blind merge.
+
+Open issue #281 concerns CV-assisted candidate creation and CSV/XLSX bulk import. Acceptance explicitly requires isolated tenant Preview, private CV storage and confirmation before persistence.
+
+## Work completed in this run
+
+- Reconnected to the RecruitOS GitHub integration and verified the repository, canonical branch, PR #313 and exact CI evidence. Earlier 404/422 responses were transient connector failures; the repository is present and accessible now.
+- Verified Production and Development Supabase project health, migration ledger and Development's zero-table/zero-migration state using read-only queries.
+- Read Cloudflare Worker settings and only non-secret plain-text environment values needed to compare Supabase URLs and tenant references. No secret values were read.
+- Added this durable handoff to the Phase 0 review branch because the file did not exist at that branch path. No application code, schema, Worker or deployment was changed.
+
+## Next actions — ordered
+
+1. Recover the complete source ZIP and ordered SQL package for exact baseline commit `495e415c7a3eb4f12170aaba825f65dd934ef799`; include file manifest and environment-name-only README.
+2. Verify all 41 migration files and replay the complete chain in disposable PostgreSQL, including rollback/recovery tests. Do not use Production or the blank Development project for this validation.
+3. Only after disposable replay passes, reconcile Development migration ledger and apply the approved ordered chain to the isolated Development project under a separate reviewed change.
+4. Prove Preview uses the Development project and a distinct tenant/workspace identity before enabling any write-capable route. Until then Stable Preview remains non-write-capable for tenant workflows.
+5. Verify tenant boundaries, existing-password compatibility, private document round-trip, backup/restore and rollback using isolated test data.
+6. Resolve Production fallback/environment marker and synthetic cutover Worker binding defects only through separately reviewed operational changes.
+7. Preserve Render rollback until all Production cutover gates pass.
+
+## Safety record
+
+- No Production or shared Preview database writes/migrations.
+- No Development SQL writes or schema changes.
+- No Worker settings, deployments, routes, DNS or traffic changes.
+- No secret values retrieved, logged or committed.
+- No payment/refund/provider requests.
+- No paid resources created.
+- No PR merged/closed and no branch deleted.
+- No GitHub Actions rerun triggered.
+- Render remains untouched and available as rollback.
+
+
+## 2026-12-06 — migration source inventory and environment recheck
+
+### GitHub baseline and PR
+
+- Repository access is healthy; repository is private and the connected RecruitOS GitHub account has push/admin permission.
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` was fetched from GitHub. Exact HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- PR #313 remains Open / Draft / mergeable, head branch `codex/recruitos-phase0-baseline-20261205`, base is the canonical branch. Its pre-run head was `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`.
+- PR #313's exact code-bearing head `495e415c7a3eb4f12170aaba825f65dd934ef799` has two successful Actions runs: RecruitOS CI #47518703879 and Quality checks #47518703869. These results predate the new manifest/handoff commits and do not validate those documentation-only commits.
+- PR #313 changed files before this run: handoff, phased plan, one owner-setup migration reconciliation and billing read route tests. No application code was changed in this run.
+- Open issue #281 remains the CV-assisted candidate intake and CSV/XLSX import request. Open PR inventory includes the foundation chain; preserve all existing ancestry and draft states.
+
+### Pinned SQL source inventory
+
+- Enumerated `supabase/migrations/` on the exact Phase 0 branch head using the GitHub Contents API.
+- Exactly 41 SQL files were returned.
+- All 41 filename prefixes are 14 digits, ascending and unique (zero duplicate prefixes).
+- Recorded every filename and its Git blob object ID in `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md`.
+- Manifest source commit: `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; source tree: `336e744dc302f581a7404425795d3c98064cc36a`.
+- Manifest commit: `2a9a4464c2f6ed3d79b5cc453190db33c4595c62`.
+- This establishes a reproducible inventory only. It does not validate SQL syntax, dependency order, replay, rollback, grants, RLS or runtime behavior.
+
+### Supabase live state — rechecked
+
+- Production project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, 11 applied migration versions. The live ledger matches the 11 versions listed above in the earlier baseline section.
+- Development project `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero applied migrations.
+- A read-only query against Development `information_schema.tables` returned zero user tables. Development remains blank.
+- Development extensions were queried read-only; see current tool result for installed extension inventory. No extension or schema was changed.
+- Production Advisor still reports 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings. No grants or policies were modified.
+
+### Work completed
+
+- Added `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md`, containing all 41 ordered migration filenames and their Git blob object IDs, pinned to the exact source commit/tree.
+- Updated this handoff with the exact audit evidence and manifest reference.
+- No SQL was applied to either Supabase project. No Worker, DNS, secret, provider, payment, Preview route, or Render configuration was changed.
+- No Actions rerun was triggered.
+
+### Next safe steps
+
+1. Fetch each of the 41 SQL files at the pinned commit and verify its Git blob ID against the manifest before packaging.
+2. Use a disposable local PostgreSQL environment (not Production and not the blank Development project) for ordered replay, rollback and recovery. This automation runtime did not expose a complete local RecruitOS checkout or disposable PostgreSQL, so no replay was attempted.
+3. After disposable replay succeeds and is reviewed, prepare a separate PR for applying the approved chain to RecruitOS-Development only.
+4. Keep Stable Preview tenant writes disabled until its Supabase URL is demonstrably the isolated Development project and two-tenant authorization is proven.
+5. Do not merge PR #313 or initialize Development based solely on the inventory manifest.
+
+
+## 2026-12-06 — pinned migration manifest verification and fresh infrastructure audit
+
+### Migration manifest verification
+
+- Re-read `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md` from the Phase 0 review branch.
+- Queried the recursive Git tree at pinned source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; GitHub reported `truncated=false`.
+- Compared every manifest filename and 40-character blob ID against the exact tree entries.
+- Result: 41 manifest entries, 41 SQL tree entries, 41 exact path/blob matches, zero mismatches, zero unlisted SQL migration files.
+- Added `docs/RECRUITOS_MIGRATION_MANIFEST_VERIFICATION.md` in commit `0e1b35b372a9125d06e18f1d83ab18a25d55ea60`.
+- This validates only the inventory against the pinned Git tree. It is not SQL syntax, dependency, replay, rollback, or runtime validation.
+
+### Canonical branch and review state
+
+- Canonical handoff-file lookup at `codex/recruitos-clean-consolidation-20261129` returned 404; the durable handoff currently exists on `codex/recruitos-phase0-baseline-20261205`.
+- PR #313 remains Open, Draft, unmerged, and mergeable; base is the canonical branch. Do not merge based on the manifest check.
+- Open PR search includes #313, #309, #308, #312, #306, #288 and other RecruitOS work. Issue #281 remains open for CV-assisted intake and bulk import. Preserve existing PR ancestry and draft state.
+
+### Fresh Cloudflare read-only settings inspection
+
+Account: RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`. Only Worker settings GETs were used; no secret values were requested.
+
+- Production Worker `recruitos`: `SUPABASE_URL` points to `https://smabksaqfsnycavanyyv.supabase.co`; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; tenant ID is the Production tenant; document encryption, setup token and Supabase key bindings are typed `secret_text`.
+- Stable Preview `recruitos-platform-preview`: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`; allowed-origin restriction is configured; preview tenant UUID differs from Production; `RECRUITOS_PREVIEW_SUPABASE_URL` still points to the exact Production project URL. Auth, Workspace and Health flags are true; Billing, Backup, Cashfree, Gemini, local AI and Platform Admin flags are false.
+- The two preserved cutover Workers still expose secret-named bindings as `plain_text`; these are synthetic-only and must not be used with customer data.
+- No Worker, route, deployment, DNS, traffic or secret was modified.
+
+### Fresh Supabase read-only state
+
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, 11 applied migration versions, unchanged from the previously recorded ledger.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero applied migrations. It remains blank.
+- Production Security Advisor: 8 INFO `rls_enabled_no_policy` findings across agencies, ai_credit_ledger, platform_admin_audit_events, platform_admins, platform_workspace_controls, recruitos_sessions, workspace_memberships and workspace_stores. Do not add policies until service-role, function and application access paths have been reviewed.
+- No SQL, migration, grant, RLS policy, or data write was executed.
+
+### Validation and blockers
+
+- Git tree inventory verification: PASS (41/41 exact blob matches).
+- Local PostgreSQL availability: not established in this automation runtime; no replay or rollback tests were run.
+- Full local RecruitOS checkout: not established; no local application tests/build/lint were run.
+- Stable Preview remains unsafe for tenant-backed writes because it shares the Production Supabase project.
+- Next safe step remains to package exact pinned SQL blobs and run the full chain only in disposable local PostgreSQL. Keep Development blank until replay, rollback and recovery tests pass. Do not alter Production or Cloudflare settings.
+
+### Safety record
+
+- No Production/Development database writes or migrations.
+- No Worker/DNS/route/deployment changes.
+- No secret values read, logged or committed.
+- No paid resources or payment/refund requests.
+- No PR merged/closed and no branch deleted.
+- No GitHub Actions reruns.
+- Render remains untouched as rollback.
+
+
+## 2026-12-06 — Production migration ledger divergence and live environment recheck
+
+### Newly identified reconciliation blocker
+
+- Re-read the pinned 41-file source manifest and its verification report.
+- Re-read the live Production migration ledger directly from Supabase; it contains 11 versions.
+- Compared exact 14-digit migration versions. Only `20261118131529` and `20261130084827` occur in both sets. Nine Production ledger versions are absent from the pinned source manifest; 39 manifest versions are absent from the current Production ledger.
+- This is a migration-history/provenance divergence, not proof of schema drift or permission to replay. Renames, squashes, superseding migrations or different deployment ancestry may explain it.
+- Added `docs/RECRUITOS_PRODUCTION_MIGRATION_LEDGER_RECONCILIATION.md` in commit `387b16c09c64d19bf1db30891fdbe5a7e19791ff`. It records the exact comparison and safe recovery requirements. No SQL was run.
+
+### Fresh live state
+
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, 11 migration versions.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero migrations.
+- Production Supabase Advisor: 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings.
+- Cloudflare RecruitOS account settings were re-read via GET for all four Workers. Production `recruitos` still has legacy fallback flag `false` for the disable setting (fallback remains enabled); its Supabase URL targets Production. Stable Preview still has fallback disabled but its Supabase URL is the exact same Production URL; its Preview tenant UUID is different, and its separate Production tenant reference is also configured. Auth, Workspace and Health flags are enabled; billing, backup, Cashfree and AI flags are disabled. The two cutover Workers retain synthetic-only configurations with secret-named bindings typed as plain text. No secret values were requested or read.
+- No Worker configuration, deployment, route, DNS or traffic was changed.
+
+### Next actions
+
+1. Recover the nine Production-only migration versions from RecruitOS-owned history, tags or backup artifacts and pin exact blob IDs.
+2. Explain the 39 source-only versions through SQL/dependency and lineage review; do not assume they should all be applied.
+3. Compare schema/catalog state only after constructing a provenance-backed candidate chain and replaying it in disposable PostgreSQL.
+4. Keep Development blank and Stable Preview non-write-capable until replay/rollback passes and Preview points to isolated Development Supabase.
+5. Continue preserving Render until all production cutover gates pass.
+
+### Validation and safety
+
+- Exact set comparison: 2 shared versions, 9 Production-only versions, 39 source-only versions.
+- Production and Development project status/migration lists: read-only checks only.
+- Cloudflare four-Worker settings: GET only.
+- No local SQL replay, rollback, application tests, build or lint were run; no complete local checkout/disposable PostgreSQL was available.
+- No database writes/migrations, Worker/DNS changes, secret retrieval, paid resources, Actions reruns, PR merges or branch deletions. Render unchanged.
+
+## 2026-12-06 — scheduled run 11: exact current-state reconciliation
+
+### GitHub and PR state
+
+- Repository recruitosapp-collab/RecruitOS is accessible; repository ID 1462361430, private, connected RecruitOS account has admin/push permissions.
+- Canonical branch codex/recruitos-clean-consolidation-20261129 exists. Its last recorded verified HEAD remains cd1b014badfa050fdf91e8ed2acec613d41e069b; this run confirmed the branch name exists but did not retrieve its current ref SHA independently.
+- PR #313 remains Open, Draft, unmerged, mergeable; base is the canonical branch at cd1b014badfa050fdf91e8ed2acec613d41e069b. Current head SHA is 5e8fba9e8c016f16d15082060ca860d6b819633a (supersedes earlier 495e415/52e3d9 references in this handoff). The PR description's last exact code-bearing CI evidence remains for 495e415; no new CI evidence was established for 5e8fba9.
+- PR #308 (disposable PostgreSQL verifier), #309 (Preview write guard), and #312 (Cashfree webhook hardening) remain open in the current PR inventory; preserve their Draft/stacked ancestry. Issue #281 remains the recorded candidate-intake issue. The search returned 50 open PR entries; this is the bounded inventory returned, not proof no further pages exist.
+
+### Fresh Cloudflare read-only settings audit
+
+RecruitOS account 580d769765b42c5eded0b415a5e7ea02; GET-only settings calls. Secret values were not requested.
+
+- Production Worker recruitos: deployment 4146ca2d-2405-4c8d-a228-719352364bbf, version 825ce64e-25af-46d6-b423-0546b0b0b0b8; RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false; Supabase URL points to Production project smabksaqfsnycavanyyv; tenant ID is Production tenant. Encryption/setup/Supabase credential bindings are typed secret_text.
+- Stable Preview Worker recruitos-platform-preview: deployment 8ca3ae70-cf15-4cff-895f-21ca921fd4fa, version 73d019df-cc4e-4f6d-9c8c-82e3191fce39; legacy fallback disabled; Preview origin restriction present; Preview tenant UUID differs from Production; Preview Supabase URL still points to the Production project. Runtime settings currently have Auth=true, Workspace=true, Health=true; Billing, Cashfree, Backup, Gemini, local AI and Platform Admin flags are false. Different tenant IDs do not establish database isolation. Auth/Workspace route exposure while the database is shared is an operational safety blocker; no request or configuration change was made in this run.
+- The two preserved cutover Workers were queried for settings; secret binding values were not requested. Treat prior synthetic/plain_text binding finding as unresolved and do not promote them.
+- No Worker settings, deployments, routes, DNS, traffic or secrets were modified.
+
+### Fresh Supabase state
+
+- Production project smabksaqfsnycavanyyv: ACTIVE_HEALTHY, PostgreSQL 17.12; migration ledger still has 11 versions: 20261118131529, 20261120093942, 20261120094115, 20261120095807, 20261124092324, 20261124094010, 20261124115813, 20261124121244, 20261125063529, 20261125063811, 20261130084827.
+- Development project pwgmfghqmujgvofjmyqf: ACTIVE_HEALTHY, PostgreSQL 17.12, zero applied migrations. Keep blank.
+- Current Production Advisor: 8 INFO RLS-enabled-without-policy findings across agencies, ai_credit_ledger, platform_admin_audit_events, platform_admins, platform_workspace_controls, recruitos_sessions, workspace_memberships and workspace_stores; 3 INFO unused-index findings. No grants, policies or schema changed.
+- Reconciliation report remains valid for the pinned source manifest: only 2 of 11 Production versions are present in that 41-file manifest; 9 Production-only and 39 source-only versions remain unexplained. This is provenance divergence, not proof of schema drift.
+- No SQL/data/migration writes were made to Production or Development.
+
+### Work performed and validation
+
+- Re-fetched the existing continuous handoff and migration reconciliation report; confirmed the current PR head had advanced to 5e8fba9 while the handoff's top-level PR-head field still recorded 495e415. This section corrects the chronological record without rewriting earlier historical evidence.
+- No safe local RecruitOS checkout or disposable PostgreSQL environment was exposed in this runtime. No SQL replay, rollback, application tests, build or lint were run.
+- No new code patch was created because the next migration task requires exact historical SQL provenance and a disposable PostgreSQL execution environment; fabricating or guessing missing migrations would be unsafe.
+
+### Immediate next actions
+
+1. Recover exact SQL/blob provenance for the nine Production-only versions from RecruitOS-owned commits, tags or backup artifacts; explain all 39 source-only versions and the rename/squash lineage before defining an authoritative chain.
+2. Obtain the exact 41 source blobs at the pinned commit, validate and replay only in disposable local PostgreSQL; run rollback/recovery tests before touching blank Development.
+3. Keep Stable Preview Auth/Workspace tenant operations blocked until an isolated Development DB is configured and two-tenant isolation is proven. Current live Preview still points at Production; do not run write-capable smoke/E2E.
+4. Preserve Render and all existing PR ancestry. No merge, deployment, Worker/DNS change or paid resource is authorized by this audit.
+
+### Safety record
+
+- No Production/Development/shared-Preview writes or migrations.
+- No Worker settings, route, deployment, DNS or traffic changes.
+- No secret values read, logged or committed.
+- No payment/refund/provider requests.
+- No paid resources, PR merges/deletions or GitHub Actions reruns.
+- Render remains available as rollback.
+
+
+## 2026-12-07 — scheduled run 11: live state refresh and migration provenance hold
+
+### GitHub
+
+- Repository: `recruitosapp-collab/RecruitOS`; authenticated RecruitOS GitHub connection used.
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` was compared against recorded SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`; GitHub compare reports `identical`, ahead 0 / behind 0.
+- Canonical branch lookup for `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` returned 404. The handoff remains on `codex/recruitos-phase0-baseline-20261205`.
+- PR #313 was fetched and is Open / Draft / unmerged. Its description's latest recorded CI evidence remains for code-bearing head `495e415c7a3eb4f12170aaba825f65dd934ef799`; the current exact PR head SHA was not exposed by the issue fetch response in this run.
+- Open-issue search returned issue #281 (CV-assisted candidate creation and CSV/XLSX import), but did not return PR objects despite the PR search qualifier. Prior recorded open PRs #288, #306, #308, #309, #312 and #313 remain the working review queue; current head SHAs/statuses beyond #313 Open/Draft were not independently refreshed.
+- Recent-commit search returned historical Worker-native work; it was not a reliable branch-head listing and was not used to infer current refs.
+
+### Fresh Supabase read-only state
+
+- Production `smabksaqfsnycavanyyv`: ACTIVE_HEALTHY, PostgreSQL 17.12.
+- Development `pwgmfghqmujgvofjmyqf`: ACTIVE_HEALTHY, PostgreSQL 17.12.
+- Production migration ledger remains exactly 11 versions: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development migration ledger remains empty (0). No migration was applied.
+- The 41-file pinned source manifest is only a Git-tree integrity inventory. Its unresolved provenance divergence (9 Production-only versions and 39 source-only versions relative to that manifest) remains a hard stop for Development initialization. Do not guess, synthesize, or replay missing migration SQL.
+
+### Fresh Cloudflare read-only settings and deployment inspection
+
+RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`; Worker settings and deployment lists were queried with GET only. Secret values were not requested.
+
+- Stable Preview Worker `recruitos-platform-preview` remains at deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39` (created 2026-11-30). Settings confirm `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=true`, Preview allowed-origin binding present, `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`, Preview tenant UUID distinct from Production tenant UUID, but `RECRUITOS_PREVIEW_SUPABASE_URL=https://smabksaqfsnycavanyyv.supabase.co` — the Production project. Auth, Workspace and Health route flags are true; billing, Cashfree, backup, Gemini, local AI and Platform Admin flags are false.
+- Preview is not database-isolated. Treat Auth/Workspace tenant-backed operations as prohibited; no write-capable E2E or customer-data requests.
+- Both preserved cutover Workers still contain synthetic-only values. Secret-named bindings are `plain_text` on the synthetic workers; do not promote them or use them with customer data.
+- All four Worker settings/deployment histories were read. No Worker settings, route, deployment, DNS, traffic or secret was changed. Production legacy fallback remains unresolved from prior audit; preserve Render rollback.
+
+### Work performed and next safe action
+
+- Revalidated canonical branch SHA by compare, fetched the Phase 0 handoff and PR #313, re-listed Supabase projects/migration ledgers, and queried live Cloudflare settings/deployment history.
+- Updated this handoff with current evidence. No application code patch was safe: migration SQL provenance is unresolved and no disposable PostgreSQL execution environment/full local checkout was available.
+- No SQL replay/rollback, Node tests, build or lint were run.
+- Next: recover the nine Production-only migration sources and explain source-only migrations from RecruitOS-owned Git history/backups; pin blob IDs and establish lineage; validate only in disposable PostgreSQL. Keep Development blank until that passes. Keep Stable Preview tenant routes non-write-capable until its database is independently isolated and two-tenant authorization is proven.
+
+### Safety record
+
+- No Production, Development or shared-Preview database writes/migrations.
+- No Worker configuration, route, deployment, DNS or traffic changes.
+- No secret values read, logged or committed.
+- No paid resources or payment/refund requests.
+- No PR merges, closures or branch deletions.
+- No GitHub Actions reruns.
+- Render remains untouched and available for rollback.
+
+
+## 2026-12-07 — scheduled run 11: canonical, PR, Cloudflare and Supabase refresh
+
+### GitHub state
+- Repository metadata confirms private repository `recruitosapp-collab/RecruitOS`; connected RecruitOS account has admin/push permission.
+- Canonical `codex/recruitos-clean-consolidation-20261129` still resolves to `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Compare against the Phase 0 branch reports 15 commits ahead, 0 behind; merge base is canonical HEAD.
+- PR #313 was fetched directly: Open, Draft, unmerged, mergeable; base canonical; head `00c29ccacced2f845b77070222e2085e844629f2`. Its description's latest green Actions evidence is still tied to older code-bearing head `495e415c7a3eb4f12170aaba825f65dd934ef799`; the current handoff-only head has no new test evidence.
+- Current open PR search and direct PR fetches confirm the foundation review queue remains open, including #288 (document persistence), #306 (refund outcome), #308 (disposable PostgreSQL verifier), #309 (Preview isolation), #312 (Cashfree webhook hardening), and #313 (Phase 0). PR #282 and #281 are also open candidate-intake work. Preserve each PR's existing base/stack ancestry and Draft state.
+- Canonical handoff path remains absent (404); handoff remains maintained on the Phase 0 review branch.
+
+### Supabase live state — read-only
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, exact 11-version ledger unchanged: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002, zero migrations. Keep blank.
+- Production Advisor: 8 INFO RLS-enabled-without-policy findings and 3 INFO unused-index findings; security, performance and health checks report complete. No grants, policies or schema were changed.
+- The pinned Phase 0 manifest remains an inventory of 41 exact source blobs at commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; it is not a canonical-branch migration chain or replay certificate.
+- Attempted exact conventional filename lookups for all nine Production-only ledger versions on the canonical branch; all nine paths returned 404. This confirms those conventional paths are absent at that ref, not that the SQL cannot exist under alternate names, earlier commits, tags or backups. Do not synthesize or replay replacements.
+
+### Cloudflare live settings — GET only
+RecruitOS account `580d769765b42c5eded0b415a5e7ea02`. Settings and deployment lists were read for all four Workers. No secret values were retrieved.
+- Production Worker `recruitos`: latest deployment `4146ca2d-2405-4c8d-a228-719352364bbf` (2026-11-25); legacy fallback disable flag remains `false`; `SUPABASE_URL` targets Production; document encryption, setup token and Supabase credential bindings are `secret_text`.
+- Stable Preview `recruitos-platform-preview`: latest deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` (2026-11-30); legacy fallback disabled; Auth, Workspace and Health flags are `true`; Billing, Cashfree, Backup and AI flags are `false`. Preview Supabase URL is exactly Production `https://smabksaqfsnycavanyyv.supabase.co`; Preview tenant UUID differs, while the Production tenant reference is also present. Tenant-backed operations and write-capable E2E remain prohibited.
+- Synthetic cutover Workers `recruitos-cutover-pr188-20261128-run11` and `recruitos-cutover-staging-20261128-r11` still contain synthetic placeholder values in plain-text bindings, including secret-named bindings. Do not promote or use with customer data.
+- No Worker settings, routes, deployments, DNS, traffic or secrets were changed.
+
+### Safe decision and next work
+- No code change was safe in this run: no complete local checkout/disposable PostgreSQL runtime was available, migration lineage remains unresolved, and PR #309 already contains the fail-closed Preview guard pending its parent/review chain. Avoid duplicating its implementation or claiming the guard is deployed.
+- Next priority is forensic migration provenance across RecruitOS-owned Git history/tags/branches and backup artifacts, using immutable blob IDs. Compare schema definitions only after lineage is established; validate candidate chain exclusively in disposable PostgreSQL.
+- Keep Development blank and Stable Preview tenant routes non-write-capable until migration replay/rollback, isolated database identity, and two-tenant authorization all pass.
+- Production legacy fallback remains enabled; Render must remain available until every cutover gate passes.
+
+### Safety record
+- No Production, Development or shared-Preview database writes/migrations.
+- No Worker configuration/deployment/route, DNS or traffic changes.
+- No secret values read, logged or committed.
+- No paid resources or payment/refund requests.
+- No PR merges/closures or branch deletions; no GitHub Actions reruns.
+- No local Node tests, build, lint or PostgreSQL replay were run; no such pass is claimed.
+
+
+## 2026-12-07 — scheduled run 11: exact Git, Worker deployment and database refresh
+
+### GitHub state
+- Repository metadata: private `recruitosapp-collab/RecruitOS`, repository ID `1462361430`; connected RecruitOS GitHub account has admin/push permission.
+- Canonical branch compare against the Phase 0 review branch reports canonical base `cd1b014badfa050fdf91e8ed2acec613d41e069b`, 16 commits ahead and 0 behind; merge base equals canonical HEAD. The canonical branch is unchanged at that SHA.
+- PR #313 remains Open, Draft, unmerged and mergeable; base is `codex/recruitos-clean-consolidation-20261129`; head branch is `codex/recruitos-phase0-baseline-20261205`. The PR metadata connector did not expose head/base SHA fields in its normalized response. The prior handoff's last recorded handoff commit is `00c29ccacced2f845b77070222e2085e844629f2`; do not treat that as independently refreshed PR head SHA.
+- Current bounded open-PR search returned 50 RecruitOS PRs. It includes #313 Phase 0, #312 Cashfree webhook, #309 Preview fail-closed, #308 disposable PostgreSQL verification, #306 refund outcome controls, #288 document persistence, and additional billing/data-migration PRs. Search is capped at 50; no claim that this is an exhaustive paginated inventory.
+- Open issue search returned #281 (CV-assisted candidate profile creation and CSV/Excel bulk import).
+- Canonical branch lookup for `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` returns 404. Maintain the handoff on the Phase 0 review branch; do not silently add it to canonical.
+
+### Fresh Cloudflare GET-only inspection
+RecruitOS account `580d769765b42c5eded0b415a5e7ea02`. Read settings and latest two deployments for all four named Workers. Secret values were not requested.
+
+- Production `recruitos`: latest deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-b423-0546b0b0b0b8`. `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; `SUPABASE_URL` targets Production project `smabksaqfsnycavanyyv`; encryption, setup-token and Supabase credential bindings are `secret_text`.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`. Legacy fallback disabled; Preview origin allow-list configured; `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`; Preview tenant UUID differs from Production, but `RECRUITOS_PREVIEW_SUPABASE_URL` is `https://smabksaqfsnycavanyyv.supabase.co`. Auth, Workspace and Health flags are true; Billing, Cashfree, Backup, Gemini, local AI and Platform Admin flags are false. Treat all tenant-backed Preview operations as prohibited until isolated DB and tenant checks pass.
+- Cutover Workers `recruitos-cutover-pr188-20261128-run11` and `recruitos-cutover-staging-20261128-r11` still contain synthetic placeholder values; secret-named bindings are `plain_text`. Do not promote or use with customer data.
+- The Git-integrated PR #313 preview bot comment records a separate preview deployment on the `recruitos` service for commit `7b92f2f062260660e7a810084c300771e06e5ea4`: deployment `704d6a1e-acce-4107-bc15-ea80c6c8aeaf`, URL `https://704d6a1e-recruitos.recruitos-app.workers.dev`, reported deployed at 2026-12-06T21:29:52.720Z. This is a branch preview deployment record, not the Stable Preview worker and not evidence of tenant/database isolation. No request or smoke test was sent.
+- No Worker settings, route, deployment, traffic, DNS or secrets were changed by this audit.
+
+### Fresh Supabase read-only state
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL `17.12.0.000`; migration ledger remains exactly 11 versions: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL `17.12.0.002`, zero migrations. Keep blank.
+- Production Advisor returned 8 INFO `rls_enabled_no_policy` findings across agencies, ai_credit_ledger, platform_admin_audit_events, platform_admins, platform_workspace_controls, recruitos_sessions, workspace_memberships and workspace_stores; 3 INFO unused-index findings. Security/performance/health check coverage reports complete. Do not infer tenant security solely from RLS enabled; review grants, SECURITY DEFINER functions and Worker access paths before any policy change.
+- Migration provenance divergence remains: pinned source manifest contains 41 files; only 2 of 11 Production ledger versions appear by version in that manifest, leaving 9 Production-only and 39 source-only versions. This is history/provenance divergence, not proof of schema drift. Development initialization remains blocked pending historical recovery and disposable replay/rollback.
+
+### Work performed and checks
+- Compared canonical and review branches: 16 ahead, 0 behind; merge base is canonical.
+- Re-fetched the existing handoff, current PR #313, open PR/issue search, all four Worker settings/deployment lists, both Supabase projects and migration ledgers, and Production Advisor.
+- Updated this handoff only. No application code was changed. No full local checkout or disposable PostgreSQL environment was established; no Node tests, build, lint, SQL replay or rollback were run. No test pass is claimed for this documentation commit.
+- No PR merge, branch deletion, Actions rerun or paid-resource creation.
+
+### Immediate next actions
+1. Recover the nine Production-only SQL migration sources from RecruitOS-owned Git history, tags, alternate paths and backup artifacts; record immutable blob IDs and explain the 39 source-only entries.
+2. Validate all migration dependencies and replay/rollback in disposable PostgreSQL only; keep both Supabase projects untouched until the chain is reviewed.
+3. Keep Stable Preview tenant operations blocked while it points to Production. Do not run write-capable E2E on either Stable Preview or the PR branch preview.
+4. Resolve Production legacy fallback and synthetic cutover binding defects only through separate reviewed operational changes. Preserve Render until every cutover gate passes.
+
+### Safety record
+- No Production, Development or shared-Preview database writes/migrations.
+- No Cloudflare Worker settings, deployments, routes, DNS or traffic changes.
+- No secret values retrieved, logged or committed.
+- No payment/refund/provider requests or paid resources.
+- No PR merges/closures or branch deletions; no GitHub Actions reruns.
+- Render remains available as rollback.
+
+
+
+## 2026-12-07 — scheduled run 11: live state refresh and safety gate reconciliation
+
+### GitHub
+- Canonical branch comparison: `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; Phase 0 branch `codex/recruitos-phase0-baseline-20261205` is 17 commits ahead, 0 behind; merge base is canonical.
+- PR #313 remains Open / Draft / unmerged. The latest bounded issue listing identifies #313 as Phase 0, with exact-head historical CI evidence in its description. The branch compare does not expose the PR head SHA directly; do not infer the current PR head from a prior handoff commit.
+- Open PR listing also includes #312 Cashfree webhook, #309 Preview write guard, #308 disposable PostgreSQL verifier, #306 refund controls and #288 private document persistence. Preserve their draft state and ancestry.
+- Open issue #281 remains the CV-assisted candidate intake and CSV/XLSX import request. Its acceptance requires isolated tenant Preview and private CV storage.
+- The handoff is absent from canonical (canonical path lookup previously returned 404); this update remains on the Phase 0 review branch.
+
+### Cloudflare — fresh GET-only settings and deployment inspection
+RecruitOS account `580d769765b42c5eded0b415a5e7ea02`. Settings and recent deployment metadata were read for all four named Workers. No secret values were requested.
+
+- Production Worker `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-b423-0546b0b0b0b8`; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; Supabase URL targets Production `smabksaqfsnycavanyyv`. Encryption, setup-token and Supabase credential bindings are `secret_text`.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`; legacy fallback disabled; Preview allow-origin configured; `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`; Preview tenant UUID differs from Production, but `RECRUITOS_PREVIEW_SUPABASE_URL` resolves to the same Production URL `https://smabksaqfsnycavanyyv.supabase.co`. Auth, Workspace and Health flags are true; Billing, Cashfree, Backup, Gemini, local AI and Platform Admin flags are false. Do not perform tenant-backed Preview writes or E2E.
+- Cutover Workers `recruitos-cutover-pr188-20261128-run11` and `recruitos-cutover-staging-20261128-r11` retain synthetic-only values; secret-named bindings are `plain_text`. They are not suitable for customer data and must not be promoted.
+- The settings API returned binding types and non-secret plain-text configuration only. No Worker settings, deployment, route, DNS, traffic or secret was changed.
+
+### Supabase — fresh read-only migration and security inspection
+- Production `smabksaqfsnycavanyyv`: migration ledger returned 11 versions, unchanged: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: migration list returned zero versions. Keep this database blank.
+- Production Security issues query returned 8 INFO `rls_enabled_no_policy` findings across agencies, ai_credit_ledger, platform_admin_audit_events, platform_admins, platform_workspace_controls, recruitos_sessions, workspace_memberships and workspace_stores. This is not itself proof of public exposure; direct grants and service-role/SECURITY DEFINER access paths must be considered before any policy change.
+- Previously recorded 3 INFO unused-index findings remain the latest Advisor evidence; this run did not re-run performance Advisor.
+- Migration provenance discrepancy remains: 41 source-manifest entries versus 11 Production ledger versions; only 2 version strings overlap, 9 Production-only and 39 source-only. This is not proof of schema drift and does not authorize replay.
+
+### Work and validation
+- Re-read the saved handoff and 41-entry pinned source manifest.
+- Compared canonical and Phase 0 branches: 17 ahead / 0 behind.
+- Re-read the current bounded open PR/issue listing; #313 and the foundation PR chain remain open. The bounded listing is not claimed exhaustive.
+- Queried both Supabase migration ledgers and Production security issues read-only.
+- Queried all four Cloudflare Worker settings and recent deployments read-only.
+- No complete local RecruitOS checkout or disposable PostgreSQL runtime was available. No Node tests, build, lint, SQL replay or rollback were run; no such pass is claimed.
+- Updated this handoff only. No application source, SQL, database, Worker, DNS, payment, secret, route or deployment was changed. No Actions rerun.
+
+### Immediate next actions
+1. Recover Production-only migration SQL from RecruitOS-owned Git trees/tags/backup artifacts; pin exact blob IDs and explain the source-only versions.
+2. Build a provenance-backed migration chain and validate full replay, rollback and recovery in disposable PostgreSQL only.
+3. Keep Development blank until the disposable replay/rollback evidence is reviewed.
+4. Keep Stable Preview tenant workflows blocked while its Supabase URL targets Production; do not use the branch-preview URL for write-capable tests either.
+5. Resolve Production fallback and synthetic cutover binding defects only through separately reviewed changes. Preserve Render until all release gates pass.
+
+### Safety record
+- No Production, Development or shared-Preview database writes/migrations.
+- No Cloudflare Worker settings/deployments/routes/DNS/traffic changes.
+- No secret values retrieved, logged or committed.
+- No payment/refund/provider requests or paid resources.
+- No PR merge/closure or branch deletion; no GitHub Actions rerun.
+- Render remains untouched and available as rollback.
+
+## 2026-12-07 — scheduled run 11: fresh branch, Worker and database reconciliation
+
+### GitHub source of truth
+- Repository verified: `recruitosapp-collab/RecruitOS`; private repository and connected RecruitOS GitHub account has push/admin permissions.
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` is still at `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- GitHub compare from canonical to `codex/recruitos-phase0-baseline-20261205` returned 18 commits ahead, 0 behind, merge base equal to canonical. Changed paths include the 41-file manifest, verification/reconciliation docs, handoff, phased plan, a migration rename, and a billing-read test adjustment.
+- Fresh PR #313 fetch: Open, Draft, unmerged, mergeable; base SHA is canonical and head SHA returned by the PR endpoint is `9efdc052d88955d67753a82456bf4723d5c61497`. Do not substitute a branch-compare count for the PR's explicit head SHA. The PR body records successful CI on older code-bearing head `495e415c7a3eb4f12170aaba825f65dd934ef799` (runs 47518703879 and 47518703869); these do not establish CI for current head `9efdc052...`.
+- Current PR search is bounded to 50 results. Relevant open Draft PRs include #313 Phase 0, #312 Cashfree webhook, #309 Preview isolation, #308 disposable PostgreSQL verifier, #306 refund controls and #288 document persistence. Open issue search includes #281. Preserve all ancestry and draft states; no merge/close/delete.
+- Handoff path remains absent from canonical and is maintained on this Phase 0 branch.
+
+### Migration provenance detail
+- Current review-branch compare reports `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` as a rename from `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, with no SQL body change in the compare summary.
+- The fetched renamed SQL blob is `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`. Its function is SECURITY DEFINER, fixes `search_path = public, pg_temp`, validates owner/session/audit payloads, locks the tenant and stores, and revokes execution from PUBLIC/anon/authenticated while granting service_role. This is static source inspection only; no execution or grant change.
+- The pinned 41-file manifest remains tied to source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6` and tree `336e744dc302f581a7404425795d3c98064cc36a`. Do not silently update its source pin. The 9 Production-only ledger version names and 39 source-only version names remain a lineage discrepancy, not proof of schema drift. Historical recovery and disposable replay/rollback remain blocked.
+
+### Cloudflare — fresh GET-only inspection of all four Workers
+Account: RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`. Read only Worker settings and recent deployment metadata; no secret values requested.
+- Production `recruitos`: latest deployment `4146ca2d-2405-4c8d-a228-719352364bbf`; legacy fallback disable flag is `false`; Production Supabase URL is `https://smabksaqfsnycavanyyv.supabase.co`; document encryption/setup token/Supabase credential are secret_text bindings.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`; legacy fallback disabled; Auth, Workspace and Health flags true; Billing, Cashfree, Backup, Gemini, local AI and Platform Admin false. Preview Supabase URL still resolves to Production project `smabksaqfsnycavanyyv`; Preview tenant UUID differs, while the Production tenant reference is also configured. Tenant-backed Preview operations and write E2E remain prohibited.
+- Cutover Worker `recruitos-cutover-pr188-20261128-run11`: deployment `f62733b3-cf88-4ed1-8564-28141b098da7`; synthetic placeholder values and secret-named plain_text bindings remain.
+- Cutover Worker `recruitos-cutover-staging-20261128-r11`: deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`; Auth, Document, Settings, Team and Workspace flags are true despite synthetic-only invalid Supabase URL and plain_text placeholder bindings. This Worker is not a valid isolated staging environment; do not use it with real credentials/customer data or promote it.
+- No Worker setting, route, deployment, traffic, DNS or secret was changed. Deployment metadata is not smoke-test or tenant-isolation evidence.
+
+### Supabase — fresh read-only inspection
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.000; exact 11 migration ledger versions unchanged: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002, zero migrations. Keep blank.
+- Production Supabase issues query returned 8 INFO RLS-enabled-without-policy findings on agencies, ai_credit_ledger, platform_admin_audit_events, platform_admins, platform_workspace_controls, recruitos_sessions, workspace_memberships and workspace_stores, plus 3 INFO unused-index findings. These are not by themselves proof of public exposure. Do not add broad policies; inspect grants, SECURITY DEFINER functions and service-role/application paths first.
+- No SQL, data, schema, grants, RLS or migration changes were made.
+
+### Checks and next actions
+- Completed: canonical/review compare; PR #313 metadata/diff fetch; bounded open PR and issue search; handoff re-fetch; manifest and reconciliation document inspection; renamed SQL static inspection; four Worker settings/deployment GETs; both project health and migration-list reads; Production Supabase issues query.
+- Not run: local Node tests, build, lint, disposable PostgreSQL replay/rollback, tenant E2E or Worker smoke tests. No complete local RecruitOS checkout/disposable PostgreSQL runtime was available. Existing CI passes are only claimed for the exact historical head stated above, not the current PR head.
+- Next: recover Production-only SQL by historical Git trees/tags/backup artifacts; compare migration bodies and schema lineage (not names alone); replay/rollback in disposable PostgreSQL; only then propose Development initialization in a separate review. Keep Preview tenant workflows blocked and do not use the synthetic cutover staging Worker. Preserve Render until all cutover gates pass.
+
+### Safety record
+- No Production, Development or shared-Preview DB writes/migrations.
+- No Cloudflare Worker setting/deployment/route/DNS/traffic changes.
+- No secret values retrieved, logged or committed.
+- No provider/payment/refund requests or paid resources.
+- No GitHub Actions reruns, PR merges/closures or branch deletions.
+- Render remains untouched and available for rollback.
+
+
+## 2026-12-07 — scheduled run 11: Cloudflare environment matrix and live state refresh
+
+### GitHub
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` remains at last recorded verified HEAD `cd1b014badfa050fdf91e8ed2acec613d41e069b`; the canonical handoff path is absent. The Phase 0 review branch remains `codex/recruitos-phase0-baseline-20261205`.
+- Fresh open-PR search (bounded to 50) includes #313 Phase 0, #312 Cashfree webhook, #309 Preview write guard, #308 disposable PostgreSQL verifier, #288 private document persistence, #306 refund controls, and related billing/data-migration PRs. All observed relevant PRs remain Draft/Open. Open issue search returns #281 (CV-assisted candidate intake and CSV/XLSX bulk import). No PR or issue was closed, merged, retargeted or deleted.
+- PR #313 description records historical green CI runs #47518703879 and #47518703869 at code-bearing SHA `495e415c7a3eb4f12170aaba825f65dd934ef799`. These are not evidence for later documentation commits. Current PR normalized search result did not expose a fresh head SHA; do not infer it from an earlier handoff commit.
+- Added `docs/RECRUITOS_CLOUDFLARE_ENVIRONMENT_MATRIX.md` in commit `4595dc38733f6cf6e3097d960a777d8b941fd01e`. It records only observed environment names, non-secret config values, binding types, Supabase targets and release gates.
+
+### Fresh Cloudflare GET-only settings inspection
+RecruitOS Cloudflare account `580d769765b42c5eded0b415a5e7ea02`. Retrieved Worker settings for all four named Workers. Secret values were not requested or read.
+- Production `recruitos`: `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; Supabase URL targets Production `smabksaqfsnycavanyyv`; document encryption, setup token and Supabase credential are `secret_text` bindings.
+- Stable Preview `recruitos-platform-preview`: legacy fallback disabled; Preview origin restriction configured; Preview tenant UUID differs from Production, but Preview Supabase URL still targets Production `smabksaqfsnycavanyyv`; `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`; Auth, Workspace and Health flags true; Billing, Cashfree, Backup, Gemini, Local AI and Platform Admin flags false. No tenant-backed Preview writes/E2E.
+- Cutover Workers `recruitos-cutover-pr188-20261128-run11` and `recruitos-cutover-staging-20261128-r11` have invalid synthetic Supabase URLs and secret-named `plain_text` placeholder bindings. The staging Worker additionally has Auth, Document, Settings, Team and Workspace flags true. Neither Worker is suitable for customer data or promotion.
+- No Worker settings, scripts, routes, deployments, DNS, traffic or secrets were changed.
+
+### Fresh Supabase read-only state
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.000; migration ledger unchanged at 11 versions: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002, zero applied migrations. Keep blank.
+- The pinned source manifest remains 41 files; prior exact path/blob verification was 41/41. Production/source version overlap remains 2, with 9 Production-only and 39 source-only versions. This is lineage divergence, not proof of schema drift or permission to replay.
+- No SQL, schema, data, grant or RLS changes were made.
+
+### Validation and next actions
+- Completed: current handoff read, bounded PR/issue search, four Worker settings GETs, both Supabase project status and migration-list reads, configuration matrix commit.
+- Not run: local Node tests, build, lint, PostgreSQL replay/rollback, Worker smoke tests or tenant E2E. No full local checkout or disposable PostgreSQL runtime was available. Historical CI passes are not attributed to this documentation commit.
+- Next: recover the nine Production-only SQL sources from RecruitOS-owned Git history/tags/backups; establish authoritative lineage for source-only migrations; run full replay/rollback only in disposable PostgreSQL; keep Development blank until separately reviewed; connect Preview to Development and prove two-tenant isolation before tenant-backed routes are used.
+- Preserve Render until all release gates pass.
+
+### Safety record
+- No Production, Development or shared-Preview database writes/migrations.
+- No Worker configuration/deployment/route/DNS/traffic changes.
+- No secret values retrieved, logged or committed.
+- No payment/refund/provider requests or paid resources.
+- No PR merge/closure, branch deletion or GitHub Actions rerun.
+- Render remains untouched and available for rollback.
+
+
+### Follow-up historical-source search
+- Searched RecruitOS commit messages for each of the nine Production-only migration version strings: `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`.
+- No matching commit-message results were returned. This is not exhaustive code/tree/tag/backup recovery and does not prove the SQL is absent from repository history.
+- Continue recovery through RecruitOS-owned historical trees/tags and backup artifacts. Do not fabricate or reconstruct missing SQL from migration names.
+
+
+## 2026-12-07 — scheduled run 11: exact PR head and live environment refresh
+
+### GitHub source of truth
+- Repository: `recruitosapp-collab/RecruitOS`; scope remains RecruitOS only.
+- PR #313 was fetched directly. It is Open, Draft, unmerged and currently reported mergeable. Base branch is `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- The exact current PR head returned by GitHub is `3bd965794f6dec7eb5fd33b1a6e7d9209bb4190e` on `codex/recruitos-phase0-baseline-20261205`. Do not substitute older handoff checkpoint SHAs for this PR head.
+- PR #313's body records historical successful CI at `495e415c7a3eb4f12170aaba825f65dd934ef799` (runs #47518703879 and #47518703869). Those runs do not validate current head `3bd9657` or this handoff-only update.
+- Fresh open-PR search returned multiple RecruitOS Draft PRs, including #282 candidate intake, #312 Cashfree webhook, #313 Phase 0, and billing/documentation work. Preserve stacked ancestry and draft states. Open issue #281 remains CV-assisted candidate intake and CSV/XLSX bulk import. Search results are bounded, not a complete repository inventory.
+- Canonical handoff path remains absent; this durable handoff is maintained on the Phase 0 review branch.
+
+### Cloudflare — fresh GET-only settings and deployment inspection
+RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`. Read-only GETs inspected settings and deployment history for all four Workers. No secret values were requested.
+- Production Worker `recruitos`: compatibility date `2026-11-19`; current deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, 100% version `825ce64e-25af-46d6-b423-0546b0b0b0b8`; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; Supabase URL targets Production `smabksaqfsnycavanyyv`; encryption, setup token and Supabase credential are secret_text bindings.
+- Stable Preview `recruitos-platform-preview`: compatibility date `2026-11-27`; deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`; fallback disabled; allowed-origin restriction configured; Preview tenant UUID differs from Production, but Preview Supabase URL is still `https://smabksaqfsnycavanyyv.supabase.co`. Auth, Workspace and Health flags are true; Billing, Cashfree, Backup, Gemini, Local AI and Platform Admin flags are false. Do not perform tenant-backed Preview writes or E2E.
+- Synthetic cutover Worker `recruitos-cutover-pr188-20261128-run11`: deployment `f62733b3-cf88-4ed1-8564-28141b098da7`; invalid synthetic Supabase URL; secret-named bindings are plain_text placeholders.
+- Synthetic staging Worker `recruitos-cutover-staging-20261128-r11`: deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`; invalid synthetic Supabase URL and plain_text placeholder credentials; Auth, Document, Settings, Team and Workspace flags are true. It is not a genuine isolated staging environment and must not be used with customer data or promoted.
+- PR #313 Cloudflare bot comment reports a branch-preview deployment for exact commit `3bd9657`: deployment `32c73244-1730-461e-8a9a-6f5c2602cc2c`, URL `https://32c73244-recruitos.recruitos-app.workers.dev`. Bot status says deployed but also reports Preview URL unavailable. No request/smoke test was sent; this is deployment metadata only, not tenant-isolation or runtime-readiness evidence.
+- No Worker settings, scripts, routes, deployments, DNS, traffic or secrets were changed.
+
+### Supabase — fresh read-only state
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.000. Exact migration ledger remains 11 versions: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002, zero migrations. Keep blank.
+- Fresh Production security issues query reports 8 INFO `rls_enabled_no_policy` findings across agencies, ai_credit_ledger, platform_admin_audit_events, platform_admins, platform_workspace_controls, recruitos_sessions, workspace_memberships and workspace_stores. This finding alone does not establish public exposure. Review grants, service-role access and SECURITY DEFINER/application paths before any policy change. No policy or grant change was made.
+- Migration provenance remains unresolved: 11 Production versions vs 41 pinned source-manifest versions; 2 common, 9 Production-only and 39 source-only. This is not proof of schema drift and does not authorize replay.
+
+### Work performed and validation
+- Re-read this saved handoff, fetched PR #313 directly, searched open RecruitOS PRs/issues, inspected all four Worker settings/deployment histories, and read both Supabase project states and migration ledgers. Production Security issues were queried read-only.
+- Updated this handoff only. No complete local RecruitOS checkout or disposable PostgreSQL runtime was available; no Node tests, build, lint, SQL replay, rollback or tenant E2E were run. Historical CI passes remain limited to the exact historical head stated above.
+- No Production/Development/shared-Preview DB writes or migrations; no Worker/DNS/route/deployment changes; no secret values retrieved; no provider/payment/refund calls; no paid resources; no Actions reruns; no PR merges/closures or branch deletions. Render remains untouched as rollback.
+
+### Immediate next actions
+1. Recover the nine Production-only migration SQL sources from RecruitOS-owned historical Git trees, tags and backup artifacts; pin exact immutable blob IDs and explain the 39 source-only migrations.
+2. Build a provenance-backed migration chain and validate full ordered replay, rollback and recovery in disposable PostgreSQL only.
+3. Keep Development blank until the disposable replay/rollback evidence is reviewed.
+4. Keep Stable Preview tenant-backed operations blocked while its Supabase URL targets Production; do not use the PR branch preview for write-capable tests.
+5. Resolve Production legacy fallback and synthetic cutover binding defects only through separate reviewed operational changes. Preserve Render until all cutover gates pass.
+
+
+### Post-commit GitHub state correction — 2026-12-07
+- The handoff refresh commit is `b2edaa372dced0882fd4d813decf1cd5db7efe19`; the file was fetched again and the new audit section is present (blob `25dbe54025c5b5713d1692b022a224787e03f910`).
+- After that commit, PR #313 fetch reports exact head `b2edaa372dced0882fd4d813decf1cd5db7efe19`, 23 commits ahead of canonical, 0 behind, Draft/Open/unmerged, and `mergeable=false`. Do not merge or infer a clean merge state; inspect GitHub's mergeability again after any independent review/conflict work.
+- The branch-preview bot record is for the preceding code-bearing head `3bd965794f6dec7eb5fd33b1a6e7d9209bb4190e`, not the new documentation-only handoff commit. Bot metadata reports deployment `32c73244-1730-461e-8a9a-6f5c2602cc2c` as deployed while Preview URL state is unavailable. No smoke test was sent.
+
+
+## 2026-12-07 — scheduled run 11: exact-head CI and Production privilege audit
+
+### GitHub state refreshed
+- Canonical branch `codex/recruitos-clean-consolidation-20261129` HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`; repository default branch remains `main`, not the clean integration baseline.
+- PR #313 is Open, Draft, unmerged and GitHub currently reports `mergeable=true`. Exact head: `f6ec78fbc62a6b95f88e9e6178cab9a32f96162a`; base SHA: `cd1b014badfa050fdf91e8ed2acec613d41e069b`. It is 24 commits ahead and 0 behind at this inspection. The prior handoff's `mergeable=false` report was stale; current GitHub metadata supersedes it.
+- Exact-head workflow lookup for `f6ec78f...` returned RecruitOS CI run `47821866617` and Quality checks run `47821866770`; both completed with conclusion `success`. This is fresh exact-head evidence. No workflow rerun was triggered.
+- Bounded open PR search returned #313, #282, #312, #309, #288, #306, #311, #310, #308, #297, #285, #307, #304, #305, #303, #302, #299, #300, #301, #296, #298, #295, #292, #294, #293, #289, #290, #291, #287, #286, #188, #284, #278, #276, #280, #277, #279, #270, #269, #274, #273, #272, #271, #268, #187, #267, #266, and other results up to the 50-result bound. Preserve all existing stacked PR ancestry and Draft states.
+- Open issue #281 remains CV-assisted candidate profile creation and CSV/XLSX import. Its acceptance requires isolated tenant Preview, private CV storage and explicit confirmation before persistence.
+- Canonical handoff path `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` is absent on the canonical branch (404). Continue durable handoff on the existing Phase 0 review branch; do not add it to canonical as a side effect.
+
+### Fresh Cloudflare GET-only state
+RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`. Current settings and deployment history were fetched for all four Workers. No secret values were requested.
+- Production `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-b423-0546b0b0b0b8`; legacy fallback disable flag is `false`; Supabase URL targets Production. Encryption key, setup token and Supabase credential are `secret_text` bindings.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`; fallback disabled; Auth/Workspace/Health flags are present; Preview tenant UUID differs from Production but Preview Supabase URL still targets Production `smabksaqfsnycavanyyv`. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true`. Tenant-backed Preview writes/E2E remain prohibited.
+- Cutover PR188 Worker `recruitos-cutover-pr188-20261128-run11`: deployment `f62733b3-cf88-4ed1-8564-28141b098da7`; synthetic invalid Supabase URL and secret-named plain-text placeholders.
+- Cutover staging Worker `recruitos-cutover-staging-20261128-r11`: deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`; invalid synthetic Supabase URL, plain-text placeholder credential/encryption/setup bindings, and Auth/Document/Settings/Team/Workspace flags present. Do not use with customer data or promote.
+- PR #313 Cloudflare bot now reports exact-head preview for `f6ec78f`: deployment `0d1a59ac-ded7-4128-bc41-7b44c4d6a5d0`, URL `https://0d1a59ac-recruitos.recruitos-app.workers.dev`, status Deployed. This is deployment metadata only; no HTTP smoke test or tenant-isolation test was sent.
+- No Worker settings, scripts, routes, deployments, DNS, traffic or secrets were changed.
+
+### Supabase — fresh read-only state
+- Production `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.000; exact 11 migration versions remain `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002, zero migrations. Keep blank.
+- Production Security Advisor still reports eight INFO RLS-enabled-without-policy tables. A read-only catalog audit was added in `docs/RECRUITOS_PRODUCTION_RLS_GRANTS_AUDIT.md`.
+- The same catalog audit found for all eight flagged tables: RLS enabled, not forced, zero policies; direct SELECT/INSERT/UPDATE/DELETE privileges are false for both `anon` and `authenticated`. The `service_role` has table privileges with narrower exceptions: `ai_credit_ledger` and `platform_admin_audit_events` are SELECT/INSERT; `platform_workspace_controls` is SELECT/INSERT/UPDATE; the remaining five tables are SELECT/INSERT/UPDATE/DELETE.
+- Six public SECURITY DEFINER functions were inventoried. Five have EXECUTE only for `service_role`; `rls_auto_enable` has no EXECUTE for anon/authenticated/service_role. Fixed search_path values were recorded in the audit document. The three inspected API roles have USAGE but no CREATE on schema public.
+- These are bounded direct privilege/catalog results, not proof that all application paths are safe. Review inherited role memberships, views, triggers, non-public schemas, function bodies and Worker authorization before any policy/grant change. No policy or grant change was made.
+- No Production/Development SQL, schema, data, grants or RLS policies were changed.
+
+### Work completed and validation
+- Added `docs/RECRUITOS_PRODUCTION_RLS_GRANTS_AUDIT.md` with read-only catalog evidence and explicit follow-up gates.
+- Updated this continuous handoff after the audit document commit.
+- Exact-head GitHub CI: RecruitOS CI `47821866617` and Quality checks `47821866770`, both completed successfully for `f6ec78f...`. These are the current code-bearing PR head, not a claim of disposable PostgreSQL replay or tenant E2E.
+- Read-only SQL catalog checks completed for table privileges/RLS/policy counts, SECURITY DEFINER function execute grants/search_path, and public schema USAGE/CREATE.
+- No full local checkout or disposable PostgreSQL runtime was available; no local Node tests/build/lint, replay/rollback or tenant E2E was run. No Actions reruns were requested.
+- No Production/Development/shared-Preview writes or migrations; no Worker/DNS changes; no secret values retrieved; no payment/provider calls; no paid resources; no PR merge/closure or branch deletion. Render remains preserved.
+
+### Immediate next actions
+1. Recover the nine Production-only migration SQL sources from RecruitOS-owned historical trees/tags/backups and pin exact blob IDs; explain the 39 source-only versions.
+2. Review function bodies and all Worker callers for the six SECURITY DEFINER functions, especially tenant binding and service-role invocation.
+3. Complete inherited-role, view, trigger and non-public-schema privilege review before any RLS/grant remediation.
+4. Validate the full migration chain with replay, rollback and recovery in disposable PostgreSQL only; keep Development blank until approved.
+5. Keep Stable Preview tenant-backed operations blocked until it uses the isolated Development database and two-tenant tests pass.
+6. Preserve Render until all production cutover and rollback gates pass.
+
+### Safety record
+- No Production, Development or shared-Preview DB writes/migrations.
+- No Worker setting/script/route/deployment, DNS or traffic changes.
+- No secret values retrieved, logged or committed.
+- No payment/refund/provider requests or paid resources.
+- No GitHub Actions reruns, PR merges/closures or branch deletions.
+- Render remains untouched and available for rollback.
+
+
+### Scheduled Platform Foundation audit — 2026-12-08 00:04 IST
+
+#### GitHub state
+- Repository metadata confirms private RecruitOS repository with authenticated admin/push access.
+- Canonical branch exists: `codex/recruitos-clean-consolidation-20261129`. PR #313 currently targets this base; its recorded base SHA is `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- PR #313 is Open, Draft, unmerged and currently reports mergeable=true. Current PR head is `94ebb546292ac3e61f2c8736acf34a61bfda569a`; base SHA remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`. No merge or retarget was performed.
+- Fresh open-PR search surfaced #312 (Cashfree webhook fail-closed), #313 (Phase 0), #282 (candidate intake), #309 (Preview DB write guard), #288 (document storage), #306 (refund terminal outcomes), #308 (manual disposable PostgreSQL verifier), and additional billing/refund work (#297, #299–#307). Issue #281 remains open for CV-assisted intake and CSV/Excel import.
+- This run inspected the handoff at the review-branch ref before appending this section. Handoff-only commit does not have associated test evidence unless a workflow is explicitly observed.
+
+#### Supabase — read-only live state
+- Production project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, PostgreSQL 17, ap-south-1.
+- Development project `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17, ap-south-1.
+- Production migration ledger returned exactly 11 versions: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development migration ledger returned zero versions. No SQL was executed and no migration was applied.
+- Production Security Advisor currently reports 8 INFO `rls_enabled_no_policy` findings on `agencies`, `ai_credit_ledger`, `platform_admin_audit_events`, `platform_admins`, `platform_workspace_controls`, `recruitos_sessions`, `workspace_memberships`, and `workspace_stores`. Security check status is complete. Development returned no findings across its completed security/performance/health checks.
+- Advisor INFO findings are not by themselves proof of public exposure. Previously documented direct-grant audit is historical evidence; this run did not repeat the SQL privilege catalog query or revalidate SECURITY DEFINER bodies/callers.
+- Migration provenance discrepancy remains unresolved: the pinned source inventory was 41 files, while Production has 11 ledger entries (2 common, 9 Production-only and 39 source-only relative to that inventory). Do not initialize Development until exact source lineage and disposable PostgreSQL replay/rollback are complete.
+
+#### Cloudflare — RecruitOS account, GET-only
+- Enumerated the account's four expected Workers and fetched current settings plus deployment histories. No binding values that are secrets were retrieved; secret bindings were recorded by type only.
+- Production Worker `recruitos`: current deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-b423-0546b0b0b0b8`; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`. Supabase URL targets Production. Document encryption, setup token and Supabase key bindings are secret_text.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`; legacy fallback disabled; allowed origin is the Preview Worker origin; Preview Supabase URL is exactly the Production URL `https://smabksaqfsnycavanyyv.supabase.co`. Preview and Production tenant UUIDs differ, but the Worker also has a Production tenant reference and separate Preview tenant reference. Auth, Workspace and Health route flags are true; Billing, Cashfree, Backup, AI generation, Gemini, local-AI compatibility and Platform Admin flags are false. This is not genuine DB isolation; tenant-backed Preview writes/E2E remain prohibited.
+- Cutover PR188 Worker `recruitos-cutover-pr188-20261128-run11`: deployment `f62733b3-cf88-4ed1-8564-28141b098da7`; synthetic Supabase URL/credentials, encryption key and setup token are plain_text placeholders. Synthetic-only; never use with customer data.
+- Cutover staging Worker `recruitos-cutover-staging-20261128-r11`: deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`; invalid synthetic Supabase URL and plain_text placeholder credentials/encryption/setup values. Auth, Document, Settings, Team and Workspace flags are true despite invalid dependencies. Do not promote or use with customer data.
+- No Worker configuration, deployment, route, DNS, secret or traffic change was made. No Preview smoke request was sent.
+
+#### Validation and blockers
+- Completed: repository/PR metadata reads, open PR and issue search, handoff retrieval, both Supabase project health reads, both migration ledgers, Production and Development Advisor checks, Cloudflare account Worker enumeration, all four Worker settings and deployment-history reads.
+- Not run: local Node tests, build, lint, PostgreSQL replay/rollback, RLS/grant catalog SQL, Worker smoke tests or tenant E2E. No complete local checkout/disposable PostgreSQL runtime was available in this execution.
+- Do not write to Production or Development, enable unsafe Preview routes, or run write-capable Preview tests. Keep PR #313 Draft pending source lineage, disposable PostgreSQL validation, isolated Preview database/tenant proof and remaining release gates. Preserve Render until all cutover and rollback gates pass.
+- No Actions rerun, payment/refund request, paid resource, Worker/DNS change, secret retrieval or database write was performed.
+
+
+### Scheduled Platform Foundation audit — 2026-12-08 02:57 IST
+
+#### GitHub state
+- Fetched PR #313 directly. It remains Open, Draft and unmerged; GitHub reports `mergeable=true`.
+- Exact current PR head: `3cc2736073c613940a1c2b021dbb54030e24a215`; base branch `codex/recruitos-clean-consolidation-20261129`, base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`. PR metadata reports 27 commits ahead, 0 behind, 9 changed files.
+- Canonical branch lookup succeeded. Canonical handoff path still returns 404; continue using the established Phase 0 review branch for this durable handoff.
+- Open PR search remains populated with #313, #312, #309, #308, #306, #288 and many additional RecruitOS PRs. Preserve their ancestry and Draft states. Issue #281 remains open for CV-assisted intake and CSV/XLSX import; its acceptance still depends on isolated Preview and private storage.
+- Latest Cloudflare bot comment for PR #313 records commit `3cc2736` as deployed to branch Preview deployment `89ed9267-b0a7-4c69-b153-0ed0a4793dc9`, URL `https://89ed9267-recruitos.recruitos-app.workers.dev`. This is CI deployment metadata only; no HTTP request or smoke test was sent.
+
+#### Cloudflare — fresh GET-only settings and deployment history
+- Authenticated Cloudflare identity is the RecruitOS connection. Four expected Workers were queried using GET only; secret values were not requested.
+- Production `recruitos`: deployment `4146ca2d-2405-4c8d-a228-719352364bbf`, version `825ce64e-25af-46d6-9c8c-82e3191fce39`; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; Supabase URL targets Production; document encryption, setup token and Supabase key are `secret_text` bindings.
+- Stable Preview `recruitos-platform-preview`: deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa`, version `73d019df-cc4e-4f6d-9c8c-82e3191fce39`; fallback disabled; Preview allowed-origin restriction configured; Preview Supabase URL still targets Production project `smabksaqfsnycavanyyv`. Auth, Workspace and Health flags are true; Billing, Cashfree, Backup, AI, Gemini, Local AI and Platform Admin flags are false. Preview tenant UUID differs from Production, but this is not database isolation. No tenant-backed writes/E2E.
+- Cutover PR188 `recruitos-cutover-pr188-20261128-run11`: deployment `f62733b3-cf88-4ed1-8564-28141b098da7`; invalid synthetic Supabase URL and secret-named plain-text placeholder bindings. Synthetic-only; never use with customer data.
+- Cutover staging `recruitos-cutover-staging-20261128-r11`: deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c`; invalid synthetic Supabase URL, plain-text placeholder credential/encryption/setup values, and Auth/Document/Settings/Team/Workspace flags true. Do not promote or use with customer data.
+- No Worker settings, scripts, routes, deployments, DNS, traffic or secrets were changed.
+
+#### Supabase — fresh read-only state
+- Production `smabksaqfsnycavanyyv` and Development `pwgmfghqmujgvofjmyqf` both list as `ACTIVE_HEALTHY` in ap-south-1 on PostgreSQL 17.
+- Production migration ledger still contains exactly 11 versions: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development migration ledger remains empty (0 migrations). Keep it blank.
+- Production Security Advisor returns 8 INFO `rls_enabled_no_policy` findings on the same eight tables documented above; security check complete. Development returns no findings across completed security/performance/health checks.
+- This run did not repeat SQL privilege catalog queries or inspect SECURITY DEFINER bodies/callers. Prior RLS/grants evidence is historical and should not be represented as newly revalidated.
+- Migration provenance discrepancy remains unresolved: pinned source manifest 41 files; Production 11 ledger entries; 2 common, 9 Production-only, 39 source-only. No SQL was executed.
+
+#### Validation and blockers
+- Completed: direct PR #313 fetch; open PR/issue search; review-branch handoff retrieval; canonical branch lookup; Supabase project listing and both migration ledgers; Production security and Development all-category Advisor checks; Cloudflare identity, four Worker settings and deployment-history GETs; latest PR Cloudflare bot metadata.
+- Not run: local Node tests, build, lint, PostgreSQL replay/rollback, Worker smoke tests, RLS catalog SQL or tenant E2E. No complete local checkout or disposable PostgreSQL runtime was available. No Actions rerun was triggered.
+- Immediate safe work remains source recovery from RecruitOS Git history/tags/backups and static provenance mapping. Do not initialize Development or enable Preview tenant writes until disposable PostgreSQL replay/rollback and isolated two-tenant proof pass.
+- Preserve Render until all production cutover and rollback gates pass.
+
+#### Safety record
+- No Production, Development or shared-Preview database writes/migrations.
+- No Worker/DNS/route/deployment/traffic changes.
+- No secret values retrieved, logged or committed.
+- No payment/refund/provider requests or paid resources.
+- No Actions reruns, PR merges/closures or branch deletions.
+- Render unchanged.
+
+
+#### Post-commit PR metadata correction — 2026-12-08 02:58 IST
+- The handoff refresh itself committed as `9a55bd5153f777fec005ce4022681af14245310a`; file re-fetch confirms the new audit section is present with blob `2ec34cb48701e5b770846e35a276301e2fef01f8`.
+- GitHub PR #313 now reports this handoff commit as its exact head, base SHA remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`, Draft/Open/unmerged, and `mergeable=false`. This is a fresh state transition from the pre-commit `mergeable=true` snapshot; cause not established. Do not merge. Inspect the GitHub PR diff/review/check state before any conflict-resolution change.
+- No test run exists for this documentation-only commit. Prior successful CI applies to the earlier code-bearing head `f6ec78f...` only; no Actions rerun was triggered.
+
+
+### Scheduled Platform Foundation revalidation — 2026-12-08 06:00 IST
+
+#### GitHub
+- Repository identity verified as `recruitosapp-collab/RecruitOS`; canonical branch exists at base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Phase 0 review branch `codex/recruitos-phase0-baseline-20261205` compared against canonical before this run's commits: 29 commits ahead, 0 behind, merge base equals canonical HEAD. The review branch remains the established handoff/PR branch.
+- PR #313 was fetched directly before this run's documentation commits: Open, Draft, unmerged; base `codex/recruitos-clean-consolidation-20261129` at `cd1b014badfa050fdf91e8ed2acec613d41e069b`; head `8f39e66039f1aff91c7c8ceee335213bff40d594`; 29 commits, 9 changed files; GitHub returned `mergeable=false`. Cause is not established. Do not merge or attempt blind conflict resolution.
+- Fresh open PR search includes #313 Phase 0, #309 Preview write guard, #308 manual-only disposable PostgreSQL verifier, #312 Cashfree webhook fail-closed, #288 document persistence, #306 refund terminal outcomes, #282 candidate intake, and other RecruitOS work. Issue #281 remains open. Preserve all ancestry and Draft states.
+- The latest Cloudflare bot record in PR #313 is a branch Preview deployment for earlier code commit `3cc2736073c613940a1c2b021dbb54030e24a215`, deployment `89ed9267-b0a7-4c69-b153-0ed0a4793dc9`. Current PR head was later than that deployment and is documentation-only; do not treat the bot record as deployment evidence for current head. No Preview URL request was made.
+
+#### Cloudflare — fresh RecruitOS account GET-only inspection
+- Authenticated Cloudflare connection confirmed as RecruitOS. Enumerated exactly four expected Workers and fetched settings plus deployment histories. Secret values were not requested or returned to the response.
+- Production `recruitos`: active deployment `4146ca2d-2405-4c8d-a228-719352364bbf` at 100%; `RECRUITOS_DISABLE_LEGACY_API_FALLBACK=false`; Supabase host `smabksaqfsnycavanyyv.supabase.co`; document-encryption, setup-token and Supabase service-key bindings are `secret_text`. No `RECRUITOS_WORKER_*` route flags were present in the settings response.
+- Stable Preview `recruitos-platform-preview`: active deployment `8ca3ae70-cf15-4cff-895f-21ca921fd4fa` at 100%; legacy fallback disabled; Supabase host is the same Production host `smabksaqfsnycavanyyv.supabase.co`. Auth, Workspace and Health flags are true; Billing Read, Cashfree, Backup Read, AI Generation, Gemini, Local AI and Platform Admin are false. Preview setup-token and Supabase-key bindings are `secret_text`. `RECRUITOS_PREVIEW_REQUIRE_PRODUCTION_TENANT_REFERENCE=true` is present, but does not establish separate database isolation. Because Auth/Workspace are enabled against the shared Production project, no tenant-backed Preview reads/writes or E2E are authorized.
+- Synthetic cutover PR188 `recruitos-cutover-pr188-20261128-run11`: active deployment `f62733b3-cf88-4ed1-8564-28141b098da7` at 100%; Supabase host `recruitos-staging.invalid`; encryption, setup-token and Supabase service-key bindings are `plain_text` placeholders. Synthetic-only; never use with customer data.
+- Synthetic cutover staging `recruitos-cutover-staging-20261128-r11`: active deployment `61a5ad0d-4d9d-4e9b-8615-25a0aea1671c` at 100%; Supabase host `recruitos-staging.invalid`; encryption, setup-token and Supabase service-key bindings are `plain_text` placeholders. Auth, Document, Settings, Team and Workspace flags are true despite invalid dependencies. Do not promote or use with customer data.
+- The exact runtime matrix was added to `docs/RECRUITOS_CLOUDFLARE_ENVIRONMENT_MATRIX.md` in commit `4021948d3678281253ff7c19c01668e204694401`; resulting blob `0dc12676656c996f0ac9f541e0ea2acb841cd0aa`. The file was fetched again after commit and its new section verified.
+- No Worker setting, script, route, deployment, traffic, DNS, secret, or paid resource was changed.
+
+#### Supabase — fresh read-only state
+- Production project `smabksaqfsnycavanyyv`: `ACTIVE_HEALTHY`, ap-south-1, PostgreSQL 17.12. Migration ledger exactly 11 versions: `20261118131529`, `20261120093942`, `20261120094115`, `20261120095807`, `20261124092324`, `20261124094010`, `20261124115813`, `20261124121244`, `20261125063529`, `20261125063811`, `20261130084827`.
+- Development project `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, ap-south-1, PostgreSQL 17.12. Migration ledger remains empty (0). Keep Development blank.
+- Production Security Advisor: complete, 8 INFO `rls_enabled_no_policy` findings on `agencies`, `ai_credit_ledger`, `platform_admin_audit_events`, `platform_admins`, `platform_workspace_controls`, `recruitos_sessions`, `workspace_memberships`, and `workspace_stores`. Development security/performance/health checks complete with no findings. This run did not repeat direct grant-catalog or SECURITY DEFINER body/caller SQL; previous RLS/grants audit remains historical, not newly revalidated.
+- The migration provenance discrepancy remains unresolved: source manifest 41 files; Production ledger 11; 2 common, 9 Production-only, 39 source-only. No SQL, migration, schema, grant, policy or data write was executed.
+
+#### Validation and safety
+- Completed: repo identity, canonical branch lookup, pre-commit branch comparison, PR #313 metadata, open PR/issue search, handoff retrieval, four Worker inventories/settings/deployment histories, both Supabase project health reads, both migration ledgers and both Advisor checks.
+- Not run: local Node tests, build, lint, PostgreSQL replay/rollback, Worker smoke test, tenant E2E, or current-doc-commit CI. No complete local checkout or disposable PostgreSQL runtime was available; no Actions rerun was triggered.
+- No Production/Development/shared-Preview DB write or migration; no Worker/DNS/configuration change; no secret value retrieval; no payment/refund/provider request; no PR merge/closure or branch deletion. Render remains unchanged and must be retained until all cutover and rollback gates pass.
+
+#### Next safe work
+1. Recover the nine Production-only SQL sources from RecruitOS-owned historical Git trees/tags/backups and establish provenance for all 41 source migrations.
+2. Run full replay, rollback and recovery only in a disposable local PostgreSQL/Supabase stack. Do not use the hosted Development project as a replay target.
+3. Resolve PR #313's current `mergeable=false` via read-only diff/check/review inspection; do not blindly rebase or merge.
+4. Keep Stable Preview tenant-backed routes blocked until it targets a genuinely separate Supabase project and two-tenant isolation is independently proven.
+5. Retain Render until Worker parity, auth compatibility, private-document restore, production config and tested rollback gates pass.
+
+
+## 2026-12-08 — exact-blob recovery for seven Production-only migrations
+
+- Freshly re-read the canonical branch; HEAD remains `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Re-read the Phase 0 41-file source manifest and live Production/Development migration ledgers.
+- Inspected historical RecruitOS branch `codex/ai-credit-ledger-fail-closed-20261127` and compared seven migration files against the pinned Phase 0 branch.
+- Recovered seven Production-only migration source mappings by live ledger name and exact Git blob identity. Historical and current pinned-source blob IDs match for all seven. The Production ledger version prefixes differ from the current source filename prefixes; this is a renumbering/provenance mapping, not permission to replay.
+- Added `docs/RECRUITOS_PRODUCTION_MIGRATION_SOURCE_RECOVERY.md` with the seven exact mappings, blob IDs, interpretation limits and remaining blockers.
+- Two Production-only Cashfree entries remain unresolved: `20261125063529/recruitos_cashfree_worker_payments` and `20261125063811/recruitos_cashfree_worker_payment_fix`. Later Cashfree lifecycle/top-up migrations are not assumed equivalent.
+- Production remains ACTIVE_HEALTHY with 11 migrations; Development remains ACTIVE_HEALTHY with zero migrations. Production Advisor reports 8 INFO RLS-without-policy findings and 3 INFO unused-index findings; Development Advisor checks are clean.
+- Stable Preview still points to the Production Supabase project. Its Auth, Workspace and Health flags are enabled; Billing, Cashfree, Backup and AI flags are disabled. Production legacy fallback remains enabled. Two synthetic cutover Workers retain invalid placeholder dependencies/bindings.
+- No SQL, database, Worker, DNS, secret, payment, Render or deployment changes. No Actions reruns, PR merges or branch deletions.
+- No disposable PostgreSQL runtime or complete local checkout was available; no replay, rollback, build, lint or local tests were run.
+- Next: recover the two Cashfree SQL bodies from RecruitOS historical refs/tags/artifacts; inspect dependencies and supersession; validate the candidate chain in disposable PostgreSQL before any Development initialization. Keep Preview tenant-backed requests blocked and preserve Render.
