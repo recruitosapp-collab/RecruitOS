@@ -922,3 +922,14 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - Refreshed branch map and handoff from the integration branch before appending this record. PR search remains bounded at 100 records with no continuation cursor exposed; the earlier 313-record count is not independently revalidated as exhaustive. Use the existing direct PR evidence and dependency #305 -> #306 -> (#309, #312) without broadening claims.
 - Classification remains: merged only where merged_at was explicitly returned; closed-unmerged separately; open PRs pending; #306/#309/#312 stacked as above; no confirmed duplicate branches; no safe-to-clean branches. Similar names are candidates only.
 - Inventory/decision ownership remains here; the other RecruitOS task owns CI fixes and integration validation. No source changes, test runs, CI reruns, PR/ref mutations, deployments, database writes/migrations, payment actions, or secret changes in this run.
+
+
+## Branch inventory automation — 2026-12-12 01:32 IST
+
+- Re-fetched repository metadata and the latest-updated 100 PR records using the paginating PR-list operation. The returned records include direct base/head refs and SHAs; this is a 100-record recent slice, not an exhaustive all-time PR census.
+- Fresh integration compare: diverged, 221 ahead / 1 behind main; main SHA c2c47cbd062e3427bb21c05bebce2554c35290d6; integration head codex/recruitos-clean-consolidation-20261129; merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Direct dependency chain confirmed by matching parent head SHA to child base SHA: #299 -> #300 -> #301 -> #302 -> #303 -> #304 -> #305 -> #306 -> (#309, #312); #307 is also based on #305. #308 is an independent verifier PR based on main. #313 merged; #314 and #246 closed without merge.
+- Exact-head combined status was queried for #306, #308, #309 and #312; do not infer pass when no status row exists. Full workflow/job conclusion remains with CI-validation task.
+- Branch-name inventory remains 330 from completed pagination; branch-search endpoint does not expose per-branch HEAD SHA. No confirmed duplicates and no safe-to-clean branches.
+- No PR/ref mutation, branch deletion, CI rerun, DB/payment/deployment action. CI fixes remain with the separate validation task.
+- Branch map commit: 3b1960fe0a00491cbda97906f79917352cc5bc3b.
