@@ -783,3 +783,28 @@ No PR was created, retargeted, merged or closed. No branch was deleted. No datab
 - Strongest direct priority-PR metadata retained from the earlier exact fetch: #313 merged; #314 closed without merge; #282/#306/#308/#309/#310/#311/#312 open/draft. Dependency stack: #305 -> #306 -> (#309, #312). #282/#310/#311 had stale integration base SHAs at that direct fetch and require current-head refresh before any merge. Treat this as prior direct evidence, not a fresh re-fetch in this run.
 - Classification: merged #313; closed-unmerged #314; pending open PRs; dependency-blocked #306/#309/#312 stack and stale-base candidates; duplicate confirmed none; safe-to-clean branches none. No branch is eligible for deletion from name-only evidence.
 - Ownership: inventory/dependency/duplicate/cleanup only. CI blocker fixes, migration/test changes and integration test validation remain with the separate CI-fix workstream. No CI rerun, branch/PR mutation, deployment, DB write/migration, payment action, secret operation or deletion performed.
+
+
+## Automation refresh — 2026-12-12 00:04 IST
+
+Repository-scoped refresh from the existing integration branch; no new branch or PR created.
+
+- Fresh compare against main: **215 commits ahead / 1 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; main SHA observed: `c2c47cbd062e3427bb21c05bebce2554c35290d6`. The integration branch is diverged; do not reset or force-update.
+- Branch-name pagination resumed from prior cursor: first page returned 100 names and continuation cursor `MTAw`. This confirms the previous 330-name snapshot is not a current full refresh; exact branch-head SHAs remain unavailable from this search result shape. Do not infer deletion eligibility.
+- Fresh PR search: open query returned 100 records (bounded result); closed query returned 32. The connector response does not expose a complete pagination cursor for PR search. Treat these as query snapshots, not an exhaustive current PR census.
+- Fresh closed records include merged baseline PRs and closed-unmerged items. PR #313 is not in this bounded current result excerpt; preserve prior verified merged evidence but re-fetch exact metadata before any decision. A closed item titled “Sync latest main handoff into RecruitOS consolidation” is closed without a merged timestamp in this result; do not call it merged.
+- Fresh open records confirm Candidate Intake, document persistence, Preview write guard, Collections invoice eligibility, interview requirement linking, Cashfree webhook hardening, disposable PostgreSQL verification and reporting/dashboard regression work remain represented as open items. Search results did not include numeric PR identifiers in the normalized payload; do not assign numbers based on ordering.
+- No PR retarget/merge/close, branch deletion, production operation, migration execution, payment action, or deployment performed.
+
+### Classification at this refresh
+
+- **Merged:** only PRs with explicit `merged_at` evidence in fetched records; preserve existing merged baseline.
+- **Pending:** current open PR search results; 100-result cap means more may exist.
+- **Closed, unmerged:** closed records with no `merged_at`; preserve their heads until unique-code audit.
+- **Duplicate candidates:** similarly named AI-credit reservation, Worker billing/data-migration, Cashfree refund/webhook and candidate-registry branch families. These are candidates only; no patch-equivalence proof yet.
+- **Confirmed duplicate branches:** none established.
+- **Safe-to-clean:** none approved. Exact branch HEAD SHA, PR ancestry, unique commits, and backup references must be reconciled first.
+
+### Evidence limitation / next action
+
+The branch search tool returns branch names only (no object SHA); this run returned 100 names with cursor `MTAw`. PR search returned bounded result arrays without a continuation token. Obtain exact refs and exhaustive PR pagination through a GitHub endpoint/tool that exposes them before claiming a verified commit-level branch map. Continue from this snapshot rather than restarting prior name inventory.
