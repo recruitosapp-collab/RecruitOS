@@ -1027,3 +1027,12 @@ The following exact head/base refs and SHAs were freshly returned:
 - Confirmed duplicate branches: none. Similar AI credit reservation, billing migration/worker, Cashfree and candidate-registry branch families remain unproven candidates.
 - Safe-to-clean branches: none approved. Branch endpoint supplies no HEAD SHAs; preserve main, development, integration, backup and all unclassified refs.
 - No PR retarget/merge/close, branch deletion, test/CI rerun, database/migration/payment/deployment/secret action occurred.
+
+
+## Final pagination and cross-branch reconciliation — 2026-12-12 04:07 IST
+
+- Branch pagination from saved cursor completed: page counts 100 + 100 + 100 + 30 + terminal 0; final cursor null. **330 branch names** confirmed in this pass. This is names-only; no HEAD SHA or ancestry claim.
+- Fresh direct compare integration vs main: **233 ahead / 1 behind**, diverged; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; main `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Fresh direct compare integration vs development: **235 ahead / 48 behind**, diverged; development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; same merge base. Do not merge/reset either ref automatically.
+- Open PR search is a bounded 100-record recent slice without cursor; not an exhaustive census. Prior exact SHA chain and migration/test evidence remain as recorded above.
+- Confirmed duplicates: none. Safe-to-clean refs: none. Keep main, development, consolidation and backup/rollback refs intact.
