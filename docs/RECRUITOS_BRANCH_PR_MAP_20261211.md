@@ -877,7 +877,7 @@ The branch search tool returns branch names only (no object SHA); this run retur
 - **Merged:** only PRs with explicit `merged=true` / `merged_at` in returned metadata (list above).
 - **Closed, unmerged:** #246 and #314 among the returned records; do not count as integrated.
 - **Pending:** returned open PRs, including #282, #284–#312.
-- **Dependency-blocked/stacked:** #299→#300→#301→#302→#303→#304→#305→#306, with #307 also based on #305; #309 and #312 both based on #306. Do not retarget/merge children independently.
+- **Dependency-blocked/stacked:** #296→#299→#300→#301→#302→#303→#304→#305→#306, with #307 also based on #305; #309 and #312 both based on #306. Do not retarget/merge children independently.
 - **Duplicate confirmed:** none. AI-credit, Worker billing, Cashfree and migration branch families remain candidates until exact branch refs/patches/unique commits are compared.
 - **Safe-to-clean:** none proven. Preserve main, development, backup branches and rollback refs.
 
