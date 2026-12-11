@@ -965,3 +965,14 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - Branch-search results expose names, not branch object SHAs. Prior 330 count is name inventory only; SHA/ancestry and patch-equivalence audit remain open. No confirmed duplicate or safe-to-clean branch.
 - Preserve main, development, integration and backup refs. No PR/ref mutation, merge, deletion, database/payment/deployment/secret action.
 - Branch-map commit: 34236f46c36b739bba2573e23c4454dac7edfc4f.
+
+
+## Branch/PR automation — 2026-12-12 03:30 IST
+
+- Updated branch map commit: `9426fc2a2fa32d49ffbcb1a3e64323bdafb90103`.
+- Fresh compare: integration vs main = **231 ahead / 1 behind**; integration vs development = **231 ahead / 48 behind**. Both diverged; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Main `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`. Preserve both branches and the integration rollback ref.
+- Resumed branch cursor and exhausted pagination: 100 + 100 + 100 + 30 + terminal 0 = **330 names**. This endpoint does not return branch HEAD SHAs; exact ref ancestry/patch audit remains incomplete.
+- Fresh PR search returned 100 recent records without a continuation cursor. It is not an exhaustive PR census. Direct parent/child SHA evidence already in branch map remains #296→#299→#300→#301→#302→#303→#304→#305→#306; #307 based on #305; #309/#312 based on #306; #308 is a separate main-based verifier.
+- #311's PR body documents historical CI run #46885755317 with 884/886 passing and two failures: duplicate migration prefix `20261130100000`, and billing entitlement expected 3/actual 0. The compare contains migration renumbering/collision-marker files, but this run did not inspect/replay the full migration sequence or run tests. Current fix status belongs to the separate CI-validation task and remains unverified here.
+- Confirmed duplicate branches: none. Safe-to-clean: none. Similar AI credit, billing migration, Cashfree and migration branches remain candidates pending exact SHA/patch equivalence.
+- No PR/ref/branch mutation, merge, deletion, CI rerun, DB/migration/payment/deployment/secret action. CI fixes remain with the other workstream.
