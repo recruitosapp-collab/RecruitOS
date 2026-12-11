@@ -902,3 +902,14 @@ Inventory ownership remains with the branch/PR workstream; CI fixes and integrat
 
 ### Decision
 No branch is approved for deletion. Similar names are duplicate candidates, not confirmed duplicates. Safe cleanup requires exact ref SHAs, PR head/base/merge SHAs, ancestry, unique commit/patch comparison, open PR dependency checks, and backup/rollback reference checks. Next: obtain exact branch refs and exhaustively paginate PR metadata; then publish merged/pending/blocked/duplicate/safe-to-clean classifications with per-item evidence.
+
+
+## Branch/PR automation — 2026-12-12 00:27 IST
+
+- Integration compare against main: 217 ahead / 1 behind, diverged; main SHA c2c47cbd062e3427bb21c05bebce2554c35290d6; merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Unfiltered branch pagination resumed from saved cursor and terminated: 100 + 100 + 30 + 0; total snapshot 330 names (327 codex/* plus main, development and fix/demo-e2e-findings-2026-11-26). Exact branch HEAD SHAs are not exposed by this connector.
+- Fresh repository PR search returned 100 updated records with no cursor. Explicit merged evidence includes #313, #17, #18, #19, #14, #15, #16, #13, #275, #245 and #254. Closed without merged_at includes #314 and #246. Open/draft includes #115, #282, #284, #285, #288, #295-#312 (as individually surfaced in search), and older Worker/AI/billing items. This is not an exhaustive PR census.
+- Existing direct dependency evidence: #305 -> #306 -> (#309, #312). Do not retarget or merge children separately. #282/#310/#311 need direct current base/head SHA and CI validation.
+- Confirmed duplicate branches: none. Safe-to-clean: none. Similar AI-credit, Cashfree, Worker billing and migration names remain candidates only pending exact SHA/patch equivalence.
+- Separate CI task owns migration/test fixes and integration validation; this run made no such source changes and ran no CI.
+- No PR/ref/branch mutation, deployment, DB write/migration, payment or secret action.
