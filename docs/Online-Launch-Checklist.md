@@ -25,6 +25,7 @@ Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the co
 - [ ] Review every draft PR #3 migration against the actual live schema and apply in a non-production environment first.
 - [ ] Validate durable sessions, owner provisioning, invitations, vendor membership, candidate submission and import against real PostgreSQL, including concurrent and cross-tenant cases.
 - [ ] Reconcile tenant authorization and RLS. Supabase Security Advisor currently reports seven public tables with RLS enabled but no policies. Confirm intended service-role-only access, grants, and API authorization before public exposure.
+- [ ] Run the read-only `supabase/verification/live_tenant_rls_grants_postflight.sql` in an isolated non-production project; review browser-role privileges, service-role bypass and policy summaries using `docs/live-tenant-rls-postflight.md`. This does not prove tenant predicates or replace two-tenant authorization tests.
 - [ ] Re-run Supabase security and performance advisors after policy/schema changes.
 
 ## Remaining migration and release work
@@ -52,3 +53,5 @@ Last verified: 2026-11-24. Scope: RecruitOS only. This checklist reflects the co
 - Cloudflare proxy PR: https://github.com/recruitosapp-collab/RecruitOS/pull/4
 - Cloudflare proxy recovery notes: `docs/cloudflare-api-proxy-recovery.md`
 - Implementation roadmap: `docs/RecruitOS-Implementation-Roadmap.md`
+- Live tenant RLS/grant postflight: `supabase/verification/live_tenant_rls_grants_postflight.sql`
+- Live tenant RLS/grant postflight procedure: `docs/live-tenant-rls-postflight.md`
