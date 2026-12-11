@@ -368,3 +368,13 @@ td small { display: block; color: #a0a9b7; font-size: 8px; margin-top: 3px; }
 .invoice-status{text-transform:capitalize}
 
 .auth-mode-switch{display:block;width:100%;margin:14px 0 0;padding:8px;border:0;background:transparent;color:#3764db;font-size:12px;font-weight:600;text-align:center;cursor:pointer}.auth-mode-switch:hover{text-decoration:underline}
+
+
+.quick-actions-wrap { position: relative; }
+.quick-actions-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; width: 245px; padding: 8px; background: #fff; border: 1px solid #e4e9f1; border-radius: 10px; box-shadow: 0 12px 32px #15274420; }
+.quick-actions-menu > strong { display: block; padding: 8px 10px 9px; color: #27364e; font-size: 11px; }
+.quick-actions-menu > button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; background: transparent; color: #26364e; text-align: left; cursor: pointer; }
+.quick-actions-menu > button:hover { background: #f2f6fc; }
+.quick-actions-menu > button span { font-size: 11px; font-weight: 650; }
+.quick-actions-menu > button small { margin-top: 3px; color: #8793a7; font-size: 9px; }
+.quick-actions-menu > p { padding: 8px 10px; color: #8793a7; font-size: 10px; }
