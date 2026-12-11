@@ -720,3 +720,31 @@ No PR was created, retargeted, merged or closed. No branch was deleted. No datab
 - Exact branch HEAD SHA inventory, complete PR head/base mapping, unique-commit/patch-equivalence analysis and safe-to-clean classification remain blocked by the available connector's branch-search and PR-search response fields. No duplicate or safe-to-clean branch is proven.
 - Migration and billing source/test validation belongs to the separate CI-fix workstream; this inventory run did not change those files or rerun CI.
 - No branch/PR mutation, deployment, database write/migration, payment action, secret operation or branch deletion was performed.
+
+
+## Branch/PR automation — 2026-12-11 22:30 IST (direct metadata refresh)
+
+### Integration reference
+- Fresh compare `main...codex/recruitos-clean-consolidation-20261129`: **209 ahead / 1 behind**, status diverged; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. This supersedes prior 207/205/203 snapshots. Do not reset, force-update, or merge automatically.
+
+### Directly fetched PR metadata (2026-12-11 22:30 IST)
+| PR | State | Base | Head | Decision |
+|---|---|---|---|---|
+| #282 | Open, Draft, mergeable=false | integration at `cd1b014badfa050fdf91e8ed2acec613d41e069b` | candidate-intake at `92e718340e5b4075ac7ce3d55d554f689cd0189c` | Pending; base SHA is stale vs current integration, keep draft |
+| #306 | Open, Draft, mergeable=true | #305 refund billing UI branch at `9568ec6fe90c2487f48415f901c6009f7d85a81f` | terminal-source guard at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` | Pending, stacked dependency |
+| #308 | Open, Draft, mergeable=true | main at merge-base `b714c7a6840ca05a1760b106e3437d2c2667beba` | billing PostgreSQL verifier at `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d` | Independent workflow candidate; no current-head run found in prior check |
+| #309 | Open, Draft, mergeable=true | #306 head branch at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` | Preview shared-DB write guard at `18cce8a8449691bb5e17ce5436ea025ac7a91e8a` | Stacked on #306; do not retarget independently |
+| #310 | Open, Draft, mergeable=true | integration at `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99` | client inactive status at `4633308cce36c3779c2094a149ebe9de3cdb34c2` | Independent candidate, but base SHA stale; rebase/CI evidence needed |
+| #311 | Open, Draft, mergeable=true | integration at `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99` | safe TAT deadline at `839fdcc87f62576a886421ff5445f8e512f57d00` | Independent candidate, but base SHA stale; rebase/CI evidence needed |
+| #312 | Open, Draft, mergeable=true | #306 head branch at `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` | raw-body signature tests at `2dc0cdfad2740321e60e5c30e3bfa94c288ec945` | Stacked on #306; preserve ancestry |
+| #313 | Closed, merged | integration | merged head `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9` | Merged 2026-12-11; retain ancestry |
+| #314 | Closed, not merged | integration | main `c2c47cbd062e3427bb21c05bebce2554c35290d6` | Closed-unmerged documentation sync; not integrated |
+
+### Classification
+- **Merged:** #313 (direct metadata confirms merged); do not count #314.
+- **Pending:** #282, #306, #308, #309, #310, #311, #312.
+- **Dependency-blocked:** #309 and #312 depend on #306; #306 depends on #305. #282/#310/#311 have base SHAs older than current integration.
+- **Duplicate:** none proven. Candidate families still require branch-head SHA/patch/unique-commit comparison.
+- **Safe-to-clean:** none proven.
+- The current PR search endpoint is not exhaustive; the above is a directly fetched priority subset, not the full PR inventory. Branch search returns names only, not per-branch HEAD SHA. No cleanup decision is authorized from names alone.
+- No branch/PR/ref mutation, CI rerun, DB write/migration, payment, deployment or secret operation performed.
