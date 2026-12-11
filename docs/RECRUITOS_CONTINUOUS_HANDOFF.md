@@ -943,3 +943,14 @@ No branch is approved for deletion. Similar names are duplicate candidates, not 
 - Exact branch HEAD SHA/ancestry remains unavailable from branch-search results. No duplicate branch is confirmed and no branch is approved for cleanup.
 - Dependency chain recorded from prior direct head/base inspection: #296→#299→#300→#301→#302→#303→#304→#305→#306; #307 based on #305; #309 and #312 based on #306. #308 is a separate disposable PostgreSQL verifier based on main. Refresh direct PR metadata before any state change.
 - CI fixes and integration validation remain assigned to the separate RecruitOS workstream. No CI rerun, PR mutation, ref deletion, production/database/payment/deployment action occurred.
+
+
+## Branch/PR inventory run — 2026-12-12 02:35 IST
+
+- Fresh main compare: consolidation branch diverged, 227 ahead / 1 behind; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Unfiltered branch pagination exhausted in this run: 100 + 100 + 100 + 30 + 0; total 330 names (327 codex/*, development, fix/demo-e2e-findings-2026-11-26, main). Search result exposes names only, not exact ref object SHAs.
+- Paginated PR-list operation returned 100 most-recent records (not all-time exhaustive). Direct exact head/base SHA metadata for #282, #296, #299–#312 is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.md`. #313 is merged (merged_at 2026-12-11; merge SHA omitted by connector); #314 is closed unmerged.
+- Newly verified parent chain by exact SHA equality: #296 → #299 → #300 → #301 → #302 → #303 → #304 → #305 → #306; #307 also bases on #305; #309 and #312 base on #306. #308 is a separate verifier based on main. #282/#310/#311 target older integration base SHA and require diff review plus current-head CI before retarget/merge.
+- No confirmed duplicate branches; no safe-to-clean branch. Keep all refs until per-branch HEAD SHA and unique-commit/patch equivalence is proven. Do not confuse a mergeable=true API field with CI/review readiness; all these work PRs remain Draft.
+- This inventory task did not run CI/tests or change runtime code; that remains the other task's responsibility. No PR/ref/branch mutation, DB write/migration, payment, deployment, secret or DNS operation.
+- Branch map evidence commit: `9125b8508c45b9391321069471635892928b5a80`.
