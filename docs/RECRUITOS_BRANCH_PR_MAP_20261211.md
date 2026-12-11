@@ -808,3 +808,34 @@ Repository-scoped refresh from the existing integration branch; no new branch or
 ### Evidence limitation / next action
 
 The branch search tool returns branch names only (no object SHA); this run returned 100 names with cursor `MTAw`. PR search returned bounded result arrays without a continuation token. Obtain exact refs and exhaustive PR pagination through a GitHub endpoint/tool that exposes them before claiming a verified commit-level branch map. Continue from this snapshot rather than restarting prior name inventory.
+
+
+## Automation refresh — 2026-12-12 00:27 IST
+
+### Fresh integration comparison
+- GitHub compare `main...${branch}`: **217 ahead / 1 behind**, status `diverged`; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. This supersedes the 215-ahead snapshot. No reset/force-update/merge is safe from this comparison alone.
+- Compare `development...${branch}` was also fetched; its file list is large and confirms substantial overlapping application, Worker and migration paths. Do not merge either integration direction without commit-level reconciliation.
+
+### Fresh complete branch-name pagination
+- Continued the saved unfiltered branch search cursor: page 2 = 100 (next `MjAw`), page 3 = 100 (next `MzAw`), page 4 = 30 (next `MzMw`), terminal page = 0 and null cursor.
+- Combined with page 1 = 100, this confirms **330 branch names** in this unfiltered search snapshot. Names include `main`, `development`, `fix/demo-e2e-findings-2026-11-26` and 327 `codex/*` branches.
+- Connector returns names only, not branch HEAD SHAs. Thus the 330-name inventory is complete, but commit ancestry, unique-code preservation and safe deletion remain unverified.
+
+### Fresh PR search snapshot
+- Repository-scoped `state=all`, sorted by updated, returned 100 records. The search tool exposes no pagination cursor; this is a bounded snapshot, not the full PR inventory.
+- Explicit state evidence in returned records: #313 merged (merged_at 2026-12-11T11:20:35Z); #314 closed without merged_at; #17, #18, #19, #14, #15, #16, #13, #275, #245, #254 are merged; #246 closed without merged_at. Do not count closed-unmerged PRs as integrated.
+- Open/draft records include #284 billing preview proposed plans, #285 reporting/dashboard regression coverage, #311 requirement TAT, #310 inactive client status, #115 consolidation inventory, #312 Cashfree webhook verification, #282 candidate intake, #309 Preview write guard, #288 document persistence, #306 refund terminal outcome, #308 disposable billing PostgreSQL verifier, #297 Collections issued-invoice eligibility, #298 interview requirement linking, #307 refund tax projections, #304/#305/#303/#302/#299/#300/#301 Cashfree refund and reconciliation, #296 consent-gated CV matching, #295/#292/#293/#289/#290/#291/#287/#286 billing/plan registry work, and additional Worker/AI-credit/Cashfree branches listed in the search response.
+- Strongest previously direct-fetched dependency evidence remains: #305 -> #306 -> (#309, #312). Do not retarget children independently. #282/#310/#311 require fresh direct base/head SHA verification before integration.
+
+### Classification
+- **Merged:** PRs with explicit `merged_at` in the fresh search subset, including #313 and the listed historical merged PRs.
+- **Closed, unmerged:** #314 and #246 among the returned records.
+- **Pending:** open PRs above; the 100-result cap means further open PRs may exist.
+- **Blocked/stacked:** #306 depends on #305; #309 and #312 depend on #306. Other PRs need direct current head/base SHA, changed-file and CI checks.
+- **Confirmed duplicates:** none established by exact patch/commit equivalence.
+- **Safe-to-clean:** none proven; preserve main, development, backup refs and every unclassified branch.
+
+### Evidence limitations and ownership
+- Search PR records do not expose complete head/base refs or pagination; branch search does not expose branch HEAD SHAs. No exact branch-to-PR ancestry matrix can honestly be claimed from these endpoints.
+- This automation owns inventory/dependency/duplicate/cleanup decisions. Migration/test fixes and integration validation remain with the separate CI-fix task; no source changes or CI reruns were made here.
+- No PR/branch mutation, deployment, database write/migration, payment action or secret operation occurred.
