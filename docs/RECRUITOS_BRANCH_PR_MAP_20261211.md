@@ -1036,3 +1036,14 @@ The following exact head/base refs and SHAs were freshly returned:
 - Fresh direct compare integration vs development: **235 ahead / 48 behind**, diverged; development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; same merge base. Do not merge/reset either ref automatically.
 - Open PR search is a bounded 100-record recent slice without cursor; not an exhaustive census. Prior exact SHA chain and migration/test evidence remain as recorded above.
 - Confirmed duplicates: none. Safe-to-clean refs: none. Keep main, development, consolidation and backup/rollback refs intact.
+
+
+## Branch/PR automation — 2026-12-12 04:33 IST
+
+- Fresh direct compare: integration `codex/recruitos-clean-consolidation-20261129` vs main: status `diverged`, 237 ahead / 1 behind; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`, integration head `codex/recruitos-clean-consolidation-20261129`, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. This supersedes the prior 233/1 snapshot if the returned comparison differs.
+- Fresh direct compare vs development: status `diverged`, 237 ahead / 48 behind; development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`, same merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Fresh unfiltered branch page returned 100 names and continuation cursor `MTAw`. Search response contains branch names only, not ref HEAD SHAs. Existing completed 330-name pagination remains the latest full-name census; this page is a refresh, not a new full census.
+- Fresh repository PR search returned 100 recently updated mixed-state records with no pagination cursor. Treat as a bounded recent slice, not exhaustive. It confirms active draft work includes reporting/dashboard (#285), client status (#310), malformed TAT dates (#311), and billing preview (#284); older direct exact-SHA dependency chain remains recorded in the map. Search snippets do not establish current mergeability or CI.
+- Decision unchanged: #313 merged and #314 closed-unmerged from prior direct PR evidence; open PRs remain pending; #296→#299→#300→#301→#302→#303→#304→#305→#306 with #307 based on #305 and #309/#312 based on #306 remain stacked until direct current-head metadata/diff/CI reconciliation. #308 is the independent disposable PostgreSQL verifier; do not infer it is ready to merge.
+- Confirmed duplicate branches: none. Safe-to-clean branches: none. Exact branch HEAD SHAs/ancestry and full PR pagination remain unavailable from the search operations used; preserve main, development, integration and backups.
+- Inventory workstream only. No migration/test/CI execution (owned by the separate validation task), no PR retarget/merge/close, no branch deletion, no database write/migration, payment or deployment.
