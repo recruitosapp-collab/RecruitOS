@@ -1,0 +1,522 @@
+# RecruitOS Branch and PR Map — 2026-12-11 18:00 IST
+
+Repository: `recruitosapp-collab/RecruitOS` (only). This is a read-only inventory snapshot; it does not authorize cleanup.
+
+## Integration baseline
+
+- Continue on existing `codex/recruitos-clean-consolidation-20261129`; do not create a replacement branch.
+- Last known canonical HEAD in durable handoff: `cd1b014badfa050fdf91e8ed2acec613d41e069b` (re-fetch/compare before any write).
+- Fresh compare against `main`: canonical integration branch is **196 commits ahead / 1 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Do not reset or force-update.
+- `development` and `main` are both present; preserve both. Do not switch integration target to `development` for this branch-cleanup workstream.
+
+## Complete branch-name inventory
+
+GitHub branch search pagination returned 100 + 100 + 100 + 30 = **330 branch names**, then an empty page and null cursor. This is the complete result of that query at this snapshot. It is not a branch-commit/ancestry audit; exact heads must be captured before any cleanup decision.
+
+### Integration / baseline
+
+`codex/recruitos-clean-consolidation-20261129`, `codex/recruitos-consolidation-2026-11-27`, `codex/recruitos-current-status-docs`, `development`, `main`
+
+### Candidate intake / ATS
+
+`codex/candidate-intake-cv-bulk-281`, `codex/ai-resume-candidate-import-review`, `codex/ai-resume-pdf-docx-extraction`, `codex/ai-resume-profile-evidence-validation`, `codex/candidate-registry-ats-reconciliation-20261127`, `codex/candidate-registry-integration-20261127`, `codex/candidate-registry-pipeline-integration-20261127`, `codex/candidate-registry-pipeline-reconciliation-20261127`
+
+### Core CRM / finance / interviews
+
+`codex/core-ats-crm-consolidation-20261127`, `codex/core-ats-crm-on-worker-platform-20261127`, `codex/core-client-crm-relational-ledger`, `codex/core-interview-relational-atomic`, `codex/core-requirement-registry-relational-ledger`, `codex/core-agreement-invoice-billing-models`, `codex/core-agreement-relational-ledger`, `codex/core-reporting-regressions-20261130`, `codex/collections-issued-invoice-guard-20261201`, `codex/interview-requirement-lifecycle-20261201`
+
+### Documents / privacy
+
+`codex/document-save-encryption-preflight-20261201`, `codex/worker-private-document-storage`, `codex/private-file-tenant-prefix-isolation-20261127`, `codex/atomic-cv-retention-audit`
+
+### Billing / Cashfree
+
+`codex/billing-postgres-verification-bootstrap-20261202-r1`, `codex/cashfree-refund-terminal-source-guard-20261201-r1`, `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`, `codex/cashfree-webhook-hardening-current-data-migration-20261129-r1`, `codex/worker-ai-billing-current-data-migration-20261129-r1`
+
+### All branch names (alphabetical API order)
+
+- `codex/admin-integrations-ui-20261128`
+- `codex/agency-onboarding-invitations`
+- `codex/agreement-registry-worker-read-api-20261128`
+- `codex/agreement-ui-export-worker-20261128`
+- `codex/ai-billing-current-worker-integration-20261129-r1`
+- `codex/ai-billing-owner-role-lock-20261129-r1`
+- `codex/ai-consent-ui-idempotency-20261128-r1`
+- `codex/ai-credit-adjustment-ui-contract-20261128-r1`
+- `codex/ai-credit-backup-export-completeness`
+- `codex/ai-credit-backup-payload-preflight-20261127`
+- `codex/ai-credit-backup-snapshot-export`
+- `codex/ai-credit-db-reservations-2026-11-27-v2`
+- `codex/ai-credit-db-reservations-2026-11-27-v3`
+- `codex/ai-credit-db-reservations-2026-11-27`
+- `codex/ai-credit-fifo-admin-adjustments-20261128-r1`
+- `codex/ai-credit-ledger-fail-closed-20261127`
+- `codex/ai-credit-ledger-month-validation-20261129-r1`
+- `codex/ai-credit-owner-approved-refunds`
+- `codex/ai-credit-purchased-admin-spend-order`
+- `codex/ai-credit-reservation-backup-quiescence`
+- `codex/ai-credit-reservation-lifecycle`
+- `codex/ai-credit-reservation-refresh-20261127`
+- `codex/ai-credit-schema-readiness-gate`
+- `codex/ai-credit-settlement-invariants-20261127`
+- `codex/ai-credit-snapshot-lock-contract-postflight`
+- `codex/ai-credit-stale-hold-reconciliation`
+- `codex/ai-entitlements-and-fifo-credit-migrations-20261129-r1`
+- `codex/ai-interview-evidence-summaries`
+- `codex/ai-resume-candidate-import-review`
+- `codex/ai-resume-pdf-docx-extraction`
+- `codex/ai-resume-profile-evidence-validation`
+- `codex/ai-worker-legacy-fallback-guard-20261127`
+- `codex/api-rate-limit-recovery`
+- `codex/atomic-backup-ai-ledger-import`
+- `codex/atomic-cv-retention-audit`
+- `codex/atomic-settings-store-audit-20261128-r11`
+- `codex/atomic-team-store-audit-20261128-r11`
+- `codex/atomic-vendor-partner-session-revocation-20261127`
+- `codex/atomic-workspace-store-audit-20261128-r11`
+- `codex/backup-export-quiescence-budget-20261127`
+- `codex/backup-restore-compensation-completeness-20261127`
+- `codex/backup-route-fail-closed-no-legacy-fallback-20261127`
+- `codex/billing-durable-read-plan-catalogue-current-data-migration-20261201-r1`
+- `codex/billing-durable-read-projection-20261130-r1`
+- `codex/billing-entitlement-fail-closed-guards`
+- `codex/billing-invoice-payment-source-registry`
+- `codex/billing-invoice-refund-registry-current-data-migration-20261201-r1`
+- `codex/billing-invoice-refund-registry-worker-20261201-r1`
+- `codex/billing-invoice-registry-read-ui-current-data-migration-20261201-r1`
+- `codex/billing-owner-read-draft-catalogue-guard-20261130`
+- `codex/billing-postgres-verification-bootstrap-20261202-r1`
+- `codex/billing-preview-draft-catalogue-20261130`
+- `codex/billing-preview-draft-catalogue-clean-20261130`
+- `codex/billing-refund-postgres-ledger`
+- `codex/billing-refund-tax-review-ui-20261201-r1`
+- `codex/candidate-consent-ledger-worker-parity-20261128`
+- `codex/candidate-consent-relational-ledger-20261128`
+- `codex/candidate-duplicate-phone-review-20261128`
+- `codex/candidate-intake-cv-bulk-281`
+- `codex/candidate-registry-ats-reconciliation-20261127`
+- `codex/candidate-registry-integration-20261127`
+- `codex/candidate-registry-pipeline-integration-20261127`
+- `codex/candidate-registry-pipeline-reconciliation-20261127`
+- `codex/cashfree-ai-credit-topups-20261128-r1`
+- `codex/cashfree-contract-fix-on-worker-route-chain-20261128`
+- `codex/cashfree-node-sandbox-only-20261129-r1`
+- `codex/cashfree-payment-evidence-read-20261201-r1`
+- `codex/cashfree-payment-verification-fail-closed`
+- `codex/cashfree-refund-billing-ui-20261201-r1`
+- `codex/cashfree-refund-dual-control-20261201-r1`
+- `codex/cashfree-refund-evidence-read-20261201-r1`
+- `codex/cashfree-refund-evidence-read-projection-20261201-r1`
+- `codex/cashfree-refund-initiation-20261201-r1`
+- `codex/cashfree-refund-raw-body-signature-tests-20261202-r1`
+- `codex/cashfree-refund-reconciliation-ledger`
+- `codex/cashfree-refund-terminal-source-guard-20261201-r1`
+- `codex/cashfree-refund-webhook-reconciliation-current-billing-20261201-r1`
+- `codex/cashfree-sandbox-guard-current-worker-20261129-r1`
+- `codex/cashfree-subscription-tax-snapshot-20261201-r1`
+- `codex/cashfree-webhook-contract-fix-20261128`
+- `codex/cashfree-webhook-event-status-consistency-20261129-r1`
+- `codex/cashfree-webhook-hardening-current-data-migration-20261129-r1`
+- `codex/cashfree-webhook-raw-byte-verification-20261128`
+- `codex/client-inactive-status-edit-20261202`
+- `codex/cloudflare-api-health-endpoint-20261127`
+- `codex/cloudflare-edge-health-route`
+- `codex/cloudflare-only-backend-migration-20261127`
+- `codex/cloudflare-route-parity-data-inventory-20261127`
+- `codex/collections-issued-invoice-guard-20261201`
+- `codex/concurrent-tenant-store-session-isolation-v2`
+- `codex/core-agreement-invoice-billing-models`
+- `codex/core-agreement-relational-ledger`
+- `codex/core-ats-crm-consolidation-20261127`
+- `codex/core-ats-crm-on-worker-platform-20261127`
+- `codex/core-bank-statement-atomic-ledger`
+- `codex/core-bank-statement-reconciliation`
+- `codex/core-candidate-consent-evidence`
+- `codex/core-candidate-consent-guard`
+- `codex/core-candidate-consent-ledger-atomic`
+- `codex/core-candidate-cv-retention-api-guard`
+- `codex/core-candidate-document-ledger`
+- `codex/core-candidate-profile-relational-ledger`
+- `codex/core-candidate-registry-owner-filters-20261127`
+- `codex/core-candidate-registry-paginated-read`
+- `codex/core-candidate-registry-relational`
+- `codex/core-candidate-retention-owner-guard-20261127`
+- `codex/core-candidate-submission-pipeline-atomic`
+- `codex/core-client-crm-relational-ledger`
+- `codex/core-collection-followup-event-log`
+- `codex/core-collection-receipt-audit-lifecycle`
+- `codex/core-interview-consent-conflict-guards`
+- `codex/core-interview-lifecycle-validation`
+- `codex/core-interview-relational-atomic`
+- `codex/core-interview-scheduling-audit`
+- `codex/core-issued-invoice-integrity-guard`
+- `codex/core-offer-document-completion-guard`
+- `codex/core-offer-document-lifecycle`
+- `codex/core-payment-allocation-atomic-ledger`
+- `codex/core-placement-guarantee-relational-atomic`
+- `codex/core-placement-lifecycle-validation`
+- `codex/core-recruiter-incentive-ledger-atomic`
+- `codex/core-recruiter-incentive-validation`
+- `codex/core-registry-search-path-hardening-20261127`
+- `codex/core-replacement-guarantee-lifecycle`
+- `codex/core-reporting-regressions-20261130`
+- `codex/core-requirement-registry-relational-ledger`
+- `codex/core-split-payment-allocations`
+- `codex/core-vendor-invoice-document-lock`
+- `codex/core-vendor-payout-atomic-ledger`
+- `codex/core-vendor-payout-ledger-reconciliation`
+- `codex/core-vendor-payout-payment-ledger`
+- `codex/core-vendor-payout-tax-reconciliation`
+- `codex/credit-note-net-gross-tax-reconciliation`
+- `codex/data-migration-active-owner-membership-guard-20261129-r1`
+- `codex/data-migration-ambiguous-commit-recovery-20261128-r2`
+- `codex/data-migration-atomic-attachments-current-api-20261129-r1`
+- `codex/data-migration-atomic-owner-rpc-guard-20261129-r1`
+- `codex/data-migration-attachment-preview-authorization-20261128-r1`
+- `codex/data-migration-chunk-context-aad-20261128-r1`
+- `codex/data-migration-client-owner-mapping-20261129-r13`
+- `codex/data-migration-csv-parser-strict-20261128-r6`
+- `codex/data-migration-csv-spreadsheet-formula-guard-20261129-r1`
+- `codex/data-migration-current-platform-owner-attachments-20261129-r3`
+- `codex/data-migration-database-manifest-guard-20261128-r5`
+- `codex/data-migration-durable-attachment-resume-20261129-r1`
+- `codex/data-migration-export-integrity-20261129-r12`
+- `codex/data-migration-export-snapshot-consistency-20261129-r1`
+- `codex/data-migration-export-snapshot-current-main-20261129-r1`
+- `codex/data-migration-import-submission-conflicts-20261129-r1`
+- `codex/data-migration-jobs-foundation-20261128-r1`
+- `codex/data-migration-owner-attachments-current-main-20261129-r1`
+- `codex/data-migration-owner-attachments-main-r1-20261129`
+- `codex/data-migration-preserve-business-owner-links-20261129-r12`
+- `codex/data-migration-preview-tenant-e2e-20261129-r1`
+- `codex/data-migration-public-api-integration-20261129-r1`
+- `codex/data-migration-reconcile-current-worker-20261129-r1`
+- `codex/data-migration-root-attachment-authorization-20261129-r14`
+- `codex/data-migration-security-hardening-20261128-r1`
+- `codex/data-migration-serialized-reconcile-20261128-r3`
+- `codex/data-migration-source-manifest-idempotency-20261128-r4`
+- `codex/data-migration-source-row-errors-20261129-r11`
+- `codex/data-migration-submission-portability-20261129-r10`
+- `codex/data-migration-tabular-bounds-20261128-r7`
+- `codex/data-migration-xlsx-bounded-decompression-20261128-r1`
+- `codex/data-migration-xlsx-row-integrity-20261128-r8`
+- `codex/data-migration-xlsx-xml-boundaries-20261129-r9`
+- `codex/data-portability-worker-import-export-20261128-r1`
+- `codex/document-save-encryption-preflight-20261201`
+- `codex/dpdp-authenticated-privacy-api`
+- `codex/dpdp-privacy-request-management-ui`
+- `codex/dpdp-privacy-request-persistence`
+- `codex/dpdp-privacy-request-workflow`
+- `codex/encrypted-tenant-backup-export-20261127-v2`
+- `codex/encrypted-tenant-backup-export-20261127`
+- `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127`
+- `codex/fail-closed-cloud-store-context`
+- `codex/finance-approval-permission-guard`
+- `codex/finance-register-ui-server-pagination-20261128`
+- `codex/finance-registry-worker-read-api-20261127`
+- `codex/fix-ai-assistant-jsx-build-blocker`
+- `codex/fix-ai-credit-month-validation`
+- `codex/fix-platform-admin-controls-migration-sql-20261128`
+- `codex/fix-requirement-registry-sql-delimiters-20261127`
+- `codex/fix-worker-route-parity-test-20261127`
+- `codex/gemini-api-integration-20261127`
+- `codex/harden-ai-cv-document-extraction`
+- `codex/harden-placement-incentive-rpc-search-path-20261127`
+- `codex/harden-tenant-membership-sync-search-path-20261127`
+- `codex/integrations-data-migration-foundation-20261128-r1`
+- `codex/integrations-role-catalog-worker-20261128`
+- `codex/interview-registry-read-api-20261127`
+- `codex/interview-registry-ui-worker-pagination-20261128`
+- `codex/interview-requirement-lifecycle-20261201`
+- `codex/invoice-adjustment-webhook-outbox-20261129`
+- `codex/invoice-registry-preflight`
+- `codex/live-tenant-rls-grants-postflight`
+- `codex/local-ai-candidate-consent-matching-20261201-r1`
+- `codex/membership-disable-durable-session-revocation-20261127`
+- `codex/membership-empty-state-reconciliation`
+- `codex/node-ai-credit-reservations-atomic-data-migration-base-20261129-r1`
+- `codex/node-ai-credit-reservations-current-billing-registry-20261201-r1`
+- `codex/node-ai-credit-reservations-current-migration-stack-20261129-r1`
+- `codex/node-ai-credit-reservations-current-worker-20261129-r1`
+- `codex/node-ai-credit-reservations-versioned-current-data-migration-20261201-r1`
+- `codex/node-cloud-ai-credit-reservations-20261129-r1`
+- `codex/normalized-invoice-followup-ledger-20261129`
+- `codex/normalized-partner-ownership-20261129`
+- `codex/normalized-partner-registry-webhooks-20261129`
+- `codex/open-api-webhooks-worker-foundation-20261128`
+- `codex/partner-registry-worker-read-api-20261127`
+- `codex/payment-ledger-webhook-outbox-20261129`
+- `codex/placement-registry-read-api-20261127`
+- `codex/platform-admin-atomic-controls-rpc-20261128-r11`
+- `codex/platform-admin-cross-tenant-route-denials`
+- `codex/platform-admin-plan-catalogue-20261201-r1`
+- `codex/platform-admin-plan-catalogue-current-data-migration-20261201-r2`
+- `codex/platform-admin-readonly-details-and-authorization-20261127`
+- `codex/platform-foundation-migration-ledger-reconcile-20261130`
+- `codex/platform-foundation-production-env-marker-20261202`
+- `codex/platform-foundation-storage-security-postflight-20261201`
+- `codex/preserve-staged-files-on-document-rollback-failure-20261127`
+- `codex/preview-shared-db-write-guard-20261202-r1`
+- `codex/preview-supabase-isolation-guard-v2`
+- `codex/privacy-request-worker-api-20261128`
+- `codex/privacy-retention-date-validation`
+- `codex/private-document-storage-overhead-guard-20261202-r1`
+- `codex/private-file-tenant-prefix-isolation-20261127`
+- `codex/public-api-active-owner-membership-guard-20261129-r1`
+- `codex/public-api-admin-ui-canonical-20261129-r2`
+- `codex/public-api-admin-ui-current-platform-20261129-r3`
+- `codex/public-api-agreement-detail-outbox-20261129`
+- `codex/public-api-candidate-detail-read-20261128`
+- `codex/public-api-client-detail-read-20261128`
+- `codex/public-api-client-registry-read-20261128`
+- `codex/public-api-detail-query-guards-20261129-r1`
+- `codex/public-api-duplicate-query-guards-20261129-r1`
+- `codex/public-api-finance-detail-20261129`
+- `codex/public-api-integrations-ui-20261129-r1`
+- `codex/public-api-interview-detail-read-20261129`
+- `codex/public-api-no-legacy-proxy-guard-20261128`
+- `codex/public-api-normalized-ats-reads-20261128`
+- `codex/public-api-normalized-finance-agreement-reads-20261128`
+- `codex/public-api-normalized-registry-reads-20261128`
+- `codex/public-api-partner-detail-read-20261128`
+- `codex/public-api-partner-workspace-read-20261128`
+- `codex/public-api-placement-detail-outbox-20261129`
+- `codex/public-api-requirement-detail-read-20261128`
+- `codex/public-api-submission-detail-outbox-20261129`
+- `codex/public-api-submission-registry-read-20261128`
+- `codex/public-api-validation-contracts-20261128`
+- `codex/public-api-webhooks-worker-20261128`
+- `codex/recruitos-clean-consolidation-20261129`
+- `codex/recruitos-consolidation-2026-11-27`
+- `codex/recruitos-current-status-docs`
+- `codex/register-ai-credit-admin-adjustment-worker-route-20261128-r11`
+- `codex/render-backup-local-source-completeness-20261127`
+- `codex/render-backup-read-budget-and-scope-20261127`
+- `codex/render-backup-source-attestation-20261127`
+- `codex/render-tenant-binding-safe-check-20261127`
+- `codex/requirement-registry-pinned-search-path-20261127`
+- `codex/requirements-registry-read-api-20261127`
+- `codex/requirements-safe-tat-deadline-20261202`
+- `codex/restore-mixed-file-stage-compensation-20261127`
+- `codex/restore-private-file-key-validation-20261127`
+- `codex/submission-pipeline-registry-worker-read-20261128`
+- `codex/submission-pipeline-ui-worker-pagination-20261128`
+- `codex/supabase-ai-credit-reservation-rpcs`
+- `codex/team-api-strict-boolean-validation-20261128-r11`
+- `codex/tenant-bound-signed-backups`
+- `codex/tenant-isolation-foundation`
+- `codex/tenant-registry-preflight`
+- `codex/tenant-scoped-worker-login-throttle`
+- `codex/tenant-session-rpc-active-membership-guard-20261127`
+- `codex/tenant-session-rpc-membership-guard`
+- `codex/vendor-payout-worker-integration-20261127`
+- `codex/verify-tenant-scope-on-store-responses`
+- `codex/verify-worker-session-response-identity`
+- `codex/webhook-204-response-test-fix-20261129-r1`
+- `codex/webhook-claim-finalization-20261129-r1`
+- `codex/webhook-egress-allowlist-20261128`
+- `codex/webhook-node-receiver-reference-20261128`
+- `codex/webhook-receiver-replay-tests-20261129-r1`
+- `codex/webhook-receiver-transactional-inbox-20261128`
+- `codex/wire-ai-credit-reservation-worker-flow`
+- `codex/wire-ai-generation-reservation-ledger`
+- `codex/worker-ai-billing-current-data-migration-20261129-r1`
+- `codex/worker-ai-billing-current-data-migration-20261129-r2`
+- `codex/worker-ai-billing-current-data-migration-main-20261129-r1`
+- `codex/worker-ai-billing-native-integration-20261127-r2`
+- `codex/worker-ai-billing-native-integration-20261127`
+- `codex/worker-ai-billing-rpc-routes-20261127`
+- `codex/worker-ai-consent-grant-withdraw-20261128-r1`
+- `codex/worker-ai-credit-ledger-adjustment`
+- `codex/worker-ai-entitlements-consent-integration-20261127`
+- `codex/worker-ai-resume-text-extraction-20261128-r1`
+- `codex/worker-api-origin-hardening`
+- `codex/worker-backup-ledger-integrity`
+- `codex/worker-backup-restore`
+- `codex/worker-billing-lifecycle-cashfree-sandbox-20261127`
+- `codex/worker-billing-lifecycle-integrated-20261128`
+- `codex/worker-billing-read-api`
+- `codex/worker-billing-route-registration-20261128-r1`
+- `codex/worker-billing-subscription-cashfree-current-20261129-r5`
+- `codex/worker-cashfree-sandbox-routes-20261129-r1`
+- `codex/worker-concurrent-tenant-context-regression`
+- `codex/worker-cross-tenant-store-session-tests`
+- `codex/worker-cutover-integration-main-20261128-r11`
+- `codex/worker-data-migration-current-foundation-20261129-r1`
+- `codex/worker-gemini-current-data-migration-20261129-r1`
+- `codex/worker-gemini-current-platform-data-migration-20261129-r4`
+- `codex/worker-gemini-current-public-api-stack-20261129-r1`
+- `codex/worker-gemini-model-discovery-20261128-r12`
+- `codex/worker-main-data-migration-integration-20261129-r1`
+- `codex/worker-main-data-migration-integration-20261129-r2`
+- `codex/worker-native-ai-gemini-reservations-20261127`
+- `codex/worker-native-fallback-guard-and-ai-route-registry-20261127`
+- `codex/worker-no-fallback-rollback-contract`
+- `codex/worker-platform-admin-readonly-readiness-20261127`
+- `codex/worker-preview-config-validation`
+- `codex/worker-preview-tenant-isolation-guard`
+- `codex/worker-private-document-storage`
+- `codex/worker-request-scoped-tenant-selector`
+- `codex/worker-route-config-fail-closed`
+- `codex/worker-route-method-fail-closed-20261128-r11`
+- `codex/worker-session-store`
+- `codex/worker-streaming-json-body-limits-20261128-r11`
+- `codex/worker-supabase-tenant-store`
+- `development`
+- `fix/demo-e2e-findings-2026-11-26`
+- `main`
+
+## Pull request status snapshot
+
+Search returned 100 PR records (the search API result cap is 100; treat this as a bounded PR inventory, not proof that older PRs do not exist). Key directly fetched PR metadata:
+
+| PR | State | Base | Head | Exact head SHA | Decision |
+|---:|---|---|---|---|---|
+| #313 | Merged | `codex/recruitos-clean-consolidation-20261129` | `codex/recruitos-phase0-baseline-20261205` | `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9` | Merged baseline; retain merge ancestry. Exact-head workflow runs 47979928144 and 47979928240 both completed success. |
+| #314 | Closed, not merged | `codex/recruitos-clean-consolidation-20261129` | `main` | `c2c47cbd062e3427bb21c05bebce2554c35290d6` | Do not treat as integrated. It attempted one-file handoff sync; preserve main and inspect its diff/closure reason. |
+| #282 | Open, Draft | `codex/recruitos-clean-consolidation-20261129` | `codex/candidate-intake-cv-bulk-281` | `92e718340e5b4075ac7ce3d55d554f689cd0189c` | Candidate Intake; 23 files; mergeable false. Selective review required. |
+| #288 | Open, Draft | `codex/recruitos-clean-consolidation-20261129` | `codex/document-save-encryption-preflight-20261201` | `f4251d08f052973859932290a54e75359cd9a436` | Document storage; mergeable false; review dependency before retarget. |
+| #306 | Open, Draft | `codex/cashfree-refund-billing-ui-20261201-r1` | `codex/cashfree-refund-terminal-source-guard-20261201-r1` | `b9bbe0d5aca93e196c193b6b35823f09a056fa2c` | Stacked refund control; preserve ancestry. |
+| #308 | Open, Draft | `main` | `codex/billing-postgres-verification-bootstrap-20261202-r1` | `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d` | One-file manual-only disposable local PostgreSQL workflow; no workflow run found for this head. |
+| #309 | Open, Draft | `codex/cashfree-refund-terminal-source-guard-20261201-r1` | `codex/preview-shared-db-write-guard-20261202-r1` | `18cce8a8449691bb5e17ce5436ea025ac7a91e8a` | Stacked Preview write guard; do not retarget/merge independently. |
+| #312 | Open, Draft | `codex/cashfree-refund-terminal-source-guard-20261201-r1` | `codex/cashfree-refund-raw-byte-signature-tests-20261202-r1` | `2dc0cdfad2740321e60e5c30e3bfa94c288ec945` | Stacked webhook hardening; preserve ancestry. |
+| #284 | Open | — | — | — | Billing Preview; inspect full PR metadata before classification. |
+| #285 | Open | — | — | — | Reporting/dashboard regression coverage; inspect full PR metadata. |
+| #297 | Open | — | — | — | Issued-invoice eligibility for Collections. |
+| #298 | Open | — | — | — | Interview requirement linking. |
+| #310 | Open | — | — | — | CRM inactive status preservation. |
+| #311 | Open | — | — | — | Requirement TAT malformed-date safety. |
+
+### Other PR numbers returned by bounded search
+
+- #284 — open — Billing Preview: show proposed plans while publication is pending (https://github.com/recruitosapp-collab/RecruitOS/pull/284)
+- #285 — open — Add reporting and dashboard activity regression coverage (https://github.com/recruitosapp-collab/RecruitOS/pull/285)
+- #311 — open — Make requirement TAT deadlines safe for malformed dates (https://github.com/recruitosapp-collab/RecruitOS/pull/311)
+- #310 — open — Preserve Inactive status when editing CRM clients (https://github.com/recruitosapp-collab/RecruitOS/pull/310)
+- #314 — closed — Sync latest main handoff into RecruitOS consolidation (https://github.com/recruitosapp-collab/RecruitOS/pull/314)
+- #313 — closed — Phase 0: RecruitOS baseline and phased development plan (https://github.com/recruitosapp-collab/RecruitOS/pull/313)
+- #115 — open — Establish RecruitOS consolidation inventory and release gates (https://github.com/recruitosapp-collab/RecruitOS/pull/115)
+- #17 — closed — Add gated Worker-native workspace API (https://github.com/recruitosapp-collab/RecruitOS/pull/17)
+- #18 — closed — Add Worker team, role and audit APIs with atomic user updates (https://github.com/recruitosapp-collab/RecruitOS/pull/18)
+- #19 — closed — Add gated Worker-native agency settings API (https://github.com/recruitosapp-collab/RecruitOS/pull/19)
+- #14 — closed — Add legacy-compatible Worker password authentication primitives (https://github.com/recruitosapp-collab/RecruitOS/pull/14)
+- #15 — closed — Migrate RecruitOS authentication and atomic owner setup to Cloudflare (https://github.com/recruitosapp-collab/RecruitOS/pull/15)
+- #16 — closed — Wire encrypted private document API into Cloudflare Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/16)
+- #13 — closed — Migrate auth session reads and logout to Cloudflare Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/13)
+- #275 — closed — Reject invalid Public API list queries before tenant reads (https://github.com/recruitosapp-collab/RecruitOS/pull/275)
+- #245 — closed — Integrate Public API v1 and webhooks into canonical Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/245)
+- #246 — closed — Combine tenant-scoped Data Migration with canonical Public API Worker routes (https://github.com/recruitosapp-collab/RecruitOS/pull/246)
+- #254 — closed — Reject signed data archives across Preview and Production boundaries (https://github.com/recruitosapp-collab/RecruitOS/pull/254)
+- #312 — open — Fail closed on Cashfree webhook verification and digest errors (https://github.com/recruitosapp-collab/RecruitOS/pull/312)
+- #282 — open — Candidates: CV-assisted intake and CSV bulk import (https://github.com/recruitosapp-collab/RecruitOS/pull/282)
+- #309 — open — Fail closed Preview database writes until isolation is verified (https://github.com/recruitosapp-collab/RecruitOS/pull/309)
+- #288 — open — Harden document storage readiness and ambiguous write verification (https://github.com/recruitosapp-collab/RecruitOS/pull/288)
+- #306 — open — Enforce webhook-only terminal refund outcomes (https://github.com/recruitosapp-collab/RecruitOS/pull/306)
+- #308 — open — Make disposable billing PostgreSQL verification manually dispatchable (https://github.com/recruitosapp-collab/RecruitOS/pull/308)
+- #297 — open — Enforce issued-invoice eligibility for Collections receipts (https://github.com/recruitosapp-collab/RecruitOS/pull/297)
+- #298 — open — Show all non-terminal requirements in interview linking (https://github.com/recruitosapp-collab/RecruitOS/pull/298)
+- #307 — open — Fix Billing refund detail and tax-review projections (https://github.com/recruitosapp-collab/RecruitOS/pull/307)
+- #304 — open — Add default-off Cashfree refund initiation with dual-owner control (https://github.com/recruitosapp-collab/RecruitOS/pull/304)
+- #305 — open — Add Owner Billing refund request, approval and sandbox submission UI (https://github.com/recruitosapp-collab/RecruitOS/pull/305)
+- #303 — open — Enforce two-Owner control for billing refunds (https://github.com/recruitosapp-collab/RecruitOS/pull/303)
+- #302 — open — Add Owner-only Cashfree payment reconciliation evidence read (https://github.com/recruitosapp-collab/RecruitOS/pull/302)
+- #299 — open — Add Cashfree refund webhook reconciliation (sandbox-only, default-off) (https://github.com/recruitosapp-collab/RecruitOS/pull/299)
+- #300 — open — Expose Owner-only Cashfree refund reconciliation evidence in Billing (https://github.com/recruitosapp-collab/RecruitOS/pull/300)
+- #301 — open — Fix Cashfree subscription GST snapshot and billing release regressions (https://github.com/recruitosapp-collab/RecruitOS/pull/301)
+- #296 — open — Gate local candidate CV analysis and matching on explicit AI consent (https://github.com/recruitosapp-collab/RecruitOS/pull/296)
+- #52 — open — Fix RecruitOS demo E2E workflow findings (https://github.com/recruitosapp-collab/RecruitOS/pull/52)
+- #295 — open — Port durable Node/Ollama AI credit reservations to current billing chain (https://github.com/recruitosapp-collab/RecruitOS/pull/295)
+- #292 — open — Port durable billing reads and published plan catalogue onto canonical billing chain (https://github.com/recruitosapp-collab/RecruitOS/pull/292)
+- #294 — open — Add tenant-scoped invoice, payment and refund history to Billing (https://github.com/recruitosapp-collab/RecruitOS/pull/294)
+- #293 — open — Port Platform Admin plan catalogue workflow onto canonical billing chain (https://github.com/recruitosapp-collab/RecruitOS/pull/293)
+- #289 — open — feat: add gated Platform Admin global plan catalogue workflow (https://github.com/recruitosapp-collab/RecruitOS/pull/289)
+- #290 — open — Add tenant-scoped billing invoice/refund registry and Cashfree order status (https://github.com/recruitosapp-collab/RecruitOS/pull/290)
+- #291 — open — Port invoice/refund registry and Cashfree order status onto Data Migration release chain (https://github.com/recruitosapp-collab/RecruitOS/pull/291)
+- #287 — open — Wire tenant-locked billing reads and published plan catalogue (https://github.com/recruitosapp-collab/RecruitOS/pull/287)
+- #286 — open — Require current owner membership for billing and keep draft plans non-purchasable (https://github.com/recruitosapp-collab/RecruitOS/pull/286)
+- #188 — open — RecruitOS: consolidate Cloudflare Worker routes and Preview tenant isolation (https://github.com/recruitosapp-collab/RecruitOS/pull/188)
+- #283 — closed — Billing Preview: show proposed plans while publication is pending (https://github.com/recruitosapp-collab/RecruitOS/pull/283)
+- #278 — open — Integrate Gemini, AI credits, subscriptions and Cashfree sandbox on current Data Migration base (https://github.com/recruitosapp-collab/RecruitOS/pull/278)
+- #276 — open — Integrate atomic owner authorization and resumable attachment recovery into current Worker release branch (https://github.com/recruitosapp-collab/RecruitOS/pull/276)
+- #60 — closed — Disconnect Wrangler Preview from production Supabase (https://github.com/recruitosapp-collab/RecruitOS/pull/60)
+- #63 — closed — Fail closed when enabled Worker routes lack runtime configuration (https://github.com/recruitosapp-collab/RecruitOS/pull/63)
+- #137 — open — Route /api/health to Cloudflare Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/137)
+- #23 — open — Validate Cloudflare Preview runtime configuration (https://github.com/recruitosapp-collab/RecruitOS/pull/23)
+- #280 — open — Fail closed on malformed webhook delivery claims (https://github.com/recruitosapp-collab/RecruitOS/pull/280)
+- #277 — open — Reject Data Migration exports assembled from changing tenant snapshots (https://github.com/recruitosapp-collab/RecruitOS/pull/277)
+- #279 — open — Harden Cashfree webhook event validation and bounded request reads on current AI/Billing branch (https://github.com/recruitosapp-collab/RecruitOS/pull/279)
+- #270 — open — Port Gemini, AI credits, subscriptions and Cashfree sandbox routes onto current Data Migration foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/270)
+- #269 — open — Port atomic owner authorization and resumable attachment recovery onto current Data Migration Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/269)
+- #274 — open — Harden Data Migration CSV exports against spreadsheet formula injection (https://github.com/recruitosapp-collab/RecruitOS/pull/274)
+- #273 — open — Reject data migration exports assembled from changing tenant snapshots (https://github.com/recruitosapp-collab/RecruitOS/pull/273)
+- #272 — open — Fail closed on contradictory Cashfree webhook events and bound request reads (https://github.com/recruitosapp-collab/RecruitOS/pull/272)
+- #271 — open — Reject unsupported query parameters on Public API detail routes (https://github.com/recruitosapp-collab/RecruitOS/pull/271)
+- #268 — open — Reject duplicate Public API v1 list query parameters (https://github.com/recruitosapp-collab/RecruitOS/pull/268)
+- #187 — open — Add Worker-native public API v1 and webhook delivery foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/187)
+- #267 — open — Add tenant-scoped Cashfree sandbox checkout and webhook Worker routes (https://github.com/recruitosapp-collab/RecruitOS/pull/267)
+- #266 — open — Add tenant-scoped subscription, FIFO credits and Cashfree lifecycle persistence (https://github.com/recruitosapp-collab/RecruitOS/pull/266)
+- #265 — open — Port Worker-native Gemini generation and durable AI credits onto current platform (https://github.com/recruitosapp-collab/RecruitOS/pull/265)
+- #263 — open — Port atomic Data Migration authorization and resumable attachments onto current Worker foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/263)
+- #264 — open — Port owner-only API & Webhooks UI onto current Platform Foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/264)
+- #244 — open — Require explicit Cashfree sandbox mode on the current Worker foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/244)
+- #250 — open — Add tenant-scoped AI entitlements, subscriptions and FIFO billing RPCs (https://github.com/recruitosapp-collab/RecruitOS/pull/250)
+- #260 — open — Port tenant-scoped Gemini generation and durable AI credits to current Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/260)
+- #262 — open — Integrate atomic Data Migration authorization and resumable attachments on current API Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/262)
+- #261 — closed — Port API & Webhooks Admin UI to latest canonical Worker branch (https://github.com/recruitosapp-collab/RecruitOS/pull/261)
+- #256 — open — Make Data Migration owner authorization atomic with every RPC (https://github.com/recruitosapp-collab/RecruitOS/pull/256)
+- #251 — open — Require active workspace owner membership for Data Migration jobs (https://github.com/recruitosapp-collab/RecruitOS/pull/251)
+- #252 — open — Require active owner role for subscription, billing and AI consent mutations (https://github.com/recruitosapp-collab/RecruitOS/pull/252)
+- #259 — open — Make private attachment imports crash-resumable and idempotent (https://github.com/recruitosapp-collab/RecruitOS/pull/259)
+- #258 — closed — Add owner-only Admin API and Webhooks management UI (https://github.com/recruitosapp-collab/RecruitOS/pull/258)
+- #257 — open — Port durable tenant-scoped AI credit reservations to current foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/257)
+- #253 — open — Add executable webhook receiver HMAC and replay-protection tests (https://github.com/recruitosapp-collab/RecruitOS/pull/253)
+- #255 — open — Fix webhook 204 success response test fixture (https://github.com/recruitosapp-collab/RecruitOS/pull/255)
+- #172 — open — Add Cashfree AI credit top-up orders and purchased-credit grants (https://github.com/recruitosapp-collab/RecruitOS/pull/172)
+- #169 — open — Add Worker-native FIFO purchased/admin AI credit allocation and adjustments (https://github.com/recruitosapp-collab/RecruitOS/pull/169)
+- #197 — open — Add owner-managed tenant and candidate AI consent lifecycle (https://github.com/recruitosapp-collab/RecruitOS/pull/197)
+- #157 — open — Register Worker-native Gemini generation with durable plan-versioned AI credits (https://github.com/recruitosapp-collab/RecruitOS/pull/157)
+- #248 — open — Use durable tenant-scoped reservations for Node AI generation (https://github.com/recruitosapp-collab/RecruitOS/pull/248)
+- #249 — open — Recheck active owner membership on Public API integration reads (https://github.com/recruitosapp-collab/RecruitOS/pull/249)
+- #247 — open — Reject conflicting duplicate Candidate Submission imports (https://github.com/recruitosapp-collab/RecruitOS/pull/247)
+- #243 — open — Reconcile Data Migration Worker integration with current Platform Foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/243)
+- #240 — open — Integrate tenant-scoped Data Migration into current Cloudflare Worker foundation (https://github.com/recruitosapp-collab/RecruitOS/pull/240)
+- #230 — open — Make Node AI credit reservations durable and Cashfree sandbox-only (https://github.com/recruitosapp-collab/RecruitOS/pull/230)
+- #242 — open — Normalize recruiter/vendor ownership and tenant assignments (https://github.com/recruitosapp-collab/RecruitOS/pull/242)
+- #241 — open — Add precise recruiter and vendor lifecycle webhooks (https://github.com/recruitosapp-collab/RecruitOS/pull/241)
+- #231 — open — Block production Cashfree access from the Node API fallback (https://github.com/recruitosapp-collab/RecruitOS/pull/231)
+- #239 — open — Reject service keys and conflicting submission IDs in data exports (https://github.com/recruitosapp-collab/RecruitOS/pull/239)
+- #229 — open — Integrate tenant-scoped Data Migration into the main-based Worker (https://github.com/recruitosapp-collab/RecruitOS/pull/229)
+- #238 — open — Add transactional invoice and adjustment webhooks (https://github.com/recruitosapp-collab/RecruitOS/pull/238)
+- #236 — open — Normalize invoice, adjustment, and collection follow-up persistence (https://github.com/recruitosapp-collab/RecruitOS/pull/236)
+- #237 — open — Verify isolated Preview tenant routing for Data Migration (https://github.com/recruitosapp-collab/RecruitOS/pull/237)
+
+## Migration collision finding
+
+The exact source file `supabase/migrations/20261128120000_recruitos_migration_version_collision_marker.sql` on the canonical integration branch has blob `4cc8a496d22884cbef26a08c99b78a7a9f68f669`. It is a marker only. Its comments record that the two former duplicate-prefix migration bodies were moved to unique versions:
+
+- `20261128121000_recruitos_atomic_team_store_audit.sql`
+- `20261128122000_recruitos_data_migration_commit_reconciliation.sql`
+
+The pinned Phase 0 manifest lists unique ascending 14-digit prefixes across 41 files, including the marker and both moved files. This supports that the duplicate-prefix correction is represented in that manifest; it does **not** establish that all migration ancestry or Production ledger lineage is reconciled. Do not alter migration files without the full ordered source and replay evidence.
+
+## Billing test / verification blocker
+
+PR #308 adds a manually dispatched workflow only. Its diff refuses linked Supabase projects, clears hosted credentials, disables local seed, starts a disposable local Supabase stack, replays migrations, records local status, runs read-only billing/refund postflights, and stops the stack. No workflow run was returned for exact head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`. Therefore there is no verified current billing-test failure to patch from this PR; do not invent a fix or trigger an Actions run without a diagnosed failure. The older handoff records two Production-only Cashfree migration versions still unrecovered: `20261125063529` and `20261125063811`; this remains a lineage blocker, not permission to reconstruct SQL.
+
+## Duplicate / cleanup classification
+
+- **Confirmed integrated:** PR #313 merged into the canonical branch. Preserve its ancestry.
+- **Closed but not merged:** PR #314. Its main-to-canonical documentation sync did not merge; do not call it integrated or delete main.
+- **Open/pending:** #282, #288, #306, #308, #309, #312 and the other open PRs listed above.
+- **Potential duplicate families (NOT confirmed duplicates):** AI credit reservation v2/v3/base variants; worker AI billing r1/r2/main variants; Data Migration current/main/r-number variants; Cashfree refund evidence/read/registry variants; candidate registry integration/reconciliation variants. Each requires head SHA, merge-base, changed-path and unique-commit comparison before any safe-to-clean label.
+- **Safe-to-clean branches:** none established in this run. No branch deletion is authorized by name similarity or closed PR state.
+
+## Unavoidable blockers / next actions
+
+1. Capture exact HEAD SHA for all 330 branches and map each open/closed PR to its head/base SHA; record merge commit for merged PRs.
+2. Fetch all PR patches and branch-vs-canonical comparisons for each family; identify unique commits and file blobs before marking duplicates.
+3. Recover the two missing Production Cashfree migration SQL sources from RecruitOS-owned history/tags/backups; preserve exact blob IDs.
+4. Run PR #308 workflow only after checking its workflow security and exact current head; no production/shared DB credentials are allowed.
+5. Keep Production, main, development, backups, Render rollback, Supabase data and all branches unchanged until review and rollback gates pass.
+
+No PR was created, retargeted, merged or closed. No branch was deleted. No database write/migration, payment action, deployment, secret read or Actions rerun was performed.
