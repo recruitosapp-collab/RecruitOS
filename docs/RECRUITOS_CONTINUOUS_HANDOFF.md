@@ -2431,3 +2431,43 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 ### Safety
 - No Supabase reads/writes or migration application; no write-capable E2E; no Worker mutation/deployment; no Production change; no secrets access/change; no payment/refund; no paid resource; no branch deletion; no PR closure/retarget/merge; no main write.
 - Stable Preview and Production share Supabase; database and tenant isolation remain unproven. Release acceptance is blocked on this gate.
+
+
+## AI Billing automation run 12 — 2026-12-11 09:43 IST
+
+### Fresh repository and integration evidence
+- Repository verified: `recruitosapp-collab/RecruitOS`; repository is public and writable by the connected RecruitOS GitHub account. Default branch remains `main`; all writes for this workstream remain restricted to existing `development`.
+- Live GitHub compare `main...development`: 39 commits ahead, 0 behind; merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`. The compare includes AI credit ledger changes plus shared Core/Reporting changes; do not reset, force-push, or rewrite the integration branch.
+- Exact live development ref observed before this handoff update: `a36c57013c1499c077f48ceecb3d5cbed4daa549`. The development branch search returned only the existing `development` branch for that exact query. No branch was created.
+- Re-fetched package manifest: `npm test` runs `node --test server/*.test.js worker.test.js worker-api/*.test.js`; build is `vite build`; lint is `oxlint`.
+- The current handoff still identifies the Cloud RPC API integration test as the highest-priority code gap. Existing local-path API coverage does not prove Cloud RPC duplicate success, conflicting replay -> HTTP 409, no ledger/audit side effects on conflict, or RPC failure behavior. The SQL contract test is static source coverage, not PostgreSQL execution.
+
+### Cashfree dependency review
+- PR #306 is Open/Draft/unmerged and mergeable. Its diff adds `.github/workflows/billing-postgres-verification.yml` (105 lines) and updates a Cashfree-specific handoff. The workflow explicitly refuses linked Supabase credentials/project refs, disables local seed, starts local Supabase, runs read-only postflight SQL, and stops the local stack.
+- PR #308 is Open/Draft/unmerged and mergeable. Its diff adds the exact same 105-line workflow at the same path. This is a duplicate, not an independent workflow feature. Preserve both PRs; do not integrate both copies. If later salvaged, record the chosen source branch and exact head commit and retain one workflow only after ancestry/dependency review.
+- PR #312 is Open/Draft/unmerged and mergeable. Source diff adds fail-closed Cashfree sandbox webhook prerequisites, raw-body signature verification exception handling, strict lowercase SHA-256 digest validation for payment and refund reconciliation, and regression tests for raw-body preservation. Source branch and exact current head must be re-fetched before any salvage; do not merge the PR wholesale.
+- No PR was merged, retargeted, closed, or modified in this run. No branch was deleted.
+
+### Branch preservation audit progress
+- Branch inventory page 1 returned 100 entries with continuation cursor `MTAw`; page 2 returned 100 entries with continuation cursor `MjAw`. Inventory is not complete (at least one more page remains). Preserve every source branch until all pages and unique-code provenance are audited.
+- Relevant AI Billing source families observed include AI credit reservation/settlement/FIFO, consent, entitlement, billing catalogue/read projection, invoice/refund registry, Cashfree sandbox/webhook/refund, DPDP privacy and preview-isolation branches. No source branch was deleted or changed.
+
+### Worker and Preview safety
+- Cloudflare account selection resolved to the RecruitOS account by account name; the read-only Worker deployment/settings query was attempted but the response shape did not match the assumed list schema. Therefore this run does NOT claim a fresh Worker deployment or settings verification. Use the next run to inspect the exact API response shape and read only.
+- Previously confirmed Stable Preview uses the same Supabase project as Production; tenant UUID difference is not proof of database isolation. Keep Billing, Cashfree, AI-generation and Platform Admin write routes disabled; no write-capable E2E, migration, DB write, Worker mutation/deploy, DNS change, payment, secret read or paid resource was used in this run.
+
+### Work performed and verification
+- Inspected repository metadata, live main/development comparison, exact development ref, handoff, package scripts, PR #306/#308/#312 diffs, and two pages of branch inventory.
+- No application code was changed and no test/build/lint was executed. A trusted local checkout is still unavailable in this run; do not claim runtime correctness.
+- GitHub Actions lookup for prior commit `4334eb3471d58957aa97042442d849dc51fb5afb` returned zero push-triggered runs; this is not a CI result for the exact current head `a36c57013c1499c077f48ceecb3d5cbed4daa549`.
+- This run appends an evidence record only; it does not mark SQL migrations, Cashfree flows, or the release as tested/approved.
+
+### Next highest-priority actions
+1. Obtain a trusted local checkout of exact current `development` HEAD and run the focused AI credit ledger tests before changing the RPC seam.
+2. Add a narrow injectable/testable Cloud Supabase RPC boundary and API tests for duplicate success, conflict -> HTTP 409, zero ledger/audit side effects on conflict, and fail-closed RPC errors; preserve production behavior and tenant scoping.
+3. Reconcile Cashfree PR ancestry and choose exactly one source for the duplicate local PostgreSQL workflow; record exact branch/head provenance before selective integration.
+4. Execute the workflow only against disposable local Supabase/PostgreSQL, never the shared Stable Preview or Production database.
+5. Re-fetch Worker deployment/settings using the actual Cloudflare API response envelope; read-only only. Keep Preview write routes disabled until independent Supabase and tenant isolation are proven.
+6. Complete branch pagination and unique-code preservation audit before any branch cleanup.
+
+---
