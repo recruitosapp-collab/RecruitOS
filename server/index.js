@@ -575,16 +575,17 @@ const server = createServer(async (request, response) => {
       const salt = randomBytes(16).toString('hex')
       const passwordHash = (await scrypt(password, salt, 64)).toString('hex')
       const user = { id: randomUUID(), name, email, roleId: 'owner', isOwner: true, reportsToId: null, salt, passwordHash, active: true, createdAt: new Date().toISOString() }
+      const ownerAuditEvent = auditEvent(user, 'initialized', 'WorkspaceOwner', user.id, ['account', 'owner_role'])
       if (cloudPersistenceEnabled) {
-        const bootstrap = await bootstrapCloudWorkspaceOwner(user)
+        const bootstrap = await bootstrapCloudWorkspaceOwner(user, ownerAuditEvent)
         if (!bootstrap.created) return send(response, 409, { error: 'Workspace admin is already set up.' })
         users = bootstrap.users
       } else {
         users.push(user)
         await persistUsers()
         await syncCurrentTenantMemberships(users)
+        await persistAuditEvents([ownerAuditEvent])
       }
-      await persistAuditEvents([auditEvent(user, 'initialized', 'WorkspaceOwner', user.id, ['account', 'owner_role'])])
       const token = await createSession(user)
       return send(response, 201, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, sessionTtlMs / 1000) })
     }

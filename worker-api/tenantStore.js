@@ -84,19 +84,31 @@ export function createTenantStoreRepository({
     },
 
 
-    async bootstrapOwner(user) {
+    async bootstrapOwner(user, auditEvent, session) {
       if (!user || typeof user !== 'object' || Array.isArray(user)) throw new Error('RecruitOS owner account is invalid.');
-      const response = await request('/rest/v1/rpc/recruitos_bootstrap_workspace_owner', {
+      if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent)) throw new Error('RecruitOS owner audit event is invalid.');
+      if (!session || !/^[0-9a-f]{64}$/.test(session.tokenHash || '') || !Number.isFinite(Date.parse(session.expiresAt))) {
+        throw new Error('RecruitOS owner session preparation is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_bootstrap_workspace_owner_with_audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_tenant_id: tenantId, p_user: user }),
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_user: user,
+          p_audit_event: auditEvent,
+          p_session: { token_hash: session.tokenHash, expires_at: session.expiresAt },
+        }),
       });
       let result;
       try { result = await response.json(); } catch { throw new Error('RecruitOS owner bootstrap returned an invalid response.'); }
       if (!result || typeof result !== 'object' || typeof result.created !== 'boolean' || !Array.isArray(result.users)) {
         throw new Error('RecruitOS owner bootstrap returned an unexpected result.');
       }
-      return { created: result.created, reason: result.reason || null, users: result.users };
+      if (result.created && result.session_created !== true) {
+        throw new Error('RecruitOS owner bootstrap did not persist the prepared session.');
+      }
+      return { created: result.created, reason: result.reason || null, users: result.users, sessionCreated: result.session_created === true };
     },
 
 
@@ -111,6 +123,112 @@ export function createTenantStoreRepository({
       try { result = await response.json(); } catch { throw new Error('RecruitOS user update returned an invalid response.'); }
       if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS user update returned an unexpected result.');
       return { saved: result.saved, reason: result.reason || null };
+    },
+
+    async replaceUsersWithAudit(expectedUsers, users, auditEvents) {
+      if (!Array.isArray(expectedUsers) || !Array.isArray(users)
+        || !Array.isArray(auditEvents) || auditEvents.length !== 1) {
+        throw new Error('RecruitOS atomic user/audit payload is invalid.');
+      }
+      const actorId = String(auditEvents[0]?.actorId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actorId)) {
+        throw new Error('RecruitOS audit actor ID is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_users_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: actorId,
+          p_expected_users: expectedUsers,
+          p_users: users,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic user/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic user/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
+    async replaceRolesWithAudit(expectedRoles, roles, auditEvents) {
+      if (!Array.isArray(expectedRoles) || !Array.isArray(roles)
+        || !Array.isArray(auditEvents) || auditEvents.length !== 1) {
+        throw new Error('RecruitOS atomic role/audit payload is invalid.');
+      }
+      const actorId = String(auditEvents[0]?.actorId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actorId)) throw new Error('RecruitOS role audit actor ID is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_roles_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: actorId,
+          p_expected_roles: expectedRoles,
+          p_roles: roles,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic role/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic role/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
+    async replaceSettingsWithAudit(expectedSettings, settings, auditEvents) {
+      const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+      if (!isRecord(expectedSettings) || !isRecord(settings)
+        || !Array.isArray(auditEvents) || auditEvents.length !== 1) {
+        throw new Error('RecruitOS atomic settings/audit payload is invalid.');
+      }
+      const actorId = String(auditEvents[0]?.actorId || '').trim().toLowerCase();
+      if (!UUID_PATTERN.test(actorId)) throw new Error('RecruitOS settings audit actor ID is invalid.');
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_settings_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: actorId,
+          p_expected_settings: expectedSettings,
+          p_settings: settings,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic settings/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic settings/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null };
+    },
+
+    async replaceWorkspaceWithAudit(expectedWorkspace, workspace, auditEvents, actorId, actorRoleId) {
+      const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+      const normalizedActorId = String(actorId || '').trim().toLowerCase();
+      const normalizedRoleId = String(actorRoleId || '').trim();
+      if (!(expectedWorkspace === null || isRecord(expectedWorkspace))
+        || !isRecord(workspace)
+        || !Array.isArray(auditEvents) || auditEvents.length > 5000
+        || !UUID_PATTERN.test(normalizedActorId)
+        || !normalizedRoleId || normalizedRoleId.length > 128
+        || auditEvents.some((event) => !event || typeof event !== 'object' || Array.isArray(event)
+          || String(event.actorId || '').trim().toLowerCase() !== normalizedActorId)) {
+        throw new Error('RecruitOS atomic workspace/audit payload is invalid.');
+      }
+      const response = await request('/rest/v1/rpc/recruitos_replace_workspace_with_audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          p_tenant_id: tenantId,
+          p_actor_id: normalizedActorId,
+          p_actor_role_id: normalizedRoleId,
+          p_expected_workspace: expectedWorkspace,
+          p_workspace: workspace,
+          p_audit_events: auditEvents,
+        }),
+      });
+      let result;
+      try { result = await response.json(); } catch { throw new Error('RecruitOS atomic workspace/audit update returned an invalid response.'); }
+      if (!result || typeof result.saved !== 'boolean') throw new Error('RecruitOS atomic workspace/audit update returned an unexpected result.');
+      return { saved: result.saved, reason: result.reason || null, changed: result.changed === true };
     },
 
     async writeStore(storeKey, payload) {

@@ -1,0 +1,57 @@
+name: RecruitOS Stable Preview Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - codex/worker-cutover-integration-main-20261128-r11
+    paths:
+      - "src/**"
+      - "public/**"
+      - "worker.js"
+      - "worker-api/**"
+      - "wrangler.preview.jsonc"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/recruitos-preview-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recruitos-stable-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/worker-cutover-integration-main-20261128-r11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Deploy to the single stable Preview Worker
+        run: npx --yes wrangler@4 deploy --config wrangler.preview.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify stable Preview homepage and edge health
+        run: |
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos-platform-preview.recruitos-app.workers.dev/ -o /tmp/preview-home.html
+          grep -qi '<html' /tmp/preview-home.html
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos-platform-preview.recruitos-app.workers.dev/api/edge-health -o /tmp/preview-edge.json
+          node -e "const body=JSON.parse(require('fs').readFileSync('/tmp/preview-edge.json','utf8')); if(body.status !== 'ok' || body.runtime !== 'cloudflare-workers') process.exit(1)"
+      - name: Verify stable Preview API health
+        run: |
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS -D /tmp/preview-api-health.headers -H 'Origin: https://recruitos-platform-preview.recruitos-app.workers.dev' https://recruitos-platform-preview.recruitos-app.workers.dev/api/health -o /tmp/preview-api-health.json
+          grep -qi '^x-recruitos-api-runtime: cloudflare-worker' /tmp/preview-api-health.headers
+          node -e "const body=JSON.parse(require('fs').readFileSync('/tmp/preview-api-health.json','utf8')); if(body.status !== 'ok') process.exit(1)"
+      - name: Verify stable Preview configuration diagnostics
+        run: |
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos-platform-preview.recruitos-app.workers.dev/api/edge-config-health -o /tmp/preview-config.json
+          node -e "const b=JSON.parse(require('fs').readFileSync('/tmp/preview-config.json','utf8')); if(b.runtime !== 'cloudflare-workers' || b.isPreview !== true || b.tenantConfigured !== true || b.allowedOriginConfigured !== true || b.healthReady !== true || b.legacyFallbackDisabled !== true || b.productionBindingsPresent !== false) process.exit(1); if(b.authRoutesEnabled && !b.authReady) process.exit(1); if(b.documentRoutesEnabled && !b.documentsReady) process.exit(1); if(b.dataMigrationRoutesEnabled && !b.dataMigrationReady) process.exit(1); if(b.publicApiRoutesEnabled && !b.publicApiReady) process.exit(1)"

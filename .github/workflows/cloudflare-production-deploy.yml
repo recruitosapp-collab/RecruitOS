@@ -1,44 +1,45 @@
 name: RecruitOS Cloudflare Production Deploy
 
 on:
-  push:
-    branches:
-      - production-readiness
+  # Production deployment is deliberately manual until Cloudflare-only
+  # staging acceptance has been recorded. Never deploy from a feature branch.
   workflow_dispatch:
+    inputs:
+      confirm_cloudflare_only:
+        description: "Confirm all Cloudflare-only release gates passed and production cutover is approved"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/production-readiness'
+    if: github.ref == 'refs/heads/main' && inputs.confirm_cloudflare_only == true
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: production-readiness
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run lint
       - run: npm run build
-      - name: Verify API before deployment (including allowed production origin)
-        run: |
-          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS -H 'Origin: https://recruitos.recruitos-app.workers.dev' https://recruitos-api.onrender.com/api/health -o /tmp/api-health.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/api-health.json','utf8'))"
-          curl -fsS -H 'Origin: https://recruitos.recruitos-app.workers.dev' https://recruitos-api.onrender.com/api/auth/setup-status -o /tmp/api-setup-status.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/api-setup-status.json','utf8'))"
       - name: Deploy Worker and static assets
         run: npx --yes wrangler@4 deploy --config wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Verify deployed API proxy
+      - name: Verify Cloudflare Worker health
         run: |
-          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/health -o /tmp/worker-health.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8'))"
-          curl -fsS https://recruitos.recruitos-app.workers.dev/api/auth/setup-status -o /tmp/setup-status.json
-          node -e "JSON.parse(require('fs').readFileSync('/tmp/setup-status.json','utf8'))"
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS -D /tmp/worker-health.headers https://recruitos.recruitos-app.workers.dev/api/health -o /tmp/worker-health.json
+          grep -qi '^x-recruitos-api-runtime: cloudflare-worker' /tmp/worker-health.headers
+          node -e "const body=JSON.parse(require('fs').readFileSync('/tmp/worker-health.json','utf8')); if (body.status !== 'ok') process.exit(1)"
+          curl --retry 5 --retry-delay 3 --retry-all-errors -fsS https://recruitos.recruitos-app.workers.dev/api/edge-health -o /tmp/edge-health.json
+          node -e "JSON.parse(require('fs').readFileSync('/tmp/edge-health.json','utf8'))"

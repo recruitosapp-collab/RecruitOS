@@ -1,3 +1,5 @@
+import { readJsonObject } from './readJsonBody.js';
+import { isWorkspaceOwner, roleHasModule } from './authorization.js';
 const SETTINGS_FIELDS = [
   'workspace', 'legalName', 'businessAddress', 'gstin', 'bankDetails', 'paymentTerms',
   'timezone', 'fiscalYear', 'currency', 'notifications', 'followUpReminder',
@@ -19,7 +21,7 @@ function roleFor(user, roles) {
 }
 
 function canReadInvoices(user, roles) {
-  return Boolean(roleFor(user, roles)?.modules?.includes('Invoices'));
+  return roleHasModule(roleFor(user, roles), 'Invoices');
 }
 
 function auditEvent(actor, changedFields) {
@@ -35,17 +37,11 @@ function auditEvent(actor, changedFields) {
   };
 }
 
-async function persistAudit(stores, event) {
-  const current = await stores.readStore('audit-events') ?? [];
-  if (!Array.isArray(current)) throw new Error('RecruitOS audit store is unavailable.');
-  await stores.writeStore('audit-events', [...current, event]);
-}
-
 async function authenticate(request, sessions, stores, now) {
   const token = cookieValue(request, 'recruitos_session');
   if (!token) return { response: json({ error: 'Sign in required.' }, 401) };
   const users = await stores.readStore('users');
-  if (users == null) return { fallback: true };
+  if (users == null) return { response: json({ error: 'Workspace user store is unavailable for Worker-native access.', code: 'WORKER_AUTH_STORE_UNAVAILABLE' }, 503) };
   if (!Array.isArray(users)) return { response: json({ error: 'Workspace user store is unavailable.' }, 503) };
   const session = await sessions.get(token);
   if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) return { response: json({ error: 'Sign in required.' }, 401) };
@@ -74,14 +70,16 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
   let auth;
   try { auth = await authenticate(request, sessions, stores, now); }
   catch { return json({ error: 'Settings access could not be verified. Try again.' }, 503); }
-  if (auth.fallback) return null;
   if (auth.response) return auth.response;
   const { actor, roles } = auth;
 
   try {
     const saved = await stores.readStore('settings') ?? {};
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+      return json({ error: 'Workspace settings store is unavailable.' }, 503);
+    }
     if (request.method === 'GET') {
-      const permittedFields = actor.isOwner
+      const permittedFields = isWorkspaceOwner(actor)
         ? Object.keys(saved)
         : canReadInvoices(actor, roles)
           ? SETTINGS_FIELDS
@@ -89,11 +87,10 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
       return json({ settings: Object.fromEntries(permittedFields.filter((key) => key in saved).map((key) => [key, saved[key]])) });
     }
 
-    if (!actor.isOwner) return json({ error: 'Only the workspace owner can change agency defaults.' }, 403);
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 100_000) return json({ error: 'Request is too large.' }, 413);
-    let input;
-    try { input = raw ? JSON.parse(raw) : {}; } catch { return json({ error: 'Invalid JSON.' }, 400); }
+    if (!isWorkspaceOwner(actor)) return json({ error: 'Only the workspace owner can change agency defaults.' }, 403);
+    const parsed = await readJsonObject(request, 100_000);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const input = parsed.value;
     const next = input.settings;
     if (!next || typeof next !== 'object' || Array.isArray(next)
       || SETTINGS_FIELDS.some((key) => key in next && (typeof next[key] !== 'string' || next[key].length > 2_000))) {
@@ -101,8 +98,17 @@ export async function handleSettingsRoute(request, { sessions, stores, now = () 
     }
     const updated = { ...saved, ...Object.fromEntries(SETTINGS_FIELDS.filter((key) => key in next).map((key) => [key, next[key]])) };
     const changedFields = SETTINGS_FIELDS.filter((key) => JSON.stringify(saved[key] ?? null) !== JSON.stringify(updated[key] ?? null));
-    await stores.writeStore('settings', updated);
-    if (changedFields.length) await persistAudit(stores, auditEvent(actor, changedFields));
+    if (!changedFields.length) return json({ ok: true });
+    if (typeof stores.replaceSettingsWithAudit !== 'function') {
+      return json({ error: 'Atomic settings persistence is unavailable.', code: 'SETTINGS_ATOMIC_PERSISTENCE_UNAVAILABLE' }, 503);
+    }
+    const result = await stores.replaceSettingsWithAudit(saved, updated, [auditEvent(actor, changedFields)]);
+    if (!result || result.saved !== true) {
+      if (result?.reason === 'conflict') {
+        return json({ error: 'Agency settings changed in another session. Reload and retry.', code: 'WORKSPACE_SETTINGS_CONFLICT' }, 409);
+      }
+      return json({ error: 'Agency settings could not be saved atomically. Try again.' }, 503);
+    }
     return json({ ok: true });
   } catch {
     return json({ error: 'Agency settings could not be saved. Try again.' }, 503);

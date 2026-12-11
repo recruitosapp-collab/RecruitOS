@@ -47,11 +47,14 @@ export async function readCloudStore(filePath) {
   return data?.payload ?? null
 }
 
-export async function bootstrapCloudWorkspaceOwner(user) {
+export async function bootstrapCloudWorkspaceOwner(user, auditEvent) {
   if (!cloudPersistenceEnabled) throw new Error('Atomic owner setup requires cloud persistence.')
-  const { data, error } = await supabase.rpc('recruitos_bootstrap_workspace_owner', {
+  if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent)) throw new Error('Atomic owner setup requires its audit event.')
+  const { data, error } = await supabase.rpc('recruitos_bootstrap_workspace_owner_with_audit', {
     p_tenant_id: tenantId,
     p_user: user,
+    p_audit_event: auditEvent,
+    p_session: null,
   })
   if (error) throw new Error('Could not atomically initialize the RecruitOS workspace owner: ' + error.message)
   if (!data || typeof data !== 'object' || typeof data.created !== 'boolean' || !Array.isArray(data.users)) {

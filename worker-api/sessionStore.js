@@ -65,21 +65,56 @@ export function createSessionRepository({
     return new URL('/rest/v1/recruitos_sessions', origin);
   }
 
+  function membershipUrl() {
+    return new URL('/rest/v1/workspace_memberships', origin);
+  }
+
+  async function hasActiveMembership(userId) {
+    const user = validUuid(userId, 'user ID');
+    const url = membershipUrl();
+    url.searchParams.set('select', 'tenant_id,user_id,status');
+    url.searchParams.set('tenant_id', `eq.${tenant}`);
+    url.searchParams.set('user_id', `eq.${user}`);
+    url.searchParams.set('status', 'eq.active');
+    url.searchParams.set('limit', '2');
+    const response = await request(url);
+    let rows;
+    try { rows = await response.json(); } catch { throw new Error('RecruitOS membership store returned an invalid response.'); }
+    if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS membership store returned an unexpected result.');
+    return rows.length === 1 && rows[0]?.tenant_id === tenant && rows[0]?.user_id === user && rows[0]?.status === 'active';
+  }
+
+  async function revoke(token) {
+    if (typeof token !== 'string' || token.length < 32 || token.length > 128) return false;
+    const url = sessionUrl();
+    url.searchParams.set('tenant_id', `eq.${tenant}`);
+    url.searchParams.set('token_hash', `eq.${await digestToken(token)}`);
+    await request(url, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    return true;
+  }
+
+  async function prepareSession(ttlMs = 8 * 60 * 60 * 1000) {
+    if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 30 * 24 * 60 * 60 * 1000) throw new Error('RecruitOS session lifetime is invalid.');
+    const tokenBytes = cryptoImpl.getRandomValues(new Uint8Array(32));
+    const token = base64Url(tokenBytes);
+    const tokenHash = await digestToken(token);
+    const expiresAt = new Date(now().getTime() + ttlMs).toISOString();
+    return Object.freeze({ token, tokenHash, expiresAt });
+  }
+
   return Object.freeze({
+    prepare: prepareSession,
     async create(userId, ttlMs = 8 * 60 * 60 * 1000) {
       const user = validUuid(userId, 'user ID');
-      if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 30 * 24 * 60 * 60 * 1000) throw new Error('RecruitOS session lifetime is invalid.');
-      const tokenBytes = cryptoImpl.getRandomValues(new Uint8Array(32));
-      const token = base64Url(tokenBytes);
-      const tokenHash = await digestToken(token);
-      const expiresAt = new Date(now().getTime() + ttlMs).toISOString();
+      const prepared = await prepareSession(ttlMs);
+      if (!await hasActiveMembership(user)) throw new Error('RecruitOS active workspace membership is required for session creation.');
       const url = sessionUrl();
       const response = await request(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ tenant_id: tenant, token_hash: tokenHash, user_id: user, expires_at: expiresAt }),
+        body: JSON.stringify({ tenant_id: tenant, token_hash: prepared.tokenHash, user_id: user, expires_at: prepared.expiresAt }),
       });
-      return { token, expiresAt, status: response.status };
+      return { token: prepared.token, expiresAt: prepared.expiresAt, status: response.status };
     },
 
     async get(token) {
@@ -95,17 +130,25 @@ export function createSessionRepository({
       try { rows = await response.json(); } catch { throw new Error('RecruitOS session store returned an invalid response.'); }
       if (!Array.isArray(rows) || rows.length > 1) throw new Error('RecruitOS session store returned an unexpected result.');
       const row = rows[0];
-      return row ? { userId: row.user_id, expiresAt: Date.parse(row.expires_at) } : null;
+      if (!row) return null;
+      let userId;
+      try { userId = validUuid(row.user_id, 'session user ID'); } catch {
+        await revoke(token);
+        return null;
+      }
+      const expiresAt = Date.parse(row.expires_at);
+      if (!Number.isFinite(expiresAt) || expiresAt <= now().getTime()) {
+        await revoke(token);
+        return null;
+      }
+      if (!await hasActiveMembership(userId)) {
+        await revoke(token);
+        return null;
+      }
+      return { userId, expiresAt };
     },
 
-    async revoke(token) {
-      if (typeof token !== 'string' || token.length < 32 || token.length > 128) return false;
-      const url = sessionUrl();
-      url.searchParams.set('tenant_id', `eq.${tenant}`);
-      url.searchParams.set('token_hash', `eq.${await digestToken(token)}`);
-      await request(url, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
-      return true;
-    },
+    revoke,
 
     async revokeUser(userId) {
       const user = validUuid(userId, 'user ID');
@@ -116,3 +159,5 @@ export function createSessionRepository({
     },
   });
 }
+
+

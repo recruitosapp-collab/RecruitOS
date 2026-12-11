@@ -70,7 +70,7 @@ test('logout revokes the cookie token and clears it securely', async () => {
   let revoked;
   const response = await handleAuthSessionRoute(request('/api/auth/logout', 'POST', undefined, 'recruitos_session=logout-token'), {
     sessions: { revoke: async (token) => { revoked = token } },
-    stores: { readStore: async () => [owner] },
+    stores: { readStore: async () => null },
   });
   assert.equal(response.status, 200);
   assert.equal(revoked, 'logout-token');
@@ -115,12 +115,17 @@ test('native login rejects wrong password and unknown account uniformly', async 
   assert.deepEqual(await wrong.json(), await unknown.json());
 });
 
-test('native auth routes fall back to the legacy API until the user store is migrated', async () => {
+test('native auth fails closed on missing users while setup status remains bootstrap-aware', async () => {
   const h = { sessions: {}, stores: { readStore: async () => null } };
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/setup-status'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h), null);
-  assert.equal(await handleAuthSessionRoute(request('/api/auth/logout', 'POST'), h), null);
+  const status = await handleAuthSessionRoute(request('/api/auth/setup-status'), h);
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), { setupRequired: true });
+  const login = await handleAuthSessionRoute(request('/api/auth/login', 'POST', { email: 'a@b.com', password: 'pw' }), h);
+  assert.equal(login.status, 503);
+  assert.equal((await login.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
+  const session = await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), h);
+  assert.equal(session.status, 503);
+  assert.equal((await session.json()).code, 'WORKER_AUTH_STORE_UNAVAILABLE');
 });
 
 test('native login rate-limits repeated failed attempts per source IP', async () => {
@@ -142,17 +147,33 @@ test('native first-owner setup requires the configured setup token and validates
   assert.equal(badEmail.status, 400);
 });
 
-test('native first-owner setup atomically creates owner, membership and durable session', async () => {
+test('native first-owner setup commits owner, membership, audit and durable session before responding', async () => {
   let createdUser;
+  let createdAuditEvent;
   let createdSession;
+  let auditStoreTouched = false;
+  const preparedSession = {
+    token: 'z'.repeat(43),
+    tokenHash: 'a'.repeat(64),
+    expiresAt: '2026-11-28T20:00:00.000Z',
+  };
   const h = {
     setupToken: 'correct-secret',
+    now: () => Date.parse('2026-11-28T12:00:00.000Z'),
     stores: {
-      readStore: async (key) => key === 'users' ? [] : key === 'roles' ? roles : [],
-      writeStore: async (key, value) => { assert.equal(key, 'audit-events'); assert.equal(value.at(-1).entityType, 'WorkspaceOwner'); },
-      bootstrapOwner: async (user) => { createdUser = user; return { created: true, users: [user] }; },
+      readStore: async (key) => {
+        if (key === 'audit-events') auditStoreTouched = true;
+        return key === 'users' ? null : key === 'roles' ? roles : [];
+      },
+      writeStore: async () => { auditStoreTouched = true; throw new Error('audit must be part of the bootstrap transaction'); },
+      bootstrapOwner: async (user, event, session) => {
+        createdUser = user;
+        createdAuditEvent = event;
+        createdSession = session;
+        return { created: true, users: [user], sessionCreated: true };
+      },
     },
-    sessions: { create: async (userId, ttl) => { createdSession = { userId, ttl }; return { token: 'z'.repeat(43) }; } },
+    sessions: { prepare: async (ttl) => { assert.equal(ttl, 8 * 60 * 60 * 1000); return preparedSession; } },
   };
   const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
     setupToken: 'correct-secret', name: 'New Owner', email: 'NEW@EXAMPLE.TEST', password: 'long-password-123',
@@ -162,26 +183,55 @@ test('native first-owner setup atomically creates owner, membership and durable 
   assert.equal(body.user.email, 'new@example.test');
   assert.equal(body.user.isOwner, true);
   assert.match(response.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(response.headers.get('set-cookie'), /z{43}/);
   assert.equal(createdUser.roleId, 'owner');
   assert.equal(createdUser.passwordHash.length, 128);
-  assert.deepEqual(createdSession, { userId: createdUser.id, ttl: 8 * 60 * 60 * 1000 });
+  assert.deepEqual(createdSession, preparedSession);
+  assert.equal(createdAuditEvent.actorId, createdUser.id);
+  assert.equal(createdAuditEvent.actorName, createdUser.name);
+  assert.equal(createdAuditEvent.action, 'initialized');
+  assert.equal(createdAuditEvent.entityType, 'WorkspaceOwner');
+  assert.equal(createdAuditEvent.entityId, createdUser.id);
+  assert.deepEqual(createdAuditEvent.changedFields, ['account', 'owner_role']);
+  assert.equal(createdAuditEvent.at, '2026-11-28T12:00:00.000Z');
+  assert.equal(auditStoreTouched, false);
 });
 
-test('native first-owner setup rejects a concurrent winner without issuing a session', async () => {
-  let sessionCreated = false;
+test('does not commit an owner or session when the atomic owner-plus-audit-session RPC fails', async () => {
+  let bootstrapCalled = false;
   const h = {
     setupToken: 'correct-secret',
     stores: {
       readStore: async (key) => key === 'users' ? [] : roles,
-      bootstrapOwner: async () => ({ created: false, reason: 'already_initialized', users: [{ id: owner.id }] }),
+      bootstrapOwner: async () => { bootstrapCalled = true; throw new Error('database transaction failed'); },
     },
-    sessions: { create: async () => { sessionCreated = true; return { token: 'x'.repeat(43) }; } },
+    sessions: { prepare: async () => ({ token: 'x'.repeat(43), tokenHash: 'b'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }) },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(bootstrapCalled, true);
+});
+
+test('native first-owner setup rejects a concurrent winner without creating the prepared session', async () => {
+  let bootstrapSession;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async (user, event, session) => {
+        bootstrapSession = session;
+        return { created: false, reason: 'already_initialized', users: [{ id: owner.id }] };
+      },
+    },
+    sessions: { prepare: async () => ({ token: 'x'.repeat(43), tokenHash: 'c'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }) },
   };
   const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
     setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
   }), h);
   assert.equal(response.status, 409);
-  assert.equal(sessionCreated, false);
+  assert.match(bootstrapSession.tokenHash, /^[a-f0-9]{64}$/);
 });
 
 test('rejects cross-origin requests to Worker-native authentication endpoints', async () => {
@@ -190,4 +240,54 @@ test('rejects cross-origin requests to Worker-native authentication endpoints', 
   }), { sessions: {}, stores: { readStore: async () => [] } });
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: 'Origin is not allowed.' });
+});
+
+
+test('session response does not coerce legacy string permission flags into owner capabilities', async () => {
+  const legacyUser = { ...owner, isOwner: 'false', roleId: 'recruiter' };
+  const legacyRoles = [{ id: 'recruiter', name: 'Recruiter', modules: ['Candidates'], canEdit: 'false', canManageTeam: 'false' }];
+  const response = await handleAuthSessionRoute(request('/api/auth/session', 'GET', undefined, 'recruitos_session=legacy-token'), {
+    now: () => 1000,
+    sessions: { get: async () => ({ userId: legacyUser.id, expiresAt: 2000 }) },
+    stores: { readStore: async (key) => key === 'users' ? [legacyUser] : legacyRoles },
+  });
+  assert.equal(response.status, 200);
+  const user = (await response.json()).user;
+  assert.equal(user.isOwner, false);
+  assert.equal(user.permissions.canEdit, false);
+  assert.equal(user.permissions.canManageTeam, false);
+});
+
+
+test('does not return an owner cookie when the atomic RPC does not confirm session persistence', async () => {
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async (user) => ({ created: true, users: [user], sessionCreated: false }),
+    },
+    sessions: { prepare: async () => ({ token: 'x'.repeat(43), tokenHash: 'f'.repeat(64), expiresAt: '2026-11-28T20:00:00.000Z' }) },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('set-cookie'), null);
+});
+
+test('does not call owner bootstrap when secure session preparation fails', async () => {
+  let bootstrapCalled = false;
+  const h = {
+    setupToken: 'correct-secret',
+    stores: {
+      readStore: async (key) => key === 'users' ? [] : roles,
+      bootstrapOwner: async () => { bootstrapCalled = true; return { created: true, sessionCreated: true, users: [] }; },
+    },
+    sessions: { prepare: async () => { throw new Error('WebCrypto unavailable'); } },
+  };
+  const response = await handleAuthSessionRoute(request('/api/auth/setup', 'POST', {
+    setupToken: 'correct-secret', name: 'New Owner', email: 'new@example.test', password: 'long-password-123',
+  }), h);
+  assert.equal(response.status, 503);
+  assert.equal(bootstrapCalled, false);
 });
