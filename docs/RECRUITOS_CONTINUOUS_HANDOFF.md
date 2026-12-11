@@ -834,3 +834,12 @@ RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`.
 - Combined status query for historical SHA 85f434b6b1eebbe2a856f7eb5025c0be730124f6 returned no status records, not a passing check. Current branch head and CI evidence still require a branch-ref/PR metadata read.
 - No code/migration change, merge, retarget, PR close, branch deletion, Actions rerun, Worker/deployment/database/payment action was performed.
 - Highest-priority blocker: reliable full PR metadata and exact heads for all branch refs. The migration filename uniqueness and deterministic billing fixture are source-level findings only; no replay or test run was performed.
+
+## Branch cleanup automation — 2026-12-11 21:00 IST
+
+- Branch map received a fresh evidence addendum in commit `4f683cf421efc91e505b609c56907e70c82acfe3`; it corrects integration comparison to 203 ahead / 1 behind main and distinguishes prior complete 330-name snapshot from this run's partial 100-name cursor page.
+- PR #282 freshly fetched: Open/Draft, mergeable=false, head `92e718340e5b4075ac7ce3d55d554f689cd0189c`, base integration at `cd1b014badfa050fdf91e8ed2acec613d41e069b`, 23 files. Its own body says BIFF8 is not release-accepted and current-head tests/build/lint/isolated tenant acceptance remain gates. Last cited green CI belongs to older code head `732cb34549264fe1d5cb888b7000bbec6c7808ef`.
+- No current complete PR pagination or all-branch HEAD SHA inventory was obtained in this run. Do not present the old 313 PR totals as fresh; do not claim exact-HEAD audit complete. Branch search API returns names only. No duplicate or safe-to-clean branch is proven.
+- Integration vs main is 203 ahead / 1 behind, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Main unchanged. No merge/reset.
+- Duplicate migration filename check and billing clock fixture are source-level findings only; no local tests, migration replay, CI rerun or write-capable E2E performed.
+- No branch/PR/database/payment/deployment/secret mutation beyond the two documentation commits on the existing integration branch.
