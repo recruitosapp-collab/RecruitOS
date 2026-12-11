@@ -1,13 +1,13 @@
 # RecruitOS Implementation Roadmap
 
-Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambiguity by prioritizing the explicit MVP and foundation before advanced intelligence. The PRD's “AI Phase 1” starter tools are staged after the core CRUD and privacy foundations; AI work remains review-first.
+Source: RecruitOS-PRD-v1.0.txt. Work order resolves the PRD's AI-phase ambiguity by prioritizing the explicit MVP and foundation before advanced intelligence. The PRD's “AI Phase 1” starter tools are staged after the core CRUD and privacy foundations; AI work remains review-first.
 
 ## Phase 0 — Product and architecture foundation
 
 - [x] Save PRD and prepare database, UI/UX and delivery blueprints.
 - [ ] Finalize agency tenancy, data model and migration plan. The local release now has shared server-side agency defaults with owner-only edits and role-filtered reads, plus a versioned owner-only JSON export/import with payload validation, safe rollback, preserved user accounts/sessions and a required pre-restore safety download; a signed-in restore drill and production migration remain.
 - [ ] Replace local JSON persistence with a production relational database and private file storage. Local uploads now live in an AES-256-GCM encrypted API-only file store, with lazy migration from legacy inline JSON files; production database, cloud object storage and external key management remain.
-- [ ] Add tenant isolation, persistent secure sessions and audit events. Sessions persist across restarts using SHA-256 token digests, expire after eight hours, are revoked on user deactivation/removal, and use `Secure` cookies in production. Append-only audit events now cover workspace record changes, linked document create/update/delete and user/role administration, with owner-only audit history in Settings; tenant scoping remains.
+- [ ] Add tenant isolation, persistent secure sessions and audit events. Sessions persist across restarts using SHA-256 token digests, expire after eight hours, are revoked on user deactivation/removal, and use Secure cookies in production. Append-only audit events now cover workspace record changes, linked document create/update/delete and user/role administration, with owner-only audit history in Settings; tenant scoping remains.
 - [x] Owner-managed role definitions, editable permission sets and reporting hierarchy.
 - Acceptance: two agency fixtures cannot read/write one another; owner can configure role and reporting tree; critical operations are auditable.
 
@@ -24,7 +24,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 - [x] Candidate consent status/date, potential duplicate warning and profile activity history.
 - [x] Candidate-to-requirement submissions with per-role stage updates, history and linked candidate lists.
 - [ ] Interviews, feedback, reminders and rescheduling. Scheduling, outcome capture, due follow-up queue, candidate/requirement linking, change history, reschedule action and candidate/submission stage updates are implemented; external reminder delivery remains outside the local-only app scope.
-- [ ] Offers, placements and replacement guarantees. Offer stages, candidate/client/recruiter/vendor IDs, compensation/fee, guarantee period and due alerts are implemented; accepted/joined placements update candidate and submission stages when the user can edit Candidates. Placement records now capture an offer-document checklist and replacement case status/notes; replacement case tracking is integrated into joined placement records with guarantee dates, claim reasons, requested resolutions and resolution notes, protected by existing placement permissions; offer document completion workflow and end-to-end signed-in verification remain.
+- [ ] Offers, placements and replacement guarantees. Offer stages, candidate/client/recruiter/vendor IDs, compensation/fee, guarantee period and due alerts are implemented; accepted/joined placements update candidate and submission stages when the user can edit Candidates. Placement records now capture offer-document checklists and replacement case status/notes; replacement case tracking is integrated into joined placement records with guarantee dates, claim reasons, requested resolutions and resolution notes, protected by existing placement permissions; offer document completion workflow and end-to-end signed-in verification remain.
 - Acceptance: an end-to-end test workflow can move from lead → agreement → requirement → candidate submission → interview → offer/joining → placement and read the same links after sign-in from another device.
 
 ## Phase 2 — Finance and reporting
@@ -59,7 +59,7 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 
 ## Phase 6 — SaaS plans, billing and usage entitlements (planned)
 
-**Progress note:** Initial draft plan catalogue and pure entitlement helpers were added in `server/billingPlans.js` with unit tests in `server/billingPlans.test.js`. This is an isolated foundation only; persistence, API integration, enforcement, and local test execution remain outstanding.
+**Progress note:** Initial draft plan catalogue and pure entitlement helpers were added in server/billingPlans.js with unit tests in server/billingPlans.test.js. This is an isolated foundation only; persistence, API integration, enforcement, and local test execution remain outstanding.
 
 - [ ] Validate proposed Free/Starter/Growth/Professional/Enterprise pricing, included seats/jobs/storage/AI credits and feature packaging with customer interviews and cost modelling.
 - [ ] Build editable plan catalogue and versioning; Super Admin can create, edit, deactivate, publish/private and configure signup eligibility.
@@ -70,9 +70,12 @@ Source: `RecruitOS-PRD-v1.0.txt`. Work order resolves the PRD's AI-phase ambigui
 - [ ] Add Super Admin plan/tenant override controls and subscription/usage/credit history views.
 - [ ] Integrate a payment gateway only after provider, fees, recurring billing, GST/tax invoice and refund policy are explicitly approved.
 - [ ] Test trial expiry, upgrade/downgrade, limit overage, payment failures, refunds, cancellation, data preservation and webhook replay.
+
+Cashfree verification hardening (provider-independent): checkout reconciliation now requires an explicit matching payment order ID, explicit INR currency, exact amount equality in integer paise, one successful payment only, a provider payment reference, and provider order status PAID. A static sandbox readiness helper reports missing credential variable names without returning values and blocks production/unknown modes for sandbox readiness. No provider credentials were read, no Cashfree request was made, and sandbox lifecycle/webhook replay/refund integration remain unverified.
+
 - Acceptance: plan limits are centrally managed; no downgrade/overage deletes customer data; credits cannot double-charge; all billing actions are auditable.
 
-**Commercial source of truth:** `docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md`. Proposed prices and credit consumption are not final or implemented.
+Commercial source of truth: docs/RecruitOS-SaaS-Pricing-and-Billing-Specification.md. Proposed prices and credit consumption are not final or implemented.
 
 ## Out of scope until separately approved
 
