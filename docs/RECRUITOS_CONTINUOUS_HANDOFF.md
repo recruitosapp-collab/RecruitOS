@@ -798,3 +798,16 @@ RecruitOS Cloudflare account identity was verified as `recruitos.app@gmail.com`.
 - No SQL, database, Worker, DNS, secret, payment, Render or deployment changes. No Actions reruns, PR merges or branch deletions.
 - No disposable PostgreSQL runtime or complete local checkout was available; no replay, rollback, build, lint or local tests were run.
 - Next: recover the two Cashfree SQL bodies from RecruitOS historical refs/tags/artifacts; inspect dependencies and supersession; validate the candidate chain in disposable PostgreSQL before any Development initialization. Keep Preview tenant-backed requests blocked and preserve Render.
+
+
+## 2026-12-11 18:00 IST — branch/PR inventory checkpoint
+
+- Continued on existing canonical integration branch `codex/recruitos-clean-consolidation-20261129`; no replacement branch created.
+- Fresh compare against main: 196 ahead / 1 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Preserve main and do not reset the integration branch.
+- Complete branch search pagination returned 330 names (100+100+100+30, then empty/null cursor). Exact names are recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.md`; this is a name inventory, not yet a head-SHA/unique-commit audit.
+- Bounded PR search returned 100 records. Directly fetched: #313 merged into canonical (head `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9`; exact-head CI runs 47979928144 and 47979928240 both success); #314 closed without merge (main -> canonical documentation sync, so not integrated); #282 open Draft (candidate intake, head `92e718340e5b4075ac7ce3d55d554f689cd0189c`, base canonical, 23 files); #288 open Draft (document persistence, mergeable false); #306/#309/#312 open Draft stacked on refund ancestry; #308 open Draft and based on main.
+- PR #308 exact diff inspected: one manually dispatched workflow; it refuses linked Supabase projects/hosted credentials, disables seed, starts disposable local Supabase, replays migrations, runs read-only postflights and stops the stack. No workflow run was returned for its current head `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`. No current billing-test failure was verified, so no speculative patch or Actions rerun.
+- Duplicate migration marker inspected at blob `4cc8a496d22884cbef26a08c99b78a7a9f68f669`: it documents the former duplicated `20261128120000` prefix being replaced by distinct `20261128121000` and `20261128122000` migration files. The pinned 41-file manifest has unique ordered prefixes. Production ledger lineage still has two unrecovered Cashfree versions (`20261125063529`, `20261125063811`); do not synthesize or replay.
+- Created branch/PR map snapshot in commit `f2f7b3fe329480539b8b80fc8e13c1902efa22b6`. No branches are yet classified safe to delete; similar names are only duplicate candidates until heads, patches, merge bases and unique commits are compared.
+- No PR created/retargeted/merged/closed, no branch deleted, no main/development/backup ref changed, no DB write/migration, no deployment/payment/secret operation, and no Actions rerun.
+- Next: capture exact head SHAs for all 330 branches; map all PR bases/heads and merge commits; compare duplicate families; recover two Cashfree migration blobs; then decide safe-to-clean candidates with evidence.
