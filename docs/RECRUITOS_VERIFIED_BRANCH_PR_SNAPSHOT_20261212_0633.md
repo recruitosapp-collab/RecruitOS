@@ -84,3 +84,23 @@ Preserve `main`, `development`, `codex/recruitos-clean-consolidation-20261129`, 
 To certify safe cleanup, obtain a refs/heads listing that includes every branch's object SHA (or equivalent per-branch metadata), then compare ancestry and unique commits/patches. To certify a complete PR inventory, obtain complete PR pagination and direct metadata (base/head SHA, merged_at, merge_commit_sha) for every relevant PR.
 
 No branch deletion, PR merge/retarget/close, CI rerun, production migration/write, live payment action, or deployment was performed in this run.
+
+
+## 8. Follow-up verification — 2026-12-12 07:26 IST
+
+Fresh direct GitHub compare was repeated after the 06:33 snapshot:
+- `main...codex/recruitos-clean-consolidation-20261129`: **diverged, 242 ahead / 1 behind** (previous snapshot said 241 ahead; this is the newer comparison).
+- Main HEAD remains `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Merge base remains `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- `development...codex/recruitos-clean-consolidation-20261129`: **diverged, 242 ahead / 48 behind**.
+- Development HEAD remains `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Both compares return a broad application/API, migration, billing, security, CI/deployment and documentation delta. The integration branch is not documentation-only.
+
+Direct PR fetch reconfirmed:
+- #313: closed and merged; merged_at `2026-12-11T11:20:35Z`; merge SHA `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`.
+- #314: closed, not merged.
+- #115, #284, #285, #308, #310, #311: open and draft at this check. #115 is a separate consolidation candidate; #308 is main-based verifier; #284/#285/#310/#311 are not integrated merely because their PRs remain open.
+
+No new evidence was obtained for per-branch HEAD SHAs or complete all-time PR pagination. Thus 330 is a complete branch-name census from the exhausted branch-search cursor, but not a complete ref-SHA/unique-commit audit. No duplicate branch is confirmed and no branch is certified safe to delete.
+
+No merge, retarget, close, branch deletion, CI rerun, production migration/write, payment action or deployment was performed.
