@@ -1243,3 +1243,36 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - Continue the remaining migration-by-migration source pass (files 11–41), especially SECURITY DEFINER final definitions, referenced table/function existence at each timestamp, ACL revocations, tenant predicates, lock ordering and transaction boundaries. Then run ordered replay + rollback only against a disposable PostgreSQL 17 database.
 - Keep Preview write tests prohibited: prior pinned handoff evidence says Stable Preview points to the Production Supabase project; distinct tenant UUID is not database isolation.
 - Keep PR #315 Draft and unmerged. No Production/shared Supabase, Development, Preview, payment, deployment, DNS, secret, branch deletion or merge action occurred.
+
+
+## 2026-12-14 04:36 IST — scheduled migration/backup audit continuation
+
+### Branch ancestry and exact SQL comparison
+- Compared `codex/recruitos-clean-consolidation-20261129` against `codex/backup-restore-migration-fix-20261213` using GitHub compare. Review branch is a fast-forward descendant of the canonical base: 10 commits ahead, 0 behind; merge base/base commit `170be91318aefc710859b38461ea705fb9a88795`.
+- Exact original migration blob on canonical branch: `2e6f692a29a40898e353e6806f6fb4fea2508118`. It contains the unterminated `creditsDelta` regex (`!~ '^-?[0-9]+` without closing quote/end anchor) and duplicated validation fragment after the function's final COMMENT statement. These defects remain on the canonical branch until the review branch is integrated.
+- Exact corrected migration blob on review branch: `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`. Verified regex `^-?[0-9]+$`, single function body/terminator, REVOKE from PUBLIC/anon/authenticated, GRANT EXECUTE to service_role, and final COMMENT with no trailing SQL fragment. SECURITY DEFINER uses `search_path = pg_catalog, pg_temp`; SQL checks active owner membership and a locked active/isOwner user-store record.
+- Compare reports only two changed paths across the 10-commit review branch: this migration and `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`. No merge, ref movement or code write was performed in this run.
+
+### Backup/restore application source findings
+- Canonical `worker-api/backupRoutes.js` blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`: `authenticateBackupOwner` checks session expiry and active + isOwner in the users store, but does not query current `workspace_memberships`. Restore SQL does query active owner membership. This is a confirmed authorization asymmetry; stale-session exploitability still requires a focused revocation test.
+- Export GET reads audit events, appends an export event, then writes the whole audit array via `stores.writeStore('audit-events', ...)`. This is a mutating GET and a read-modify-write sequence; concurrent exports can overwrite one another's appended event unless storage has additional serialization not shown by this call. Consider POST or an atomic append RPC and add a concurrency test before changing behavior.
+- Canonical `worker-api/backupRestoreRoutes.js` blob `379f0ae533d4688e4c31fa60b6f96a1e237b4f78`: signature verification occurs before attachment staging; staged file IDs are cleaned on upload failure and definite CAS conflict; files are retained when RPC outcome is unknown; after confirmed success superseded private files are removed and cleanup failures are reported.
+- Canonical `worker-api/tenantStore.js` blob `a9c1eabe4c3883cafa71b98330313e8232e77adf`: `restoreWorkspaceBackupWithAudit` derives `p_actor_id` from the server-created audit event's actorId, validates UUID and equality with that event, and binds tenant ID from configured server state. The route creates the event from authenticated `auth.actor`; the request body does not supply actorId. This verifies the restore path's backend identity provenance at source level, not every RPC in the repository.
+- Export payload is `recruitos-backup-v2`: tenantId, exportedAt, workspace, documents (private attachments embedded as fileData), roles, settings, AI credit ledger (read limit 10,000), auditEvents, userDirectory, plus an HMAC integrity envelope. Restore checks schema/tenant, structural limits, owner snapshot, ledger idempotency keys and signature before staging files.
+
+### Cashfree trust boundary
+- Canonical `shared/cashfreeWebhook.js` blob `4b1840a558199e2285857c2dba4d4f8460d9b7f8` validates allowed event type/status consistency, order ID shape, payment ID, exact paise precision and INR. This helper does not verify authenticity by itself. Raw-body signature verification, timestamp/replay handling, provider order/payment reconciliation and idempotent state transition must be traced in each active route; no route-level authenticity conclusion is made here.
+
+### Scope and validation limits
+- The pinned repository handoff/manifest records 41 migration SQL files, while the task text says 33. Continue treating 41 as the candidate scope until a pinned branch manifest proves otherwise; do not claim 33/41 complete based on the present partial review.
+- This run deeply compared the named backup/restore migration and inspected the export, restore and tenantStore source paths. It did not complete the remaining migration-by-migration dependency/security review.
+- No local checkout, disposable PostgreSQL 17 server/client, Docker or Podman was available in this GitHub connector runtime. No SQL parser, migration replay, rollback, catalog ACL/RLS query, npm test/build/lint or Cashfree integration test was run.
+- Stable Preview isolation remains unproven; pinned environment evidence says Preview uses the Production Supabase URL. No Preview write or request was made.
+- No Production/Development/shared Supabase write, migration apply, deployment, payment action, DNS/secret change, branch deletion, PR merge or change to main/development/original consolidation branch/backup ZIP occurred.
+
+### Next actions
+1. Continue fetching and auditing the remaining timestamp-ordered migration sources against the exact canonical tree/blob manifest; build explicit object/function dependency edges and flag references unavailable at each migration point.
+2. Obtain disposable PostgreSQL 17 with Supabase-compatible roles/extensions and replay all 41 in order; capture first failure, rollback/recovery and final pg_catalog grants, RLS/FORCE RLS and SECURITY DEFINER definitions/ACLs.
+3. Add focused isolated tests for owner revocation with stale session, export audit concurrency, restore actor spoofing, ledger idempotency mismatch, CAS conflict, ambiguous RPC outcome and attachment compensation.
+4. Trace every active Cashfree webhook route from raw request bytes through signature verification and provider reconciliation; do not infer authenticity from the shared payload validator.
+5. Keep the review PR Draft/unmerged until source audit and disposable database evidence are attached.
