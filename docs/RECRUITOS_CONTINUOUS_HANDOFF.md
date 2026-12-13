@@ -1217,3 +1217,29 @@ For commit `2de314d522458c6a317468adc18e0b4e0ed5736f`, GitHub reports RecruitOS 
 5. Run focused attachment compensation and Cashfree webhook/actor trust-boundary tests.
 
 No source migration change, deployment, payment action, secret/DNS change, branch deletion, PR merge, Production/shared Supabase write, or Preview write was performed in this run.
+
+
+## 2026-12-14 01:43 IST — scheduled audit continuation
+
+### Exact branch and migration scope
+- Re-fetched PR #315 metadata. It remains Open, Draft, unmerged, and mergeable. Base is `codex/recruitos-clean-consolidation-20261129` at `170be91318aefc710859b38461ea705fb9a88795`; review head is `codex/backup-restore-migration-fix-20261213` at `6acd36210e892e1273e485f4a0e2c41268d7fd4c`.
+- Re-fetched the recursive Git tree at the canonical consolidation base: tree SHA `170be91318aefc710859b38461ea705fb9a88795`; exactly 41 `.sql` files under `supabase/migrations`. The review head also has 41. The user prompt says 33; this mismatch remains unresolved, so no 33-file completion claim is made. No files or refs were changed by inventory.
+- Re-fetched exact migration source for the first 10 timestamp-ordered migrations. Blob SHAs matched the canonical tree for all 10. Static counts recorded per file for CREATE/ALTER TABLE, SECURITY DEFINER, search_path, RLS/FORCE RLS, policies, grants and revokes. This is a partial source pass only, not a new full 41-file audit or a PostgreSQL catalog check.
+
+### Source observations
+- `20261118131529_recruitos_workspace_store.sql` creates the private tenant JSONB bridge, enables RLS on agencies/workspace_stores, revokes browser-role table access and grants service_role access. It also revokes direct EXECUTE on pre-existing `public.rls_auto_enable()`; that trigger helper is not defined in this migration, so its SECURITY DEFINER/search_path contract must be traced to the platform's existing function rather than inferred from this file.
+- `20261124120000_recruitos_atomic_owner_setup.sql` defines the initial bootstrap RPC with `SECURITY DEFINER SET search_path = public, pg_temp`, and grants EXECUTE only to service_role. The later `20261128150000_recruitos_atomic_owner_setup_audit.sql` replaces the bootstrap function using `SET search_path = pg_catalog, pg_temp`, schema-qualified application tables, strict actor/audit payload binding, and service_role-only EXECUTE. This is an ordered hardening replacement; validate the final installed definition and dependency replay rather than treating the historical definition alone as the final state.
+- `20261128100000_recruitos_data_migration_jobs.sql` defines tenant-scoped job/chunk/event tables, composite tenant/job foreign keys, uniqueness for tenant/idempotency key, ENABLE + FORCE RLS, and revokes table privileges from PUBLIC/anon/authenticated/service_role while exposing narrowly scoped service_role RPCs. Its trigger helper is SECURITY INVOKER with fixed `pg_catalog, pg_temp` search_path. Static file counts: 10 SECURITY DEFINER declarations and 11 search_path declarations; these counts do not prove the final function ACL or runtime semantics.
+- `worker-api/tenantStore.js` binds the restore RPC's `p_tenant_id` to repository configuration, and derives `p_actor_id` from the server-created audit event actor ID after UUID validation. The restore handler creates that event from the authenticated session actor; SQL independently verifies active owner membership and the persisted owner record. This supports the backend actor-identity boundary for this path, but does not establish trust for every other RPC.
+- `shared/cashfreeWebhook.js` validates allowed event types against payment status, order ID shape, payment ID, integer paise precision and INR currency. Signature verification and provider reconciliation must still be traced in each active route; this shared validator alone is not webhook authenticity proof.
+
+### Exact-head CI evidence
+- Queried workflow runs for exact PR head `6acd36210e892e1273e485f4a0e2c41268d7fd4c`, event `pull_request`. RecruitOS CI run `49151441289` (run #1010) completed with conclusion `success`; Quality checks run `49151441290` (run #1609) completed with conclusion `success`.
+- Run links: https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49151441289 and https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49151441290.
+- These are GitHub workflow outcomes for this exact head. No local PostgreSQL, migration replay, rollback, or disposable database catalog test was executed in this run.
+
+### Validation limits and next actions
+- No local checkout or disposable PostgreSQL 17 instance was available through this GitHub-only run. No `psql`, Supabase migration command, Node test, build or lint command was run locally. Do not represent CI success as SQL replay/rollback evidence.
+- Continue the remaining migration-by-migration source pass (files 11–41), especially SECURITY DEFINER final definitions, referenced table/function existence at each timestamp, ACL revocations, tenant predicates, lock ordering and transaction boundaries. Then run ordered replay + rollback only against a disposable PostgreSQL 17 database.
+- Keep Preview write tests prohibited: prior pinned handoff evidence says Stable Preview points to the Production Supabase project; distinct tenant UUID is not database isolation.
+- Keep PR #315 Draft and unmerged. No Production/shared Supabase, Development, Preview, payment, deployment, DNS, secret, branch deletion or merge action occurred.
