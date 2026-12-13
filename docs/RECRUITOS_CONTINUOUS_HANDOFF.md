@@ -1186,3 +1186,34 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 2. Run focused backup export/restore tests including membership revocation/session invalidation, concurrent owner revocation, duplicate/mismatched ledger idempotency, CAS conflict, ambiguous RPC outcome, and attachment compensation using isolated encrypted storage.
 3. Complete Worker/Node Cashfree webhook call-chain tests for raw-body signature verification, provider order/payment matching, amount/currency, replay/idempotency, and actor identity derived only from authenticated server context.
 4. Keep PR #315 Draft and unmerged until those database and integration artifacts are attached. Current exact-head application CI is green but is not a substitute for the outstanding database/runtime gates.
+
+
+## Backup/restore audit continuation — 2026-12-14 00:39 IST
+
+Scope: source inspection on `codex/backup-restore-migration-fix-20261213`; no Production/shared Supabase or Preview writes.
+
+### Exact source evidence
+
+- `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`: `creditsDelta` validation regex is terminated (`^-?[0-9]+$`); function terminator and final COMMENT are present; no SQL fragment follows the COMMENT. PUBLIC/anon/authenticated EXECUTE is revoked; EXECUTE is granted to `service_role`. Function is SECURITY DEFINER with `search_path = pg_catalog, pg_temp` and checks active owner membership plus a locked users-store owner snapshot.
+- Trust-boundary follow-up: SQL RPC accepts explicit `p_actor_id`; it does not derive actor identity from `auth.uid()`. Since only `service_role` may execute it, the backend caller must derive this value from the verified session, never request JSON. Caller-chain verification and spoofed-actor regression remain required.
+- `worker-api/backupRoutes.js` blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`: export owner authentication checks session expiry and users-store active/isOwner, but does not independently query current `workspace_memberships`. Restore SQL does. This is a confirmed authorization inconsistency; exploitability depends on membership-revocation/session invalidation propagation. Required test: revoke membership while retaining the old session and stale users-store owner flag; export must be denied.
+- Export endpoint is GET but appends an audit event using `stores.writeStore('audit-events', ...)`. Confirm intentional semantics and concurrency safety; GET should otherwise be read-only.
+- `worker-api/backupRestoreRoutes.js` blob `379f0ae533d4688e4c31fa60b6f96a1e237b4f78`: signature verification precedes attachment staging; attachment failures clean staged IDs; unknown RPC outcome retains staged files; definite CAS conflict cleans staged files; successful restore removes superseded private files and reports `cleanupPending`.
+
+### Preview isolation safety gate
+
+The existing handoff's read-only settings evidence says stable Preview Worker `recruitos-platform-preview` points to the exact Production Supabase URL `https://smabksaqfsnycavanyyv.supabase.co`. A distinct tenant UUID is not database isolation. Therefore Preview write/E2E tests remain prohibited. Use only a genuinely disposable local PostgreSQL instance for migration replay and rollback.
+
+### Exact-head CI evidence
+
+For commit `2de314d522458c6a317468adc18e0b4e0ed5736f`, GitHub reports RecruitOS CI run `49120212099` and Quality checks run `49120211963`, both completed successfully. These are application CI results, not PostgreSQL replay or security integration evidence.
+
+### Remaining gates
+
+1. Reconcile stated 33 migrations against the canonical 41-file inventory recorded by the handoff; preserve branch ancestry and establish the exact audit base before final count claims.
+2. Complete dependency-aware review and disposable PostgreSQL ordered replay/rollback for every migration in that base.
+3. Inspect final grants/RLS/FORCE RLS and SECURITY DEFINER ACL catalog.
+4. Test stale-session owner revocation and backend actor-ID spoofing.
+5. Run focused attachment compensation and Cashfree webhook/actor trust-boundary tests.
+
+No source migration change, deployment, payment action, secret/DNS change, branch deletion, PR merge, Production/shared Supabase write, or Preview write was performed in this run.
