@@ -1117,3 +1117,39 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Remaining gates unchanged: full ordered 41-migration dependency/replay/rollback on disposable PostgreSQL 17; full function-by-function grants/RLS catalog verification; owner revocation concurrency and attachment object-store compensation integration tests; complete Cashfree webhook event-to-order/payment reconciliation call-chain test. No local PostgreSQL runtime or disposable DB was available through this GitHub-only execution, so no SQL replay/syntax result is claimed.
 - No Production, shared Preview or Development database write; no migration apply; no Preview write request; no deployment, DNS, secrets, payment setting, live payment, branch deletion or PR merge. Original integration branch, main, development, backup ZIP and user audit artifacts remain untouched.
 - Next action: provision/use a genuinely disposable PostgreSQL 17 plus isolated encrypted attachment test harness, replay all 41 migrations in order and capture rollback/catalog evidence. Keep PR #315 Draft until that evidence is attached.
+
+
+## 2026-12-13 — scheduled migration/source audit follow-up
+
+### Exact review-branch source verification
+
+- Re-fetched all 41 migration paths from `supabase/migrations/` at review branch `codex/backup-restore-migration-fix-20261213`; all 41 fetches succeeded.
+- The 40 migrations other than backup/restore match the blob IDs in the pinned 2026-12-06 41-file manifest. The corrected backup/restore file is intentionally different: current blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9` versus original manifest blob `2e6f692a29a40898e353e6806f6fb4fea2508118`.
+- This resolves the count discrepancy for the pinned consolidation lineage: the source manifest lists 41, not 33. Filename prefixes are 14 digits, fixed-width and ordered; the manifest records zero duplicates. The 41-file inventory is not a PostgreSQL replay certificate.
+- The corrected backup/restore migration ends immediately after its function COMMENT. The `creditsDelta` check is `^-?[0-9]+$`; EXECUTE is revoked from PUBLIC/anon/authenticated and granted to service_role. Function search_path is `pg_catalog, pg_temp`.
+- Dependency anchors were checked directly: initial workspace store defines PK `(tenant_id, store_key)`; AI credit ledger defines unique `(tenant_id, idempotency_key)`; tenant-admin migration supplies workspace membership table. These satisfy the restore function's relevant `ON CONFLICT` and membership references in the source chain.
+
+### Static security/dependency observations
+
+- Pattern scan across the 41 fetched migration sources found no `CREATE POLICY` statements. Several tables are RLS-enabled without FORCE RLS; the initial private-pilot tables explicitly revoke table privileges from PUBLIC/anon/authenticated and grant server-side access to service_role. This is not by itself proof of exposure, but catalog verification is still required.
+- Data-migration job tables explicitly enable and FORCE RLS; their SECURITY DEFINER routines set a local fixed search_path. Billing/Cashfree tables and top-up tables likewise enable and FORCE RLS, with service-role direct table privileges revoked and access mediated through restricted routines.
+- The legacy bootstrap function in `20261124120000_recruitos_atomic_owner_setup.sql` remains SECURITY DEFINER with `search_path = public, pg_temp`; this is a hardening inconsistency against later `pg_catalog, pg_temp` functions. Do not change it blindly: later owner-setup reconciliation replaces the function, and the historical migration is already part of the ordered lineage. Review final installed definition and EXECUTE grants in a disposable catalog.
+- Backup export's `authenticateBackupOwner` checks durable session expiry and the tenant `users` store's active owner flag. Restore then additionally rechecks the active `workspace_memberships` owner row under `FOR SHARE` and the persisted users-store owner record inside the atomic RPC. Export does not itself invoke that SQL membership assertion; verify session revocation propagation on membership removal before treating export authorization as equivalent to restore authorization.
+- Restore payload is a signed `recruitos-backup-v2` envelope: tenant ID, workspace, documents (private file data hydrated into data URLs), roles, settings, AI-credit ledger, audit events, user directory and HMAC-SHA-256 integrity metadata. Restore deliberately does not replace users/sessions/memberships or imported audit history; it appends a server-derived restore event and preserves current billing settings.
+- Focused restore unit tests contain cases for non-owner/expired sessions, cross-origin, invalid ledger, upload failure, CAS conflict, ambiguous RPC outcome and post-commit cleanup failure. These test definitions were inspected but not executed during this run.
+- Export unit tests cover owner-only export, tenant binding, signed v2 payload, hydrated private files, missing session, cross-origin and size limit. These test definitions were inspected but not executed during this run.
+- Cashfree SQL migrations were inspected structurally: order intents/webhook events have tenant-scoped idempotency keys and payment matching fields; top-up tables use tenant-composite foreign keys and immutable event constraints. Full Worker webhook raw-body verification/provider reconciliation source test remains outstanding.
+
+### Runtime validation availability
+
+- This execution container has Node.js v22.16.0 and Git 2.47.3, but no `psql`, `postgres`, `docker` or `podman` executable was found. The repository is not mounted as a local worktree here. Therefore no disposable PostgreSQL replay, SQL parser, local npm test/build/lint, transaction rollback or database catalog query was run.
+- Existing successful GitHub Actions evidence remains tied to the exact earlier PR head recorded above; it must not be represented as validation of a newer head unless Actions reports that exact SHA.
+- No Production, Development or shared Preview writes; no deployment, payment/provider request, secret/DNS change, branch deletion or merge was performed.
+
+### Next actions
+
+1. Provision a disposable PostgreSQL 17 instance and required Supabase-compatible extensions/storage stubs; fetch all 41 SQL files at the pinned review SHA, verify hashes, and run ordered replay followed by rollback/recovery.
+2. Query final catalog for table privileges, RLS/FORCE RLS, function SECURITY DEFINER/search_path and EXECUTE ACLs; inspect final replaced owner-bootstrap definition rather than judging only the superseded historical definition.
+3. Add an integration test for owner-membership revocation/session invalidation against backup export, then verify restore's membership lock/revocation concurrency.
+4. Run the focused restore/export tests, full Node tests, build and lint on the exact reviewed commit.
+5. Keep PR #315 Draft and unmerged until the above evidence is attached. Stable Preview points at Production Supabase; no Preview writes are permitted.
