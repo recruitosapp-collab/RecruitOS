@@ -1164,3 +1164,25 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - No evidence was obtained in this run to upgrade the prior static findings: the owner-bootstrap historical SECURITY DEFINER/search_path hardening inconsistency and backup-export owner-membership/session-revocation propagation still require final installed-catalog and focused integration tests. Attachment compensation and Cashfree end-to-end verification remain source-reviewed but not dynamically exercised.
 - No Production, Development or shared Preview database access/write; no Preview request; no deploy, payment action, secret/DNS change, branch deletion, merge, or mutation of main/development/original integration branch/backup ZIP/local audit artifacts.
 - Next action: run all 41 migrations in order on disposable PostgreSQL 17 with Supabase-compatible prerequisites, capture transaction failure/rollback and final pg_catalog ACL/RLS/definition evidence, then execute focused backup export/restore owner-revocation, idempotency and attachment-compensation tests. Keep PR #315 Draft and unmerged until evidence is attached.
+
+
+
+## 2026-12-13 19:44 IST — scheduled audit run 9 evidence
+
+### Exact-head CI reconciliation
+- Re-fetched PR #315 metadata. It remains Open, Draft, unmerged, and GitHub reports mergeable=true. Base is `codex/recruitos-clean-consolidation-20261129`; head is `codex/backup-restore-migration-fix-20261213`; exact current head SHA is `b036de1cf2d39381c7a5fd3ff516c9547650e5a9`.
+- Queried GitHub Actions specifically for that exact head SHA with event `pull_request`. Both workflows completed successfully: RecruitOS CI run `49113445654` (run #1008) and Quality checks run `49113445650` (run #1607). These are the first newly confirmed exact-head workflow results for the current handoff head; do not conflate them with PostgreSQL migration validation.
+- PR body and source correction remain unchanged. Corrected migration blob is still `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`; no additional migration or application source edit was made in this run.
+
+### Scope and remaining technical gates
+- Existing pinned inventory remains 41 migration files, not 33. The user-specified 33 count still conflicts with the repository's pinned 41-file manifest. Preserve 41 as the current audit scope; do not claim 33 migrations audited.
+- Previously recorded source-level review covers migration filename uniqueness, RLS/grant/search_path patterns, backup export/restore payload and RPC mapping, and the sandbox-only Cashfree Node webhook verifier. Those are source/static findings, not a complete function-by-function dependency graph or a database execution certificate.
+- No new disposable PostgreSQL environment, SQL parser, database catalog, or isolated attachment object-store harness became available through this GitHub-only run. No ordered migration replay, rollback, grants/RLS catalog query, owner-revocation concurrency test, attachment compensation integration test, or Cashfree event-to-provider reconciliation test was executed.
+- The historical owner-bootstrap SECURITY DEFINER routine's `search_path = public, pg_temp` remains a hardening review item; verify the final replaced definition and effective EXECUTE ACL in a disposable catalog before changing historical migrations. Backup export's owner authorization/session-revocation propagation also remains a focused integration-test item.
+- Preview database isolation remains unproven; no Preview request or write test was performed. No Production/shared Supabase/Development write, migration apply, deployment, payment/provider call, DNS/secret/payment-setting change, branch deletion, or merge occurred.
+
+### Next actions
+1. Obtain a genuinely disposable PostgreSQL 17 instance and Supabase-compatible prerequisites; replay all 41 migrations in timestamp order, capture the first failure if any, then verify transaction rollback/recovery and final catalog privileges/RLS/function definitions.
+2. Run focused backup export/restore tests including membership revocation/session invalidation, concurrent owner revocation, duplicate/mismatched ledger idempotency, CAS conflict, ambiguous RPC outcome, and attachment compensation using isolated encrypted storage.
+3. Complete Worker/Node Cashfree webhook call-chain tests for raw-body signature verification, provider order/payment matching, amount/currency, replay/idempotency, and actor identity derived only from authenticated server context.
+4. Keep PR #315 Draft and unmerged until those database and integration artifacts are attached. Current exact-head application CI is green but is not a substitute for the outstanding database/runtime gates.
