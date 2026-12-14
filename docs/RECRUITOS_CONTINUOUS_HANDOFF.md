@@ -1020,3 +1020,31 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Duplicate classification remains exact identical-tip candidates only: five pairs in the census. They are not safe deletions. Before any cleanup, reconcile all 313 PR head refs, branch protection, backup/rollback role, and whether the same tip contains unique commits reachable elsewhere. Safe-to-clean remains **none certified**.
 - CI ownership remains separate: this inventory task made no migration/test source changes and ran no tests/CI. Current-source migration/billing validation and current integration-head CI remain with the CI-validation workstream. The historical migration filename correction and billing fixture change are not equivalent to a fresh full-head pass or disposable PostgreSQL replay.
 - No PR merge/retarget/close, branch deletion/ref update, production/development database write or migration, payment, deployment, DNS, or secret action occurred. Preserve `main`, `development`, the integration branch, and the demo backup/rollback ref.
+
+
+## 2026-12-14 — owner bootstrap SECURITY DEFINER forward-hardening review
+
+### Source evidence
+
+- Re-fetched canonical consolidation-branch migration `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`; blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`.
+- It replaces `public.recruitos_bootstrap_workspace_owner_with_audit(uuid,jsonb,jsonb,jsonb)` with `SET search_path = public, pg_temp` and checks `isOwner` / `active` through text coercion (`->>`), unlike the earlier hardened definition at `20261128150000` (blob `c9135d2155445b0b343ebd3949032059efa5b2d4`), which uses `pg_catalog, pg_temp` and requires JSON booleans.
+- Canonical handoff records `20261130084827` in the Production applied migration ledger. Therefore the historical migration was NOT edited; a forward-only correction was prepared.
+- The later function body was retained, including workspace lock, empty-user bootstrap guard, membership creation, audit append and session insert. Hardening adds schema-qualified table references, catalog-only search path, strict JSON boolean checks, normalized email, stricter audit-event shape and an eight-hour-plus-one-minute session expiry ceiling. Existing PUBLIC/anon/authenticated revokes and service_role-only EXECUTE grant are preserved.
+
+### Review change
+
+- New review branch: `codex/owner-bootstrap-search-path-hardening-20261214`, created from canonical `codex/recruitos-clean-consolidation-20261129`.
+- New forward migration: `supabase/migrations/20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`.
+- Commit: `a0508e6eb52308df65553b5d6895d8bf7ec10b42`.
+- Migration blob: `b2cbe911c3787515656910e16d7b215928f9a3dc`.
+- Re-fetched the committed migration from the review branch; it contains 153 lines and ends with explicit revoke from PUBLIC/anon/authenticated and grant to service_role.
+- This is a review proposal only. It has NOT been applied to Production, shared Supabase, Development or Preview.
+
+### Validation limits and next gates
+
+- Source-level checks: exact source/blob comparison, function body inspection, dependency guard inspection and final ACL statement inspection completed.
+- PostgreSQL 17 syntax/replay, catalog ACL/RLS verification, transaction rollback, owner-bootstrap idempotency, malformed JSON boolean tests, session expiry boundary tests and application caller compatibility have NOT been run in a disposable database.
+- No npm test/build/lint or GitHub Actions result is claimed for this new commit.
+- Before merge, run the complete ordered chain in disposable PostgreSQL 17, then test first-owner success, repeat initialization, string-valued booleans rejected, malformed audit/session rejected, rollback on session insert failure, and service_role-only EXECUTE.
+- Do not edit/rewrite the already-applied historical migration. Keep the forward migration separate from backup/restore PR #315.
+- Preserve Production/Development migration ledgers and Preview restrictions. No DB writes, deploy, payment, secrets/DNS, branch deletion, or existing PR merge occurred in this run.
