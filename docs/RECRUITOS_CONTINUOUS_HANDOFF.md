@@ -1346,3 +1346,30 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - Migration inventory remains 41 files per canonical handoff, not 33. Prior duplicate-version inventory is not equivalent to full dependency closure or syntax/replay proof. The complete 41-file semantic audit remains open.
 - Next: change export to a non-mutating GET or a separately protected audit operation; reject missing Origin for cookie-authenticated export (with a deliberate non-browser compatibility policy); use an atomic audit append and current DB owner-membership check. Add regression tests for absent/mismatched Origin, stale owner revocation and concurrent exports. Then complete disposable PostgreSQL 17 replay/rollback and effective grants/RLS catalog checks. Keep PR #315 and #316 Draft/unmerged.
 - Safety: no Production/shared Supabase, Development or Preview writes; no deployment, payment action, secret/DNS change, branch deletion, PR merge, or mutation of main/development/canonical integration branch/backup ZIP/audit artifacts.
+
+
+
+## 2026-12-14 18:43 IST — scheduled audit run 11: exact SQL and Cashfree trust-boundary recheck
+
+### Backup/restore migration exact-source verification
+
+- Re-fetched canonical consolidation source at `codex/recruitos-clean-consolidation-20261129`: `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`.
+- Focused source confirms malformed expression `!~ '^-?[0-9]+` (unterminated SQL string/regex); the trailing duplicate validation/assignment fragment also remains after the function's REVOKE/GRANT/COMMENT block. The canonical branch is intentionally unchanged.
+- Re-fetched the review-branch file at `codex/backup-restore-migration-fix-20261213`, blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`. The corresponding expression is `!~ '^-?[0-9]+$'`; the returned function tail ends after the single COMMENT statement. This confirms the minimal source correction remains present on the review branch. No new SQL edit was made in this run.
+- The correction is not yet a PostgreSQL syntax/replay certificate. The canonical source still cannot be replayed as-is.
+
+### Cashfree Worker trust-boundary recheck
+
+- Re-fetched `worker-api/cashfreeBillingRoutes.js` on the canonical branch; blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`.
+- Checkout/top-up routes require POST and a same-origin Origin header, reject client-supplied tenant/amount/credits/order IDs, derive owner from the session plus active user store, and call `repository.assertOwner({ actorId })` before creating billing intents. Amount, currency, tenant and order identifiers are derived from the repository intent, not accepted from the browser.
+- Webhook route reads bounded raw UTF-8 body, calls `provider.verifyWebhook(request.headers, rawBody)` before JSON parsing, fails closed on verifier errors/false, validates event shape, resolves order server-side, compares amount/currency and (when both values are present) provider order reference, fingerprints the raw body, derives a provider event key, and delegates to an idempotent payment/top-up repository RPC. Webhook actor is not browser-supplied; payment attribution is resolved from the stored order.
+- Follow-up risk to test: the provider-order comparison is conditional when either stored or incoming provider order ID is absent. Confirm repository/RPC invariants require a persisted provider order ID before a success event can be applied. Also test duplicate event keys, raw-body signature mismatch, timestamp/replay window, out-of-order success/failure events, amount/currency mismatch and top-up/subscription routing. The route source alone does not prove provider SDK signature semantics or database idempotency.
+- PR #312's changed-file list identifies `worker-api/cashfreeBillingRoutes.js` and `worker-api/cashfreeRefundWebhook.test.js`; the latter was not present at the canonical ref used in this run, so no test source was claimed.
+
+### Inventory and validation boundary
+
+- The checked-in migration manifest records 41 SQL files and exact pinned blob IDs; this differs from the prompt's 33-file count. Continue using the canonical 41-file manifest unless a later exact tree enumeration proves otherwise.
+- The manifest establishes filename ordering and inventory only. It does not establish full dependency closure, syntax validity, transaction safety, effective grants/RLS, or runtime trust-boundary correctness.
+- This run used GitHub source reads only. No disposable PostgreSQL 17/psql instance was available; no migration replay/rollback/catalog test or local npm test/build/lint was executed. No source-code migration or application-code change was made.
+- Next: complete function/table dependency closure and exact Cashfree repository/RPC review; validate the provider-order ID invariant; run the full ordered chain in disposable PostgreSQL 17 with failure injection and rollback; run focused export Origin/owner-revocation/concurrency and restore attachment compensation tests.
+- Safety: no Production/shared Supabase, Development or Preview writes; no deploy, payment/provider request, secret/DNS change, branch deletion, PR merge, or modification of main, development, canonical integration branch, backup ZIP or prior audit artifacts. Existing review branches and PRs remain intact.
