@@ -1506,3 +1506,10 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - This is source-level reasoning only. No PostgreSQL execution, migration replay, rollback test, local npm test/build/lint, or CI result is claimed for this commit.
 - The pinned migration manifest describes 41 migrations, not 33. It is pinned to the Phase 0 baseline commit and must not be treated as proof that every file on the current integration branch matches that older manifest. Fresh full-branch blob comparison and dependency graph remain outstanding.
 - Preview isolation remains unproven: the handoff records Stable Preview using the Production Supabase URL. No Preview writes or Production/shared Supabase writes are permitted.
+
+### Correction to the 2026-12-15 integer-cast follow-up
+
+- During post-write read-back, the first bounded-regex edit was found to have lost its closing SQL quote through the GitHub file-write path. That intermediate source was not accepted as final and was immediately superseded; do not use commits `02f63de` or `212d95b` as the final migration state.
+- Final review-branch migration commit: `6cc166021679589626a8af9a0798dd3918b57ff5`; blob: `b0c83382e87acdde493a9729a211d04b5293e09a`.
+- Final pre-cast validation now checks the JSON numeric value is integral using `numeric <> trunc(numeric)`, and within -1,000,000 to +1,000,000 using numeric comparisons **before** `::integer`. The later integer range check remains defense in depth. This avoids relying on a regex end anchor and prevents an out-of-range value from overflowing before validation.
+- Read-back confirmed the final three numeric guards and the following month validation are separate, correctly terminated SQL expressions. PostgreSQL parsing/execution is still untested.
