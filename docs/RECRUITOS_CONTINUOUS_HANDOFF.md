@@ -1393,3 +1393,22 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - No PostgreSQL/psql, Supabase CLI, local test/build/lint, database write, deployment, Preview write, payment action, secret/DNS change, branch deletion or PR merge was performed. No source-code change was made in this run.
 - PR #315 and #316 remain Open/Draft/unmerged. Preserve the canonical integration branch, main, development, backup ZIP and audit artifacts.
 - Next: add focused tests for missing/mismatched cf_order_id, Cashfree timestamp freshness/replay, export missing-Origin/stale-owner/concurrent audit append, and restore CAS/ambiguous-RPC attachment compensation; then execute the complete 41-file chain and catalog/rollback checks in disposable PostgreSQL 17.
+
+## 2026-12-14 20:44 IST — exact backup route and migration review
+
+### Exact source recheck
+- Canonical consolidation branch `codex/recruitos-clean-consolidation-20261129`: `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`. The `creditsDelta` regex line contains an unterminated SQL string (`!~ '^-?[0-9]+`) and the trailing validation/assignment fragment remains after the function's single REVOKE/GRANT/COMMENT block. This canonical migration is syntactically invalid at this source revision; do not apply it.
+- Review branch `codex/backup-restore-migration-fix-20261213`: same path, blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`. The expression is `!~ '^-?[0-9]+$'`; the duplicate trailing fragment is absent. This is a minimal source correction only; no PostgreSQL parser/replay result is claimed.
+- The prior source inventory records 41 migration files, not 33. The pinned manifest proves filename/blob inventory only; full dependency closure, SQL syntax, grants/RLS and runtime semantics remain unverified.
+
+### Backup export route: confirmed source-level findings
+- Re-fetched `worker-api/backupRoutes.js` on the canonical branch, blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`.
+- The handler rejects a present invalid/cross-origin Origin but does not reject an absent Origin. It is GET-only and cookie-session authenticated; missing-Origin behavior therefore needs an explicit CSRF/browser compatibility decision and regression test rather than an assumption that Origin is always present.
+- `authenticateBackupOwner` checks the session, active user-store entry and `isOwner` flag, but does not independently call a current database owner-membership authorization RPC. Stale owner revocation parity with billing/restore routes is not established.
+- Export signs payload fields `schemaVersion`, `tenantId`, `exportedAt`, `workspace`, `documents`, `roles`, `settings`, `aiCreditLedger`, `auditEvents` and `userDirectory`; private attachment bytes are read into document `fileData`. After signing, it writes the audit store using a read-modify-write of the previously read array. Concurrent exports can race and overwrite one another's audit event. This is a source-level concurrency concern, not a reproduced lost update.
+- No application code was changed in this run. Follow-up: add active membership verification, define missing-Origin/CSRF policy, and replace non-atomic audit append with a concurrency-safe operation; add stale-owner and concurrent-export tests.
+
+### Validation and safety
+- GitHub source reads only. No disposable PostgreSQL/psql, local npm tests/build/lint, migration replay, rollback, database catalog query or Preview write was executed.
+- No Production/shared Supabase, Development or Preview writes; no deployment, payment/provider action, secret/DNS change, branch deletion or PR merge. Preserve main, development, canonical integration branch, backup ZIP and existing audit files. PR #315/#316 remain unmerged.
+- Next: complete dependency/ACL/RLS audit across the 41-file canonical manifest, then run ordered replay, rollback/failure injection and attachment compensation only in disposable PostgreSQL 17; add the export authorization/CSRF/concurrency tests before release consideration.
