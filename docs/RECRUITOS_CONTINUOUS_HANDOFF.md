@@ -1115,3 +1115,27 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - No SQL applied to Production, shared Supabase, Development or Preview; no Preview write/smoke request, live payment, secret/DNS change, branch deletion, PR merge or manual deployment occurred.
 - Preserve canonical integration branch/worktree, `main`, `development`, backup ZIP, audit artifacts and existing PR ancestry. PR #315 and #316 remain unmerged; PR #316 remains Draft.
 - Next: obtain disposable PostgreSQL 17 for ordered replay of all 41 source migrations and rollback/catalog checks; reproduce the OAuth assertion deterministically in a local checkout; review the automatic Cloudflare Preview behavior without changing Cloudflare settings; continue export compensation and Cashfree Worker route audit.
+
+## 2026-12-14 16:40 IST — scheduled migration audit continuation
+
+### Exact backup/restore source verification
+
+- Re-fetched supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql from canonical codex/recruitos-clean-consolidation-20261129: blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, 365 lines.
+- Confirmed the first function body has an unterminated creditsDelta regex at line 166: `!~ '^-?[0-9]+`. The source then repeats a second function/privilege/comment fragment after the first function's revoke/grant/comment block; duplicate tail begins after line 265 and ends at line 365.
+- Re-fetched the review-branch version codex/backup-restore-migration-fix-20261213: blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`, 266 lines. Its regex at line 166 is closed as `!~ '^-?[0-9]+$'`; only one function body and one final revoke/grant/comment block remain. The correction is review-only; canonical source remains untouched.
+- This resolves the earlier apparent discrepancy caused by truncated tool output: the original really does contain both defects.
+
+### Exact-head workflow refresh
+
+- Fetched workflow runs for PR #316 source head `a4600fa2f19d3db5e3ab4b9699d2ee70ded1caa2`.
+- RecruitOS CI run [49262483128](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49262483128): completed, conclusion `success`.
+- Quality checks run [49262483108](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49262483108): completed, conclusion `success`.
+- These exact-head green runs supersede the earlier failed CI run for purposes of current PR-head status. They do not establish PostgreSQL replay or database runtime correctness.
+
+### Scope, limits and next action
+
+- Canonical handoff inventory remains 41 migration files, not 33. Retain all 41 in scope.
+- No local PostgreSQL/psql replay, rollback, effective ACL/RLS catalog query, local unit/build/lint, or attachment/Cashfree integration test was executed in this run; disposable PostgreSQL and a complete checkout remain unavailable in this runtime.
+- No Production/shared Supabase/Development/Preview writes, deployment, payment action, secret/DNS change, branch deletion, or PR merge was performed.
+- Continue with disposable PostgreSQL 17 ordered replay and rollback/catalog validation; complete the remaining dependency-aware review, export GET side-effect/concurrency and owner-membership parity, attachment compensation, and Cashfree Worker webhook checks. Keep PR #315 and #316 unmerged and PR #316 Draft.
+- Preserve canonical integration branch, main, development, backup ZIP, audit artifacts and existing PR/branch ancestry.
