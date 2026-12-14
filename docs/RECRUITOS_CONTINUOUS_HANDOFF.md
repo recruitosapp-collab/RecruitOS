@@ -1495,3 +1495,14 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - No Production/shared Supabase or Preview writes, deployment, payment/provider action, secret/DNS/payment-setting change, branch deletion, PR merge or Actions rerun.
 - Preserve canonical integration branch, `main`, `development`, backup ZIP and audit artifacts. PR #315/#316 remain unmerged.
 - Next: use a genuinely disposable PostgreSQL 17 environment with required Supabase extensions/roles/storage objects; replay the exact 41 migration files in order; record parser/replay output, transaction rollback, effective RLS/FORCE RLS and function ACL/config catalogs. Add focused missing/mismatched `cf_order_id`, webhook freshness/replay, export owner/Origin/concurrency, and attachment compensation tests before release approval.
+
+## 2026-12-15 backup restore integer-cast follow-up
+
+- Re-fetched the canonical integration migration and the review-branch migration directly from GitHub. Canonical blob remains `2e6f692a29a40898e35396e6806f6fb4fea2508118`; review-branch prior blob was `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`.
+- Confirmed the original has an unterminated `creditsDelta` regex and duplicated SQL after the final function REVOKE/GRANT/COMMENT statements.
+- Found an additional defect in the prior correction: the unbounded integer regex allowed arbitrarily large integral JSON numbers through to `::integer`; the range check occurred only after that cast, so out-of-range values could raise a PostgreSQL integer-overflow exception before the intended validation.
+- Corrected the review-branch regex to `^-?[0-9]{1,7}$` before the integer cast, retaining the explicit `v_delta < -1000000 or v_delta > 1000000` semantic check after the now-bounded cast. This bounds the cast input to seven decimal digits, preventing int4 overflow from this field while preserving the ±1,000,000 business limit.
+- Review-branch commit: `02f63deab3d2b2e29cbd8814f5c255a0bab742e0`; migration blob: `3700e07a62e5f22180b3a839d0f8c942b5f6d5c7`. PR #315 remains Draft/Open/unmerged.
+- This is source-level reasoning only. No PostgreSQL execution, migration replay, rollback test, local npm test/build/lint, or CI result is claimed for this commit.
+- The pinned migration manifest describes 41 migrations, not 33. It is pinned to the Phase 0 baseline commit and must not be treated as proof that every file on the current integration branch matches that older manifest. Fresh full-branch blob comparison and dependency graph remain outstanding.
+- Preview isolation remains unproven: the handoff records Stable Preview using the Production Supabase URL. No Preview writes or Production/shared Supabase writes are permitted.
