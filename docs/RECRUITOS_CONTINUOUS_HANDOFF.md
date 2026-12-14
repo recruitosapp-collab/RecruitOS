@@ -1061,3 +1061,27 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Canonical handoff inventory remains 41 migration files, not 33; preserve 41 as the audit scope until the count discrepancy is reconciled.
 - No PostgreSQL replay, local unit/build/lint command, Production/shared Supabase/Preview write, deployment, payment action, secret/DNS change, branch deletion, or PR merge was performed in this run.
 - Next: obtain disposable PostgreSQL 17, replay all 41 migrations in order, run rollback and targeted owner-bootstrap/backup-restore regressions, then inspect effective function ACL and RLS catalogs.
+
+
+## 2026-12-14 14:36 IST — scheduled migration audit continuation
+
+### Exact source and branch checks
+
+- Compared `codex/owner-bootstrap-search-path-hardening-20261214` with canonical `codex/recruitos-clean-consolidation-20261129`: 3 commits ahead, 0 behind; merge base `170be91318aefc710859b38461ea705fb9a88795`. Only `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` and `supabase/migrations/20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql` differ.
+- Re-fetched canonical `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`: later `CREATE OR REPLACE` still has `search_path = public, pg_temp` and string-coerced owner/active checks. The separate forward migration is review-only; the already-applied historical migration was not edited.
+- Re-fetched backup/restore migration on canonical branch: blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, both known defects remain. Corrected review-branch blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9` has the regex and duplicate-fragment corrections.
+- Re-read canonical `worker-api/backupRoutes.js`, blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`: GET export still appends audit state via `stores.writeStore('audit-events', ...)`; this remains a state-changing GET/read-modify-write concurrency concern. Export owner auth checks active session and users-store owner flag; SQL restore independently checks active owner membership, but export does not make that same database membership check.
+
+### Current CI evidence — do not report PR #316 green
+
+- For handoff commit `307131f847f67e3c3e11d4c873d39415aeebd84c`, RecruitOS CI run [49241813948](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49241813948) **failed** at `npm test`: 880/881 passed; build and lint were skipped.
+- Exact failing test: `worker-api/publicApiOAuth.test.js:77`, assertion at line 92 in “OAuth client credentials exchange returns a short-lived hashed opaque bearer token”; expected `false`, actual `true`. Failure is in public API OAuth test, not proven to be caused by the owner-bootstrap SQL. It must be triaged before PR #316 can be considered CI-green.
+- Quality checks run [49241813786](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49241813786) **passed**.
+- PR #316 comment [7693263986](https://github.com/recruitosapp-collab/RecruitOS/pull/316#issuecomment-7693263986) records exact run evidence and keeps the PR Draft/unmerged.
+
+### Validation limits and next actions
+
+- Canonical inventory remains 41 migration files, not 33. Keep 41 as the scope; source inventory and filename uniqueness do not equal a complete dependency/semantic audit.
+- No disposable PostgreSQL 17 instance or complete local checkout was available in this run. No SQL replay, rollback, ACL/RLS catalog query, local npm test/build/lint, Preview write, Production/shared Supabase write, deployment, payment, secret/DNS change, branch deletion or PR merge was performed.
+- Next: triage the OAuth test at its exact source line and route implementation; then obtain disposable PostgreSQL 17 for ordered 41-migration replay, rollback and catalog verification. Separately address export GET audit mutation/concurrency and export owner-membership parity. Continue Cashfree Worker-route and attachment compensation integration checks.
+- Preserve canonical integration worktree/branch, `main`, `development`, backup ZIP, audit artifacts, and all existing PR/branch ancestry. PR #315 and #316 remain unmerged; PR #316 stays Draft.
