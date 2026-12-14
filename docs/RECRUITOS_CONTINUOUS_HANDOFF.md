@@ -1475,3 +1475,23 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - No source code or migration was changed in this run. No PostgreSQL, psql, Docker, local Node tests, build, lint, migration replay, rollback, or catalog query was executed. Existing historical CI results must not be represented as validation of this run.
 - Safety: no Production/shared Supabase or Development writes, no deployment, no payment/provider call, no secret/DNS/settings changes, no branch deletion, no PR merge. Original integration branch and artifacts remain preserved.
 - Next: run the full chain only in a genuinely disposable PostgreSQL 17 instance; capture dependency/replay/rollback output and effective ACL/RLS catalogs. Separately add focused export tests for absent Origin, owner revocation, and concurrent audit append before changing the route.
+
+
+## 2026-12-15 00:38 IST — scheduled audit source revalidation
+
+### Exact source re-fetch
+- Canonical integration branch `codex/recruitos-clean-consolidation-20261129`: `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`, 365 lines. The `creditsDelta` regex remains unterminated (`!~ '^-?[0-9]+`) and the duplicate SQL tail remains after the final function REVOKE/GRANT/COMMENT block. Do not apply this canonical revision.
+- Review branch `codex/backup-restore-migration-fix-20261213`: same path, blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`, 266 lines. Regex is closed/end-anchored (`^-?[0-9]+$`) and duplicate tail is absent. This is source-level comparison only; no PostgreSQL parser/replay evidence.
+- Canonical `worker-api/backupRoutes.js` remains blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`. It still accepts absent Origin, derives export owner status from session/users-store state without a fresh DB membership check, and persists audit via read-modify-write. Concurrency loss and stale-owner acceptance are risks requiring focused tests; neither was reproduced in this run.
+- Canonical `worker-api/cashfreeBillingRoutes.js` remains blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`. Webhook verification is performed on the raw body before JSON parsing and fails closed on verifier error/invalid signature. The incoming `cf_order_id` comparison remains conditional on both incoming and stored values being non-null; the payment-application RPC arguments do not carry the incoming provider-order reference. This is defense-in-depth gap evidence, not a demonstrated exploit. Timestamp freshness/replay semantics remain unverified.
+
+### Work performed and limits
+- Re-fetched the exact canonical/review migration, handoff, backup export/restore routes and Cashfree route from GitHub. No application or migration source was changed in this run.
+- Canonical inventory remains 41 migration files, not 33. Prior 41-blob static inventory remains the basis; dependency closure and actual PostgreSQL catalog state are not certified.
+- No local checkout/working tree or disposable PostgreSQL 17 instance was available through this GitHub connector execution. No `psql`, SQL replay, rollback, catalog query, local `npm test`, build, lint, failure-injection test or Actions rerun was executed. No test pass is claimed.
+- The previously recorded Stable Preview uses the Production Supabase project URL; tenant UUID separation is not database isolation. No Preview request/write was made.
+
+### Safety and next actions
+- No Production/shared Supabase or Preview writes, deployment, payment/provider action, secret/DNS/payment-setting change, branch deletion, PR merge or Actions rerun.
+- Preserve canonical integration branch, `main`, `development`, backup ZIP and audit artifacts. PR #315/#316 remain unmerged.
+- Next: use a genuinely disposable PostgreSQL 17 environment with required Supabase extensions/roles/storage objects; replay the exact 41 migration files in order; record parser/replay output, transaction rollback, effective RLS/FORCE RLS and function ACL/config catalogs. Add focused missing/mismatched `cf_order_id`, webhook freshness/replay, export owner/Origin/concurrency, and attachment compensation tests before release approval.
