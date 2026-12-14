@@ -1522,3 +1522,25 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - Final `creditsDelta` validation uses numeric integrality and ±1,000,000 numeric bounds before the `::integer` cast. The earlier malformed regex intermediate commits are superseded.
 - PR #315 received a correction comment; latest comment ID `7713981189` explains the intermediate write/read-back correction. PR remains Draft/Open/unmerged.
 - No PostgreSQL parser/replay, rollback, focused unit/build/lint, or CI result is claimed. GitHub Actions lookup returned no runs for the final migration or handoff commits.
+
+
+## 2026-12-15 04:42 IST — scheduled GitHub source revalidation
+
+### Fresh branch and blob verification
+- Explicitly selected the RecruitOS GitHub account connection and successfully fetched both named branches. `codex/recruitos-clean-consolidation-20261129` exists; `codex/backup-restore-migration-fix-20261213` exists. This resolves the previous run's account-selection error; no branch ref was changed.
+- Canonical migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` still has blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`. Exact fetched source still contains the unterminated `creditsDelta` regex and the duplicate SQL fragment after the final function REVOKE/GRANT/COMMENT statements. The canonical branch remains unsafe to apply.
+- Review-branch migration currently has blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` and 268 lines. Full-file read-back confirms exactly one `CREATE OR REPLACE FUNCTION public.recruitos_restore_workspace_backup_atomic`, one function COMMENT, a single REVOKE/GRANT block, and EOF immediately after the COMMENT statement. The prior 266-line description was stale; the current blob and exact read-back are authoritative.
+- Current review source validates `creditsDelta` JSON type, checks numeric integrality with `numeric <> trunc(numeric)`, checks numeric bounds `-1000000` through `1000000` before casting to integer, and retains the post-cast integer bounds as defense in depth. This removes the prior overflow-before-range-check concern at source level.
+
+### Application source re-fetch
+- Canonical `worker-api/backupRoutes.js` remains blob `ffbf8a446ca68218b35396af7c99bc4eabf87857` (160 lines); `worker-api/backupRestoreRoutes.js` remains blob `379f0ae533d4688e4c31fa60b6f96a1e237b4f78` (297 lines). These hashes match the prior recorded source evidence. No application file was changed.
+- Previously documented export/restore payload, owner authorization, Origin handling, audit append concurrency and attachment compensation findings remain open; no new runtime reproduction was performed.
+
+### Validation boundary
+- The prior canonical manifest/handoff records 41 SQL migrations, not 33. This run did not re-enumerate all migration blobs or complete a fresh dependency closure, so the previous 41-file static sweep is retained as historical evidence only; it is not represented as a new full-branch audit.
+- No PostgreSQL 17, `psql`, Docker, Supabase CLI, local npm test/build/lint, migration replay, rollback, effective ACL/RLS catalog query, attachment failure-injection test, Cashfree test, or CI run was executed in this run. The correction remains source-verified, not database-validated.
+- Stable Preview isolation remains unproven because the recorded Preview Supabase URL is the Production project URL. No Preview request or write was made.
+
+### Safety
+- No commits, file writes, branch updates, PR comments, PR merges, deployments, database writes, provider/payment calls, secrets/DNS/payment-setting changes, or branch deletions were performed in this run. The original integration branch, `main`, `development`, backup ZIP and audit artifacts remain untouched.
+- Next: run all 41 migrations in timestamp order only on a genuinely disposable PostgreSQL 17/Supabase-compatible environment; capture replay/rollback and effective catalog evidence; then run focused owner-revocation, actor-identity, idempotency, attachment compensation, export Origin/concurrency and Cashfree order-reference/replay tests.
