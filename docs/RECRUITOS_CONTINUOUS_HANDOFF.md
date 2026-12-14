@@ -1048,3 +1048,16 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Before merge, run the complete ordered chain in disposable PostgreSQL 17, then test first-owner success, repeat initialization, string-valued booleans rejected, malformed audit/session rejected, rollback on session insert failure, and service_role-only EXECUTE.
 - Do not edit/rewrite the already-applied historical migration. Keep the forward migration separate from backup/restore PR #315.
 - Preserve Production/Development migration ledgers and Preview restrictions. No DB writes, deploy, payment, secrets/DNS, branch deletion, or existing PR merge occurred in this run.
+
+
+## 2026-12-14 — exact-head owner-bootstrap PR validation
+
+- Re-fetched `supabase/migrations/20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql` from `codex/owner-bootstrap-search-path-hardening-20261214`; blob SHA: `b2cbe911c3787515656910e16d7b215928f9a3dc`.
+- Exact PR #316 head: `a813c8d447c0f9c6ce0c13368e5829cea951e6ce`.
+- RecruitOS CI run [49233508339](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49233508339): completed successfully.
+- Quality checks run [49233508406](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49233508406): completed successfully.
+- The runs validate the code-bearing PR head and CI workflow only; they do not establish PostgreSQL 17 migration replay, transaction rollback, effective ACL/RLS catalogs, or runtime owner-bootstrap idempotency.
+- Re-fetched backup/restore source comparison: original consolidation migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118`; corrected review-branch blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`. Original branch remains unchanged.
+- Canonical handoff inventory remains 41 migration files, not 33; preserve 41 as the audit scope until the count discrepancy is reconciled.
+- No PostgreSQL replay, local unit/build/lint command, Production/shared Supabase/Preview write, deployment, payment action, secret/DNS change, branch deletion, or PR merge was performed in this run.
+- Next: obtain disposable PostgreSQL 17, replay all 41 migrations in order, run rollback and targeted owner-bootstrap/backup-restore regressions, then inspect effective function ACL and RLS catalogs.
