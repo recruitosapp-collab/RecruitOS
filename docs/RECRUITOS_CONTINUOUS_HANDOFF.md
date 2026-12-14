@@ -1085,3 +1085,33 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - No disposable PostgreSQL 17 instance or complete local checkout was available in this run. No SQL replay, rollback, ACL/RLS catalog query, local npm test/build/lint, Preview write, Production/shared Supabase write, deployment, payment, secret/DNS change, branch deletion or PR merge was performed.
 - Next: triage the OAuth test at its exact source line and route implementation; then obtain disposable PostgreSQL 17 for ordered 41-migration replay, rollback and catalog verification. Separately address export GET audit mutation/concurrency and export owner-membership parity. Continue Cashfree Worker-route and attachment compensation integration checks.
 - Preserve canonical integration worktree/branch, `main`, `development`, backup ZIP, audit artifacts, and all existing PR/branch ancestry. PR #315 and #316 remain unmerged; PR #316 stays Draft.
+
+
+## 2026-12-14 15:41 IST — scheduled migration audit continuation
+
+### Exact-head CI refresh and OAuth failure triage
+
+- PR #316 current head re-fetched as `3f98e53d6b8447ed93d5b1a0c63f9def5e311da5`; PR remains Open / Draft / unmerged, base `codex/recruitos-clean-consolidation-20261129`.
+- GitHub Actions for exact head `3f98e53d6b8447ed93d5b1a0c63f9def5e311da5`: RecruitOS CI run [49250865455](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49250865455) completed successfully; Quality checks run [49250865465](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49250865465) completed successfully.
+- The previously reported failed run [49241813948](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49241813948) was inspected through its job log. It ran `npm ci` successfully, then `npm test` failed at test 597/881: `worker-api/publicApiOAuth.test.js:92`, in the test declared at line 77. The failing expression is `context.calls.issue.tokenSecretHash.includes(body.access_token.split('_').at(-1))`, expected false / actual true. Build and lint were skipped by the workflow after the test failure.
+- Re-fetched canonical `worker-api/publicApiOAuth.test.js` (blob `64116ce5b4feafa9fbf1a339bb9444b9055790ca`), `worker-api/publicApiRoutes.js` (blob `442cd704d5651a294731b9cb7476b5e7e7872efa`) and `worker-api/publicApiRepository.js` (blob `ba61e70f4b1a1e79fd88795cf73e55bedeb11703`). The route generates a 32-byte random base64url token secret, hashes it with SHA-256 before persistence, and returns the raw secret only in the bearer token. The mock captures the hash input. The isolated assertion failure was not reproduced in a local checkout (none available); the later exact-head CI passed without changing OAuth source. Treat the earlier failure as transient/flaky pending deterministic reproduction, not as a proven owner-bootstrap migration defect and not as a confirmed code fix.
+- CI job steps for failed run 49241813948 confirm: `npm ci` success; `npm test` failure; `npm run build` and `npm run lint` skipped.
+
+### Automatic Preview integration notice
+
+- PR #316 contains an automatic Cloudflare bot comment for commit `3f98e53d6b8447ed93d5b1a0c63f9def5e311da5`, recording a Preview deployment (deployment ID `634ce79f-d729-486a-8f09-8eed96a30759`, URL `https://634ce79f-recruitos.recruitos-app.workers.dev`). This was triggered by the repository's existing Cloudflare GitHub integration; this audit run did NOT invoke a deployment tool, send a smoke request, or perform any Preview/database write. It is nevertheless an automatic Preview deployment event and must be treated as an operational-policy exception requiring review. Do not infer Preview database isolation from the deployment URL. No further Preview testing is authorized until the database URL and tenant separation are proven.
+
+### Source findings retained
+
+- The canonical migration inventory remains 41 files, not 33; keep all 41 in scope. Previously verified filename uniqueness is not a completed dependency/semantic audit.
+- Backup/restore original migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118` still has the two known defects on the canonical branch; corrected review blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9` remains separate and unmerged.
+- Owner bootstrap forward-hardening migration remains review-only; no PostgreSQL 17 replay, transaction rollback, effective ACL/RLS catalog check or idempotency test was run.
+- Export GET audit mutation/concurrency concern, export owner-membership parity, full migration dependency graph, attachment compensation integration and Cashfree Worker route verification remain open.
+
+### Validation and safety
+
+- Exact PR #316 head CI and Quality workflows: PASS (run IDs above). This is not PostgreSQL migration validation.
+- No local `npm test`, build or lint command was run; no local checkout/disposable PostgreSQL was available.
+- No SQL applied to Production, shared Supabase, Development or Preview; no Preview write/smoke request, live payment, secret/DNS change, branch deletion, PR merge or manual deployment occurred.
+- Preserve canonical integration branch/worktree, `main`, `development`, backup ZIP, audit artifacts and existing PR ancestry. PR #315 and #316 remain unmerged; PR #316 remains Draft.
+- Next: obtain disposable PostgreSQL 17 for ordered replay of all 41 source migrations and rollback/catalog checks; reproduce the OAuth assertion deterministically in a local checkout; review the automatic Cloudflare Preview behavior without changing Cloudflare settings; continue export compensation and Cashfree Worker route audit.
