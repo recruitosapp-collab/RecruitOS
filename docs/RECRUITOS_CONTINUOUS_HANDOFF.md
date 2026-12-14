@@ -1440,3 +1440,27 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - This run performed GitHub source/tree/blob reads and static text inspection only. No `psql`, PostgreSQL 17 disposable cluster, Supabase CLI, local npm tests/build/lint, SQL replay, rollback, catalog query, Preview write or deployment was executed. No CI run is attributed to this handoff-only update.
 - Next: provision/verify an isolated disposable PostgreSQL 17 instance with the required Supabase extensions/roles/storage schema; replay the exact 41-file order; capture migration command output and catalog snapshots; inject failures to verify transaction rollback, restore idempotency, CAS conflict and attachment compensation. In parallel, add export active-membership/Origin/concurrency tests and Cashfree missing/mismatched provider-order plus webhook replay/timestamp tests.
 - Preserve canonical integration branch, `main`, `development`, backup ZIP and audit files. No Production/shared Supabase or Preview writes, no deploy, no secrets/DNS/payment settings changes, no branch deletion, and no PR merge. PR #315 remains Draft/unmerged; PR #316 remains untouched.
+
+
+## 2026-12-14 22:44 IST — scheduled migration audit continuation
+
+### Fresh exact-source verification
+- Re-fetched canonical integration migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` at `codex/recruitos-clean-consolidation-20261129`. Blob remains `2e6f692a29a40898e353e6806f6fb4fea2508118`. Source contains the unterminated `creditsDelta` regex string and duplicated SQL after the function's final REVOKE/GRANT/COMMENT block.
+- Re-fetched the same path from review branch `codex/backup-restore-migration-fix-20261213`. Corrected blob remains `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`; the regex is closed and end-anchored as `^-?[0-9]+$`, the duplicate tail is absent, and the function/privilege/comment ending appears once.
+- The corrected function uses `SECURITY DEFINER`, fixed `search_path = pg_catalog, pg_temp`, schema-qualified application relations, rechecks agency + active owner membership + active owner users-store record, locks tenant-scoped rows/advisory keys, compare-and-swaps workspace stores, merges credit rows by tenant/idempotency key and appends the restore audit event in the same database function transaction. Function EXECUTE is revoked from PUBLIC/anon/authenticated and granted to service_role only. These are source observations, not live catalog proof.
+- Export/restore payload contract and attachment compensation were reviewed in the PR #315 description and source: signed `recruitos-backup-v2`; tenant/workspace/documents/private attachment data/roles/settings/AI ledger/audit/user projection; staged attachment cleanup on upload failure/CAS conflict; retain staged files on ambiguous RPC outcome; remove superseded files only after confirmed commit.
+
+### Current PR and CI evidence
+- PR #315 remains Open, Draft, unmerged; base `codex/recruitos-clean-consolidation-20261129`, head `codex/backup-restore-migration-fix-20261213`, current head `6ea830cbca762df4b3703f998f4b852cf3e258d7`. It contains the migration correction and handoff; no merge action taken.
+- Exact current PR #315 head Actions: RecruitOS CI run [49330697399](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49330697399) completed success; Quality checks run [49330697418](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49330697418) completed success. These are repository workflows; they do not prove PostgreSQL replay/catalog correctness.
+- PR #316 was fetched read-only and remains Open/Draft/unmerged. Its owner-bootstrap hardening is a separate review item; no changes made to it in this run.
+
+### Migration inventory and validation boundary
+- Existing canonical inventory evidence records 41 SQL migrations, not 33. Keep all 41 in scope; do not claim a 33-file audit complete. Existing inventory recorded unique 14-digit version prefixes and no CREATE POLICY statements. The complete dependency closure and per-function security review remain incomplete; static counts are not a substitute for dependency graph validation.
+- No local checkout, disposable PostgreSQL 17 server, or isolated database execution path was available through the connected GitHub-only workflow in this run. No `psql`, Supabase CLI, `npm test`, build, lint, migration replay, rollback, catalog query or integration test was executed. Do not report these as passing.
+- Prior environment evidence in this handoff says Stable Preview points to the Production Supabase URL despite a different tenant UUID. Tenant UUID difference is not isolation proof; Preview writes remain prohibited.
+- Remaining runtime gates: ordered 41-migration PostgreSQL 17 replay and rollback; effective ACL/RLS/FORCE RLS catalog inspection; owner-revocation and restore actor spoofing tests; ledger replay/idempotency; attachment compensation failure injection; export GET owner/Origin/concurrency tests; complete Cashfree Worker raw-body signature, replay and provider-order reconciliation tests.
+
+### Safety
+- No database writes/migrations, Preview writes, deployments, payment/provider calls, secrets/DNS/payment-setting changes, branch deletion, PR merge/retarget/close, or Actions rerun were performed.
+- Original integration branch, main, development, backup ZIP and audit artifacts were not modified. This handoff update is on the existing PR #315 review branch only.
