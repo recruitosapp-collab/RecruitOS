@@ -163,7 +163,9 @@ begin
     if jsonb_typeof(v_entry) is distinct from 'object'
       or coalesce(v_entry ->> 'id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
       or jsonb_typeof(v_entry -> 'creditsDelta') is distinct from 'number'
-      or coalesce(v_entry ->> 'creditsDelta', '') !~ '^-?[0-9]{1,7}
+      or (v_entry ->> 'creditsDelta')::numeric <> trunc((v_entry ->> 'creditsDelta')::numeric)
+      or (v_entry ->> 'creditsDelta')::numeric < -1000000
+      or (v_entry ->> 'creditsDelta')::numeric > 1000000
       or coalesce(v_entry ->> 'month', '') !~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
       or coalesce(v_entry ->> 'idempotencyKey', '') = ''
       or pg_catalog.char_length(v_entry ->> 'idempotencyKey') > 128
