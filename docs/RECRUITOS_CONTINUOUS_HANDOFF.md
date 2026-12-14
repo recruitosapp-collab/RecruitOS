@@ -1513,3 +1513,12 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - Final review-branch migration commit: `6cc166021679589626a8af9a0798dd3918b57ff5`; blob: `b0c83382e87acdde493a9729a211d04b5293e09a`.
 - Final pre-cast validation now checks the JSON numeric value is integral using `numeric <> trunc(numeric)`, and within -1,000,000 to +1,000,000 using numeric comparisons **before** `::integer`. The later integer range check remains defense in depth. This avoids relying on a regex end anchor and prevents an out-of-range value from overflowing before validation.
 - Read-back confirmed the final three numeric guards and the following month validation are separate, correctly terminated SQL expressions. PostgreSQL parsing/execution is still untested.
+
+### Final read-back correction — 2026-12-15
+
+- A further full-file read-back showed that the corrected review-branch migration still contained the duplicated SQL fragment after the final COMMENT statement. The fragment was removed; the file now ends immediately after the single function COMMENT statement.
+- Final migration commit: `06370ac1480dee373e0e4e6c7e0d473e68c33629`; blob: `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`.
+- Final file read-back confirms one `CREATE OR REPLACE FUNCTION public.recruitos_restore_workspace_backup_atomic`, one function-level COMMENT statement, the final REVOKE/GRANT block, and no SQL after the COMMENT terminator.
+- Final `creditsDelta` validation uses numeric integrality and ±1,000,000 numeric bounds before the `::integer` cast. The earlier malformed regex intermediate commits are superseded.
+- PR #315 received a correction comment; latest comment ID `7713981189` explains the intermediate write/read-back correction. PR remains Draft/Open/unmerged.
+- No PostgreSQL parser/replay, rollback, focused unit/build/lint, or CI result is claimed. GitHub Actions lookup returned no runs for the final migration or handoff commits.
