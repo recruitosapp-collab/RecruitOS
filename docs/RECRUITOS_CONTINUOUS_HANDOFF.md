@@ -1412,3 +1412,31 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 - GitHub source reads only. No disposable PostgreSQL/psql, local npm tests/build/lint, migration replay, rollback, database catalog query or Preview write was executed.
 - No Production/shared Supabase, Development or Preview writes; no deployment, payment/provider action, secret/DNS change, branch deletion or PR merge. Preserve main, development, canonical integration branch, backup ZIP and existing audit files. PR #315/#316 remain unmerged.
 - Next: complete dependency/ACL/RLS audit across the 41-file canonical manifest, then run ordered replay, rollback/failure injection and attachment compensation only in disposable PostgreSQL 17; add the export authorization/CSRF/concurrency tests before release consideration.
+
+
+## 2026-12-14 21:36 IST — canonical 41-migration inventory and static security sweep
+
+### Canonical branch identity and inventory
+- Re-fetched `codex/recruitos-clean-consolidation-20261129` head: `170be91318aefc710859b38461ea705fb9a88795`.
+- Enumerated the recursive Git tree at that exact commit. It contains **41** SQL files under `supabase/migrations/`; this supersedes the repeated user shorthand “33” for this branch. The exact 41 filenames/blob SHAs were enumerated during this run. No duplicate 14-digit filename version was observed.
+- The `20261128120000_recruitos_migration_version_collision_marker.sql` (blob `4cc8a496d22884cbef26a08c99b78a7a9f68f669`) explicitly documents the historical duplicate prefix and says the two original migration bodies were moved to unique versions `20261128121000` and `20261128122000`. The marker is intentional compatibility metadata, not itself a second same-version migration.
+
+### Static SQL sweep (all 41 blobs fetched by SHA)
+- Scanned function declarations, SECURITY DEFINER / search_path markers, RLS enable/force statements, policy creation, GRANT/REVOKE statements and REFERENCES targets across all 41 migration bodies.
+- No `CREATE POLICY` statement was found in this migration set. RLS is enabled on server-only tables in several migrations; several tables deliberately rely on revoked browser-role privileges and service-role-only access. This source scan is not a substitute for effective `pg_class.relrowsecurity`, `relforcerowsecurity`, `pg_policies`, `proconfig`, `proacl` and role-membership catalog queries in a disposable PostgreSQL 17 instance.
+- The version-collision marker and chronological filename order were checked. A complete dependency closure is **not** claimed: REFERENCES targets and function/table dependencies still need resolution against the ordered schema state, including Supabase-provided objects such as `storage.buckets` and event-trigger helpers.
+- SECURITY DEFINER hardening must be reviewed per function, not by simple text counts: comments can contain the phrase SECURITY DEFINER, and some functions in a migration are invoker-rights. Verify every actual `pg_proc` function's `prosecdef`, `proconfig` and EXECUTE ACL after replay before declaring this area clear.
+
+### Exact backup SQL recheck
+- Canonical migration blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`, 365 lines: line 166 has the unterminated regex literal `!~ '^-?[0-9]+`; duplicate validation/assignment/function body and repeated REVOKE/GRANT/COMMENT tail follow the first final comment block (lines 265–365). Do not apply this canonical source revision.
+- Review branch `codex/backup-restore-migration-fix-20261213` remains at `3ec8c62a5b552c41d85e46721840ad779c65d3e4`; PR #315 is Open, Draft, unmerged, based on the canonical consolidation branch. Previously fetched corrected migration blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9` has the closed `^-?[0-9]+$` expression and one function/privilege/comment block. No migration parser or PostgreSQL replay was run.
+
+### Backup/restore and payment trust boundaries
+- Reconfirmed backup export source: `worker-api/backupRoutes.js` blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`. Export includes private document `fileData` in the signed `recruitos-backup-v2` payload. Export GET still allows absent Origin, relies on active user-store owner state rather than independently checking current DB membership, and appends audit history with read-modify-write. These are source-level findings; stale-owner bypass and lost-update reproduction remain pending.
+- Restore route blob `379f0ae533d4688e4c31fa60b6f96a1e237b4f78` requires same-origin and has compensating cleanup for newly written attachments on failed upload/CAS; ambiguous RPC outcomes intentionally retain files. Integration/failure-injection tests remain pending.
+- Cashfree route blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea` requires same-origin on checkout and verifies the raw webhook body before JSON parsing; verifier errors and invalid signatures fail closed. The previously recorded defense-in-depth gap remains: incoming `cf_order_id` is not mandatory end-to-end into the payment-application RPC, even though SQL rejects applying events when the persisted provider-order ID is NULL. No live webhook/payment was sent.
+
+### Validation boundary and next actions
+- This run performed GitHub source/tree/blob reads and static text inspection only. No `psql`, PostgreSQL 17 disposable cluster, Supabase CLI, local npm tests/build/lint, SQL replay, rollback, catalog query, Preview write or deployment was executed. No CI run is attributed to this handoff-only update.
+- Next: provision/verify an isolated disposable PostgreSQL 17 instance with the required Supabase extensions/roles/storage schema; replay the exact 41-file order; capture migration command output and catalog snapshots; inject failures to verify transaction rollback, restore idempotency, CAS conflict and attachment compensation. In parallel, add export active-membership/Origin/concurrency tests and Cashfree missing/mismatched provider-order plus webhook replay/timestamp tests.
+- Preserve canonical integration branch, `main`, `development`, backup ZIP and audit files. No Production/shared Supabase or Preview writes, no deploy, no secrets/DNS/payment settings changes, no branch deletion, and no PR merge. PR #315 remains Draft/unmerged; PR #316 remains untouched.
