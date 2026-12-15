@@ -1,0 +1,55 @@
+# RecruitOS baseline exception ledger — 2026-12-16
+
+Repository: `recruitosapp-collab/RecruitOS`
+
+## Baseline under evaluation
+- Coverage candidate: `codex/recruitos-clean-consolidation-20261129`
+- Pinned integration base SHA: `170be91318aefc710859b38461ea705fb9a88795`
+- Main: 247 ahead / 1 behind; 201 changed files.
+- Development: 247 ahead / 48 behind; 201 changed files.
+- Alternative: [PR #115](https://github.com/recruitosapp-collab/RecruitOS/pull/115), branch `codex/recruitos-consolidation-2026-11-27`, SHA `d3fff523ef4f3a681fb0dfec975b230d3a94681f`; 122 ahead / 1 behind main, 108 changed files.
+- Neither baseline has exact-head CI evidence. Integration is broader but has open critical corrections; #115 explicitly defers substantial ATS/CRM, DPDP, billing and runtime work. No development PR created.
+
+## Critical — unique changes not yet represented in integration candidate
+| PR | Branch / head | Unique change | Evidence / gate |
+|---|---|---|---|
+| [#318](https://github.com/recruitosapp-collab/RecruitOS/pull/318) | `codex/backup-restore-fix-current-integration-20261215` / `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85` | Repair unterminated `creditsDelta` validation and duplicated SQL tail in `20261130150000_recruitos_backup_restore_atomic.sql`. | PR workflows 49548882565 and 49548882199 success; PostgreSQL 17 replay, rollback, ACL/RLS and compensation tests pending. |
+| [#316](https://github.com/recruitosapp-collab/RecruitOS/pull/316) | `codex/owner-bootstrap-search-path-hardening-20261214` / `2e59266fdf3e9401da533189f8d564923d86ed2e` | Forward hardening for owner bootstrap SECURITY DEFINER search_path and strict JSON booleans. | PR workflows 49272730924 and 49272730933 success; replay/catalog/caller-compatibility tests pending. |
+| [#317](https://github.com/recruitosapp-collab/RecruitOS/pull/317) | `codex/cashfree-order-reference-hardening-20261215` / `802131ffeef1b4e88aad2e7763c0416046bc2616` | Require persisted provider-order reference match and add regression test. | Base is integration SHA; current-head CI not checked in this run. |
+
+## Useful
+- [#319](https://github.com/recruitosapp-collab/RecruitOS/pull/319) and [#320](https://github.com/recruitosapp-collab/RecruitOS/pull/320): migration/webhook audit handoff documentation on the same review branch family. Count as one documentation change family until PR head SHA reconciliation is complete.
+
+## Duplicate / superseded
+- **0 confirmed duplicate branches.**
+- [#315](https://github.com/recruitosapp-collab/RecruitOS/pull/315) and #318 modify the same backup-restore migration with overlapping correction hunks. Their histories are not identical: #315 has 40 unique commits and #318 has 4 relative to the integration base. Do not merge both blindly; review exact full patches and dependency sets before selecting one path.
+
+## Conflict / blocked
+1. PR #115 and integration are sibling candidates from merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; candidate-vs-integration compare reports 122 #115-only commits and 247 integration-only commits.
+2. #315 and #318 compete on the same SQL migration path.
+3. Integration is 48 commits behind development; candidate-to-development PR is blocked pending reconciliation and exact-head CI.
+4. Current integration exact SHA has no push or pull_request workflow run/status in this lookup; #115 exact head likewise has none.
+
+## Irrelevant / obsolete
+- 0 confirmed. Do not label branches obsolete based on names, age or matching tips alone.
+
+## Comparison coverage
+- Current branch-name inventory: **329** (pagination 100 + 100 + 100 + 29; final cursor empty).
+- Branch search returns names only; this run did not obtain fresh exact HEAD SHA for all 329.
+- Branch-to-candidate comparisons: **0/328** completed in this run. The following targeted comparisons were completed: integration vs main; integration vs development; #115 vs main; #115 vs development; #115 vs integration; #316 vs integration; #317 vs integration; #318 vs integration; #319/#320 review branch vs integration; #315 vs #318.
+- Branch-level exception counts remain unclassified for 328 branches. The counts above are PR-evidence counts, not full repository-wide exception totals.
+- The prior 2026-12-12 330-branch / 313-PR census is stale. Current PR search returned only 100 most-recent records; complete PR pagination was not available in this search action.
+
+## Test and migration evidence
+- Main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`: push runs 48246463881 and 48246463918 completed success.
+- Development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`: no push run returned.
+- Integration SHA `170be91318aefc710859b38461ea705fb9a88795`: no push or pull_request run; no status entries.
+- PR #115 SHA `d3fff523ef4f3a681fb0dfec975b230d3a94681f`: no push or pull_request run; no status entries.
+- PR #315 SHA `d4209575fae356381735ca8705055ed15c067765`: PR runs 49489289914 and 49489283736 completed success.
+- PR #318 SHA `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: PR runs 49548882565 and 49548882199 completed success.
+- PR #316 SHA `2e59266fdf3e9401da533189f8d564923d86ed2e`: PR runs 49272730924 and 49272730933 completed success.
+- Migration manifest verification is 41/41 path/blob matches at pinned source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; this is not SQL replay evidence.
+- No exact numeric test count was available in workflow-run summaries. PostgreSQL 17 ordered replay, rollback and catalog checks remain unverified.
+
+## Safe policy
+No branch deletion, force-push, merge, retarget, production/shared Supabase write, migration execution, deployment, secret/DNS/payment change. Preserve main, development, integration and backups.
