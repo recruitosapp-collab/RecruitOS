@@ -62,3 +62,44 @@ No branch deletion, force-push, merge, retarget, production/shared Supabase writ
 - PR #318 exact head: RecruitOS CI run 49548882199 passed `npm ci`, `npm test`, `npm run build`, `npm run lint`; Quality checks 49548882565 passed locked install, tests, build and lint.
 - PR #316 exact head: RecruitOS CI run 49272730924 passed `npm ci`, `npm test`, `npm run build`, `npm run lint`; Quality checks 49272730933 passed locked install, tests, build and lint.
 - Neither PR's green application workflows constitute SQL replay or PostgreSQL catalog evidence. Full branch comparisons remain 0/328; no unique-change consolidation claim is made.
+
+
+## Candidate re-ranking — 2026-12-16
+
+### Current coverage leader in inspected sample
+- Branch: `codex/admin-integrations-ui-20261128`
+- Exact head: `0bf5fd032aee55a3eaf4040517f8115931f2a1ba`
+- PR: [#189 — Add owner-only Admin Integrations management UI](https://github.com/recruitosapp-collab/RecruitOS/pull/189), Open / Draft, 9 commits / 12 files, 712 additions / 31 deletions.
+- Main compare: 623 ahead / 1 behind, 266 changed files; development compare: 623 ahead / 48 behind, 266 changed files.
+- Main-relative diff path counts: 29 migration files, 91 test files, 78 worker-api files, 64 server files, 9 UI files.
+- Stacked parents: #186 → #187 → #191 → #192 → #189. All remain open Draft; #189 depends on #192, #191, #187 and the atomic workspace persistence chain.
+- Exact #189 head workflows 46110824364 and 46110824351 failed. Their jobs `verify` and `checks` exposed no steps/logs; PR text reports failure before steps. Focused isolated harness: 10/10 API-helper/no-proxy tests and 2/2 role handler tests; full repo tests/build/lint/browser E2E remain unrun. **Not stable / not merge-ready.**
+
+### Comparison sample against #189 candidate
+| Other branch | Ahead of #189 | Behind #189 | Changed files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| `codex/recruitos-clean-consolidation-20261129` | 251 | 623 | 202 | 33 | 79 |
+| `codex/agency-onboarding-invitations` | 135 | 623 | 45 | 3 | 13 |
+| `codex/agreement-registry-worker-read-api-20261128` | 138 | 393 | 46 | 4 | 19 |
+| `codex/agreement-ui-export-worker-20261128` | 170 | 393 | 55 | 5 | 23 |
+| `codex/ai-billing-current-worker-integration-20261129-r1` | 398 | 623 | 151 | 19 | 59 |
+| `codex/backup-restore-fix-current-integration-20261215` | 250 | 623 | 202 | 33 | 79 |
+| `codex/owner-bootstrap-search-path-hardening-20261214` | 252 | 623 | 202 | 34 | 79 |
+| `codex/cashfree-order-reference-hardening-20261215` | 249 | 623 | 201 | 33 | 79 |
+| `codex/migration-audit-handoff-20261215-run11` | 247 | 623 | 201 | 33 | 79 |
+| `codex/backup-restore-migration-fix-20261213` | 286 | 623 | 201 | 33 | 79 |
+
+The compare endpoint's ahead/behind values establish distinct commit ancestry, not semantic equivalence. Changed-path counts are diff coverage, not unique feature counts.
+
+### Exception groups (sampled only)
+- **Critical: 4 families** — integration baseline (33 migration/79 test paths); AI billing branch (398 commits ahead of candidate, 19 migration/59 test paths); #316 owner-bootstrap security hardening; #318 backup-restore migration repair; #317 Cashfree order-reference guard. (The integration baseline is one family; the three child fixes are separate.)
+- **Useful: 3 sampled families** — agency onboarding; agreement registry read; agreement export.
+- **Duplicate/superseded: 1 overlapping SQL correction pair** — #315/#318 edit the same migration with overlapping fix hunks, but branch histories are different (40 vs 4 commits relative to integration base). Not safe to discard either branch.
+- **Conflict/blocked: 3** — #189 is a failed-CI Draft parent stack; admin and integration candidates are sibling histories; #315/#318 compete on one migration file. Candidate-to-development is 48 commits behind.
+- **Irrelevant/obsolete: 0 confirmed.**
+- These are sampled change families, not final repository-wide totals.
+
+### Coverage and decision
+- Current branch names: **329**. Candidate comparisons completed: **10/328**; **318 remain**.
+- No stable baseline is established. #189 is the breadth leader in this sample, but CI failed before steps and full tests/build/lint are unrun. Integration has 251 commits and 33 migration paths absent by ancestry from #189, but has no exact-head CI. #115 is smaller and has no full verification.
+- No PR targeting development created. Wait for a candidate with reconciled feature/migration coverage and passing exact-head CI plus disposable PostgreSQL replay.
