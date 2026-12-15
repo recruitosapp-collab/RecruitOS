@@ -1391,3 +1391,48 @@ All eight use exact fetched refs and compare base #189 SHA `0bf5fd032aee55a3eaf4
 - Sampled exception groups remain provisional: critical AI-credit/migration/security/backup/Cashfree families; useful agency/agreement/interview evidence features; duplicate/superseded overlapping #315/#318 migration alternatives; conflict/blocked failed #189 stack and divergent integration history; no irrelevant/obsolete or safe-to-clean branches certified.
 - **No development PR created**: integration is 48 commits behind development, exact-head CI is not established, and disposable PostgreSQL replay/security gates remain open. No candidate currently satisfies the full stability gate.
 - No merge, retarget, branch deletion, force-push, production/shared Supabase write, migration execution, deployment, payment action, or secret/DNS change occurred.
+
+
+## Automation run 14 — refreshed baseline and exception batch (2026-12-16 05:24 IST)
+
+### Fresh repository inventory
+- Branch search was refreshed; first two pages returned 100 + 100 refs and cursor continuation remains available. The last complete paginated inventory recorded in this handoff is 329 branches (100 + 100 + 100 + 29); no evidence of branch deletion in this run.
+- PR search refreshed: open query returned 100 results (connector result cap, therefore at least 100 open; not a complete open count); closed query returned 32 results. Do not derive a total from the capped open result. Previous 319 total is superseded as a current complete count because the latest observed PR is #320 and the open result is capped.
+
+### Candidate and exact comparisons
+- Candidate remains `codex/recruitos-clean-consolidation-20261129`; pinned code-evidence SHA: `cef1fa228708b926e8a700dac3016818004f51f2`. Later documentation commits are not the code-evidence SHA.
+- Fresh main comparison: 264 ahead / 1 behind; 202 changed paths; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Fresh development comparison: 264 ahead / 48 behind; 202 changed paths; same merge base.
+- Candidate exact pinned-SHA push workflow lookup returned 0 runs. No full-suite pass is established. PostgreSQL replay/rollback/catalog checks remain unrun.
+
+### New branch-to-integration comparison batch (10 refs)
+All 10 share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba` for AI-credit branches, or `170be91318aefc710859b38461ea705fb9a88795` for the newer backup/Cashfree review branches:
+
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| ai-credit-reservation-lifecycle | 165 | 264 | 52 | 3 | 18 |
+| ai-credit-reservation-refresh | 189 | 264 | 126 | 11 | 47 |
+| ai-credit-schema-readiness-gate | 266 | 264 | 63 | 4 | 23 |
+| ai-credit-settlement-invariants | 143 | 264 | 121 | 11 | 45 |
+| ai-credit-snapshot-lock-contract | 189 | 264 | 56 | 5 | 18 |
+| ai-credit-stale-hold-reconciliation | 247 | 264 | 61 | 4 | 21 |
+| ai-entitlements-and-fifo-credit-migrations | 354 | 264 | 118 | 19 | 41 |
+| backup-restore-fix-current-integration | 4 | 18 | 3 | 1 | 0 |
+| backup-restore-migration-fix | 40 | 18 | 2 | 1 | 0 |
+| cashfree-order-reference-hardening | 3 | 18 | 3 | 0 | 1 |
+
+These are ancestry/path comparisons, not semantic duplicate determinations. AI-credit stack and backup-restore alternatives need patch-level reconciliation. #315/#318 remain competing edits to the same migration; recover only one reviewed correction. #317 Cashfree guard and #316 owner-bootstrap hardening remain separate critical review candidates.
+
+### Exception ledger status (sampled, not repository-wide)
+- Critical: AI-credit reservation/schema/settlement/snapshot/hold/FIFO families; backup-restore SQL correction (one of #315/#318 only); owner-bootstrap hardening #316; Cashfree provider-order guard #317.
+- Useful: AI interview evidence summaries, agency onboarding, agreement registry/export, subject to semantic comparison.
+- Duplicate/superseded: #315/#318 overlap the same migration path; no proof they are identical patches.
+- Conflict/blocked: candidate 48 commits behind development; no exact pinned-SHA push workflow run; disposable PostgreSQL replay and catalog checks missing; stacked #189 failed CI.
+- Irrelevant/obsolete: none newly confirmed. Safe-to-clean: none certified.
+
+### Tests and safety
+- This run executed no application tests, build, lint or PostgreSQL. Exact candidate push run count returned: 0.
+- No branch or PR merged, retargeted, deleted or force-pushed. No production/shared Supabase access, migrations, deployments, secrets/DNS/payment configuration changes or live payment actions.
+
+### Decision
+- No Development PR created. Integration remains the broadest inspected baseline candidate, not a stable/approved baseline. First require exact-head full CI and disposable PostgreSQL 17 replay/rollback/catalog evidence, then resolve critical migration and webhook exceptions in dependency-aware review PRs.
