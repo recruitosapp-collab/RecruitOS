@@ -1365,3 +1365,29 @@ All eight use exact fetched refs and compare base #189 SHA `0bf5fd032aee55a3eaf4
 ### Decision
 - **Do not create a Development integration PR in this run.** The candidate has the broadest currently documented integrated coverage (41 migrations) but is 48 commits behind development, has no returned exact-SHA CI runs, and lacks disposable PostgreSQL replay/security evidence. No other inspected candidate is demonstrated superior on both coverage and stability.
 - Preserve main, development, all 329 branch refs, open PRs, worktrees, backups and audit artifacts. Continue bounded branch-diff comparisons and migration validation; create one reviewable PR to development only after a single candidate passes exact-head CI and disposable database gates.
+
+
+## Automation run 13 — fresh GitHub refresh (2026-12-16 04:27 IST)
+
+### Fresh inventory evidence
+- Branch search pagination was advanced and confirmed page sizes 100, 100, 100 and 29; final cursor is `MzI5`. The current complete count remains **329 branch refs**.
+- Open-PR search endpoint returned an issue-like result (#281) rather than a reliable complete PR list; therefore this run does **not** claim a refreshed PR total. Latest complete recorded PR census remains 319 (287 open, 32 closed; 20 merged and 12 closed-unmerged in the prior breakdown), pending a reliable full PR-list pagination.
+- Refreshed main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6` and development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+
+### Candidate and comparisons
+- Coverage leader remains `codex/recruitos-clean-consolidation-20261129`; pinned code-evidence SHA `cef1fa228708b926e8a700dac3016818004f51f2`. Do not confuse this pinned code-evidence SHA with later documentation-only commits on the branch (latest audit/ledger commit fetched this run: `7dc75142a91be47b1e18fb85d577b3a1ef69f0dc`).
+- Fresh compare from main to integration: **262 ahead / 1 behind**, 202 changed paths; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Fresh compare from development to integration: **262 ahead / 48 behind**, 202 changed paths; same merge base.
+- Integration remains the coverage leader, not a stable/approved baseline. No current-head push workflow run was returned for the latest fetched documentation commit `7dc75142a91be47b1e18fb85d577b3a1ef69f0dc`.
+- #189 remains rejected as the whole-product baseline: its 9-commit/12-file PR is a narrow stacked feature; its two recorded PR workflows (#46110824364 RecruitOS CI and #46110824351 Quality checks) both failed. Job-level details identify failed jobs `verify` and `checks`; full root-cause logs were not available in the returned job summary. Its focused PR-body results (10/10 and 2/2) are not full-suite CI.
+
+### PR and migration blockers
+- The open-PR search result is not suitable for a complete PR census in this connector call; retain 319 as the last complete recorded snapshot, not a newly verified count.
+- Migration coverage: last complete recursive-tree evidence records 41 SQL migration files on integration versus 37 on #189. This is inventory evidence only. No PostgreSQL replay, rollback, RLS/grants or SECURITY DEFINER catalog validation ran in this turn.
+- #315 and #318 remain competing fixes for the same backup/restore migration path; do not recover both. #316 owner-bootstrap hardening and #317 Cashfree order-reference guard remain separate review candidates under Migration Audit & Fix coordination.
+
+### Branch exception progress and decision
+- No new per-branch semantic comparison batch was completed in this run. Recorded coverage remains 33/328 branch refs compared to the pinned #189 candidate; 295 remain. Branch pagination completion is not semantic reconciliation.
+- Sampled exception groups remain provisional: critical AI-credit/migration/security/backup/Cashfree families; useful agency/agreement/interview evidence features; duplicate/superseded overlapping #315/#318 migration alternatives; conflict/blocked failed #189 stack and divergent integration history; no irrelevant/obsolete or safe-to-clean branches certified.
+- **No development PR created**: integration is 48 commits behind development, exact-head CI is not established, and disposable PostgreSQL replay/security gates remain open. No candidate currently satisfies the full stability gate.
+- No merge, retarget, branch deletion, force-push, production/shared Supabase write, migration execution, deployment, payment action, or secret/DNS change occurred.
