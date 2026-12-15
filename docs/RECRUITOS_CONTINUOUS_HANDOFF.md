@@ -1105,3 +1105,37 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Exact PR #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`: RecruitOS CI run **49272730924** completed `npm ci`, `npm test`, `npm run build`, `npm run lint`; Quality checks run **49272730933** completed locked dependency install, tests, production build and lint.
 - These successful app workflows do not parse/replay SQL or verify PostgreSQL catalogs. The baseline decision remains blocked on integration-head CI and disposable PostgreSQL 17 replay/security gates.
 - Exception ledger: `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`; it is explicitly a partial PR-evidence ledger, not completion of the 328-branch comparison.
+
+
+## 2026-12-16 — candidate re-ranking after branch comparison
+
+### Coverage leader (not yet a stable/release baseline)
+- Current leading candidate by breadth in the inspected sample: `codex/admin-integrations-ui-20261128`, exact PR head **`0bf5fd032aee55a3eaf4040517f8115931f2a1ba`**, [open Draft PR #189](https://github.com/recruitosapp-collab/RecruitOS/pull/189).
+- Compare against main: **623 ahead / 1 behind**, 266 changed files. Against development: 623 ahead / 48 behind, 266 changed files.
+- Its main-relative changed-path inventory contains **29 migration files, 91 test files, 78 worker-api files, 64 server files and 9 UI files**. Package test script includes `server/*.test.js worker-api/*.test.js worker.test.js src/*.test.js`.
+- PR #189 is only a 9-commit / 12-file child increment (712 additions / 31 deletions) on a stacked chain: #186 generic workspace atomic persistence → #187 public API/webhook foundation → #191 no-legacy-proxy guard → #192 owner role catalog → #189 Admin Integrations UI. All are open Drafts in this chain; do not treat the child as a standalone merge.
+- PR #189 exact-head Actions runs **46110824364** and **46110824351** both failed. Jobs `verify` and `checks` failed with no step list exposed; the PR description records infrastructure/check-run failure before steps/logs. This is not a passing full-repository CI result. Focused isolated harness claims are 10/10 API-helper/no-proxy tests and 2/2 owner-role handler tests; full repository tests, build, lint and browser E2E remain unrun.
+- Thus #189's branch is the current **coverage leader in the inspected sample**, not a verified stable baseline.
+
+### Candidate comparison — current integration branch
+- `codex/recruitos-clean-consolidation-20261129` at `59ac0e72bf91b488c44db2c6ea78e953ef33365b` (the ledger commit; later handoff updates may advance it): 249 ahead / 1 behind main; 249 ahead / 48 behind development; 202 changed files. Its main-relative path set includes 33 migration files and 79 test files.
+- Compare admin-integrations candidate as base to integration as head: integration has **251 commits not in admin-integrations**; admin-integrations has **623 commits not in integration**. Their shared merge base is `b714c7a6840ca05a1760b106e3437d2c2667beba`. Neither is a superset.
+- Integration carries broader AI-credit/billing, backup/restore, data-migration and webhook source not present as identical commits in #189's branch; #189 carries additional public API/integration UI chain. No candidate combines both with fresh passing full CI and migration replay.
+
+### Current branch inventory and comparison progress
+- Fresh complete branch-name pagination: **329 branches** (100 + 100 + 100 + 29; final cursor empty). Do not use the prior 330-branch census as current.
+- PR search in this run returned 100 most-recent results only; no complete current PR count is claimed.
+- Compared **10 of 328 other branch refs** against the #189 coverage leader: integration, agency-onboarding, agreement-registry-read, agreement-export, AI-billing-current-worker, backup-restore-fix, owner-bootstrap-hardening, Cashfree-order-reference, migration-audit-handoff, and backup-restore-migration-fix. Their ahead/behind and path counts are recorded in `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`. **318 branch comparisons remain.**
+
+### Exception ledger counts against #189 coverage leader (sampled refs only)
+- Critical: **4 change families** — integration baseline's 33 migration / 79 test path set; AI-billing-current-worker branch (398 unique commits vs candidate, 19 migration paths, 59 tests); PR #316 owner-bootstrap hardening; PR #318 backup-restore SQL repair; PR #317 Cashfree order-reference guard. The integration baseline is a separate family from the three child fixes.
+- Useful: **3 sampled feature branches** — agency onboarding (135 unique commits, 3 migration paths, 13 tests), agreement registry read (138 unique commits, 4 migrations, 19 tests), agreement export (170 unique commits, 5 migrations, 23 tests).
+- Duplicate/superseded: **1 overlapping correction pair** — #315/#318 both edit the same backup-restore migration with overlapping SQL fix hunks, but their histories differ (40 vs 4 commits from the integration base); not duplicate branches.
+- Conflict/blocked: **3 baseline/stack conflicts** — #189 parent stack remains Draft and CI-failed; integration and admin candidate are sibling histories; #315/#318 compete on the same migration path. Integration is also 48 commits behind development.
+- Irrelevant/obsolete: **0 confirmed**.
+- These are sampled branch/PR change-family counts, not repository-wide final exception counts. The remaining 318 branches are not classified.
+
+### Baseline decision
+- No candidate is currently proven both most complete **and** stable. #189 is the breadth leader in the inspected sample but has failed/incomplete CI and open parent dependencies. Integration has more migration paths in its compare set but no exact-head CI and 48 commits behind development. PR #115 remains another smaller main-root consolidation (head `d3fff523ef4f3a681fb0dfec975b230d3a94681f`, 122 ahead / 1 behind main, 108 changed files) with full tests/build/lint and migration replay explicitly unrun.
+- No PR targeting development was created: none of the candidates is clearly superior with verified full-head CI and migration evidence. Do not merge any parent stack wholesale.
+- Preserve all refs and continue the remaining 318 branch comparisons before claiming unique changes accounted for.
