@@ -1573,3 +1573,11 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 3. Query effective table/function ACLs and RLS/FORCE RLS catalogs; inspect every SECURITY DEFINER function's search_path, qualification, tenant/actor authorization and EXECUTE exposure.
 4. Run focused backup/restore owner-revocation, idempotency, export-origin/concurrency and attachment-compensation tests; run Cashfree Worker signature/replay/provider-order tests.
 5. Keep PR #315 and #316 Draft/unmerged until the above evidence is attached.
+
+
+### Cashfree Worker trust-boundary re-fetch — 2026-12-15
+- Canonical shared/cashfreeWebhook.js blob 4b1840a558199e2285857c2dba4d4f8460d9b7f8: validates supported event/status agreement, order ID format, payment ID, INR amount precision and currency.
+- Canonical worker-api/cashfreeBillingRoutes.js blob d6a09cfbf7a5b87110c98e72125e3aca8c0712ea: bounds and decodes raw request bytes, invokes provider signature verification on raw body before JSON parsing, fails closed on verifier errors/invalid signature, validates event, resolves a stored order, compares amount/currency, fingerprints raw body, and uses a payment-id/event-type idempotency key before SQL reconciliation. Route is sandbox-only (provider.mode === 'sandbox').
+- Provider order comparison is conditional: incoming data.order.cf_order_id is rejected only when both incoming and stored provider-order IDs are non-null. Missing incoming cf_order_id is not rejected. Treat this as a hardening gap; no exploit or payment transition was exercised.
+- Canonical worker-api/cashfreeBillingRepository.js blob 1f3a018139a8591d3e2156db4b1e8f4ae8fd61ea: checkout actor UUID is derived from the authenticated route actor and passed into owner-guarded RPCs; webhook tenant/order identity is derived from the resolved stored order, not a webhook-supplied tenant. Service-role RPC calls are server-side. The route does not treat webhook actor identity as an authorization principal.
+- No Cashfree test was run and no provider request was made. Add tests for absent/mismatched provider order reference, raw-body signature mutation, replay/idempotency, amount/currency mismatch and unknown order before any production-mode enablement.
