@@ -1224,3 +1224,53 @@ Ancestry and path counts do not prove semantic uniqueness or duplication. 303 br
 2. Resolve the stacked #186/#187/#191/#192 dependencies and obtain a fresh successful full CI run on the exact proposed integration head.
 3. Reconcile the 37 migration files and 24 verification scripts in a disposable PostgreSQL environment, including replay/rollback, dependencies, RLS/grants, tenant isolation, idempotency and SECURITY DEFINER/search_path review.
 4. Only after those gates pass, open one reviewable PR targeting `development`. Preserve all source refs and audit artifacts.
+
+
+## 2026-12-16 — fresh baseline-first automation refresh (02:27 IST)
+
+### Current inventory and candidate
+- Repository metadata refreshed; repository is public, default branch `main`, linked GitHub account has admin/maintain/push permissions.
+- Branch search first page returned 100 refs with cursor; the existing latest complete pagination record remains **329 branches (100+100+100+29)**. This run did not finish a new all-page pagination, so 329 is the latest recorded complete count, not a newly re-counted total.
+- Open PR search returned the 100 most recently updated results only. PR #189, #319 and #320 were individually refreshed; no complete PR census is claimed.
+- Coverage-leading candidate remains `codex/admin-integrations-ui-20261128`, exact head **`0bf5fd032aee55a3eaf4040517f8115931f2a1ba`**, [PR #189](https://github.com/recruitosapp-collab/RecruitOS/pull/189), Open/Draft, 9 commits / 12 files, base `codex/integrations-role-catalog-worker-20261128`. GitHub currently reports mergeable=true, but this does not clear its parent-stack or CI gates.
+- Exact compare against main: **623 ahead / 1 behind**, 266 changed files; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Exact compare against development: **623 ahead / 48 behind**, 266 changed files; development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Current integration branch compare: **258 ahead / 1 behind main** (202 changed files) and **258 ahead / 48 behind development** (202 changed files), same merge base. This is a fresher compare than prior 249/255/258 counts; do not carry older counts forward.
+- Candidate and integration are sibling histories; neither is a superset. Integration remains important for billing, AI-credit, data migration, backup/restore and Cashfree work not established as represented in #189.
+
+### Fresh candidate CI evidence
+- Exact candidate SHA `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` still has two PR-event workflow runs: RecruitOS CI **46110824364** and Quality checks **46110824351**, both completed with conclusion **failure**.
+- PR #189 description records focused isolated helper tests **10/10** and owner-role handler tests **2/2**; full repository npm test, build, lint and browser E2E remain unverified. These focused counts are not full-suite results.
+- PR #189 remains dependent on open Draft chain #186 → #187 → #191 → #192 → #189. No development-target PR created because no candidate is both clearly superior and stable with exact-head full CI and migration replay evidence.
+
+### Additional automated comparisons against #189 (8 refs)
+| Branch | Ahead of candidate | Behind candidate | Changed paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| ai-billing-current-worker-integration | 398 | 623 | 151 | 19 | 59 |
+| ai-billing-owner-role-lock | 364 | 623 | 120 | 20 | 42 |
+| ai-credit-fifo-admin-adjustments | 208 | 422 | 37 | 6 | 15 |
+| ai-credit-owner-approved-refunds | 274 | 623 | 64 | 4 | 24 |
+| backup-restore-fix-current-integration | 250 | 623 | 202 | 33 | 79 |
+| cashfree-order-reference-hardening | 249 | 623 | 201 | 33 | 79 |
+| backup-restore-migration-fix | 286 | 623 | 201 | 33 | 79 |
+| existing clean-consolidation integration | 258 | 623 | 202 | 33 | 79 |
+- All eight refs diverge from candidate from common base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Ahead/behind and path counts are ancestry/path evidence, not semantic uniqueness. Backup/Cashfree review branches share large integration-base path inventories; inspect exact diffs and PR patches before counting their changes independently.
+
+### Exception ledger snapshot (sampled only; not repository-wide)
+- **Critical: 5 established families** — integration baseline, AI-billing current-worker, #316 owner-bootstrap SECURITY DEFINER hardening, #318 backup/restore migration correction, #317 Cashfree provider-order guard.
+- **Useful: 3 established families** — agency onboarding, agreement registry read, agreement export.
+- **Duplicate/superseded: 1 overlapping migration-correction pair** — #315/#318 edit the same backup-restore migration but have different histories; not duplicate branches.
+- **Conflict/blocked: 3 established groups** — #189 parent stack remains Draft and failed CI; candidate/integration sibling histories; #315/#318 compete on the same migration path.
+- **Irrelevant/obsolete: 0 confirmed. Safe-to-clean: 0 certified.**
+- These counts describe only previously inspected change families. The remaining branch refs are not all semantically classified; no claim of full consolidation is made.
+
+### Migration Audit & Fix handoff
+- #319 and #320 are open Draft documentation/audit PRs; #320 records source audit evidence and pending PostgreSQL replay. #318 remains an open Draft backup/restore SQL correction; #316 owner-bootstrap hardening and #317 Cashfree provider-order guard remain separate critical review candidates.
+- #315 and #318 overlap on the same migration file; do not recover both corrections. Coordinate with Migration Audit & Fix to select one reviewed patch after exact diff reconciliation and disposable PostgreSQL 17 ordered replay/rollback/catalog validation.
+- No production/shared Supabase access or writes, migration execution, deploy, secrets/DNS/payment configuration change, branch deletion, force-push or merge occurred in this run.
+
+### Next safe actions
+1. Continue remaining branch comparisons against the pinned #189 SHA in bounded batches; classify only after inspecting unique patches and open PR dependencies.
+2. Reconcile the integration-only billing/AI-credit/migration changes with the Migration Audit & Fix task; require disposable PostgreSQL 17 replay, rollback and ACL/RLS/SECURITY DEFINER catalog evidence.
+3. Obtain exact-head full CI (npm ci, npm test, build, lint) and relevant browser/API regression tests for the chosen integrated candidate.
+4. Create one reviewable PR to `development` only after a single candidate is demonstrably superior and stable. Preserve all original refs, PRs, backups and history.
