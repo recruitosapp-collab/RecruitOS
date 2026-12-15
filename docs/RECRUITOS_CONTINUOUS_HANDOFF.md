@@ -1146,3 +1146,54 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Candidate comparison coverage is now **15/328** other refs; **313 remain**. Ahead/behind values establish distinct ancestry, not semantic equivalence; changed-path counts are not unique feature counts.
 - Correction to the prior summary: the sampled **critical** bucket contains **5** change families (integration baseline, AI billing current-worker branch, #316, #318, #317), not 4. Useful remains 3; overlapping #315/#318 correction pair remains 1; conflict/blocked remains 3; irrelevant/obsolete confirmed remains 0. These are sampled counts only.
 - The #189 branch remains the current breadth leader in the inspected sample, not a stable baseline: exact-head Actions runs failed before exposing steps, and full repo tests/build/lint are not evidenced. No development PR created.
+
+
+## 2026-12-16 — automation refresh and comparison batch 3
+
+### Inventory refresh
+- Branch search pagination re-run: 329 branch refs (100 + 100 + 100 + 29; final cursor page returned 0 and null cursor).
+- PR search index did not provide a complete current PR census; relevant PRs were fetched individually.
+
+### Leading coverage candidate (not stable)
+- Branch: codex/admin-integrations-ui-20261128; exact head: 0bf5fd032aee55a3eaf4040517f8115931f2a1ba; [PR #189](https://github.com/recruitosapp-collab/RecruitOS/pull/189), Open / Draft, 9 commits, 12 files, 712 additions / 31 deletions.
+- Fresh compare against main: 623 ahead / 1 behind, 266 changed files; main SHA c2c47cbd062e3427bb21c05bebce2554c35290d6; merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Fresh compare against development: 623 ahead / 48 behind, 266 changed files; development SHA ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6; same merge base.
+- Open Draft dependency chain individually fetched: #186 (7 commits / 12 files) → #187 (75 / 25) → #191 (3 / 5) → #192 (1 / 2) → #189 (9 / 12). All remain open Draft.
+- PR #189 exact-head workflows 46110824364 (RecruitOS CI) and 46110824351 (Quality checks) both concluded failure. Combined status has no statuses; exact-head push event lookup returned 0 runs. PR description records failure before steps/logs. Focused isolated harness: 10/10 API-helper/no-proxy tests and 2/2 role-handler tests; full repository tests/build/lint/browser E2E are not run or evidenced. No full-suite numeric result available.
+- Candidate is coverage leader in inspected sample only, not stable/approved.
+
+### Candidate vs existing integration
+- Integration fresh comparison to main: 255 ahead / 1 behind, 202 changed files, 33 migration paths and 79 test paths. To development: 255 ahead / 48 behind. Both share merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Compare candidate as base and integration as head: integration has 255 commits absent by ancestry from candidate; candidate has 623 commits absent by ancestry from integration. Sibling/divergent histories; neither is a superset.
+- Candidate diff path coverage: 266 files, 29 migration paths, 91 test paths, 78 worker-api, 64 server and 9 UI paths. Path counts are not semantic coverage proof.
+
+### Additional branch comparisons (10; total 25/328)
+| Branch | Ahead of candidate | Behind candidate | Files | Migrations | Tests |
+|---|---:|---:|---:|---:|---:|
+| ai-credit-backup-snapshot-export | 186 | 623 | 56 | 5 | 18 |
+| ai-credit-db-reservations v2 | 9 | 515 | 9 | 1 | 1 |
+| ai-credit-db-reservations v3 | 14 | 511 | 9 | 1 | 1 |
+| ai-credit-db-reservations original | 11 | 531 | 9 | 1 | 1 |
+| ai-credit-fifo-admin-adjustments | 208 | 422 | 37 | 6 | 15 |
+| ai-credit-ledger-fail-closed | 86 | 474 | 36 | 4 | 12 |
+| ai-credit-ledger-month-validation | 210 | 422 | 39 | 6 | 16 |
+| ai-credit-owner-approved-refunds | 274 | 623 | 64 | 4 | 24 |
+| ai-credit-purchased-admin-spend-order | 269 | 623 | 65 | 5 | 23 |
+| ai-credit-reservation-backup-quiescence | 16 | 511 | 21 | 2 | 6 |
+
+Ancestry and path counts do not prove semantic uniqueness or duplication. 303 branch comparisons remain.
+
+### Sampled exception counts (not repository-wide)
+- Critical: 5 established change families (integration baseline, AI billing current-worker, #316 owner-bootstrap hardening, #318 backup-restore SQL repair, #317 Cashfree order-reference guard). Newly compared AI-credit branches await exact PR patch/dependency reconciliation.
+- Useful: 3 established sampled families (agency onboarding, agreement registry read, agreement export).
+- Duplicate/superseded: 1 overlapping correction pair (#315/#318 same migration path, different histories; not duplicate branches).
+- Conflict/blocked: 3 established groups (open Draft #186→#189 stack; sibling candidate histories; competing #315/#318 migration edits).
+- Irrelevant/obsolete: 0 confirmed. Safe-to-clean: 0 certified.
+
+### Migration Audit & Fix coordination
+- #316, #317, #318 re-fetched; all open Draft targeting integration at stale base SHA 170be91318aefc710859b38461ea705fb9a88795; GitHub reports mergeable=false.
+- #316 head 2e59266fdf3e9401da533189f8d564923d86ed2e; #317 head 802131ffeef1b4e88aad2e7763c0416046bc2616; #318 head 21096fdac3a962c78ba9ab4ce4e6be846a8fbc85.
+- Historical exact-head CI for #316/#318 passed npm ci, npm test, build and lint; not current integration-head CI or PostgreSQL replay/catalog evidence. #317 current-head CI not verified. Migration Audit & Fix retains ordered PostgreSQL 17 replay/rollback/ACL/RLS validation; no migration executed here.
+
+### Decision
+- No development-target PR created: candidate is not clearly superior on stability; #189 stack remains open Draft and exact-head CI failed. Integration is 48 commits behind development and lacks exact-head full CI. No branch/PR merged, retargeted or deleted; no production/shared Supabase access, deployment, secret/DNS/payment action.
