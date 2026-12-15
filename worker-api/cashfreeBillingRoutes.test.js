@@ -364,3 +364,20 @@ test('unknown signed webhook orders are acknowledged as ignored without applying
   assert.equal(body.ignored, true);
   assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
 });
+
+test('webhook rejects a missing provider order reference when the stored intent has one', async () => {
+  const h = harness();
+  const payload = {
+    type: 'PAYMENT_SUCCESS',
+    data: {
+      order: { order_id: orderId },
+      payment: { cf_payment_id: 'payment-missing-provider-order', payment_status: 'SUCCESS', payment_amount: 1769, payment_currency: 'INR' },
+    },
+  };
+  const req = new Request('https://recruitos-preview.recruitos-app.workers.dev/api/billing/cashfree/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const response = await handleCashfreeBillingRoute(req, h);
+  assert.equal(response.status, 409);
+  assert.equal(h.events.some(([name]) => name === 'applyPaymentEvent'), false);
+});
