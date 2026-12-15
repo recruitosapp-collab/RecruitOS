@@ -221,3 +221,38 @@ No branches or PRs deleted/merged/retargeted; no production/shared Supabase, dep
 - **Safe-to-clean:** none certified.
 
 No branch or PR was deleted, merged, retargeted or force-pushed. No development PR was opened because the integration candidate has not passed exact-head CI and disposable database gates. This ledger is not a claim that all 329 branch changes have been semantically reconciled.
+
+
+## Automation run 14 — 2026-12-16 05:24 IST
+
+### Current evidence
+- Branch inventory remains 329 in the last complete four-page enumeration. This run refreshed pages 1–2; page 2 cursor remains available for continuation.
+- PR search: 100 open results returned (connector cap; total open count not established), 32 closed results returned. No complete current PR total claimed; latest observed PR is #320.
+- Integration candidate `codex/recruitos-clean-consolidation-20261129`, pinned code SHA `cef1fa228708b926e8a700dac3016818004f51f2`.
+- Main compare: 264 ahead / 1 behind; 202 changed paths. Development compare: 264 ahead / 48 behind; 202 changed paths. Merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Exact pinned candidate push workflow lookup: 0 runs returned; no tests/build/lint/DB replay run in this audit.
+
+### Newly compared exception families
+| Family | Ahead | Behind | Paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| Reservation lifecycle | 165 | 264 | 52 | 3 | 18 |
+| Reservation refresh | 189 | 264 | 126 | 11 | 47 |
+| Schema readiness | 266 | 264 | 63 | 4 | 23 |
+| Settlement invariants | 143 | 264 | 121 | 11 | 45 |
+| Snapshot lock | 189 | 264 | 56 | 5 | 18 |
+| Stale-hold reconciliation | 247 | 264 | 61 | 4 | 21 |
+| Entitlements/FIFO | 354 | 264 | 118 | 19 | 41 |
+| Backup restore current-integration fix | 4 | 18 | 3 | 1 | 0 |
+| Backup restore migration fix | 40 | 18 | 2 | 1 | 0 |
+| Cashfree order-reference hardening | 3 | 18 | 3 | 0 | 1 |
+
+AI-credit refs share the integration merge base; the three later review branches share the later integration ancestor. Path overlap is not proof of equivalent implementation.
+
+### Categories (sampled only)
+- Critical: AI-credit/FIFO migration and reservation families; one reviewed backup-restore migration repair; owner-bootstrap SECURITY DEFINER hardening (#316); Cashfree order-reference guard (#317).
+- Useful: interview evidence summaries, agency onboarding, agreement registry/export.
+- Duplicate/superseded: #315 and #318 compete on the same backup-restore migration path; choose one after exact patch review, do not combine both.
+- Conflict/blocked: 48-commit development divergence, absent exact-SHA CI, missing PostgreSQL replay/catalog proof, #189 stacked failed-CI feature.
+- Irrelevant/obsolete: none newly proven. Safe-to-clean: none certified.
+
+No source migration, app code, database, branch or PR was modified. No tests/build/lint were run in this inventory-only batch. No merge, retarget, deletion, force-push, deployment, production/shared DB access or payment/config action.
