@@ -1063,3 +1063,32 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - No local PostgreSQL/psql/Docker replay, rollback, unit test, build or lint command was executed.
 - No Production/shared Supabase or Preview writes; no deployment, payment action, secret/DNS change, branch deletion or merge.
 - Next: complete manifest/blob reconciliation and migration semantic scan in bounded batches; resolve owner-bootstrap and Cashfree gaps on isolated review branches; then perform ordered PostgreSQL 17 replay, effective ACL/RLS inspection, rollback/idempotency and attachment failure-injection exclusively in disposable local PostgreSQL.
+
+
+## Fresh repository inventory — 2026-12-16
+
+### Repository and branch inventory
+- Repository metadata refreshed: `recruitosapp-collab/RecruitOS`; public, unarchived; default branch `main`; connected account has admin/maintain/push permissions.
+- Branch search was paged through four result pages (100 + 100 + 100 + 29); the final cursor was `MzI5`. This confirms 329 branch refs in the inventory, including `main` and `development`. No branch was created, moved, or deleted.
+- Open PR search refreshed. At least the following relevant open Draft PRs are present and must remain preserved: #315 and #318 (backup/restore SQL repair tracks), #316 (owner-bootstrap SECURITY DEFINER hardening), #317 (Cashfree order-reference guard), #319 and #320 (migration audit evidence/handoff). These are separate review branches; do not assume they are merged into the integration baseline.
+- PR #320 remains open Draft and is based on `codex/recruitos-clean-consolidation-20261129` at base SHA `170be91318aefc710859b38461ea705fb9a88795`; head is `codex/migration-audit-handoff-20261215-run11`. Its handoff file blob before this update was `f81151d0c96c2ba0cff1a71867edac1b242647f1`.
+
+### Candidate comparison refreshed
+- Current integration baseline under active audit: `codex/recruitos-clean-consolidation-20261129`, exact SHA `170be91318aefc710859b38461ea705fb9a88795`.
+- GitHub compare API reports this ref is `diverged` from `main`: 258 commits ahead, 1 behind; 258 commits in comparison and 202 changed files.
+- Against `development`, GitHub compare API reports `diverged`: 258 ahead, 48 behind; 258 commits in comparison and 202 changed files.
+- Combined commit status for SHA `170be91318aefc710859b38461ea705fb9a88795` returned an empty status list. A push-event workflow-runs query returned no runs. This is not proof of a green build; exact-head CI/build/test evidence remains unavailable in this audit.
+- An earlier alternative `codex/admin-integrations-ui-20261128` at SHA `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` had been reported 623 commits ahead of main/development, but its candidate suitability is not established by ancestry counts alone. No successful exact-head CI evidence was established here. Do not promote it based only on branch size/commit counts.
+- Recommendation: retain `codex/recruitos-clean-consolidation-20261129` as the documented integration/audit base for now, but do NOT declare it a validated release candidate or create a new integration PR until exact-head build/test evidence and migration replay are available. Do not retarget or merge the existing audit PRs as a substitute.
+
+### Migration evidence and blockers
+- The pinned canonical migration source manifest previously verified in this handoff lists 41 SQL migrations and zero duplicate 14-digit version prefixes at its pinned source commit/tree. That manifest is not a fresh proof that all current branch migrations have been reconciled.
+- This run did not execute PostgreSQL, Docker, migration replay/rollback, ACL/RLS catalog inspection, tenant-isolation tests, or idempotency checks. No local test runtime was available through the GitHub connector actions used.
+- Known blockers remain: backup/restore SQL correction review (#315/#318); owner-bootstrap SECURITY DEFINER search_path/JSON boolean hardening review (#316); Cashfree missing incoming provider-order reference guard (#317); full ordered 41-migration PostgreSQL 17 disposable replay and rollback; exact candidate SHA build/lint/test evidence.
+- No Production/shared Supabase or Preview writes, deployments, payment actions, DNS/secret changes, force-pushes, merges, branch deletions, or worktree/backup cleanup were performed.
+
+### Next execution
+1. Reconcile the 329-branch inventory against the current baseline using commit ancestry and unique file diffs; record only unique, potentially valuable exceptions.
+2. Re-fetch exact heads and CI evidence for the leading candidates and their dependency PRs.
+3. Reconcile the complete migration manifest to the exact candidate tree; validate ordered replay/rollback and security catalog state in a disposable PostgreSQL 17 instance.
+4. Only when a candidate is clearly superior and validated, create one reviewable PR targeting `development`. Preserve all original refs and existing Draft PRs.
