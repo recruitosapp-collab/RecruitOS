@@ -1095,3 +1095,13 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 2. Coordinate with Migration Audit & Fix on #318/#316/#317 exact-head evidence and ordered disposable PostgreSQL replay; do not duplicate source fixes.
 3. Do not create a development PR until a single candidate has exact-head CI/build/test evidence and migration/security blockers reconciled.
 4. Preserve main, development, integration, backups, all PRs and branch history. No branch deletion, force-push, production/shared Supabase access/write, deployment, secret/DNS/payment action occurred.
+
+
+### 2026-12-16 follow-up — post-ledger commit refresh
+- The branch now includes this run's evidence commits; latest commit before this addendum: `5e8adb4f38b1d57c83add85c46ef564901dba995`.
+- Recompared the current integration ref after the documentation commits: **249 ahead / 1 behind main, 202 changed files**; **249 ahead / 48 behind development, 202 changed files**. Merge base remains `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- No push workflow run returned for the latest ledger commit `5e8adb4f38b1d57c83add85c46ef564901dba995`.
+- Exact PR #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: both workflows passed all named steps: RecruitOS CI run **49548882199** completed `npm ci`, `npm test`, `npm run build`, `npm run lint`; Quality checks run **49548882565** completed locked dependency install, tests, production build and lint.
+- Exact PR #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`: RecruitOS CI run **49272730924** completed `npm ci`, `npm test`, `npm run build`, `npm run lint`; Quality checks run **49272730933** completed locked dependency install, tests, production build and lint.
+- These successful app workflows do not parse/replay SQL or verify PostgreSQL catalogs. The baseline decision remains blocked on integration-head CI and disposable PostgreSQL 17 replay/security gates.
+- Exception ledger: `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`; it is explicitly a partial PR-evidence ledger, not completion of the 328-branch comparison.
