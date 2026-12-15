@@ -1020,3 +1020,46 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Duplicate classification remains exact identical-tip candidates only: five pairs in the census. They are not safe deletions. Before any cleanup, reconcile all 313 PR head refs, branch protection, backup/rollback role, and whether the same tip contains unique commits reachable elsewhere. Safe-to-clean remains **none certified**.
 - CI ownership remains separate: this inventory task made no migration/test source changes and ran no tests/CI. Current-source migration/billing validation and current integration-head CI remain with the CI-validation workstream. The historical migration filename correction and billing fixture change are not equivalent to a fresh full-head pass or disposable PostgreSQL replay.
 - No PR merge/retarget/close, branch deletion/ref update, production/development database write or migration, payment, deployment, DNS, or secret action occurred. Preserve `main`, `development`, the integration branch, and the demo backup/rollback ref.
+
+
+## 2026-12-15 — scheduled audit run 11: source corrections and discrepancy reconciliation
+
+### Canonical source evidence
+
+- Read supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql from the canonical integration branch; Git blob 2e6f692a29a40898e35396e6806f6fb4fea2508118.
+- Confirmed two defects: the creditsDelta regular-expression string is unterminated (line ends after ^-?[0-9]+), and a duplicated ledger-validation/insertion fragment follows the first function REVOKE/GRANT/COMMENT statements.
+- Re-read the corrected file on codex/backup-restore-fix-current-integration-20261215; blob c456bdff95cd880f97f7af2ff04e99df6e2c1d46. It uses JSON numeric type, numeric integrality and ±1,000,000 bounds checks before integer casting; only one function privilege/comment tail remains. Source comparison only; PostgreSQL replay is still required.
+- Correction review branch and PR #318 remain unmerged. No database migration was applied.
+
+### Correcting a prior false-positive duplicate-version report
+
+- Re-read docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md from the canonical branch; blob a690e31741180fbd41d2a9f57dda8461f715910f.
+- The manifest enumerates 41 SQL migrations and records zero duplicate 14-digit version prefixes. It pins the source inventory to commit 2c1660cfe0726cba198129cee6e5a4ffc46f3ed6 and tree 336e744dc302f581a7404425795d3c98064cc36a.
+- The actual migration 20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql exists (blob 2322d3aebd7a0afc38df9f39e63d0b80f6b0393a). The previously alleged second file 20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql returned GitHub 404 and is absent from the manifest. The only listed 20261130100000 migration is 20261130100000_recruitos_ai_entitlement_period_fail_closed.sql. Withdraw the prior duplicate-version claim; do not renumber either migration.
+- The 41-file manifest is a pinned inventory, not a fresh full semantic audit of every migration on the current ref. Dependency, syntax, ACL/RLS and replay validation remains incomplete.
+
+### Backup/restore application boundary findings
+
+- worker-api/backupRoutes.js blob ffbf8a446ca68218b35396af7c99bc4eabf87857; worker-api/backupRestoreRoutes.js blob 379f0ae533d4688e4c31fa60b6f96a1e237b4f78.
+- Export is schema recruitos-backup-v2, tenant-bound and signed; payload includes workspace data, documents, roles, settings, audit events, user directory and AI credit ledger. Export ceiling is 50,000,000 bytes.
+- Export permits a missing Origin header and owner authorization is based on the session plus workspace users-store snapshot; no fresh repository/database owner assertion is present in backupRoutes.js. Export is a GET that appends an audit event, so origin/CSRF and fresh owner-state semantics need review.
+- Restore requires same-origin, caps request at 50,500,000 bytes, private attachments at 500 and AI ledger entries at 10,000. Source contains cleanup for newly uploaded files on definite failure/CAS conflict; if database outcome is ambiguous, uploaded files are deliberately retained. Runtime failure-injection/concurrency tests remain required.
+
+### Cashfree webhook boundary
+
+- worker-api/cashfreeBillingRoutes.js blob d6a09cfbf7a5b87110c98e72125e3aca8c0712ea; test blob 04f92325a3003d231b0e16c3b4a47aee37c014a2.
+- Raw-body signature verification occurs before JSON parsing; verifier errors and non-true results fail closed. Stored order lookup supplies tenant identity; amount/currency are checked; idempotency key is cashfree:<paymentId>:<eventType>.
+- Stored provider-order reference is compared only when incoming cf_order_id is non-null. Missing incoming order reference is not rejected. Current test file has mismatch coverage but no missing-reference regression test. Keep PR #317 hardening separate until exact-head CI and review are verified.
+- Checkout actor identity comes from authenticated session's user record and a fresh repository.assertOwner; client-supplied tenant/price are rejected.
+
+### Owner-bootstrap SECURITY DEFINER review flag
+
+- 20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql uses SECURITY DEFINER SET search_path = public, pg_temp; EXECUTE grant is restricted to service_role.
+- Owner/active JSON checks coerce values through ->> text comparison. Review against earlier hardened implementation and caller before changing; no change made.
+
+### Validation and safety
+
+- Source reads above are exact GitHub file reads. No complete current-ref 41-file semantic scan was performed in this run.
+- No local PostgreSQL/psql/Docker replay, rollback, unit test, build or lint command was executed.
+- No Production/shared Supabase or Preview writes; no deployment, payment action, secret/DNS change, branch deletion or merge.
+- Next: complete manifest/blob reconciliation and migration semantic scan in bounded batches; resolve owner-bootstrap and Cashfree gaps on isolated review branches; then perform ordered PostgreSQL 17 replay, effective ACL/RLS inspection, rollback/idempotency and attachment failure-injection exclusively in disposable local PostgreSQL.
