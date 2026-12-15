@@ -1645,3 +1645,10 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 2. Obtain a disposable PostgreSQL 17 instance and run ordered replay/rollback, then catalog checks for table ACL, RLS/FORCE RLS, policy expressions, function search_path and effective EXECUTE grants.
 3. Execute isolated owner-revocation, ledger idempotency, export missing-Origin/concurrency, attachment compensation and Cashfree raw-signature/provider-order/replay tests.
 4. Keep PR #315 and #316 Draft/unmerged until execution evidence is attached.
+
+
+## 2026-12-15 10:39 IST — inventory comparison normalization correction
+
+- Correction to the immediately preceding 10:37 IST note: the first comparison keyed Git tree paths as `supabase/migrations/<file>` but manifest rows by basename, so it incorrectly reported 41 mismatches and 41 missing paths. Re-ran the comparison using the exact filename basename on both sides.
+- Correct normalized result: 41 current-tree migration entries, 41 manifest rows, 0 blob-ID mismatches, 0 tree-only files. The tree response is untruncated. This confirms all current integration-tree migration blob IDs match the manifest's listed blobs, despite the manifest header retaining its historical Phase 0 provenance. This is Git tree object-ID comparison, not content parser/replay or dependency verification.
+- The earlier erroneous mismatch counts in the 10:37 note are superseded by this correction.
