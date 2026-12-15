@@ -1030,3 +1030,33 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Detailed run evidence: `docs/audits/RECRUITOS_MIGRATION_AUDIT_20261215_RUN11.md`, commit `9b7829c134144effe5c98c6a25d1d8e6707d7984`. PR #318 evidence comment ID `7732884676`.
 - Remaining: disposable PostgreSQL 17 ordered replay; transaction rollback; effective ACL/RLS/FORCE RLS; SECURITY DEFINER search_path/EXECUTE review; owner revocation; ledger idempotency/conflict tests; attachment compensation failure injection; complete dependency-aware review of all migrations. Prior inventory reports 41 SQL migration files, not 33; reconcile the requested count rather than silently excluding files.
 - No local PostgreSQL, psql, Docker, or Preview/Production/shared Supabase writes. No deployment, payment, secret/DNS, branch deletion, or merge. PR #318 remains Draft.
+
+## 2026-12-15 — scheduled source re-verification (run 11)
+
+### Exact canonical migration source
+
+- Re-fetched `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` from `codex/recruitos-clean-consolidation-20261129` through the GitHub Contents API.
+- GitHub returned blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`, matching migration #41 in the pinned manifest `a690e31741180fbd41d2a9f57dda8461f715910f`.
+- Full source confirms both original defects: the `creditsDelta` regex literal is unterminated, and a duplicated SQL tail begins after the function's REVOKE/GRANT/COMMENT statements. This supersedes prior statements in intermediate audit notes that the duplicate tail was absent.
+- Re-fetched the correction branch file from `codex/backup-restore-fix-current-integration-20261215`; GitHub returned corrected blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. It has numeric type/integrality/range validation before integer cast and a single final privilege/comment block. This is source verification only, not PostgreSQL execution evidence.
+
+### Related application source observations
+
+- Re-fetched `worker-api/backupRoutes.js` (blob `ffbf8a446ca68218b35396af7c99bc4eabf87857`) and `worker-api/backupRestoreRoutes.js` (blob `379f0ae533d4688e4c31fa60b6f96a1e237b4f78`) from the canonical branch.
+- Export payload includes schemaVersion, tenantId, exportedAt, workspace, documents (private fileData may be embedded), roles, settings, aiCreditLedger (bounded to 10,000 entries), auditEvents and userDirectory; payload is signed and capped at 50 MB.
+- Export owner authorization currently derives from session plus workspace users store; missing Origin is accepted on export. Restore requires same-origin and signed tenant-bound payload, prepares private attachments before database restore, compensates on preparation/CAS failure, and retains uploads on ambiguous RPC outcome. These are source observations; concurrency and failure-injection tests remain pending.
+
+### Inventory scope and environment gate
+
+- The durable manifest records 41 migrations, not 33: 41 ordered, unique 14-digit versions, zero duplicate prefixes. Its source is pinned to commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; this run did not claim a new full 41-file semantic audit.
+- Stable Preview is documented as sharing the Production Supabase URL despite a different tenant UUID. No Preview writes are authorized. Production, shared Supabase and Development were not modified.
+- Exact correction commit `69066bf7b02c930044ee79ba822b42f88b189fc8` has successful RecruitOS CI run `49515949383` and Quality checks run `49515949588` (both pull_request event, completed/success). These establish repository npm test/build/lint checks for that exact commit, not PostgreSQL migration validity.
+
+### Remaining release gates
+
+- Complete current-ref semantic/dependency review of all 41 migrations; reconcile any later tree changes against the pinned manifest.
+- Disposable PostgreSQL 17 ordered replay, syntax, transaction rollback/recovery, effective grants/function EXECUTE ACL, RLS/FORCE RLS and tenant-owner revocation.
+- Backup restore ledger idempotency and attachment compensation failure-injection tests.
+- Cashfree provider-order missing/mismatch regression test execution and actor-identity trust-boundary review.
+- Do not apply migrations to Production/shared Supabase or Preview. No database replay was executed in this run because no disposable PostgreSQL endpoint/runtime was established.
+
