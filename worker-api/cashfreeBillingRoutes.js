@@ -248,8 +248,8 @@ async function handleWebhook(request, { repository, provider }) {
   if (!resolved?.found) return json({ ok: true, ignored: true });
 
   const providerOrderId = event?.data?.order?.cf_order_id;
-  if (providerOrderId != null && resolved.providerOrderId != null
-    && String(providerOrderId) !== String(resolved.providerOrderId)) {
+  if (resolved.providerOrderId != null
+    && (providerOrderId == null || String(providerOrderId) !== String(resolved.providerOrderId))) {
     return json({ error: 'Cashfree provider order reference does not match the stored intent.' }, 409);
   }
   if (resolved.amountPaise !== amountPaise || resolved.currency !== currency) {
