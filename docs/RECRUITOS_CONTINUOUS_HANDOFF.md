@@ -1620,3 +1620,28 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 ### Safety and next actions
 - No source migration, branch ref, main/development, PR, backup ZIP or audit artifact was modified. No deployment, provider/payment action, secret/DNS/payment-setting change, branch deletion, PR merge or Actions rerun.
 - Next: enumerate and fetch every migration at the current integration ref (not the Phase 0 manifest ref), compare exact blob IDs, derive dependency edges, then replay the ordered chain in a genuinely disposable PostgreSQL 17/Supabase-compatible environment. Capture effective RLS/FORCE RLS, table/function ACL, SECURITY DEFINER search_path/EXECUTE, transaction rollback, tenant-owner revocation, ledger idempotency and attachment compensation evidence before release approval.
+
+
+## 2026-12-15 10:37 IST — scheduled source verification and finding reconciliation
+
+### Canonical ref and inventory
+- Re-fetched canonical branch `codex/recruitos-clean-consolidation-20261129`: HEAD `170be91318aefc710859b38461ea705fb9a88795`, tree `6d01c947237e5a51fc40bdbb41f005debb68a5d7`.
+- Recursive Git tree response was not truncated and enumerated 41 SQL migrations. Compared the tree's path/blob pairs with the committed manifest at this ref: 41 tree entries and 41 manifest rows; 41 blob mismatches; 41 manifest paths missing. Version-prefix duplicate count: 0; lexical order: yes. This is a Git object inventory comparison, not a fresh fetch/parse of all 41 blob contents or a dependency graph.
+
+### Backup migration finding reconciliation
+- Canonical file blob remains `2e6f692a29a40898e35396e6806f6fb4fea2508118`. Fresh complete file read confirms the unterminated `creditsDelta` regex. The source ends immediately after the final COMMENT statement; a duplicate SQL fragment after the final REVOKE/GRANT/COMMENT block is **not present in this exact current canonical blob**. Earlier handoff statements claiming a duplicate trailing SQL tail were inaccurate and are superseded by this read-back. Do not retain that as a confirmed defect.
+- Existing review-branch correction blob remains `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; complete source has JSON numeric type, numeric integrality and +/-1,000,000 numeric-bound checks before integer cast, plus the post-cast bound check. Its function ends after one REVOKE/GRANT/COMMENT block. This verifies source shape only; no PostgreSQL parser/replay was run.
+
+### Application-source checks
+- Re-fetched `worker-api/backupRoutes.js` (blob `ffbf8a446ca68218b35396e6806f6fb4fea2508118`): export only checks Origin when present (lines 87-93); owner authorization checks session and workspace user-store snapshot (around lines 52-71); audit append uses read then write (lines 128-155); payload includes tenantId, exportedAt, workspace, documents, roles, settings, auditEvents, userDirectory and AI credit ledger; private attachment data is read into document payload before signing.
+- Re-fetched `worker-api/backupRestoreRoutes.js` (blob `379f0ae533d4688e4c31fa60b6f96a1e237b4f78`): restore requires same-origin (lines 30-33, 179), tenant-bound signed payload and owner snapshot validation (65-92, 196), uploads private attachments and tracks uploaded IDs (228-238), compensates failed preparation/conflict (246-248, 276-280), deliberately retains uploads when RPC outcome is ambiguous (270), and cleans previous files after confirmed success (286-292). These are source-path observations, not failure-injection results.
+
+### Validation limits and safety
+- GitHub tool budget prevented the planned all-41-blob content-fetch batch; no complete source/dependency-aware audit is claimed. No PostgreSQL 17/psql/Docker, replay, rollback, catalog ACL/RLS query, focused tests, build, lint, attachment failure injection, or Cashfree integration test ran. No CI result was queried in this run.
+- Stable Preview write tests remain prohibited: prior configuration evidence ties Preview Supabase URL to Production; tenant UUID difference is not isolation. No Preview/Production/shared Supabase writes, deployment, payment action, secret/DNS/payment setting changes, branch deletion, PR merge, or source migration edit occurred. Original integration branch, main, development, backup ZIP and audit artifacts remain preserved.
+
+### Next actions
+1. Fetch and inspect migration blobs in bounded batches to complete all 41 current-ref source checks and derive dependencies.
+2. Obtain a disposable PostgreSQL 17 instance and run ordered replay/rollback, then catalog checks for table ACL, RLS/FORCE RLS, policy expressions, function search_path and effective EXECUTE grants.
+3. Execute isolated owner-revocation, ledger idempotency, export missing-Origin/concurrency, attachment compensation and Cashfree raw-signature/provider-order/replay tests.
+4. Keep PR #315 and #316 Draft/unmerged until execution evidence is attached.
