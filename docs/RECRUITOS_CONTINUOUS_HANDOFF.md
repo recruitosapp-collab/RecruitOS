@@ -1197,3 +1197,30 @@ Ancestry and path counts do not prove semantic uniqueness or duplication. 303 br
 
 ### Decision
 - No development-target PR created: candidate is not clearly superior on stability; #189 stack remains open Draft and exact-head CI failed. Integration is 48 commits behind development and lacks exact-head full CI. No branch/PR merged, retargeted or deleted; no production/shared Supabase access, deployment, secret/DNS/payment action.
+
+
+## 2026-12-16 — fresh scheduled audit refresh (01:30 IST)
+
+### Repository inventory
+- Refreshed GitHub branch pagination: **329 branch refs** (100 + 100 + 100 + 29). No branch was created, moved, or deleted.
+- Refreshed open PR listing: first page returned **100** records; this is not a complete PR census. Relevant baseline stack PRs were individually fetched below.
+- Refreshed recursive tree for `codex/admin-integrations-ui-20261128`: 37 files under `supabase/migrations/*.sql` and 24 under `supabase/verification/*.sql`. Numeric migration prefixes are unique in this tree (no duplicate version prefixes detected). This is filename-level inventory only; dependencies, SQL syntax, execution order, RLS/grants and runtime behavior are not proven by it.
+
+### Candidate revalidation
+- Coverage-leading candidate in the inspected sample remains `codex/admin-integrations-ui-20261128`, exact HEAD **`0bf5fd032aee55a3eaf4040517f8115931f2a1ba`**, PR [#189](https://github.com/recruitosapp-collab/RecruitOS/pull/189), Open / Draft, base `codex/integrations-role-catalog-worker-20261128`.
+- Fresh compare: main → candidate **623 ahead / 1 behind**, 266 changed files; development → candidate **623 ahead / 48 behind**, 266 changed files; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Exact-head PR workflows remain **failed**: RecruitOS CI run **46110824364** and Quality checks run **46110824351**, both completed with conclusion `failure` on 28 Nov 2026. No newer push run was found for this exact HEAD in the current lookup.
+- Parent stack remains open Draft: #186, #187, #191 and #192; #189 depends on this chain. Do not treat #189 as independently merge-ready.
+- Existing integration branch now resolves to **`db7e7bb4e1c64c22fcea7877f421438c1dc91b6a`** at refresh. No push workflow run was returned for this SHA. The earlier integration-vs-main/development counts in this document refer to their explicitly pinned earlier SHAs and must not be silently carried forward to this refreshed HEAD.
+
+### Decision and blockers
+- Candidate #189 remains a **coverage leader only, not a verified stable baseline**. It has failed exact-head CI and unresolved parent PR dependencies; the 37 migration files have not been replayed in disposable PostgreSQL, and the 24 verification SQL files have not been executed against a disposable catalog.
+- No development-target integration PR created. Neither the coverage leader nor current integration branch has the required exact-head green full CI plus disposable migration replay/security evidence. Do not select a candidate from branch age/name or raw ahead counts alone.
+- Branch-to-candidate comparison progress remains **25/328** from the prior recorded batches; this run refreshed the total branch count but did not complete more branch-level semantic comparisons. **303 other refs remain unclassified** against the coverage leader. The existing sampled exception ledger is not a complete branch reconciliation.
+- No PostgreSQL migration was executed. No production/shared Supabase access, deployment, secret/DNS/payment change, merge, force-push, branch deletion, or PR retargeting occurred.
+
+### Next safe actions
+1. Continue the remaining branch comparisons in small batches and inspect diffs for semantic uniqueness, not just ahead/behind or path counts.
+2. Resolve the stacked #186/#187/#191/#192 dependencies and obtain a fresh successful full CI run on the exact proposed integration head.
+3. Reconcile the 37 migration files and 24 verification scripts in a disposable PostgreSQL environment, including replay/rollback, dependencies, RLS/grants, tenant isolation, idempotency and SECURITY DEFINER/search_path review.
+4. Only after those gates pass, open one reviewable PR targeting `development`. Preserve all source refs and audit artifacts.
