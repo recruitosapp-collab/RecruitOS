@@ -196,3 +196,28 @@ Exact heads and merge bases are recorded in `docs/RECRUITOS_CONTINUOUS_HANDOFF.m
 - #315/#318 share a migration path; do not merge both. #316/#317 are separate hardening candidates.
 
 No branches or PRs deleted/merged/retargeted; no production/shared Supabase, deploy, migration execution, live payment or config changes.
+
+
+## Automation run 13 — evidence refresh (2026-12-16 04:27 IST)
+
+| Ledger dimension | Current verified state |
+|---|---|
+| Branch inventory | 329 refs; pagination 100 + 100 + 100 + 29, final cursor `MzI5` |
+| Comparison baseline | Integration coverage leader; code-evidence SHA `cef1fa228708b926e8a700dac3016818004f51f2` |
+| Main comparison | 262 ahead / 1 behind; 202 changed paths |
+| Development comparison | 262 ahead / 48 behind; 202 changed paths |
+| Migration inventory | 41 integration SQL files vs 37 on #189 (last complete recursive-tree evidence) |
+| Exact latest docs commit workflow | 0 push runs returned for `7dc75142a91be47b1e18fb85d577b3a1ef69f0dc` |
+| #189 CI | RecruitOS CI #46110824364 failed (`verify`); Quality checks #46110824351 failed (`checks`) |
+| New semantic branch comparisons | 0 this run; previous 33/328 remains the recorded sample |
+| Complete PR census | 319 remains prior complete snapshot; current open-search connector result was unsuitable for recount |
+
+### Classification remains provisional
+- **Critical:** integrated migration/application baseline; AI-credit lifecycle/FIFO/entitlement and reservation invariants; owner-bootstrap hardening #316; Cashfree order-reference guard #317; backup/restore correction alternatives #315/#318.
+- **Useful:** agency onboarding, agreement registry/export and AI-interview evidence summaries, pending semantic patch review.
+- **Duplicate/superseded:** #315/#318 overlap the same backup/restore migration path; they are competing corrections, not proven identical branches. Recover at most one after Migration Audit & Fix chooses the reviewed patch.
+- **Conflict/blocked:** integration diverges from development by 48 commits; #189 is a narrow stacked Draft PR with failed CI; exact integration-head full CI and disposable PostgreSQL replay remain missing.
+- **Irrelevant/obsolete:** none confirmed.
+- **Safe-to-clean:** none certified.
+
+No branch or PR was deleted, merged, retargeted or force-pushed. No development PR was opened because the integration candidate has not passed exact-head CI and disposable database gates. This ledger is not a claim that all 329 branch changes have been semantically reconciled.
