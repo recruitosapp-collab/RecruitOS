@@ -103,3 +103,16 @@ The compare endpoint's ahead/behind values establish distinct commit ancestry, n
 - Current branch names: **329**. Candidate comparisons completed: **10/328**; **318 remain**.
 - No stable baseline is established. #189 is the breadth leader in this sample, but CI failed before steps and full tests/build/lint are unrun. Integration has 251 commits and 33 migration paths absent by ancestry from #189, but has no exact-head CI. #115 is smaller and has no full verification.
 - No PR targeting development created. Wait for a candidate with reconciled feature/migration coverage and passing exact-head CI plus disposable PostgreSQL replay.
+
+
+## Second comparison batch — 2026-12-16
+Compared against #189 coverage leader:
+| Other branch | Ahead | Behind | Files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| `codex/ai-billing-owner-role-lock-20261129-r1` | 364 | 623 | 120 | 20 | 42 |
+| `codex/ai-consent-ui-idempotency-20261128-r1` | 296 | 422 | 61 | 7 | 25 |
+| `codex/ai-credit-adjustment-ui-contract-20261128-r1` | 258 | 422 | 47 | 6 | 19 |
+| `codex/ai-credit-backup-export-completeness` | 175 | 623 | 54 | 4 | 17 |
+| `codex/ai-credit-backup-payload-preflight-20261127` | 63 | 474 | 35 | 4 | 11 |
+
+Candidate comparison coverage is now **15/328**; **313 remain**. The critical sampled change-family count is **5**, not 4: integration baseline, AI-billing-current-worker, #316 owner-bootstrap hardening, #318 backup-restore SQL repair, and #317 Cashfree order-reference guard. Useful sampled families: 3; overlapping #315/#318 correction pair: 1; conflict/blocked families: 3; irrelevant/obsolete confirmed: 0. These remain sample counts only, not final repository-wide exception totals.
