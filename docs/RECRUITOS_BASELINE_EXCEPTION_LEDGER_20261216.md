@@ -53,3 +53,12 @@ Repository: `recruitosapp-collab/RecruitOS`
 
 ## Safe policy
 No branch deletion, force-push, merge, retarget, production/shared Supabase write, migration execution, deployment, secret/DNS/payment change. Preserve main, development, integration and backups.
+
+
+## Post-ledger refresh (2026-12-16)
+- The ledger's earlier comparison was at integration SHA `170be91318aefc710859b38461ea705fb9a88795`. The evidence commits moved the integration ref to `5e8adb4f38b1d57c83add85c46ef564901dba995`; the subsequent handoff-only refresh is recorded in `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`.
+- Recompare after the ledger commit: integration **249 ahead / 1 behind main**, **249 ahead / 48 behind development**, **202 changed files**, merge base unchanged `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- No push workflow run returned for the ledger commit.
+- PR #318 exact head: RecruitOS CI run 49548882199 passed `npm ci`, `npm test`, `npm run build`, `npm run lint`; Quality checks 49548882565 passed locked install, tests, build and lint.
+- PR #316 exact head: RecruitOS CI run 49272730924 passed `npm ci`, `npm test`, `npm run build`, `npm run lint`; Quality checks 49272730933 passed locked install, tests, build and lint.
+- Neither PR's green application workflows constitute SQL replay or PostgreSQL catalog evidence. Full branch comparisons remain 0/328; no unique-change consolidation claim is made.
