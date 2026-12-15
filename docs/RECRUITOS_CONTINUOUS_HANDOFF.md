@@ -1332,3 +1332,36 @@ All eight use exact fetched refs and compare base #189 SHA `0bf5fd032aee55a3eaf4
 - No development PR created because no candidate is both clearly superior and stable with exact-head full CI plus disposable PostgreSQL replay. Integration is the current coverage leader only.
 - No branches/PRs deleted, merged, retargeted or force-pushed. No production/shared Supabase access/writes, migration execution, deployment, live payment, secrets/DNS/config changes.
 - Next: continue remaining branch comparisons in bounded batches; reconcile AI-credit unique patches and migration order with Migration Audit & Fix; obtain exact integration-head CI and disposable PostgreSQL 17 replay/rollback/catalog evidence before creating one development PR.
+
+
+## Automation run 12 — fresh repository pagination and baseline gate refresh (2026-12-16 04:24 IST)
+
+### Repository state refreshed
+- Branch pagination was completed in this run: page sizes **100 + 100 + 100 + 29**, followed by an empty page with null cursor. **329 branch refs** are confirmed in the current pagination.
+- The 29-ref final page includes `development` and `main`; the integration branch `codex/recruitos-clean-consolidation-20261129` was separately confirmed by exact-name search.
+- Open PR search returned the **100 most recently updated open PRs**, not the full PR census. Current top results include #320, #318, #319, #317, #315, #316, #284, #285, #311, #310, #115 and #312. The prior full REST census of 319 total PRs (287 open, 32 closed) remains the latest complete census; it was not re-paginated in this run.
+- Relevant open draft PRs remain: #315 backup/restore migration syntax repair; #316 owner-bootstrap SECURITY DEFINER hardening; #317 Cashfree provider-order matching; #318 competing backup/restore SQL repair; #319 and #320 audit/handoff documentation. Do not merge either #315 or #318 without exact patch reconciliation because both address the same migration path.
+
+### Candidate and exact comparison evidence
+- Current coverage-leading integration branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact reviewed candidate commit: **`cef1fa228708b926e8a700dac3016818004f51f2`** (commit title: `docs(recruitos): refresh baseline-first audit handoff 2026-12-16`). Commit object fetch succeeded.
+- Main current SHA: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; compare main → candidate: **261 ahead / 1 behind**, 202 changed paths; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Development current SHA: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; compare development → candidate: **261 ahead / 48 behind**, 202 changed paths; same merge base.
+- The candidate's last recorded complete recursive-tree inventory is **289 entries, 41 SQL migration files**. This is file coverage only, not SQL execution proof.
+- Exact candidate SHA `cef1fa228708b926e8a700dac3016818004f51f2` returned **zero push-event workflow runs** and **zero pull_request-event workflow runs** in the current lookup. This does not prove no historical workflow exists outside those event/head filters; it means no matching exact-SHA run was returned.
+- Candidate remains the **coverage-leading integration branch only**, not a verified buildable/stable baseline. The 48-commit divergence from development, absent exact-SHA CI evidence, and missing disposable PostgreSQL replay/rollback/catalog checks block a Development integration PR.
+
+### Branch exception comparison progress
+- This run refreshed complete branch pagination but did not run additional per-branch semantic diff comparisons. Latest recorded branch-to-candidate comparison coverage remains **33/328 compared; 295 unclassified**. Do not treat branch inventory as semantic reconciliation.
+- Existing sampled exception families remain: AI-credit reservation/schema-readiness/settlement/snapshot-lock/stale-hold/entitlements-FIFO changes; AI interview evidence summaries; owner-bootstrap hardening (#316); backup/restore SQL correction (#315/#318, overlapping alternatives); Cashfree provider-order guard (#317); agency onboarding and agreement registry/export. Each requires patch-level deduplication and dependency review before recovery.
+- No branch is certified safe to delete. No branch or PR was merged, force-pushed, retargeted, or deleted.
+
+### Migration and release gates
+- Current candidate migration count remains **41** from the last complete recursive-tree inventory. This run did not execute PostgreSQL or fetch/replay all 41 SQL files.
+- Still unproven: dependency closure/order, SQL syntax on PostgreSQL 17, transaction/replay idempotency, rollback, RLS and grants (including FORCE RLS), tenant isolation, SECURITY DEFINER search_path/EXECUTE exposure, and catalog state after replay.
+- #315/#318 both propose a correction to `20261130150000_recruitos_backup_restore_atomic.sql`; select one reviewed patch only after exact blob/diff reconciliation. #316 is a separate owner-bootstrap hardening migration. #317 is a separate Cashfree webhook guard.
+- No disposable PostgreSQL replay was run in this turn. No application test, build or lint was run in this turn. No Production/shared Supabase access, migration execution, deployment, secrets/DNS/payment change or live payment action occurred.
+
+### Decision
+- **Do not create a Development integration PR in this run.** The candidate has the broadest currently documented integrated coverage (41 migrations) but is 48 commits behind development, has no returned exact-SHA CI runs, and lacks disposable PostgreSQL replay/security evidence. No other inspected candidate is demonstrated superior on both coverage and stability.
+- Preserve main, development, all 329 branch refs, open PRs, worktrees, backups and audit artifacts. Continue bounded branch-diff comparisons and migration validation; create one reviewable PR to development only after a single candidate passes exact-head CI and disposable database gates.
