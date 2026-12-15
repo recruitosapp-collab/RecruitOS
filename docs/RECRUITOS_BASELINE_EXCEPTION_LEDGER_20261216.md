@@ -116,3 +116,41 @@ Compared against #189 coverage leader:
 | `codex/ai-credit-backup-payload-preflight-20261127` | 63 | 474 | 35 | 4 | 11 |
 
 Candidate comparison coverage is now **15/328**; **313 remain**. The critical sampled change-family count is **5**, not 4: integration baseline, AI-billing-current-worker, #316 owner-bootstrap hardening, #318 backup-restore SQL repair, and #317 Cashfree order-reference guard. Useful sampled families: 3; overlapping #315/#318 correction pair: 1; conflict/blocked families: 3; irrelevant/obsolete confirmed: 0. These remain sample counts only, not final repository-wide exception totals.
+
+
+## 2026-12-16 — third comparison batch and candidate refresh
+
+Candidate: codex/admin-integrations-ui-20261128 @ 0bf5fd032aee55a3eaf4040517f8115931f2a1ba, [PR #189](https://github.com/recruitosapp-collab/RecruitOS/pull/189), Open/Draft. 623 ahead / 1 behind main; 623 ahead / 48 behind development; 266 changed files; merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+Stack: #186 → #187 → #191 → #192 → #189, all open Draft. Exact-head workflows 46110824364 and 46110824351 failed; status API empty; push workflow lookup 0. Isolated harness 10/10 API helper/no-proxy and 2/2 owner-role handler; full npm test/build/lint/E2E not evidenced. Candidate is breadth leader in inspected sample only, not stable.
+
+Fresh branch inventory: 329 refs (100+100+100+29; final empty page). Candidate comparisons now 25/328; 303 remain.
+
+| Branch | Ahead | Behind | Files | Migrations | Tests |
+|---|---:|---:|---:|---:|---:|
+| integration | 255 | 623 | 202 | 33 | 79 |
+| AI billing current-worker | 398 | 623 | 151 | 19 | 59 |
+| AI billing owner-role-lock | 364 | 623 | 120 | 20 | 42 |
+| backup-restore-fix-current-integration | 250 | 623 | 202 | 33 | 79 |
+| backup-restore-migration-fix | 286 | 623 | 201 | 33 | 79 |
+| owner-bootstrap hardening | 252 | 623 | 202 | 34 | 79 |
+| Cashfree order-reference hardening | 249 | 623 | 201 | 33 | 79 |
+| migration-audit-handoff | 247 | 623 | 201 | 33 | 79 |
+| agency-onboarding | 135 | 623 | 45 | 3 | 13 |
+| agreement-registry-read | 138 | 393 | 46 | 4 | 19 |
+| agreement-export | 170 | 393 | 55 | 5 | 23 |
+| AI-credit backup snapshot export | 186 | 623 | 56 | 5 | 18 |
+| AI-credit DB reservations v2 | 9 | 515 | 9 | 1 | 1 |
+| AI-credit DB reservations v3 | 14 | 511 | 9 | 1 | 1 |
+| AI-credit DB reservations original | 11 | 531 | 9 | 1 | 1 |
+| AI-credit FIFO admin adjustments | 208 | 422 | 37 | 6 | 15 |
+| AI-credit ledger fail-closed | 86 | 474 | 36 | 4 | 12 |
+| AI-credit ledger month validation | 210 | 422 | 39 | 6 | 16 |
+| AI-credit owner-approved refunds | 274 | 623 | 64 | 4 | 24 |
+| AI-credit purchased admin spend order | 269 | 623 | 65 | 5 | 23 |
+| AI-credit reservation backup quiescence | 16 | 511 | 21 | 2 | 6 |
+
+Counts are ancestry/path evidence, not semantic unique-feature counts. AI-credit branches await exact patch/PR reconciliation.
+
+Sampled exception families: critical 5 established; useful 3; duplicate/superseded 1 overlapping SQL correction pair (#315/#318, not identical history); conflict/blocked 3; irrelevant/obsolete 0 confirmed; safe-to-clean 0 certified. These are not repository-wide totals.
+
+#316/#317/#318 remain open Draft and target integration at stale base SHA 170be91318aefc710859b38461ea705fb9a88795; mergeable=false. Historical #316/#318 app CI passed; PostgreSQL replay/rollback/catalog checks pending. #317 exact-head CI not verified. No branch deletion, PR merge/retarget, production/shared Supabase access, migration execution, deployment or secret/DNS/payment change.
