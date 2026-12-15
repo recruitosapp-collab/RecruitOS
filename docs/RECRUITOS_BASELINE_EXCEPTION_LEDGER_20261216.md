@@ -154,3 +154,45 @@ Counts are ancestry/path evidence, not semantic unique-feature counts. AI-credit
 Sampled exception families: critical 5 established; useful 3; duplicate/superseded 1 overlapping SQL correction pair (#315/#318, not identical history); conflict/blocked 3; irrelevant/obsolete 0 confirmed; safe-to-clean 0 certified. These are not repository-wide totals.
 
 #316/#317/#318 remain open Draft and target integration at stale base SHA 170be91318aefc710859b38461ea705fb9a88795; mergeable=false. Historical #316/#318 app CI passed; PostgreSQL replay/rollback/catalog checks pending. #317 exact-head CI not verified. No branch deletion, PR merge/retarget, production/shared Supabase access, migration execution, deployment or secret/DNS/payment change.
+
+
+## Automation run 11 — current inventory and AI-credit comparison batch (2026-12-16)
+
+### Fresh inventory
+- Branches: **329**; pagination 100 + 100 + 100 + 29, followed by final empty page/null cursor.
+- Pull requests: **319**; REST pages 100 + 100 + 100 + 19. State totals: **287 open, 32 closed, 20 merged, 12 closed-unmerged**.
+- Current main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+
+### Baseline ranking
+- Best coverage candidate: existing integration `codex/recruitos-clean-consolidation-20261129` @ `cef1fa228708b926e8a700dac3016818004f51f2`; 259 ahead / 1 behind main, 259 ahead / 48 behind development, 202 changed paths, common base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Full recursive tree: 289 entries, 41 SQL migrations. Exact integration SHA has zero push workflow runs; no full test/build/lint result. Coverage leader only; not stable/approved.
+- #189 admin integrations candidate @ `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` is Open/Draft with actual PR diff 12 files / 9 commits and base `codex/integrations-role-catalog-worker-20261128`. Its tree has 37 SQL migrations. Workflows 46110824364 and 46110824351 failed; focused harness 10/10 + 2/2 only; full suite unverified. It is an incremental feature PR, not the product baseline.
+
+### New comparison batch (against #189 exact SHA)
+| Branch | Ahead | Behind | Paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| AI credit reservation lifecycle | 165 | 623 | 52 | 3 | 18 |
+| AI credit reservation refresh | 40 | 474 | 30 | 3 | 9 |
+| AI credit schema readiness gate | 266 | 623 | 63 | 4 | 23 |
+| AI credit settlement invariants | 31 | 511 | 26 | 3 | 8 |
+| AI credit snapshot-lock contract | 189 | 623 | 56 | 5 | 18 |
+| AI credit stale-hold reconciliation | 247 | 623 | 61 | 4 | 21 |
+| AI entitlements/FIFO migration stack | 354 | 623 | 118 | 19 | 41 |
+| AI interview evidence summaries | 144 | 623 | 42 | 2 | 13 |
+
+Exact heads and merge bases are recorded in `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`. These metrics do not prove semantic uniqueness. Current branch comparisons: **33/328**, 295 remaining.
+
+### Exception categories — sampled only
+- Critical candidates pending dependency-aware reconciliation: AI-credit reservation lifecycle, schema readiness, settlement invariants, snapshot-lock, stale-hold, entitlements/FIFO stack, and integration's full migration baseline.
+- Useful candidates: AI interview evidence summaries and reservation refresh.
+- Duplicate/superseded: no new duplicate confirmed in this batch.
+- Conflict/blocked: #189 failed-CI Draft; integration no exact-head CI and 48 commits behind development; divergent AI-credit refs require patch-level review.
+- Irrelevant/obsolete: none confirmed. Safe-to-clean: none certified.
+- Not repository-wide final counts.
+
+### Migration and test gates
+- Integration: 41 SQL files; #189: 37. Ordered filename/blob reconciliation and dependency closure still required.
+- PostgreSQL 17 ordered replay, rollback, ACL/RLS/SECURITY DEFINER catalog checks remain unverified. No DB execution performed.
+- #315/#318 share a migration path; do not merge both. #316/#317 are separate hardening candidates.
+
+No branches or PRs deleted/merged/retargeted; no production/shared Supabase, deploy, migration execution, live payment or config changes.
