@@ -1603,3 +1603,20 @@ No source migration change, deployment, payment action, secret/DNS change, branc
 3. Query effective `pg_class`, `pg_policy`, `pg_proc`, `proconfig`, `proacl` and role attributes for grants, RLS/FORCE RLS, SECURITY DEFINER search_path and EXECUTE exposure.
 4. Run isolated owner-revocation, idempotency, restore rollback and attachment compensation tests; add export Origin/concurrency and Cashfree missing/mismatched `cf_order_id`, raw-body signature mutation and replay tests.
 5. Keep PR #315 and #316 Draft/unmerged until those results are attached.
+
+
+## 2026-12-15 08:38 IST — scheduled exact-source audit continuation
+
+### Fresh exact-source verification
+- Successfully fetched the canonical consolidation migration from `codex/recruitos-clean-consolidation-20261129`. Blob remains `2e6f692a29a40898e35396e6806f6fb4fea2508118`. Exact source confirms the unterminated `creditsDelta` regex at the ledger-entry validation and duplicated SQL fragment after the final REVOKE/GRANT/COMMENT statements. Do not apply this canonical file.
+- Successfully fetched the review-branch migration from `codex/backup-restore-migration-fix-20261213`. Blob remains `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 268 lines. Programmatic read-back checks: one target function definition, one function COMMENT, one EXECUTE GRANT, numeric pre-cast validation present, and EOF immediately after the COMMENT statement. The corrected version no longer relies on the malformed regex; it checks JSON number type, numeric integrality and +/-1,000,000 numeric bounds before integer casting, then retains the post-cast range check. No duplicate SQL tail remains. This is source verification only, not PostgreSQL parser/replay proof.
+- Re-fetched the migration manifest on the canonical branch. Blob `a690e31741180fbd41d2a9f57dda8461f715910f` records 41 migrations and zero duplicate 14-digit prefixes, but is pinned to the Phase 0 baseline commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6` / tree `336e744dc302f581a7404425795d3c98064cc36a`. This run did not fetch/compare all 41 current-ref blobs or complete dependency closure. Do not describe this as a fresh full-branch migration audit.
+- Existing backup application source findings remain unchanged: export missing-Origin acceptance, no independent fresh database membership check in export authorization, read-modify-write export audit append, signed backup payload containing private attachment data; restore same-origin and owner checks plus attachment compensation paths. No new runtime reproduction was made.
+
+### Verification limits
+- No local checkout or disposable PostgreSQL 17 runtime was available through this GitHub connector run. No `psql`, SQL replay, rollback, catalog ACL/RLS query, local unit test, build, lint, attachment failure-injection test, or Cashfree integration test was executed. No test pass is claimed.
+- Preview remains prohibited for writes because recorded Stable Preview points to the Production Supabase project; tenant UUID separation is not database isolation. No Preview/Production/shared Supabase request or write was made.
+
+### Safety and next actions
+- No source migration, branch ref, main/development, PR, backup ZIP or audit artifact was modified. No deployment, provider/payment action, secret/DNS/payment-setting change, branch deletion, PR merge or Actions rerun.
+- Next: enumerate and fetch every migration at the current integration ref (not the Phase 0 manifest ref), compare exact blob IDs, derive dependency edges, then replay the ordered chain in a genuinely disposable PostgreSQL 17/Supabase-compatible environment. Capture effective RLS/FORCE RLS, table/function ACL, SECURITY DEFINER search_path/EXECUTE, transaction rollback, tenant-owner revocation, ledger idempotency and attachment compensation evidence before release approval.
