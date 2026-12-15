@@ -1274,3 +1274,61 @@ Ancestry and path counts do not prove semantic uniqueness or duplication. 303 br
 2. Reconcile the integration-only billing/AI-credit/migration changes with the Migration Audit & Fix task; require disposable PostgreSQL 17 replay, rollback and ACL/RLS/SECURITY DEFINER catalog evidence.
 3. Obtain exact-head full CI (npm ci, npm test, build, lint) and relevant browser/API regression tests for the chosen integrated candidate.
 4. Create one reviewable PR to `development` only after a single candidate is demonstrably superior and stable. Preserve all original refs, PRs, backups and history.
+
+
+## Automation run 11 — fresh inventory and baseline re-ranking (2026-12-16 03:33 IST)
+
+### Fresh repository inventory
+- Repository default branch: `main`; repository is public and the connected account has push/admin/maintain permissions.
+- Branch pagination completed: **329 branches** (100 + 100 + 100 + 29), followed by a final empty page with null cursor.
+- Pull-request REST pagination completed: **319 PRs** (100 + 100 + 100 + 19). Current snapshot: **287 open, 32 closed, 20 merged, 12 closed-unmerged**. The 2026-12-12 313-PR census is stale.
+- Protected reference SHAs refreshed: main `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+
+### Baseline decision — coverage leader vs stable candidate
+- **Best current coverage candidate (not yet stable/approved):** `codex/recruitos-clean-consolidation-20261129` at exact HEAD `cef1fa228708b926e8a700dac3016818004f51f2`.
+- Compare against main: **259 ahead / 1 behind**, 202 changed paths; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Compare against development: **259 ahead / 48 behind**, 202 changed paths; same merge base.
+- Current recursive Git tree is complete (not truncated): **289 entries, 41 SQL migrations**. This is the strongest integrated app/migration coverage found in this run. Compare endpoint reports 33 migration paths changed relative to main; full tree contains 41 migrations.
+- Exact integration SHA has **0 push workflow runs** returned. No exact-head full CI/test/build/lint result is established. Therefore it is the coverage leader, **not a verified stable baseline**.
+- Do not create a development PR yet: 48 commits behind development, no exact-head CI, and migration replay/catalog validation not evidenced.
+
+### Rejection of the previously over-ranked PR #189 candidate
+- Branch `codex/admin-integrations-ui-20261128`, exact SHA `0bf5fd032aee55a3eaf4040517f8115931f2a1ba`; PR [#189](https://github.com/recruitosapp-collab/RecruitOS/pull/189) is Open/Draft, 9 commits / 12 files, 712 additions / 31 deletions, and its actual base is `codex/integrations-role-catalog-worker-20261128`, not development.
+- PR #189's focused UI scope and open stacked dependencies (#186/#187/#191/#192) make it an incremental feature PR, not a whole-product baseline. Its recursive tree has **37 SQL migrations**, versus 41 in integration.
+- Candidate compare: 623 ahead / 1 behind main and 623 ahead / 48 behind development; 266 compare paths. These large ancestry/path counts do not override the actual 12-file PR diff or prove complete product coverage.
+- Exact PR-head workflows 46110824364 (RecruitOS CI) and 46110824351 (Quality checks) both completed **failure**; push workflow lookup returned 0; combined commit status returned no statuses. PR body documents isolated harness results **10/10 API helper/no-proxy** and **2/2 owner-role handler**; full repo tests/build/lint/browser E2E remain unverified.
+- Therefore #189 is not the baseline choice and must not be retargeted to development as a shortcut.
+
+### Additional automated comparisons against #189 (8 branches)
+All eight use exact fetched refs and compare base #189 SHA `0bf5fd032aee55a3eaf4040517f8115931f2a1ba`; common merge base is shown per row.
+| Branch | Exact head | Ahead | Behind | Changed paths | Migration paths | Test paths | Merge base |
+|---|---|---:|---:|---:|---:|---:|---|
+| `codex/ai-credit-reservation-lifecycle` | `d5fa8b1e2b63277374d4f3814a2b2dfb8dbd37b7` | 165 | 623 | 52 | 3 | 18 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/ai-credit-reservation-refresh-20261127` | `e04498a8ded6d5f06e7b89630ba50ac4b6bf43ca` | 40 | 474 | 30 | 3 | 9 | `247a3c3cf6b279cb321c9921625bd93c4b646c5b` |
+| `codex/ai-credit-schema-readiness-gate` | `f51304c4814b9dec98795bb79ffd28e301e7a65e` | 266 | 623 | 63 | 4 | 23 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/ai-credit-settlement-invariants-20261127` | `6a7c1c32b82ca6b88ae983830857f675665f96a9` | 31 | 511 | 26 | 3 | 8 | `f09459ad1424c314c028387e94fd47e96549ae36` |
+| `codex/ai-credit-snapshot-lock-contract-postflight` | `3cd2b8c9f8b8995519559faeb6c361ec9be3232f` | 189 | 623 | 56 | 5 | 18 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/ai-credit-stale-hold-reconciliation` | `6205e99758883e2685dae9cbc16ae2d2ac2ac579` | 247 | 623 | 61 | 4 | 21 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/ai-entitlements-and-fifo-credit-migrations-20261129-r1` | `25725d1761ca10d49880e2785ebd85dd5a7cd933` | 354 | 623 | 118 | 19 | 41 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/ai-interview-evidence-summaries` | `8be45dc9cadcb9b9cb24f95455e6afb8467b6a9f` | 144 | 623 | 42 | 2 | 13 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+
+- These are ancestry and changed-path metrics, not semantic unique-feature counts. The AI-credit reservation, schema-readiness, settlement, snapshot-lock, stale-hold and entitlement/FIFO families need patch/dependency reconciliation against integration before any recovery batch.
+- Current comparison coverage recorded from prior batches: **33/328 branches**; **295 remain**. This is bounded automated comparison progress, not a claim all branch changes have been audited.
+
+### Exception ledger update (sampled families only)
+- **Critical candidates to reconcile:** integrated baseline's 41 migrations; AI-credit reservation lifecycle; schema-readiness gate; settlement invariants; snapshot-lock contract; stale-hold reconciliation; entitlements/FIFO migration stack. These are not yet approved for recovery because dependency order and semantic overlap are not reconciled.
+- **Useful:** AI interview evidence summaries and reservation-refresh branch pending exact PR/diff review.
+- **Duplicate/superseded:** no new confirmed duplicate in this batch.
+- **Conflict/blocked:** #189 remains failed-CI Draft stack; integration is 48 behind development and has no exact-head CI; several AI-credit refs diverge from different merge bases and must not be cherry-picked by commit count.
+- **Irrelevant/obsolete:** none confirmed.
+- These are sample categories only; repository-wide final exception counts remain unclassified.
+
+### Migration Audit & Fix coordination
+- Integration tree confirms 41 SQL migrations; #189 candidate tree has 37. The migration-source reconciliation must compare ordered filenames and blob hashes, then dependency closure, not just counts.
+- Existing migration audit evidence reports 41/41 pinned manifest path/blob matches at prior source commit, but PostgreSQL 17 ordered replay, rollback, ACL/RLS/SECURITY DEFINER catalog validation remain unverified.
+- #315/#318 overlap on the same backup-restore migration; select one reviewed patch only after full diff and dependency reconciliation. #316 owner-bootstrap hardening and #317 Cashfree order-reference guard remain separate critical candidates; no source was changed here.
+
+### Safety / next actions
+- No development PR created because no candidate is both clearly superior and stable with exact-head full CI plus disposable PostgreSQL replay. Integration is the current coverage leader only.
+- No branches/PRs deleted, merged, retargeted or force-pushed. No production/shared Supabase access/writes, migration execution, deployment, live payment, secrets/DNS/config changes.
+- Next: continue remaining branch comparisons in bounded batches; reconcile AI-credit unique patches and migration order with Migration Audit & Fix; obtain exact integration-head CI and disposable PostgreSQL 17 replay/rollback/catalog evidence before creating one development PR.
