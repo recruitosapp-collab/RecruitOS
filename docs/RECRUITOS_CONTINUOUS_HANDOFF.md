@@ -1047,3 +1047,51 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 3. Validate PR #318 and all SECURITY DEFINER/search_path, RLS/grants, tenant isolation and idempotency contracts.
 4. Obtain full test/build/lint CI at an immutable candidate SHA; historical green results are not current-head evidence.
 5. Only after these gates and ancestry reconciliation, open one reviewable integration PR to development; do not push directly to main or development.
+
+
+## 2026-12-16 — baseline-first consolidation refresh
+
+### Live inventory snapshot
+- Repository branch search pagination completed: **329 branch names** (100 + 100 + 100 + 29; final cursor empty). The branch-search connector returns names only; a fresh exact HEAD SHA for every current branch was not available from this action. Do not reuse the 2026-12-12 330-branch SHA census as current.
+- PR search returned the 100 most recently updated matching records in this call. This is not a complete PR census; the prior 313-record snapshot is stale and must not be reported as current total.
+- Repository default branch: `main`; connected GitHub account has admin/maintain/push permission.
+
+### Baseline candidates and decision
+- **Provisional coverage candidate (not yet approved as stable):** `codex/recruitos-clean-consolidation-20261129`, pinned at **`170be91318aefc710859b38461ea705fb9a88795`** (this is the exact base SHA recorded by open child PRs #315–#320).
+- Compare against main: **247 ahead / 1 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, **201 changed files**.
+- Compare against development: **247 ahead / 48 behind**, same merge base, 201 changed files.
+- Alternative main-root consolidation: PR [#115](https://github.com/recruitosapp-collab/RecruitOS/pull/115), branch `codex/recruitos-consolidation-2026-11-27`, head **`d3fff523ef4f3a681fb0dfec975b230d3a94681f`**. Compare against main: **122 ahead / 1 behind**, 108 changed files. Against development: 122 ahead / 48 behind. It is a sibling, not an ancestor/superset of the integration candidate: integration-to-#115 comparison reports 122 candidate-only commits and 247 integration-only commits from the same merge base.
+- #115 documents selective porting of PRs #104, #93, #102, #66, #76, #69, #52 and #20 plus a schema-compatible session/membership increment. It also explicitly defers core ATS/CRM chains, DPDP integration, atomic billing writes, Render fallback removal and full runtime verification.
+- The integration candidate has materially broader file/commit coverage, but **neither candidate currently qualifies as a verified stable baseline**: exact-head CI/status is absent for both; integration has unmerged critical corrections #316–#318 and #317; the candidates diverge from development by 48 commits. Therefore no new PR to development was created. Existing PR #115 remains an open Draft to main and is not a development PR.
+
+### Exact CI/build/test evidence observed
+- Main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`: push runs **48246463881** and **48246463918**, both completed `success`.
+- Development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`: no push run returned in this lookup.
+- Integration SHA `170be91318aefc710859b38461ea705fb9a88795`: no push or pull_request run returned; combined status list empty.
+- PR #115 head `d3fff523ef4f3a681fb0dfec975b230d3a94681f`: no push or pull_request run returned; combined status list empty.
+- PR #315 head `d4209575fae356381735ca8705055ed15c067765`: PR workflow runs **49489289914** and **49489283736**, both completed `success`.
+- PR #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: PR workflow runs **49548882565** and **49548882199**, both completed `success`.
+- PR #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`: PR workflow runs **49272730924** and **49272730933**, both completed `success`.
+- These run results are tied to the listed PR heads, not the integration head. No exact numeric test count was exposed by the workflow-run lookup; do not claim one. Green CI does not establish SQL replay/catalog safety.
+
+### Migration and security reconciliation
+- Pinned migration manifest verification reports **41/41** paths/blob IDs match its pinned Git tree (source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`). This is an inventory integrity check, not ordered PostgreSQL replay.
+- Integration source migration `20261130150000_recruitos_backup_restore_atomic.sql` (blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`) contains the unterminated `creditsDelta` regex and duplicate SQL tail. PR #318 provides a correction and has successful PR workflows; disposable PostgreSQL 17 replay, rollback, ACL/RLS catalog review and compensation tests remain pending.
+- Integration migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` (blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`) uses `search_path = public, pg_temp` and text-coerced owner booleans. PR #316 proposes a forward-only hardening migration; PostgreSQL replay/catalog/caller-compatibility evidence remains pending.
+- PR #317 adds a Cashfree provider-order-reference guard and regression test; its head is `802131ffeef1b4e88aad2e7763c0416046bc2616`, based on the integration SHA. Its current-head CI result was not queried in this run.
+- PR #315 and #318 both modify the same backup-restore migration. Their branch histories are not duplicates: compare shows #315 has 40 unique commits and #318 has 4 from the shared integration base. The SQL patch overlaps; choose one reviewed correction path only after full patch and dependency reconciliation.
+
+### Exception ledger snapshot (PR-level evidence; not a full branch census)
+- **Critical: 3** — #318 backup-restore migration repair; #316 owner-bootstrap SECURITY DEFINER hardening; #317 Cashfree provider-order guard.
+- **Useful: 1 source branch / 2 PR references** — #319/#320 migration/webhook audit documentation; same review branch family, reconcile duplicate PR references before counting as separate changes.
+- **Duplicate/superseded: 0 confirmed branches.** #315/#318 contain overlapping SQL correction but distinct commit histories; do not call either branch duplicate.
+- **Conflict/blocked: 3** — #115 versus integration are sibling baselines with 122/247 unique commits; #315 versus #318 compete on the same migration; integration is 48 commits behind development.
+- **Irrelevant/obsolete: 0 confirmed.**
+- Automated branch-to-candidate comparisons completed in this run: **0/328**. Full branch-level exception classification remains pending; no claim that all unique branch changes are accounted for. The branch count is 329.
+- PR search coverage in this run: 100 most-recent records, not a complete 320-PR enumeration.
+
+### Next safe work
+1. Continue compare-by-ref for all 328 other branches against the pinned integration candidate; record exact ahead/behind and changed-path evidence, then inspect patches before assigning semantic categories.
+2. Coordinate with Migration Audit & Fix on #318/#316/#317 exact-head evidence and ordered disposable PostgreSQL replay; do not duplicate source fixes.
+3. Do not create a development PR until a single candidate has exact-head CI/build/test evidence and migration/security blockers reconciled.
+4. Preserve main, development, integration, backups, all PRs and branch history. No branch deletion, force-push, production/shared Supabase access/write, deployment, secret/DNS/payment action occurred.
