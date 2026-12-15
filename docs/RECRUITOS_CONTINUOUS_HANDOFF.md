@@ -1092,3 +1092,32 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 2. Re-fetch exact heads and CI evidence for the leading candidates and their dependency PRs.
 3. Reconcile the complete migration manifest to the exact candidate tree; validate ordered replay/rollback and security catalog state in a disposable PostgreSQL 17 instance.
 4. Only when a candidate is clearly superior and validated, create one reviewable PR targeting `development`. Preserve all original refs and existing Draft PRs.
+
+
+## 2026-12-16 03:24 IST — scheduled baseline and migration audit refresh
+
+### Fresh repository state
+- Repository metadata re-confirmed: `recruitosapp-collab/RecruitOS`, public, unarchived, default branch `main`; connected GitHub account has admin/maintain/push permissions.
+- Branch search returned four pages: 100 + 100 + 100 + 29 = **329 branch refs returned**, including `main`. The connector still returned a cursor after page four; therefore treat 329 as the current returned count, not a certified exhaustive terminal count. A prior committed census in this handoff records 330 refs and should be reconciled with the live search pagination before any branch cleanup.
+- Refreshed open PR search returned at least the current audit and correction drafts: #315, #316, #317, #318, #319 and #320. Search response is capped at 100; this is not a complete all-state PR census. Preserve these PRs and their source branches.
+- PR #320 is still open Draft, base `codex/recruitos-clean-consolidation-20261129` at SHA `170be91318aefc710859b38461ea705fb9a88795`, head `codex/migration-audit-handoff-20261215-run11` at SHA `2684f648e9e2095c3e70206cae92cb0389b430d6`. This is the current handoff review lane; no merge or retarget was made.
+
+### Candidate comparison and CI
+- Candidate under review remains `codex/recruitos-clean-consolidation-20261129`, pinned by PR #320 base to SHA `170be91318aefc710859b38461ea705fb9a88795`.
+- Fresh compare by branch ref reports `diverged` from `main`: **259 ahead / 1 behind**, 259 commits in comparison, 202 changed files.
+- Fresh compare by branch ref reports `diverged` from `development`: **259 ahead / 48 behind**, 259 commits in comparison, 202 changed files.
+- These compare counts supersede the earlier 258-ahead figures in the previous run note. The compare wrapper does not return the candidate head SHA; PR #320's base SHA pins the review lane to the stated candidate SHA.
+- GitHub Actions queries for exact SHA `170be91318aefc710859b38461ea705fb9a88795` returned zero runs for both `push` and `pull_request` events. This is **no matching run found**, not a passing CI result. No successful exact-candidate build/test evidence is established.
+- Recommendation unchanged: retain this branch as the working audit/integration base only. Do **not** call it a validated release baseline and do not create a new integration PR into `development` until exact-head CI and disposable database validation are proven. The branch is substantially diverged from both protected working lines.
+
+### Migration evidence and reconciliation
+- The canonical migration manifest previously recorded in this handoff enumerates 41 SQL migration files at its pinned source tree. The current run did not fetch and semantically inspect all 41 migration bodies from the current candidate ref, so the manifest is not proof of current-tree dependency closure or correctness.
+- Prior audit comments briefly alleged a duplicate `20261130100000` version, then explicitly withdrew that claim after the alleged second filename returned 404 and the pinned manifest was reconciled. Treat the duplicate-version claim as **withdrawn / unconfirmed**; do not renumber migrations based on it. A fresh full-tree filename audit is still required.
+- Confirmed source blockers remain: backup/restore migration `20261130150000_recruitos_backup_restore_atomic.sql` has an unterminated `creditsDelta` regex string and duplicated SQL tail on the canonical branch; corrected source exists on separate review branches/PRs #315 and #318 but remains unmerged. Owner-bootstrap SECURITY DEFINER hardening is tracked in #316. Cashfree missing incoming `cf_order_id` rejection is tracked in #317.
+- The current source manifest and prior run notes do not establish complete dependency, syntax, RLS/grant, tenant-isolation, idempotency, SECURITY DEFINER/search_path, rollback or replay validation.
+- No PostgreSQL 17 local/disposable replay, rollback, catalog ACL/RLS inspection, tenant-isolation test, or application build/lint/test was executed in this run. GitHub connector calls used here do not provide a disposable local database or worktree.
+
+### Actions and next safe steps
+- No source migration was edited; no integration PR was created; no existing PR was merged/retargeted/closed; no branch ref was moved or deleted.
+- No Production/shared Supabase or Preview writes, deployments, payment actions, DNS or secret changes occurred.
+- Next: finish branch pagination and reconcile with the committed branch/PR census; obtain exact current ref heads and full PR head-ref map; run a complete current-tree migration filename/body audit; validate corrected migrations and full sequence in disposable PostgreSQL 17; establish exact-candidate CI evidence. Only then decide whether one reviewable PR to `development` is safe. Branch cleanup remains **none certified** until every open/closed PR head, backup/rollback role, unique commit and protected branch has been reconciled.
