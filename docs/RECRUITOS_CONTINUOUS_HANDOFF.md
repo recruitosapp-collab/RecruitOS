@@ -1020,3 +1020,30 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - Duplicate classification remains exact identical-tip candidates only: five pairs in the census. They are not safe deletions. Before any cleanup, reconcile all 313 PR head refs, branch protection, backup/rollback role, and whether the same tip contains unique commits reachable elsewhere. Safe-to-clean remains **none certified**.
 - CI ownership remains separate: this inventory task made no migration/test source changes and ran no tests/CI. Current-source migration/billing validation and current integration-head CI remain with the CI-validation workstream. The historical migration filename correction and billing fixture change are not equivalent to a fresh full-head pass or disposable PostgreSQL replay.
 - No PR merge/retarget/close, branch deletion/ref update, production/development database write or migration, payment, deployment, DNS, or secret action occurred. Preserve `main`, `development`, the integration branch, and the demo backup/rollback ref.
+
+
+## 2026-12-16 00:25 IST — fresh baseline and migration audit continuation
+
+- Repository metadata confirms RecruitOS is active; default branch is main. Candidate branch codex/recruitos-clean-consolidation-20261129 currently resolves to HEAD 170be91318aefc710859b38461ea705fb9a88795 (commit date 2026-12-12; message: docs(recruitos): reconcile branch inventory handoff). This supersedes older candidate SHAs in earlier notes.
+- Candidate vs main: 246 ahead / 1 behind, diverged; main HEAD c2c47cbd062e3427bb21c05bebce2554c35290d6; merge base b714c7a6840ca05a1760b106e3437d2c2667beba. Candidate vs development: 246 ahead / 48 behind, diverged; development HEAD ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6; same merge base.
+- Candidate remains the strongest documented integration baseline found in this pass, but is not approved for integration: it is substantially diverged from both main and development and no current-head CI run is evidenced. Exact-head combined status for 170be913... returned no status rows; main/development status endpoints also returned pending with zero checks. This is not a passing CI result.
+- PR #313 is now closed. PR #320 is open Draft documentation-only handoff against the candidate. PR #318 is open Draft migration SQL correction against the candidate. Preserve their review state.
+
+### Migration inventory
+- Recursive tree at candidate HEAD returned truncated=false and 41 supabase/migrations/*.sql files. Current main and development trees contain 8 and 9 SQL migrations respectively. This source-tree count is not proof of safe replay.
+- Candidate filenames have 14-digit timestamp prefixes and are lexically ordered in the tree. Existing source manifest pins the earlier Phase 0 commit 2c1660cfe0726cba198129cee6e5a4ffc46f3ed6 and must be revalidated against the current tree.
+- PR #318 (head codex/backup-restore-fix-current-integration-20261215 at 21096fdac3a962c78ba9ab4ce4e6be846a8fbc85) documents an unterminated regex and duplicated SQL tail in 20261130150000_recruitos_backup_restore_atomic.sql. Its stated validation is source-level only; PostgreSQL 17 disposable replay, ACL/RLS inspection, rollback, owner-revocation and attachment-compensation tests remain unrun.
+- No evidence establishes full migration dependency semantics, SQL syntax across all 41 files, RLS/grants correctness, SECURITY DEFINER/search_path safety, idempotency, chronological replay or rollback/recovery.
+
+### Inventory scope and work completed
+- Refreshed repository metadata, candidate/main/development comparisons, current candidate/main/development migration trees, first two branch pages, first open-PR page, #318/#320 metadata, and candidate handoff/manifest.
+- Branch API first two pages returned 100 names each; open-PR API first page returned 100 records. The committed 330-ref/313-PR census is dated 2026-12-12 and is stale relative to activity on Dec 15/16. Full current branch/PR pagination and exception classification remain pending.
+- No tests, build, lint, PostgreSQL replay, rollback or E2E were run in this runtime. No branch, PR, ref, database, deployment, DNS, secret, payment setting or production configuration was mutated. No migration was applied.
+- No branch is certified safe to delete. Preserve main, development, candidate, all PR heads and backups.
+
+### Next actions
+1. Refresh every branch and PR page/cursor; reconcile exact head SHAs, dependencies, backup roles and unique patches.
+2. Re-fetch all 41 SQL files at the exact current candidate HEAD, create a fresh path/blob manifest, and run PostgreSQL 17 replay/rollback in a disposable local database only.
+3. Validate PR #318 and all SECURITY DEFINER/search_path, RLS/grants, tenant isolation and idempotency contracts.
+4. Obtain full test/build/lint CI at an immutable candidate SHA; historical green results are not current-head evidence.
+5. Only after these gates and ancestry reconciliation, open one reviewable integration PR to development; do not push directly to main or development.
