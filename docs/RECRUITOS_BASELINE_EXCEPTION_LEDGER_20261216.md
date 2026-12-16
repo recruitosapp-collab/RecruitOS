@@ -827,3 +827,8 @@ Candidate pinned at `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; all results belo
 - Conflict/blocked: three ancestry clusters (b714c7a, 49da3a2, cd1b014) and shared migration dependencies; semantic patch matching required.
 - Irrelevant/obsolete: none certified.
 - 40 comparisons added to the prior 24; cumulative 64/328 alternatives compared, 264 remaining. No code recovery or merge performed.
+
+
+### Final application snapshot note
+- The 40-branch batch was compared to application snapshot `b0257d2183909a2d6ab809418d8c4b0e500ac07e`. The handoff/ledger commits added after the batch contain documentation only; no application paths or migration files changed.
+- Draft baseline PR: https://github.com/recruitosapp-collab/RecruitOS/pull/321 (target `development`; remain Draft; not mergeable at last check).
