@@ -2232,3 +2232,67 @@ Preserve these as potentially valuable exception families: AI reservation/FIFO/e
 - Next gates: select one of #315/#318 after exact diff review; validate the corrected migration and all 41 migrations in a disposable PostgreSQL 17 database; test rollback and replay; inspect RLS/FORCE RLS, grants, tenant isolation, idempotency/concurrency and all SECURITY DEFINER search_path settings; then run full CI against the exact candidate application SHA. Only then consider one reviewable PR targeting Development.
 - No PR was created, merged, closed, or retargeted. No branch ref update, force-push, deletion, deployment, Production/shared Supabase/Development/Preview database write, secret/DNS/payment setting change, or live payment action occurred. Preserve all branches, PRs, worktrees, backups, and audit records.
 
+
+
+## Automation run 12 — live baseline, PR and migration re-verification (2026-12-16)
+
+### Repository inventory
+- Branch refs: **329**; cursor pagination returned 100 + 100 + 100 + 29 + 0.
+- Pull requests: **319**; REST pages returned 100 + 100 + 100 + 19. Current states: **287 open**, **20 merged**, **12 closed without merge**.
+- Current candidate migration directory: **41** SQL files. All 41 names and Git blob IDs match `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md` (blob `a690e31741180fbd41d2a9f57dda8461f715910f`): **41/41 exact path/blob matches**, zero extras, missing or mismatches.
+- Candidate filename order is ascending; all 14-digit version prefixes are unique (**0 duplicates**) on the current ref.
+- A PR #320 comment describing duplicate `20261130100000` belongs to older candidate base SHA `170be91318aefc710859b38461ea705fb9a88795`; it is not the current tree state. Current live ref has one `20261130100000` file and a separate `20261130084827` file.
+- `main` HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; `development` HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+
+### Candidate and comparison evidence
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact live HEAD **`f06663d35d353a5a2e0e96c7fe97bf1233cfe885`**, a documentation-only audit commit.
+- Last recorded application-source snapshot: `1192888b965b090cd449bcca3796be00e8492f20`; no exact-SHA CI evidence was found for either SHA.
+- Main → candidate: **298 ahead / 1 behind**; Development → candidate: **298 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths each.
+- Candidate remains the coverage-leading review candidate, not a certified buildable/release baseline.
+
+### Exact CI evidence
+- Candidate HEAD `f06663d35d353a5a2e0e96c7fe97bf1233cfe885`: push runs **0**, combined status checks **0**. Prior application snapshot `1192888b965b090cd449bcca3796be00e8492f20`: push runs **0**.
+- PR #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: RecruitOS CI run **49548882199** and Quality checks run **49548882565**, both successful. Job-step read-back confirms `npm ci`, `npm test`, `npm run build`, and `npm run lint` succeeded in RecruitOS CI; locked install, tests, production build and lint succeeded in Quality checks.
+- PR #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`: RecruitOS CI **49272730924** and Quality checks **49272730933**, both successful.
+- PR #317 head `802131ffeef1b4e88aad2e7763c0416046bc2616`: RecruitOS CI **49505350498** and Quality checks **49505350522**, both successful.
+- These PR-specific checks do not prove SQL replay, effective ACL/RLS behavior, tenant isolation or full candidate CI.
+
+### Open PR and correction status
+- PR #315 Open/Draft: head `d4209575fae356381735ca8705055ed15c067765`; base SHA `170be91318aefc710859b38461ea705fb9a88795`; mergeable=false.
+- PR #318 Open/Draft: head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`; same stale base SHA; mergeable=false.
+- PR #316 Open/Draft: head `2e59266fdf3e9401da533189f8d564923d86ed2e`; same stale base SHA; mergeable=false.
+- PR #317 Open/Draft: head `802131ffeef1b4e88aad2e7763c0416046bc2616`; same stale base SHA; mergeable=false.
+- PR #320 documentation handoff Open/Draft: head `19d7b0e9121fb721bbbabff78cc30f4ae67122ac`; same stale base SHA; mergeable=false.
+- PR #315 and #318 are competing corrections to the same migration. Preserve both; select one only after disposable PostgreSQL replay and independent diff review.
+
+### SQL and security findings
+- Candidate `20261130150000_recruitos_backup_restore_atomic.sql` remains blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. Full source confirms the unterminated `creditsDelta` regex string and duplicated SQL tail after the first REVOKE/GRANT/COMMENT. Do not integrate unchanged.
+- PR #318 corrected blob: `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; JSON numeric type, integrality and pre-cast +/-1,000,000 bounds; one function/REVOKE/EXECUTE GRANT/COMMENT block. Source-level only.
+- Candidate owner-bootstrap migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`, uses SECURITY DEFINER with `search_path = public, pg_temp`. PR #316 proposes forward-only hardening to `pg_catalog, pg_temp`, schema-qualified relations, strict JSON booleans and service_role-only EXECUTE. Do not rewrite the historical migration.
+- PR #317 adds fail-closed validation requiring incoming Cashfree `cf_order_id` when a persisted provider-order reference exists. CI is green; no live payment action or end-to-end payment test was run.
+- Full 41-file dependency/security audit, PostgreSQL 17 syntax/replay, rollback/replay-after-rollback, effective ACL/RLS/FORCE RLS, tenant isolation, concurrency/idempotency and all SECURITY DEFINER/search_path validation remain unrun.
+
+### Incremental exception comparisons against current candidate
+Ancestry/path counts only; not semantic unique-change certification:
+| Exception branch | Ahead | Behind | Changed paths | SQL paths |
+|---|---:|---:|---:|---:|
+| Backup/Restore current fix | 4 | 52 | 3 | 1 |
+| Backup/Restore earlier fix | 40 | 52 | 2 | 1 |
+| Owner Bootstrap hardening | 6 | 52 | 2 | 1 |
+| Cashfree order-reference guard | 3 | 52 | 3 | 0 |
+| AI credit reservations v3 | 126 | 298 | 109 | 13 |
+| AI FIFO admin adjustments | 409 | 298 | 147 | 17 |
+| AI entitlements/FIFO | 354 | 298 | 118 | 21 |
+| Billing durable-read catalogue | 412 | 298 | 195 | 33 |
+| Data-migration security hardening | 579 | 298 | 172 | 18 |
+| Data-migration source-manifest idempotency | 728 | 298 | 282 | 56 |
+| Preview shared-DB write guard | 749 | 298 | 265 | 45 |
+
+Preserve these families for later semantic recovery. Full comparison of the remaining branches is incomplete; no branch is certified obsolete or safe to delete.
+
+### Decision, blockers and safety
+- Keep the candidate as a **coverage-leading review candidate only**.
+- Do **not** create a Development integration PR: candidate exact-SHA CI is absent; candidate contains malformed backup/restore SQL and permissive owner-bootstrap search_path; Development is 48 commits divergent; PR #315–#318 and #320 are stale-base/non-mergeable; disposable PostgreSQL replay/rollback/catalog validation is absent.
+- PR #320 has an automatic Cloudflare preview bot deployment comment for its earlier documentation head. This run did not initiate a deployment; avoid new PRs until preview automation behavior and DB isolation are reviewed.
+- Coordinate with All-Branch Consolidation through this shared handoff and the same pinned candidate/exception ledger. No bulk merge or cleanup is authorized.
+- No PR created/merged/closed/retargeted; no branch ref update, force-push or deletion; no local tests/build/lint or PostgreSQL replay; no Production/shared Supabase/Development/Preview database writes, manual deployment, payment, DNS or secret changes. Preserve all branches, PRs, worktrees, backups and audit artifacts.
