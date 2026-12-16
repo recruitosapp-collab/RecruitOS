@@ -263,3 +263,21 @@ No source migration, app code, database, branch or PR was modified. No tests/bui
 The entitlements/FIFO branch's `20261128120000_recruitos_data_migration_commit_reconciliation.sql` has the exact Git blob `a86ced58fe0eba4bd57ff5e3eefc7996e3c1f0e2`, identical to integration's `20261128122000_recruitos_data_migration_commit_reconciliation.sql`. Integration reserves `20261128120000` as a compatibility marker and relocates the body to `20261128122000`; it separately places the team-store audit at `20261128121000`. The branch's stale 12:00 filename must not be imported: it would reintroduce a duplicate version prefix. Classify this one migration as **duplicate/superseded**, but keep the remaining FIFO/entitlements branch under critical review (comparison: 19 migration paths, 41 test paths). Manifest 41/41 verification is only a pinned path/blob check, not SQL replay. PostgreSQL 17 ordered replay, rollback and catalog checks remain pending.
 
 Current run 16: 329 branch names enumerated via 100+100+100+29; complete current PR inventory unavailable because search returned issue #281 for an `is:pr` query and no closed PR records. Integration ref compare: 267 ahead/1 behind main; 267 ahead/48 behind development; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Pinned code-evidence SHA `cef1fa228708b926e8a700dac3016818004f51f2` has zero push workflow runs. Five new branch comparisons are recorded in the handoff. No app tests/build/lint or database replay were run. No changes to source migrations or protected environments.
+
+## Automation run 11 — current-head delta (2026-12-16 07:25 IST)
+
+Candidate: codex/recruitos-clean-consolidation-20261129 @ 7271ef746c76ef576b141463873518af16069016. It is **271 ahead / 1 behind main** and **271 ahead / 48 behind development**, common base b714c7a6840ca05a1760b106e3437d2c2667beba. Recursive tree: 289 entries (not truncated), 41 SQL migrations and 94 test-related paths. Exact-head push workflow lookup: 0 runs.
+
+| Branch | Ahead | Behind | Files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| AI billing current worker | 398 | 271 | 151 | 19 | 59 |
+| AI entitlements/FIFO | 354 | 271 | 118 | 19 | 41 |
+| Backup restore current-integration fix | 4 | 25 | 3 | 1 | 0 |
+| Cashfree order-reference hardening | 3 | 25 | 3 | 0 | 1 |
+| Owner-bootstrap search-path hardening | 6 | 25 | 2 | 1 | 0 |
+
+PR snapshot: #189 Open/Draft (9 commits, 12 files, mergeable=true; recorded CI failures 46110824364 and 46110824351); #319 and #320 Open/Draft, mergeable=false, documentation-only, stale base SHA 170be91318aefc710859b38461ea705fb9a88795. Latest observed PR #320; no complete current PR total claimed.
+
+Sampled exceptions: critical AI-credit/FIFO, #316, one of #315/#318, #317; useful agency/agreement/interview feature families; duplicate/superseded stale FIFO migration body already represented and competing #315/#318 migration path; conflict/blocked 48-commit development divergence, failed #189 CI and stale-base Draft PRs; irrelevant/obsolete 0 confirmed; safe-to-clean 0 certified. Not repository-wide final counts.
+
+No full tests/build/lint or PostgreSQL 17 replay ran. No development PR opened; no source recovery, merge, retarget, deletion, force-push, production/shared Supabase action, deployment or configuration/payment change.
