@@ -1558,3 +1558,50 @@ The three AI-credit refs share merge base `b714c7a6840ca05a1760b106e3437d2c2667b
 - PRs #315 and #318 are competing backup-restore corrections on the same migration path; inspect both patches and select at most one after disposable tests.
 - No branch/PR merged, retargeted, deleted or force-pushed. No migration executed against Production or shared Supabase. No deployment, DNS, secrets, payment settings or shared environments changed. No tests/build/lint/replay were run.
 - Branch inventory is complete by name (329); all-branch semantic comparison and exception recovery are not complete. No safe-to-delete branch has been certified.
+
+## Automation run 11 — current GitHub baseline verification (2026-12-16 07:25 IST)
+
+### Inventory
+- Branches: **329**, freshly completed with pagination 100 + 100 + 100 + 29, followed by a final empty page (cursor null).
+- PR inventory: a reliable current all-state total was not returned. The issue-search connector surfaced issue #281 for an is:pr query; direct pull-list fetch returned only the default 30 records despite page parameters. Do not reuse 319 as a fresh total. Latest observed PR is #320.
+- Repository is public; default branch main; linked GitHub account has admin/maintain/push permissions.
+
+### Current integration baseline
+- Branch: codex/recruitos-clean-consolidation-20261129
+- **Exact current branch HEAD: 7271ef746c76ef576b141463873518af16069016** (fetched from Git refs API).
+- Main SHA c2c47cbd062e3427bb21c05bebce2554c35290d6; compare **271 ahead / 1 behind**, 202 changed paths.
+- Development SHA ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6; compare **271 ahead / 48 behind**, 202 changed paths.
+- Common merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Recursive tree at current HEAD: **289 entries, not truncated; 41 SQL migration files, 94 test-related paths, 100 worker-named paths, 49 server paths, 33 src paths**. These are current-tree counts, not changed-path counts.
+- Prior pinned code-evidence commit cef1fa228708b926e8a700dac3016818004f51f2 is not current HEAD.
+
+### CI and PR evidence
+- Exact current HEAD 7271ef746c76ef576b141463873518af16069016: push-event workflow lookup returned **0 runs**; no pass is established.
+- PR #189 is Open/Draft, 9 commits / 12 files, mergeable=true; narrow Admin Integrations increment, not whole-product baseline. Recorded workflows 46110824364 and 46110824351 failed. Focused 10/10 and 2/2 tests are not full-suite evidence.
+- PR #320 and #319 are Open/Draft documentation-only audit handoffs; both report mergeable=false and target integration at stale base SHA 170be91318aefc710859b38461ea705fb9a88795.
+- PR #318 backup-restore, #317 Cashfree provider-order, and #316 owner-bootstrap hardening remain separate Draft candidates. Source review is not disposable PostgreSQL replay.
+
+### New comparisons against current integration HEAD
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| AI billing current worker | 398 | 271 | 151 | 19 | 59 |
+| AI entitlements/FIFO | 354 | 271 | 118 | 19 | 41 |
+| Backup restore current-integration fix | 4 | 25 | 3 | 1 | 0 |
+| Cashfree order-reference hardening | 3 | 25 | 3 | 0 | 1 |
+| Owner-bootstrap search-path hardening | 6 | 25 | 2 | 1 | 0 |
+- AI-credit branches share merge base b714c7a6840ca05a1760b106e3437d2c2667beba and are materially divergent.
+- The three focused hardening branches share merge base 170be91318aefc710859b38461ea705fb9a88795. Counts are narrow source deltas, not proof that PRs are safe to merge.
+
+### Exception ledger — sampled, not repository-wide
+- **Critical:** AI-billing/FIFO and reservation families; owner-bootstrap SECURITY DEFINER hardening (#316); one backup-restore migration repair (#315 or #318, choose at most one); Cashfree provider-order guard (#317).
+- **Useful:** agency onboarding, agreement registry/export, AI interview evidence summaries, pending semantic review.
+- **Duplicate/superseded:** previously confirmed FIFO migration body exact blob match is already represented at a later integration version; do not reintroduce stale colliding timestamp. #315/#318 compete on one migration path, not identical branch histories.
+- **Conflict/blocked:** candidate is 48 commits behind development; no exact-HEAD push workflow; #189 CI failed and parent stack remains Draft; #316–#320 are stale-base Draft PRs and report mergeable=false.
+- **Irrelevant/obsolete:** 0 newly confirmed. **Safe-to-clean:** 0 certified.
+- Branch names are enumerated, but only a subset has commit/path comparisons and semantic classification. No full consolidation claim.
+
+### Validation and next safe actions
+- Full exact-HEAD application CI (install, tests, build, lint), browser/API regression and disposable PostgreSQL 17 ordered replay/rollback/catalog checks are **not verified**. No tests/build/lint/database replay were run in this inventory run.
+- Migration Audit & Fix: choose one reviewed backup-restore patch only after exact patch comparison and disposable PostgreSQL 17 replay; keep #316 and #317 independent; reconcile AI-credit migrations before recovery.
+- No development-target PR opened because integration is not proven stable and no candidate passed exact-head CI plus migration gates.
+- No merge, retarget, deletion, force-push, production/shared Supabase access/write, migration execution, deployment, live payment, secret/DNS/config change.
