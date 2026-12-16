@@ -2045,3 +2045,49 @@ After the two audit-document commits, latest branch HEAD is `cb52ed64e2a5208237f
 - Do **not** open the single Development integration PR yet. Although #318 now has exact-head green npm tests/build/lint and a source-corrected SQL file, the candidate branch itself still contains the defective migration, PR #318 has a stale base and is non-mergeable, and no disposable PostgreSQL 17 execution evidence exists. Current candidate app parent has no current exact-SHA push CI evidence.
 - No merge, branch retarget, ref update, force-push, branch deletion, deployment, Production/shared Supabase/Development/Preview database write, secret/DNS/payment setting change or live payment action was performed by this audit. Preserve all branches, PRs, backups and worktrees.
 - All-Branch Consolidation coordination remains via this shared handoff/exception ledger; no competing bulk merge operation was started.
+
+
+## Baseline consolidation automation — 2026-12-16 13:30 IST (fresh GitHub REST inventory)
+
+### Complete inventory
+- Branch REST pagination (per_page=100, pages 1–4): **329 branches** (100 + 100 + 100 + 29). No branch was created/deleted.
+- Pull-request REST pagination (state=all, pages 1–4): **319 PRs** (100 + 100 + 100 + 19): 287 open, 32 closed, of which 20 merged and 12 closed unmerged. Highest PR number: #320. This supersedes earlier search-only/capped PR estimates.
+- Repository metadata confirms main is default branch.
+
+### Candidate pin and ancestry
+- Candidate branch: codex/recruitos-clean-consolidation-20261129.
+- Fresh branch ref SHA: 973fd086137b9c1413bd88b7f30ef74916ef8bde.
+- Compare candidate branch against main: **293 ahead / 1 behind**, 202 changed paths, merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Compare candidate branch against development: **293 ahead / 48 behind**, 202 changed paths, same merge base.
+- Recursive candidate tree: 289 entries, not truncated; 41 SQL migrations; 94 test/spec-like paths.
+- Current exact candidate SHA has zero returned push workflow runs, zero PR workflow runs, and zero combined status entries. Do not transfer historical green status to this latest SHA.
+- Historical application SHA c2c47cbd062e3427bb21c05bebce2554c35290d6 has RecruitOS CI run 48246463881 and Quality checks run 48246463918, both completed success. This SHA is not the current candidate branch head.
+
+### New automated branch comparisons (10)
+All use candidate branch as base; each has the same merge base b714c7a6840ca05a1760b106e3437d2c2667beba. Counts are ancestry/path statistics, not semantic uniqueness:
+
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| admin integrations UI | 623 | 293 | 266 | 29 | 91 |
+| agreement registry Worker read API | 368 | 293 | 212 | 23 | 79 |
+| agreement UI/export Worker | 400 | 293 | 221 | 24 | 83 |
+| AI consent UI idempotency | 497 | 293 | 167 | 15 | 66 |
+| AI credit adjustment UI contract | 459 | 293 | 155 | 14 | 60 |
+| AI credit backup export completeness | 175 | 293 | 54 | 4 | 17 |
+| AI credit backup payload preflight | 212 | 293 | 131 | 12 | 49 |
+| AI credit backup snapshot export | 186 | 293 | 56 | 5 | 18 |
+| AI credit DB reservations v3 | 126 | 293 | 109 | 9 | 40 |
+| AI credit ledger fail-closed | 235 | 293 | 132 | 12 | 50 |
+
+Earlier 20-branch comparison batch remains recorded above. These 10 are incremental; all 328 alternative branches have not been semantically reconciled.
+
+### PR and migration blockers
+- Exact PR REST inventory: #315/#318 are competing corrections to the same backup-restore migration; #318 is Open/Draft, head 21096fdac3a962c78ba9ab4ce4e6be846a8fbc85, base SHA 170be91318aefc710859b38461ea705fb9a88795, mergeable=false. #315 remains the alternative; never combine them.
+- The canonical backup restore SQL defect remains confirmed in the candidate. #318's correction has historical successful application CI, but PostgreSQL 17 ordered replay, rollback and ACL/RLS catalog proof remain absent.
+- #316 owner-bootstrap hardening and #317 Cashfree provider-order fail-closed guard remain independent Open/Draft critical candidates; neither has disposable DB/catalog or full trust-boundary validation.
+- Exception families: **Critical** — backup restore, owner-bootstrap, Cashfree, AI credit/FIFO and billing durable-read stacks; **Useful** — ATS/CRM, candidate intake, agency/agreement features; **Duplicate/superseded** — #315/#318 competing same-file fixes and previously exact-matched FIFO migration body; **Conflict/blocked** — stale PR base, 48 development-only commits, overlapping large migration stacks, missing exact-head CI/PG validation; **Irrelevant/obsolete** — none confirmed. No branch is certified safe to delete.
+
+### Decision
+- Do not create the single development baseline PR yet. Current candidate has 293 commits ahead of development but is 48 behind it, exact current HEAD has no CI/status evidence, and the known malformed backup migration has not been corrected/validated in candidate. A broad PR now would knowingly propose an unvalidated SQL defect and unresolved development divergence.
+- Next safe gates: isolate #318 correction for disposable PostgreSQL 17 replay; validate all 41 migrations in order and rollback; inspect effective function ACLs/RLS/FORCE RLS/SECURITY DEFINER; independently validate #316 and #317; run CI on the exact current candidate SHA.
+- No source migration/application change, PR creation/merge/retarget, ref update, force-push, branch deletion, deployment, Production/shared Supabase/Preview write, payment, secrets, or DNS change performed. Preserve all branches, PRs, backups and worktrees.
