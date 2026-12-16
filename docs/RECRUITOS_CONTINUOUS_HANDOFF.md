@@ -3103,3 +3103,38 @@ All compare each branch HEAD against exact candidate PR head `425a3397f3cef27605
 ### Safety and next gates
 - No merge, direct push to main/development, force-push, branch deletion, deployment, DB write, secrets/DNS/payment change or original PR/branch mutation.
 - Keep PR #321 Draft. Next: reconcile candidate against development's 48 commits; choose and replay one backup correction on disposable PostgreSQL 17; validate owner-bootstrap/Cashfree security; run exact-head CI; continue comparing remaining 254 alternatives.
+
+
+## Automation run 11 — fresh repository, PR and migration verification (2026-12-17 00:33 IST)
+
+### Fresh GitHub inventory
+- Branches fetched through REST pagination: pages 1–3 returned 100 each, page 4 returned 29; total **329**. No branch refs were modified.
+- Pull requests fetched through REST pagination: pages 1–3 returned 100 each, page 4 returned 20; total **320** (not 319). States: **288 open**, **20 merged**, **12 closed without merge**. This corrects the previous 319/287 census.
+- Current refs: main `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; candidate `codex/recruitos-clean-consolidation-20261129` at **`a9663995e4e3fc2ae96dd1046d122efcf44e99bc`**.
+
+### Candidate comparison and existing integration PR
+- Candidate vs main: **341 ahead / 1 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- Candidate vs development: **341 ahead / 48 behind**, same merge base, 202 changed paths. Both comparisons are diverged; raw ahead count is not a safety score.
+- Existing Draft PR **#321** already targets `development`, head is candidate SHA `a9663995e4e3fc2ae96dd1046d122efcf44e99bc`, base SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; 341 commits, 202 changed files; state open, draft=true, mergeable=false, mergeable_state=dirty. Do not create a duplicate PR. Keep #321 Draft; it is a review vehicle, not merge approval.
+- Candidate exact-SHA Actions: push runs 0; pull_request runs 0; combined statuses 0. No exact-SHA CI/build/test pass is established.
+- Main exact SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6` has successful push workflows: RecruitOS CI #48246463881 and Quality checks #48246463918. Main is the currently evidenced green build baseline, not the broadest integration baseline.
+
+### Migration directory and source findings
+- Fresh Contents API enumeration at candidate HEAD returned **41 SQL files** under `supabase/migrations/`. All prefixes are 14 digits, lexically ascending and unique (0 duplicate prefixes). The current manifest file contains the same 41 filenames/blob IDs, but its metadata is pinned to the older Phase 0 source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`; re-pin it to the current candidate tree in a separately reviewed manifest update after recursive tree verification.
+- Candidate Backup/Restore migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118` has a confirmed unterminated regex SQL string at the `creditsDelta` validation expression (line 166: `!~ '^-?[0-9]+` without closing quote). Migration is not parseable as written. The earlier corrected alternative blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` remains an exception candidate only; no PostgreSQL execution performed.
+- Owner Bootstrap migration blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` defines SECURITY DEFINER with `search_path = public, pg_temp`; review/harden before integration.
+- The current 41-file directory has no duplicate timestamp prefixes. This does not certify dependency closure, SQL parseability beyond the identified defect, RLS/FORCE RLS, effective grants, tenant isolation, idempotency, SECURITY DEFINER safety, rollback or replay.
+
+### Branch/PR exceptions and coordination
+- All-Branch Consolidation's latest recorded ledger reports 74/328 alternatives compared, leaving 254 for semantic comparison. Treat its entries as sampled path/ancestry triage, not full unique-change certification. Preserve AI credit/FIFO/entitlement, billing/invoice/refund, data-migration/attachment, ATS/CRM, candidate consent/retention, owner-bootstrap, Cashfree, backup/restore, vendor/accounting and interview/offer/placement feature families for selective review.
+- High-coverage alternative `codex/admin-integrations-ui-20261128` at `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` was previously reported with 266 changed files, 29 migration paths and 91 test/spec paths, but its two exact-head workflows (#46110824364 and #46110824351) failed. It is not a safer buildable baseline on current evidence.
+- No exact patch-equivalence classification was newly certified in this run; do not mark unreviewed branches obsolete or delete them.
+
+### Tests actually run and blockers
+- Ran GitHub REST pagination for branches, PRs, refs, Contents API migration enumeration, candidate-vs-main/development commit comparisons, exact-SHA Actions run lookups and combined status lookup; fetched candidate Backup/Restore and Owner Bootstrap SQL source lines.
+- Did not run local npm tests/build/lint, PostgreSQL parser, disposable PostgreSQL 17 replay, rollback/replay, RLS/ACL catalog checks or tenant-isolation tests. No result is claimed for these.
+- Stable Preview is not authorized for database testing: the handoff records its Supabase URL as Production, even though its tenant UUID differs. Do not use it as a disposable/isolated database.
+- Blockers: backup SQL syntax defect; Owner Bootstrap search_path concern; candidate exact-SHA CI absent; 48 commits of development divergence; #321 mergeable=false; disposable PostgreSQL and full semantic branch reconciliation outstanding.
+
+### Safety
+- No PR created/merged/closed; existing #321 preserved. No direct push to main/development, force-push, branch deletion, deployment, DNS/secret/payment change, or database write. Production, shared Supabase and Development were not modified. Preserve all branches, PRs, worktrees and audit artifacts.
