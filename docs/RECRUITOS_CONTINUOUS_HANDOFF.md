@@ -2337,3 +2337,31 @@ Preserve these families for later semantic recovery. Full comparison of the rema
 | ai-credit-reservation-lifecycle | 165 | 301 | 52 | 3 | 18 |
 - The four short-lived review branches share merge base 170be91318aefc710859b38461ea705fb9a88795; larger feature families share b714c7a6840ca05a1760b106e3437d2c2667beba. Ahead/behind and path counts are not semantic equivalence proof.
 - Total alternative branches compared cannot be certified from incremental samples alone; full 328-branch semantic ledger remains incomplete. No branch is classified irrelevant/obsolete or safe to delete.
+
+## 2026-12-16 16:25 IST — Fast baseline consolidation run 11
+
+### Fresh inventory and refs
+- GitHub REST pagination independently completed: 329 branches (100+100+100+29) and 319 pull requests (100+100+100+19): 287 open, 20 merged, 12 closed unmerged.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`, exact current branch HEAD `a922f988b1b4c7b0546aee42d7aced82c2a11168`. Application comparison snapshot used for source/tree comparison: `1192888b965b090cd449bcca3796be00e8492f20` (audit-document-only ancestry follows; see current HEAD).
+- Main HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Candidate vs main: diverged, 303 ahead / 1 behind; vs development: diverged, 303 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`. Compare reports 202 changed paths.
+- Candidate tree inventory from prior verified snapshot: 41 SQL migrations, 94 test-related paths, 289 recursive entries. These counts are inventory, not evidence of executable coverage.
+- No baseline PR targeting development exists; no new PR created because current candidate has unresolved SQL defect and no current-head CI evidence.
+
+### Exact validation evidence
+- Current candidate HEAD `a922f988b1b4c7b0546aee42d7aced82c2a11168`: push workflow runs 0, pull_request workflow runs 0, combined statuses 0. No current-head test/build/lint pass is claimed.
+- Historical application SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6` has prior successful RecruitOS CI and Quality runs `48246463881` and `48246463918`; historical only.
+- Current migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, re-fetched: unterminated creditsDelta regex confirmed; two REVOKE/GRANT/COMMENT occurrences found (duplicated tail). Candidate migration is not safe to apply.
+- PR #318 latest head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85` is open/draft. Its latest diff adds audit evidence; the correction source is recorded on its branch with blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. Prior successful runs on correction source commit `69066bf7b02c930044ee79ba822b42f88b189fc8`: CI `49515949383`, Quality `49515949588`; these do not prove PostgreSQL replay/rollback.
+- PR #316 and #317 remain open/draft; do not recover until exact current PR head/source and dependency checks are confirmed. #315 and #318 compete for the same migration path; select at most one.
+- Migration audit PRs #319 and #320 remain open/draft, based on candidate branch.
+
+### Exception accounting and progress
+- This run completed 15 fresh automated branch comparisons against candidate: admin integrations, agency onboarding, agreement registry, agreement UI/export, AI billing current worker, AI billing owner role, AI consent UI, AI credit adjustment, three backup export/preflight/snapshot branches, three DB reservation branches, and FIFO admin adjustments. All 15 compare calls returned successfully; all are divergent from candidate and each has unique changed-path candidates requiring semantic review.
+- Current run's sampled classification: critical families include backup restore, owner-bootstrap, Cashfree, AI-credit/FIFO and billing; useful families include agency/agreement/admin UI and backup export features; duplicate/superseded: #315/#318 same migration-path competition; conflict/blocked: 48-commit development divergence, overlapping feature/migration stacks, absent candidate CI; irrelevant/obsolete: 0 confirmed. These are family-level sampled findings, not repository-wide final totals.
+- Cumulative semantic exception counts remain provisional; 313 alternative branches still require comparison after this 15-branch batch. Do not claim full unique-change accounting.
+
+### Blockers and safety
+- No development PR link: not created; candidate not demonstrably superior on stability because current HEAD has no CI and contains malformed SQL.
+- Required next gates: disposable PostgreSQL 17 parse/replay/rollback of selected #318 correction; full 41-migration ordered replay; RLS/grant/SECURITY DEFINER checks; current candidate CI; reconcile development's 48 commits.
+- No branch/PR/worktree/backup deletion, merge, force-push, main/development direct push, database write, production/shared Supabase access, deployment, or secrets/DNS/payment configuration change.
