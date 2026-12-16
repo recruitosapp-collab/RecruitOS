@@ -1525,3 +1525,36 @@ The three AI-credit refs share merge base `b714c7a6840ca05a1760b106e3437d2c2667b
 - Sampled exception families only: **critical 4** (AI-credit/FIFO remaining stack; #316 owner-bootstrap; #317 Cashfree; one backup-restore correction from #315/#318), **useful 3**, **duplicate/superseded 1 confirmed migration body** (exact blob `a86ced58fe0eba4bd57ff5e3eefc7996e3c1f0e2`), **conflict/blocked 4** (development divergence, no exact-SHA CI, PostgreSQL replay/catalog gates missing, current PR-search action unusable), **irrelevant/obsolete 0 confirmed**, **safe-to-clean 0 certified**. Counts are sampled families, not repository-wide totals.
 - Candidate PR link: **none**. No PR targeting `development` was created because no exact-head passing CI or disposable PostgreSQL replay is available and integration is 48 commits behind development. Candidate branch remains `codex/recruitos-clean-consolidation-20261129`; pinned application-code evidence SHA is `cef1fa228708b926e8a700dac3016818004f51f2` (not asserted as the latest branch HEAD).
 - Current PR total/status counts: **not verified** this run. Connector search did not return PR records reliably; do not reuse the 2026-12-12 historical 313 count as current.
+
+## Automation run 17 — fresh GitHub inventory and migration source review (2026-12-16 07:24 IST)
+
+### Fresh repository state
+- Branch search pagination completed: pages of 100 + 100 + 100 + 29, followed by a terminal empty page (cursor exhausted). **329 branch names** currently enumerated.
+- PR search returned 100 open results (connector/search cap reached) and 32 closed results. The current full PR census is **not complete**: do not infer a total or reuse a historical total. The newest observed open PR records include the migration audit, two competing backup-restore fixes, Cashfree webhook hardening and owner-bootstrap SECURITY DEFINER hardening.
+- Candidate branch ref: `codex/recruitos-clean-consolidation-20261129`. Fresh compare reports **270 ahead / 1 behind main** and **270 ahead / 48 behind development**; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Main base SHA returned `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Exact reviewed commit object `099f114fd06d21cb7b8d28c57dbc4881015657c0` was fetched successfully. The connector's compare response does not expose the candidate ref's head SHA, so treat this as the reviewed commit snapshot, not a newly proven current branch-tip SHA.
+- Candidate compare reports 202 changed paths; it includes Worker APIs, UI, tests, migration inventory and extensive operational documentation. It also modifies CI/deploy workflow files; these need explicit review before integration.
+
+### PR and CI evidence
+- Current PR search: 100 open matches (capped) and 32 closed matches; **complete PR inventory not established**.
+- Workflow lookup for reviewed commit `099f114fd06d21cb7b8d28c57dbc4881015657c0`: 0 push runs and 0 pull_request runs returned.
+- Prior pinned code SHA `cef1fa228708b926e8a700dac3016818004f51f2`: 0 push and 0 pull_request runs returned in this refresh.
+- These zero-result lookups are absence of matching run records, not successful CI. No application tests, build, lint, browser E2E or database replay were executed in this run.
+
+### Migration source evidence
+- Re-fetched `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md` and `docs/RECRUITOS_MIGRATION_MANIFEST_VERIFICATION.md` from candidate ref. The manifest pins source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`, source tree `336e744dc302f581a7404425795d3c98064cc36a`, 41 SQL migration files and 41/41 exact path/blob matches; the manifest says 0 duplicate 14-digit prefixes and ascending lexical ordering. This is pinned-source inventory evidence, not proof that the current candidate ref contains exactly that same tree or that SQL executes correctly.
+- Re-fetched candidate migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. Reviewed beginning of function: dependency preflight checks agencies, workspace_memberships, workspace_stores and ai_credit_ledger; function is SECURITY DEFINER with `search_path = pg_catalog, pg_temp`; payload validation and ledger bound are present. Associated test `worker-api/backupRestoreMigration.test.js` checks owner membership, row locking/CAS fields, idempotency conflict handling, audit append, service_role-only execute grant, and absence of table/policy/RLS DDL. This is static source/test inspection only; assertions were not run and complete SQL/catalog review remains outstanding.
+- `server/migrationVersionUniqueness.test.js` statically enforces 14-digit filename prefixes and uniqueness. It was inspected, not executed.
+- Candidate `package.json` defines `npm test` as Node test suites, `npm run build` as Vite build and `npm run lint` as oxlint. None were run in this automation pass.
+
+### Candidate decision
+- Keep `codex/recruitos-clean-consolidation-20261129` as the **coverage-leading review candidate only**. Exact reviewed commit object: `099f114fd06d21cb7b8d28c57dbc4881015657c0`.
+- Known gaps: 48 commits behind development; current branch tip SHA not exposed by branch-search/compare response; exact-SHA CI missing; no test/build/lint run; no disposable PostgreSQL 17 replay/rollback; no full catalog audit for RLS, grants, tenant isolation, idempotency and SECURITY DEFINER functions; full PR inventory remains capped.
+- No integration PR to development created: candidate has not met build/CI and disposable database gates, and its divergence from development is material. Do not promote the candidate as buildable/stable yet.
+
+### Exception handling and safety
+- Retain AI-credit reservation/FIFO/entitlement branch family for semantic recovery review; the stale reconciliation SQL body was previously confirmed identical to the candidate's `20261128122000` body and must not be reintroduced under the colliding 12:00 prefix.
+- Retain owner-bootstrap hardening PR #316 and Cashfree webhook hardening PR #317 as independent security exceptions.
+- PRs #315 and #318 are competing backup-restore corrections on the same migration path; inspect both patches and select at most one after disposable tests.
+- No branch/PR merged, retargeted, deleted or force-pushed. No migration executed against Production or shared Supabase. No deployment, DNS, secrets, payment settings or shared environments changed. No tests/build/lint/replay were run.
+- Branch inventory is complete by name (329); all-branch semantic comparison and exception recovery are not complete. No safe-to-delete branch has been certified.
