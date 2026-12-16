@@ -3331,3 +3331,34 @@ All compared against candidate branch; all had common base `b714c7a...` except A
 - Exception recovery remains selective: AI credits/FIFO/entitlements, billing/invoice/refunds, data migration/attachments, owner bootstrap, Cashfree, candidate consent/retention, ATS/CRM, agency/agreement/placement. Prior coordinated ledger records 98/328 alternatives compared; 230 remain. No claim of semantic completion.
 - Blockers: 48 development-only commits; candidate exact-SHA CI absent; backup SQL syntax defect; owner-bootstrap search_path hardening; Cashfree fail-closed verification; no disposable PostgreSQL replay, RLS/grants, tenant isolation, idempotency, or rollback/replay proof.
 - No merge, direct push to main/development, force-push, branch deletion, deployment, database write, payment/DNS/secret change. Production, shared Supabase, and Development remain untouched.
+
+
+## Automation run 11 — 2026-12-17 04:27 IST (fresh GitHub recheck)
+
+### Repository inventory
+- Branch search completed pagination: 100 + 100 + 100 + 29 + terminal empty page = 329 branches. The new standalone audit branch `codex/continuous-handoff-audit-20261217-run11` was created after this inventory, from candidate/PR head `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4`; it is intentionally not attached to a PR so the existing PR preview integration is not retriggered by this documentation-only update.
+- PR search returned 100 open results (search result cap) and 32 closed results. Do not present this as a fresh complete PR census. Last complete REST census recorded in prior handoff: 320 total, 288 open, 20 merged, 12 closed-unmerged.
+- Refreshed PR #321: Open/Draft, base `development`, head `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4`, 354 commits, 202 changed files, mergeable=false. No new integration PR created.
+
+### Candidate comparison and CI
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; live PR #321 head `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4`. Application snapshot previously pinned as `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; latest PR head includes handoff-only commits beyond that snapshot.
+- Compare against main: 354 ahead / 1 behind; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Compare against development: 354 ahead / 48 behind; development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; same merge base; 202 changed paths.
+- Exact PR head `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4`: push workflow runs 0; pull_request workflow runs 0. No exact-head build/test/lint proof. Candidate remains coverage-leading but not build-certified; main's prior successful CI remains historical reference only.
+- Existing PR #321 diff includes changes to `.github/workflows/cloudflare-production-deploy.yml` and adds `.github/workflows/recruitos-preview-deploy.yml`. Its GitHub conversation contains a Cloudflare bot report that a PR preview was automatically deployed for commit `5ac174e` at 2026-12-16T22:05:31Z, with preview URL `https://928461d5-recruitos.recruitos-app.workers.dev`. This was an automatic PR-preview side effect, not an action performed by this audit. It is not a production release, but it conflicts with the user's no-deployment constraint; do not trigger further PR updates/previews or change deployment settings without explicit safe authorization. The documentation update for this run is therefore on a standalone audit branch without a PR.
+
+### Migration evidence and blockers
+- Existing pinned verification document `docs/RECRUITOS_MIGRATION_MANIFEST_VERIFICATION.md` (blob `c3172031b2977e26dadb99b0c08ee438e9da8089`) records a 2026-12-06 recursive tree: 289 entries, not truncated; 41 SQL migration paths; 41/41 manifest path/blob matches; zero duplicate version prefixes; ascending filename order. This is pinned historical tree evidence, not a fresh recursive tree enumeration in this run.
+- Re-fetched candidate backup migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. Lines 166-167 contain an unterminated `creditsDelta` regex string; SQL parsing is blocked.
+- Owner-bootstrap migration previously source-verified at blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` has SECURITY DEFINER with `search_path = public, pg_temp`; hardening and database-level review remain required.
+- No SQL parser, disposable PostgreSQL 17 replay, dependency-closure check, rollback/replay, RLS/grants/FORCE RLS catalog audit, tenant-isolation runtime test, idempotency/concurrency test, or local Node/build/lint run was performed in this execution.
+
+### Exceptions and coordination
+- Preserve #315/#318 as one competing Backup/Restore correction family; only one correction may be selected after disposable PostgreSQL validation. Preserve #316 owner-bootstrap hardening and #317 Cashfree provider-order guard separately.
+- Continue AI-credit/FIFO/reservations/entitlements, billing/invoice/refund, data migration/attachment recovery, candidate consent/document/registry/retention, ATS/CRM/submission, collections, agency/agreement, interview/offer/placement, vendor/accounting and atomic settings/team/workspace families as provisional exceptions.
+- Prior All-Branch Consolidation ledger records 98/328 alternatives compared (230 remaining); this run did not execute those semantic comparisons. No branch is declared obsolete.
+- Blockers: candidate exact-head CI absent; backup migration syntax defect; owner-bootstrap search_path hardening; 48 development-only commits; existing PR #321 is Draft/non-mergeable; automatic PR preview deployment is enabled/observed; full migration dependency/replay/rollback and catalog evidence absent; semantic exception reconciliation incomplete.
+
+### Safety
+- No PR created/merged/closed, no main/development ref changed, no force-push, no branch deletion, no database access/write, no deployment action, no payment/DNS/secret changes.
+- Created only standalone documentation branch `codex/continuous-handoff-audit-20261217-run11` from exact candidate head `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4`; updated only `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`. The branch has no PR, to avoid retriggering Cloudflare preview automation. Production, shared Supabase, Development and Preview databases were not accessed.
