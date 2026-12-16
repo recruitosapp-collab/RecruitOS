@@ -1841,3 +1841,36 @@ All comparisons use base `6125e541702a7af0b59739ab81fbd179c445b86e`:
 - Retain this integration branch as the coverage-leading candidate only. **Do not open a whole-baseline PR to development yet.**
 - Required gates: repair/reconcile backup migration in a reviewable PR; run current-head CI/tests/build/lint; run ordered disposable PostgreSQL 17 migration replay and rollback; verify effective RLS/FORCE RLS, grants, SECURITY DEFINER/search_path, tenant isolation and idempotency; reconcile remaining unique branch changes.
 - No source recovery, PR merge/retarget, branch deletion, force-push, Production/shared Supabase or Preview database write, migration execution, deployment, secrets/DNS/payment configuration change, or live payment action occurred.
+
+
+## Automation run 12 — fresh repository refresh (2026-12-16 10:33 IST)
+
+### Exact live refs and inventory
+- Repository: `recruitosapp-collab/RecruitOS`; default branch `main`; repository is public and unarchived.
+- Complete branch pagination: pages of 100, 100, 100, and 29; final cursor exhausted. **329 branch refs** confirmed. The integration branch currently points to documentation commit `f539fb45a51ef9c30a3d4b7a90f1c018ed6a39f0` (2026-12-16T04:57:08Z), whose parent/application snapshot is `06d8d4ea07c2e1f3f954e82b63c032e114f43ff4`.
+- Current branch comparison (live branch ref): `main...candidate` = 281 ahead / 1 behind; `development...candidate` = 281 ahead / 48 behind; 202 changed paths; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Parent application snapshot is 280 ahead / 1 behind main and 280 ahead / 48 behind development, also 202 changed paths.
+- Complete PR REST listing was paginated (100 + 100 + 100 + 19): **319 PRs total, 287 open and 32 closed**. Search endpoint's 100-result cap is not treated as the complete inventory.
+- Current recursive Git tree at live candidate SHA is not truncated (289 entries); **41 SQL migration files** under `supabase/migrations/`. Filenames are monotonically ordered and have no duplicate 14-digit prefixes. This is filename inventory only, not dependency or SQL execution proof.
+
+### CI/build evidence
+- Exact live documentation HEAD `f539fb45a51ef9c30a3d4b7a90f1c018ed6a39f0`: no push workflow runs, no pull_request workflow runs, and no combined status checks returned.
+- Application parent snapshot `06d8d4ea07c2e1f3f954e82b63c032e114f43ff4`: no push workflow runs and no combined status checks returned.
+- The review patch on PR #315 has two successful CI runs on its recorded PR head `d061046338e9b7ea8ac02603426673eb7497b72d`: run 49217753097 and Quality checks run 49217753059. These validate that review patch's application CI only; they do not validate the candidate SHA or SQL replay/catalog behavior.
+- PR #318's correction commit `69066bf7b02c930044ee79ba822b42f88b189fc8` had no matching push run returned in this check.
+- No local npm test/build/lint or disposable PostgreSQL replay/rollback was executed in this run.
+
+### Migration source defect reconfirmed
+- Live candidate migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, still contains an unterminated regex literal in the creditsDelta condition (`!~ '^-?[0-9]+`) and a duplicated SQL tail after the function's final COMMENT statement. This is a concrete parser blocker; do not integrate this migration unchanged.
+- PR #315 and PR #318 are competing repairs of the same migration. PR #315's body records a closed regex, duplicated-tail removal and safe +/-1,000,000 bounds; PR #318 replaces regex parsing with JSON numeric/integrality/range validation. Select only after reviewing exact patch against current live base and disposable PostgreSQL parser/replay. Their earlier base SHA `170be91318aefc710859b38461ea705fb9a88795` is stale versus the current candidate.
+- PR #316 remains a separate forward hardening exception for owner-bootstrap SECURITY DEFINER/search_path; PR #317 remains a separate Cashfree provider-order fail-closed exception.
+
+### Exception recovery / consolidation status
+- Preserve AI credit reservation, ledger semantics, entitlements/FIFO, stale-hold reconciliation, snapshot-lock, billing durable-read/catalogue, invoice/refund registry, candidate consent and document-storage changes as semantic exception families. Do not merge every branch.
+- All 329 branch names have been inventoried, but exhaustive per-branch semantic comparison and unique-commit accounting are not complete. No branch is certified safe to delete.
+- Existing #315/#316/#317/#318 and documentation PRs remain open; no PR merged or retargeted.
+- All-Branch Consolidation automation was checked: latest run completed and its result reports 329 branches, 319 PRs and four critical PR comparisons, with the same backup/restore SQL blocker. Shared handoff is the coordination point; do not launch a competing integration operation.
+
+### Decision / safety
+- Keep `codex/recruitos-clean-consolidation-20261129` as the coverage-leading review candidate only. Do not open the single development integration PR yet: exact candidate CI is absent and the checked-in backup/restore SQL is syntactically malformed.
+- Required gates: choose and rebase/reconcile one repair via reviewable PR; exact current candidate CI/tests/build/lint; ordered replay of all 41 migrations plus rollback/replay on disposable PostgreSQL 17; inspect dependency closure, RLS/FORCE RLS, grants, tenant isolation, idempotency and every SECURITY DEFINER function's fixed search_path; then recover only unique valuable exceptions and open one PR to development.
+- No source branch was merged/deleted/force-pushed; no Production/shared Supabase/Preview database writes, deployments, DNS/secrets/payment configuration changes, or live payment actions occurred.
