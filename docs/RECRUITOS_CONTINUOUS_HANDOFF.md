@@ -1964,3 +1964,42 @@ All comparisons use base `6125e541702a7af0b59739ab81fbd179c445b86e`:
 ## Final ref verification — 2026-12-16 12:24 IST
 
 After the two audit-document commits, latest branch HEAD is `cb52ed64e2a5208237f63808ee251743a0a1661a`. Fresh compare at this exact HEAD: `main` 287 ahead / 1 behind; `development` 287 ahead / 48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. This is the documentation-updated HEAD; application CI evidence remains pinned to code SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6` (RecruitOS CI 48246463881 success; Quality checks 48246463918 success). Push workflow lookup on docs HEAD returned 0 runs. Latest docs commit SHA: `cb52ed64e2a5208237f63808ee251743a0a1661a`. No development PR opened; database validation remains outstanding.
+
+
+## Automation turn 11 — fresh GitHub baseline & migration audit (2026-12-16 12:26 IST)
+
+### Live repository inventory
+- Repository metadata refreshed: `recruitosapp-collab/RecruitOS`, default branch `main`, public, unarchived; connected GitHub account has admin/maintain/push permissions.
+- Branch listing was refreshed through REST pages 1–4: 100 + 100 + 100 + 29 = **329 branch refs**. The branch search connector's cursor remained non-null at the 100-result boundary; this run used REST page counts for the inventory. The candidate branch is present.
+- PR REST listing was refreshed with all four pages: page counts 100 + 100 + 100 + 19 = **319 PRs**; state totals: 287 open, 32 closed, of which 20 merged and 12 closed-unmerged. This is a complete paginated PR inventory at this read time.
+- Candidate migration directory fetched directly from its live branch: **41 SQL files**. The returned names are in ascending lexical/version order and contain no duplicate 14-digit prefixes. This is a filename-level check only; it does not prove dependencies, syntax, RLS/grants, tenant isolation, or execution safety.
+
+### Candidate and comparison
+- Candidate: `codex/recruitos-clean-consolidation-20261129`.
+- **Exact live branch HEAD:** `3e69ed89568d956de262bcfe0b4e61e307b4e0e5`, commit message `docs: pin final baseline comparison and CI evidence`, parent `7dbe57ffb034804156986dcbe8c547ae2e5f6fbe`.
+- Fresh GitHub compare at that exact branch HEAD: `main...candidate` = 289 ahead / 1 behind; `development...candidate` = 289 ahead / 48 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths in each comparison. The compare response identifies main HEAD as `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Do not treat ahead count as proof that every commit is unique or buildable.
+- This remains the broadest inspected whole-product candidate by changed-path and migration coverage, but is **not yet a verified buildable/release candidate**. The current branch HEAD is a documentation-only commit; its parent is the current application snapshot for this audit. No separate candidate with better current combined evidence was established in this run.
+
+### Exact CI/build evidence
+- Exact live documentation HEAD `3e69ed89568d956de262bcfe0b4e61e307b4e0e5`: push workflow lookup returned 0 runs. Pull-request event lookup was not relied upon as a substitute for push evidence.
+- Parent application snapshot `7dbe57ffb034804156986dcbe8c547ae2e5f6fbe`: push workflow lookup returned 0 runs.
+- Earlier application snapshot `c2c47cbd062e3427bb21c05bebce2554c35290d6` has previously recorded successful RecruitOS CI run `48246463881` and Quality checks `48246463918`; those runs are historical and do **not** validate the current parent or HEAD.
+- No local npm tests, production build, lint, SQL parser, disposable PostgreSQL 17 migration replay, rollback, or replay-after-rollback were executed in this run.
+
+### Current migration source blocker (re-fetched)
+- Live file: `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`; blob SHA `2e6f692a29a40898e353e6806f6fb4fea2508118`; 365 lines / 19,282 bytes.
+- Line 166 remains syntactically incomplete: `or coalesce(v_entry ->> 'creditsDelta', '') !~ '^-?[0-9]+` — the regex literal is not terminated before the next SQL condition. The same source file also has the previously identified duplicate tail after the function's final privilege/comment section. Do not integrate this migration unchanged.
+- The file declares `SECURITY DEFINER` and `set search_path = pg_catalog, pg_temp` for this restore function. This single function declaration is not a complete catalog/security audit of all 41 migrations.
+- Migration count/order/version-prefix check passed; dependency closure, parser validation, RLS/FORCE RLS, grants, cross-tenant isolation, idempotency under concurrency, all SECURITY DEFINER search paths, and rollback/replay remain unverified.
+- PR #315 and #318 remain competing repair candidates for this same migration. Do not combine them. PR #316 (owner bootstrap hardening) and #317 (Cashfree fail-closed handling) remain separate exceptions requiring exact-base review and validation.
+
+### Other branches / exception status
+- The candidate comparison shows 202 changed paths, including 41 migration files and substantial Worker/API, UI, test, billing, AI-credit, data-migration, webhook and backup/restore work. Preserve the independently valuable exception families: AI credit reservation/ledger/FIFO/entitlements, billing durable-read/catalogue, owner-bootstrap security, Cashfree provider-order guard, backup/restore correction (one of #315/#318 only), data-migration safety, candidate consent and document-storage recovery.
+- The full 329 branch names are inventoried, but exhaustive semantic comparison and unique-commit accounting for all 328 non-candidate branches is **not complete**. Earlier sampled comparisons remain exceptions, not a complete branch reconciliation. No branch is certified safe to delete.
+- PR #315/#318 overlap on the same SQL migration; preserve both until a single correction is selected by patch review and disposable PostgreSQL evidence. No PR was merged, closed, or retargeted in this run.
+- All-Branch Consolidation coordination remains through the shared handoff/exception ledger. This run did not start a competing branch-by-branch merge operation.
+
+### Decision and safety
+- Keep this branch as the **coverage-leading review candidate only**. Do not create the Development integration PR yet: current exact application parent has no matching push CI evidence, and the live candidate migration contains a concrete SQL syntax blocker.
+- Required gates: select one backup/restore repair and reconcile its base; execute full Node tests/build/lint on the exact resulting candidate SHA; validate all 41 migrations in disposable PostgreSQL 17 in order; rollback and replay; inspect dependencies, RLS/FORCE RLS, grants, tenant isolation, idempotency and every SECURITY DEFINER function's fixed search_path; then recover only unique valuable exceptions and create one reviewable PR to `development`.
+- No merge, PR retarget, branch ref update, force-push, branch deletion, deployment, Production/shared Supabase/Preview database write, secrets/DNS/payment configuration change, or live payment action occurred. Source branches and PRs remain preserved.
