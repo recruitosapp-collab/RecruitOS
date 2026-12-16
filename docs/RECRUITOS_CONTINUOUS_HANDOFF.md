@@ -2484,3 +2484,44 @@ The following 12 compare operations were attempted. Successful results are ances
 - Do **not** create a Development integration PR: exact candidate and parent have no CI runs/statuses; live candidate migration contains a confirmed syntax defect; owner-bootstrap SECURITY DEFINER path remains permissive; Development is 48 commits divergent; correction PRs are stale/non-mergeable; and no disposable PostgreSQL 17 replay/rollback or catalog security evidence exists.
 - Next gates: independently inspect #315 versus #318 and select at most one; obtain exact corrected SQL and validate it in disposable PostgreSQL 17; replay all 41 migrations in order; exercise rollback and replay; inspect dependencies, RLS/FORCE RLS, grants, tenant isolation, idempotency/concurrency and every SECURITY DEFINER search_path; run full CI on exact candidate application SHA; then consider one reviewable PR targeting Development.
 - No Production/shared Supabase/Development/Preview database access or writes; no deployment; no DNS/secret/payment change; no direct push to main/development; no branch ref update, force-push, merge, branch/PR deletion or worktree/backup cleanup. All source branches, PRs and audit artifacts preserved.
+
+
+## Automation run 15 — 2026-12-16
+
+### Fresh GitHub inventory
+- Re-fetched all branch pages: 100 + 100 + 100 + 29 = **329 branches**.
+- Re-fetched all pull-request pages: 100 + 100 + 100 + 19 = **319 PRs**; state counts from returned records: **287 open, 32 closed**. Historical merged/closed split was not re-derived from the first-page summary, so do not infer it here.
+- Candidate migration directory returned **41 SQL files**. Filenames are lexicographically ascending and all 14-digit prefixes are unique (41 distinct prefixes). The listing provides exact per-file Git blob SHAs; no full SQL parser or database replay was run.
+- Current candidate branch head: `83095aaa4e866f7af559ce60357bc13ec8d1fa49`, commit message `docs: record fresh run 14 RecruitOS baseline and migration audit`, parent/application snapshot `2131790e9aece9b6c1238a8f0859c9cba0a56b9b`. Treat the parent as the application snapshot; the latest head is documentation-only.
+
+### Candidate comparison
+- Candidate application snapshot vs `main`: status `diverged`, ahead **310**, behind **1**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- Candidate application snapshot vs `development`: status `diverged`, ahead **310**, behind **48**, same merge base, 202 changed paths.
+- Exact application snapshot push workflow runs returned **0**. Do not call the candidate buildable/current-CI-green based on older PR checks.
+
+### Migration source blockers confirmed by re-fetch
+- `20261130150000_recruitos_backup_restore_atomic.sql`, candidate blob `2e6f692a29a40898e353e6806f6fb4fea2508118`: re-fetched content contains the unterminated regex literal after `creditsDelta` and is not syntactically valid as written.
+- `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, candidate blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`: SECURITY DEFINER function uses `search_path = public, pg_temp`; hardening remains required.
+- PR #318 corrected backup migration blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` was fetched directly. It replaces the malformed regex with JSON-number type validation, integral numeric validation and numeric bounds before integer cast; has one function definition and one REVOKE/GRANT/COMMENT block in the returned file. This is source inspection only, not PostgreSQL execution.
+- Compare from candidate application snapshot to PR #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: ahead 4, behind 64; changed paths are handoff docs, one audit report and the backup migration. It is not a safe whole-branch merge candidate; recover only the reviewed migration change after database validation.
+
+### CI evidence refreshed
+- Candidate application snapshot push event: **0 workflow runs**.
+- PR #318 head: RecruitOS CI run `49548882199` success; Quality checks `49548882565` success.
+- PR #316 head: RecruitOS CI `49272730924` success; Quality checks `49272730933` success.
+- PR #317 head: RecruitOS CI `49505350498` success; Quality checks `49505350522` success.
+- These PR-head checks do not certify the candidate SHA or SQL migration replay.
+
+### PR and exception status
+- #315 open/draft, head `d4209575fae356381735ca8705055ed15c067765`, mergeable=false.
+- #316 open/draft, head `2e59266fdf3e9401da533189f8d564923d86ed2e`, mergeable=false.
+- #317 open/draft, head `802131ffeef1b4e88aad2e7763c0416046bc2616`, mergeable=false.
+- #318 open/draft, head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`, mergeable=false.
+- #315 and #318 touch the same backup migration; select at most one correction. #316 and #317 remain independent security exceptions.
+- Preserve feature families for later exception-based recovery: AI credit reservation/settlement/FIFO/entitlements; billing durable reads/catalogue/invoice/refund registry; data-migration guards/idempotency; owner bootstrap; Cashfree provider-order matching; backup/export/recovery; agency onboarding; agreement registry; candidate consent/document retention. Full semantic classification of all 328 alternative branches is not complete.
+
+### Candidate decision / blockers
+- Keep `codex/recruitos-clean-consolidation-20261129` as coverage-leading review candidate only. Exact branch HEAD is `83095aaa4e866f7af559ce60357bc13ec8d1fa49`; application parent is `2131790e9aece9b6c1238a8f0859c9cba0a56b9b`.
+- Do not create a Development integration PR: candidate application SHA has no push CI; migration syntax defect is confirmed; Owner Bootstrap SECURITY DEFINER path remains permissive; Development is 48 commits divergent; PR corrections are open/draft/non-mergeable; no disposable PostgreSQL 17 replay, rollback/replay, dependency closure, RLS/grant catalog, tenant-isolation or concurrency/idempotency evidence exists.
+- Next gates: validate the PR #318 migration alone in disposable PostgreSQL; replay all 41 migrations in order; test rollback/replay; inspect dependencies, RLS/FORCE RLS, grants, tenant isolation, idempotency/concurrency and all SECURITY DEFINER search paths; run full CI on an exact application SHA; then consider one reviewable PR to Development.
+- No Production/shared Supabase/Development/Preview database access or writes; no deployment; no DNS/secret/payment changes; no direct push to main/development; no merge, force-push, branch deletion or worktree/backup cleanup. Preserve all source refs, PRs and audit files.
