@@ -570,3 +570,14 @@ No source recovery batch was applied because the reviewed backup corrections req
 - Exact candidate migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118` has unterminated regex and repeated privilege/comment tail. PR #318 correction blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` is the review candidate; its historical source CI passed, but PostgreSQL replay/rollback is pending.
 - Current-head CI: 0 push runs, 0 PR runs, 0 combined status entries. No test success claimed for current head.
 - Development PR: none created pending SQL and CI gates.
+
+
+## 2026-12-16 17:24 IST — Run 13 delta
+
+- Fresh complete inventory: 329 branches; 319 PRs (287 open, 20 merged, 12 closed unmerged).
+- Candidate live HEAD `adb56576a1ac51898c0a8c918f1879d747ff6f1e`; Main compare 306 ahead / 1 behind; Development 306 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths each.
+- Current candidate CI: 0 push runs, 0 pull_request runs, 0 combined status entries. No current SHA tests/build/lint certified.
+- One fresh comparison: `codex/backup-restore-fix-current-integration-20261215`: 4 ahead / 60 behind, 3 changed paths including the backup restore SQL correction. Do not merge automatically.
+- Candidate backup SQL blob `2e6f692a29a40898e353e6806f6fb4fea2508118` remains blocked by the unterminated creditsDelta regex and duplicated privilege/comment tail. #315/#318 compete for same path; choose one only after independent patch review and disposable PostgreSQL 17 replay/rollback.
+- Critical: backup restore; owner-bootstrap hardening #316; Cashfree provider-order guard #317; AI-credit/FIFO and billing durable-read reconciliation. Useful: agency onboarding, agreement registry, admin integrations, backup export, AI consent. Duplicate/superseded: competing #315/#318 same-file corrections only. Conflict/blocked: 48-commit Development divergence, missing current candidate CI, migration dependency overlap. Irrelevant/obsolete: 0 certified. Safe-to-delete: 0 certified.
+- Full semantic comparison of all 328 alternatives remains incomplete. No development PR created; no code recovery merged. No branch/PR/history deletion, force-push, deployment, database write, secret/DNS/payment change.
