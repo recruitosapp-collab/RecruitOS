@@ -535,3 +535,22 @@ No source recovery batch was applied because the reviewed backup corrections req
 - PostgreSQL 17 replay/rollback, catalog ACL/RLS/FORCE RLS, owner-revocation, idempotency, tenant isolation and attachment compensation: not run.
 - No complete semantic classification of all 328 alternatives yet. No branch is certified safe to delete.
 - No Development PR created and no source recovery merged. All original branches, PRs, worktrees, backups and history remain intact. No database writes, deployments, payments, DNS or secret changes.
+
+### Run 12 follow-up: exact post-audit commit and 10 targeted comparisons
+- The prior run-12 entry's live-HEAD SHA was the pre-update documentation commit. Sequential handoff/ledger updates advanced the branch; the pinned application-source snapshot remains 1192888b965b090cd449bcca3796be00e8492f20 and is still the CI evidence target to verify. Exact branch-tip CI is not implied by documentation commits.
+- Recomputed candidate-vs-main at post-ledger SHA e957f7179808eb47f9f3bfc666223095fdbdbe30: 301 ahead / 1 behind, 202 changed paths, merge base b714c7a6840ca05a1760b106e3437d2c2667beba. Candidate-vs-development: 301 ahead / 48 behind on the same merge base.
+- Ten further automated comparisons against the post-ledger candidate SHA:
+| Branch | Ahead | Behind | Files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| backup-restore-migration-fix-20261213 | 40 | 55 | 2 | 1 | 0 |
+| backup-restore-fix-current-integration-20261215 | 4 | 55 | 3 | 1 | 0 |
+| owner-bootstrap-search-path-hardening-20261214 | 6 | 55 | 2 | 1 | 0 |
+| cashfree-order-reference-hardening-20261215 | 3 | 55 | 3 | 0 | 1 |
+| ai-credit-db-reservations-v3 | 126 | 301 | 109 | 9 | 40 |
+| ai-credit-fifo-admin-adjustments | 409 | 301 | 147 | 14 | 56 |
+| ai-entitlements-and-fifo-credit-migrations | 354 | 301 | 118 | 19 | 41 |
+| billing-durable-read-plan-catalogue | 412 | 301 | 195 | 30 | 64 |
+| core-ats-crm-on-worker-platform | 210 | 301 | 172 | 18 | 61 |
+| ai-credit-reservation-lifecycle | 165 | 301 | 52 | 3 | 18 |
+- The four short-lived review branches share merge base 170be91318aefc710859b38461ea705fb9a88795; larger feature families share b714c7a6840ca05a1760b106e3437d2c2667beba. Ahead/behind and path counts are not semantic equivalence proof.
+- Total alternative branches compared cannot be certified from incremental samples alone; full 328-branch semantic ledger remains incomplete. No branch is classified irrelevant/obsolete or safe to delete.
