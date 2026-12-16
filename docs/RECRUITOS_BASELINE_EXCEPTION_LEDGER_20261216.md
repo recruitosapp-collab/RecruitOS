@@ -771,3 +771,59 @@ These labels are triage signals derived from changed paths and feature families;
 - Documentation updates moved candidate branch tip after the earlier snapshot. Final live branch tip must be read from the branch ref; this continuation's final audit-doc update is on the candidate branch. The application tree remains unchanged by documentation-only commits.
 
 - Cumulative sample for run 11: 24/328 alternatives compared; 304 remain. The added eight branches extend the AI-credit/reservation dependency family; no automatic merge/recovery performed.
+
+
+## Scheduled automation run — 2026-12-16 23:26 IST (40-branch comparison batch)
+
+Candidate pinned at `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; all results below compare branch HEAD against that commit. Ahead/behind counts are ancestry counts and must not be compared as completeness scores across different merge bases.
+
+| Branch | Ahead | Behind | Merge base | Changed paths | Migration paths | Test/spec paths |
+|---|---:|---:|---|---:|---:|---:|
+| core-candidate-consent-ledger-atomic | 86 | 333 | b714c7a | 21 | 1 | 6 |
+| core-candidate-cv-retention-api-guard | 43 | 333 | b714c7a | 16 | 0 | 3 |
+| core-candidate-document-ledger | 225 | 333 | b714c7a | 47 | 3 | 14 |
+| core-candidate-profile-relational-ledger | 141 | 333 | b714c7a | 37 | 2 | 11 |
+| core-candidate-registry-owner-filters | 183 | 333 | b714c7a | 43 | 3 | 14 |
+| core-candidate-registry-paginated-read | 175 | 333 | b714c7a | 43 | 3 | 14 |
+| core-candidate-registry-relational | 1355 | 523 | 49da3a2 | 180 | 27 | 49 |
+| core-candidate-retention-owner-guard | 147 | 333 | b714c7a | 37 | 2 | 11 |
+| core-candidate-submission-pipeline-atomic | 117 | 333 | b714c7a | 28 | 1 | 8 |
+| core-client-crm-relational-ledger | 1161 | 523 | 49da3a2 | 148 | 24 | 36 |
+| core-collection-followup-event-log | 965 | 523 | 49da3a2 | 118 | 21 | 28 |
+| core-collection-receipt-audit-lifecycle | 941 | 523 | 49da3a2 | 113 | 21 | 26 |
+| core-interview-consent-conflict-guards | 116 | 333 | b714c7a | 20 | 0 | 5 |
+| core-interview-lifecycle-validation | 874 | 523 | 49da3a2 | 105 | 21 | 23 |
+| core-interview-relational-atomic | 133 | 333 | b714c7a | 32 | 2 | 10 |
+| core-interview-scheduling-audit | 104 | 333 | b714c7a | 20 | 0 | 5 |
+| core-issued-invoice-integrity-guard | 1082 | 523 | 49da3a2 | 130 | 23 | 31 |
+| core-offer-document-completion-guard | 912 | 523 | 49da3a2 | 111 | 21 | 25 |
+| core-offer-document-lifecycle | 75 | 333 | b714c7a | 21 | 0 | 6 |
+| core-payment-allocation-atomic-ledger | 1069 | 523 | 49da3a2 | 130 | 23 | 31 |
+| core-placement-guarantee-relational-atomic | 172 | 333 | b714c7a | 38 | 3 | 14 |
+| core-placement-lifecycle-validation | 835 | 523 | 49da3a2 | 101 | 21 | 21 |
+| core-recruiter-incentive-ledger-atomic | 228 | 333 | b714c7a | 47 | 4 | 19 |
+| core-recruiter-incentive-validation | 818 | 523 | 49da3a2 | 99 | 21 | 20 |
+| core-registry-search-path-hardening | 1300 | 523 | 49da3a2 | 174 | 27 | 46 |
+| core-replacement-guarantee-lifecycle | 33 | 333 | b714c7a | 14 | 0 | 2 |
+| core-reporting-regressions | 8 | 138 | cd1b014 | 6 | 0 | 3 |
+| core-requirement-registry-relational-ledger | 1279 | 523 | 49da3a2 | 170 | 26 | 45 |
+| core-split-payment-allocations | 959 | 523 | 49da3a2 | 116 | 21 | 27 |
+| core-vendor-invoice-document-lock | 309 | 333 | b714c7a | 59 | 6 | 25 |
+| core-vendor-payout-atomic-ledger | 287 | 335 | b714c7a | 55 | 5 | 23 |
+| core-vendor-payout-ledger-reconciliation | 931 | 525 | 49da3a2 | 114 | 21 | 26 |
+| core-vendor-payout-payment-ledger | 1005 | 525 | 49da3a2 | 120 | 21 | 29 |
+| core-vendor-payout-tax-reconciliation | 983 | 525 | 49da3a2 | 119 | 21 | 28 |
+| credit-note-net-gross-tax-reconciliation | 1097 | 525 | 49da3a2 | 133 | 23 | 31 |
+| data-migration-active-owner-membership-guard | 321 | 335 | b714c7a | 100 | 11 | 34 |
+| data-migration-ambiguous-commit-recovery | 703 | 335 | b714c7a | 280 | 31 | 97 |
+| data-migration-atomic-attachments-current-api | 341 | 335 | b714c7a | 106 | 13 | 37 |
+| data-migration-atomic-owner-rpc-guard | 346 | 335 | b714c7a | 108 | 13 | 35 |
+| data-migration-attachment-preview-authorization | 701 | 335 | b714c7a | 280 | 31 | 97 |
+
+### Sample classification (not repository-wide final counts)
+- Critical review: candidate consent/retention; registry search-path hardening; payment allocation, vendor payout, issued-invoice and credit-note integrity; data-migration owner guard, ambiguous-commit recovery, atomic attachment and preview authorization.
+- Useful review: interview consent/scheduling/lifecycle, offer lifecycle/completion, placement/replacement guarantees, recruiter incentive, client CRM, collection event/receipt audit, vendor document lock.
+- Duplicate/superseded: no exact patch-equivalence pair proven in this batch.
+- Conflict/blocked: three ancestry clusters (b714c7a, 49da3a2, cd1b014) and shared migration dependencies; semantic patch matching required.
+- Irrelevant/obsolete: none certified.
+- 40 comparisons added to the prior 24; cumulative 64/328 alternatives compared, 264 remaining. No code recovery or merge performed.
