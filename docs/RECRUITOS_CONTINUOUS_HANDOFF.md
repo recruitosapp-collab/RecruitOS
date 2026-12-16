@@ -1436,3 +1436,46 @@ These are ancestry/path comparisons, not semantic duplicate determinations. AI-c
 
 ### Decision
 - No Development PR created. Integration remains the broadest inspected baseline candidate, not a stable/approved baseline. First require exact-head full CI and disposable PostgreSQL 17 replay/rollback/catalog evidence, then resolve critical migration and webhook exceptions in dependency-aware review PRs.
+
+## Automation run 15 — fresh exact-ref comparison and migration exception batch (2026-12-16 05:29 IST)
+
+### Repository refresh and evidence scope
+- Fresh branch search page 1 returned 100 branch names. Continuation pages returned 100 + 100 + 29 + 0 refs; pagination continuation ended at cursor null. No branch was changed.
+- Open PR list was not re-paginated in this run. Last reliable complete PR census remains prior recorded snapshot (319 total); newer connector searches have a 100-result cap and are not a complete count.
+- Current integration branch ref vs main: **266 ahead / 1 behind**, 202 changed paths, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Against development: **266 ahead / 48 behind**, 202 changed paths, same merge base. Main SHA: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development SHA last observed: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Pinned code-evidence SHA remains `cef1fa228708b926e8a700dac3016818004f51f2`; do not conflate it with later documentation-only commits. For the pinned SHA, combined status returned no status entries and push-event and pull_request-event workflow lookups returned zero matching runs.
+
+### New branch-to-integration comparison batch (10 branches)
+All comparisons used base ref `codex/recruitos-clean-consolidation-20261129`; ancestry/path metrics do not prove semantic equivalence.
+
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| `codex/ai-credit-reservation-lifecycle` | 165 | 266 | 52 | 3 | 18 |
+| `codex/ai-credit-reservation-refresh-20261127` | 189 | 266 | 126 | 11 | 47 |
+| `codex/ai-credit-schema-readiness-gate` | 266 | 266 | 63 | 4 | 23 |
+| `codex/ai-credit-settlement-invariants-20261127` | 143 | 266 | 121 | 11 | 45 |
+| `codex/ai-credit-snapshot-lock-contract-postflight` | 189 | 266 | 56 | 5 | 18 |
+| `codex/ai-credit-stale-hold-reconciliation` | 247 | 266 | 61 | 4 | 21 |
+| `codex/ai-entitlements-and-fifo-credit-migrations-20261129-r1` | 354 | 266 | 118 | 19 | 41 |
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 20 | 3 | 1 | 0 |
+| `codex/backup-restore-migration-fix-20261213` | 40 | 20 | 2 | 1 | 0 |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 20 | 3 | 0 | 1 |
+
+### Material migration finding
+- The entitlements/FIFO exception branch adds `20261128120000_recruitos_data_migration_commit_reconciliation.sql`. Integration manifest/tree evidence records another migration with the same numeric prefix, `20261128120000_recruitos_migration_version_collision_marker.sql` (team-store audit is separately timestamped `20261128121000`).
+- This is a **duplicate 14-digit version-prefix collision across compared source histories**. Do not import the entitlements/FIFO migration unchanged. Reconcile intended order, references, migration ledger semantics and blob before assigning a new unique version. A collision-marker file does not prove all branch collisions are resolved.
+- AI-credit branches have substantial overlap in reservation/ledger migrations and tests. FIFO/entitlements is a high-value exception family (19 migration paths, 41 test paths relative to common base), but dependency closure and semantic deduplication are not established.
+- Both backup-restore branches modify `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, each with 103 changed lines. They are competing alternatives; select at most one after exact patch review.
+- Cashfree order-reference branch contributes no SQL migration path and one test path; retain as a separate application/webhook hardening exception.
+
+### Migration manifest limits
+- `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md` states pinned source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`, 41 files, 0 duplicate prefixes within that pinned manifest, ascending lexical order.
+- `docs/RECRUITOS_MIGRATION_MANIFEST_VERIFICATION.md` records 41/41 path/blob matches against the pinned Git tree, not truncated. It explicitly does not certify SQL syntax, dependencies, replay, rollback, ACL/RLS or runtime behavior.
+- The cross-branch collision does not invalidate the pinned manifest's internal uniqueness result; it proves a separate exception branch has an un-reconciled colliding filename. PostgreSQL 17 replay/rollback and catalog checks were not run.
+
+### Decision and safety
+- Integration remains the broadest previously inventoried whole-product coverage candidate, not a verified stable/buildable baseline. It is 48 commits behind development and has no matching exact-pinned-SHA CI runs or PostgreSQL replay evidence.
+- **No development integration PR created**: exact-head CI and disposable PostgreSQL gates are unmet; the high-value FIFO/entitlements exception has an unresolved migration version collision.
+- Ten new branch comparisons completed. Cumulative recorded comparisons are at least 43/328 against prior 33/328, leaving at least 285 not yet compared; semantic review remains incomplete.
+- No tests, build, lint or database replay were run. No branch/PR merged, retargeted, deleted or force-pushed; no Production/shared Supabase access, migration execution, deployment, secrets/DNS/payment configuration change.
