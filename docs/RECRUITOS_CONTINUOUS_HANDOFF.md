@@ -2440,3 +2440,47 @@ The following 12 compare operations were attempted. Successful results are ances
 - Sequential handoff and ledger updates moved the live candidate branch HEAD to `7f6683487589a7dcfb79a668b4acafb5080fbb8e`; this is documentation-only and does not alter application source.
 - Recomputed comparisons at this exact final branch HEAD: Main **308 ahead / 1 behind**, Development **308 ahead / 48 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, **202 changed paths** in both comparisons.
 - Exact final branch HEAD push workflow runs: **0**. The application source snapshot remains unchanged; no current application test/build/lint result is inferred from documentation commits.
+
+
+
+## Automation run 14 — fresh repository, PR, candidate and migration verification (2026-12-16 17:31 IST)
+
+### Repository inventory (fresh GitHub REST pagination)
+- Repository: `recruitosapp-collab/RecruitOS`.
+- Branch pages: 100 + 100 + 100 + 29; total **329**; page 5 terminal empty.
+- Pull request pages: 100 + 100 + 100 + 19; total **319**: **287 open**, **20 merged**, **12 closed unmerged**.
+- Current candidate branch: `codex/recruitos-clean-consolidation-20261129`, exact live HEAD **`2131790e9aece9b6c1238a8f0859c9cba0a56b9b`**.
+- Current HEAD commit message: `docs: reconcile run 13 final head in exception ledger`; its only changed path is `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`. Parent: `d57085050c9bdbc1d4d6d02b315a0bb0c5cffbde`.
+- Main HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; Development HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Exact compare API results at current candidate HEAD: Main **310 ahead / 1 behind**; Development **310 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Both comparisons report 202 changed paths. Candidate is the current coverage-leading inspected branch, not a certified buildable/release baseline.
+- Important PR status change: PR **#313 is now closed unmerged** (not open as stated in earlier handoff snapshots). PRs #315, #316, #317, #318 and #320 remain open/draft. #315/#316/#317/#318 each have base branch candidate but pinned base SHA `170be91318aefc710859b38461ea705fb9a88795`; GitHub reports `mergeable=false` for #315–#318. Preserve their existing state and ancestry.
+
+### Exact candidate CI evidence
+- Candidate HEAD `2131790e9aece9b6c1238a8f0859c9cba0a56b9b`: push workflow runs **0**, pull_request workflow runs **0**, combined status entries **0**.
+- Parent `d57085050c9bdbc1d4d6d02b315a0bb0c5cffbde`: push runs **0**, pull_request runs **0**, combined status entries **0**.
+- No current candidate CI success is established. Historical successful runs on PR #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85` remain PR-specific and do not validate candidate HEAD or SQL replay.
+- No local application tests, build, lint, SQL parser, PostgreSQL execution, rollback, or replay were run in this automation runtime.
+
+### Complete current migration-directory and manifest reconciliation
+- Re-fetched `supabase/migrations/` from the exact current candidate branch and re-fetched `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md`.
+- Current directory: **41** `.sql` files. Manifest: **41** entries.
+- Compared every current filename and Git blob SHA to the manifest: **41/41 exact matches**, zero mismatches, zero missing entries, zero manifest-only entries.
+- All prefixes are valid 14-digit values; duplicate prefixes **0**; filenames are ascending.
+- This is exact source-tree inventory/hash evidence only. It does not certify dependency closure, SQL parse/syntax, RLS/FORCE RLS, effective grants, tenant isolation, idempotency/concurrency, SECURITY DEFINER safety, rollback or replay.
+
+### Confirmed source blockers
+- `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`: re-fetched live source still contains the unterminated `creditsDelta` regex literal (`!~ '^-?[0-9]+` with no closing quote) and duplicated SQL tail after the function's privilege/comment statements. Do not integrate unchanged.
+- `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`: SECURITY DEFINER function has `search_path = public, pg_temp`; retain as hardening blocker.
+- Competing backup correction PRs #315 and #318 change the same migration path. #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`; #315 head `d4209575fae356381735ca8705055ed15c067765`. Both remain open/draft and mergeable=false; do not combine or merge blindly.
+- Owner Bootstrap PR #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`; Cashfree guard PR #317 head `802131ffeef1b4e88aad2e7763c0416046bc2616`. Both remain open/draft and mergeable=false. Review as independent security exceptions.
+
+### Branch exceptions and reconciliation status
+- The full branch census is complete, but full semantic comparison of all 328 alternatives is not. Prior runs compared only sampled batches; no claim of complete unique-change classification.
+- Preserve valuable exception families: AI credit reservations/settlement/FIFO/entitlements; billing durable reads/catalogue and invoice/refund registry; data migration guards/idempotency; owner bootstrap; Cashfree provider-order matching; backup/export/recovery; agency onboarding; agreement registry; candidate consent/document retention. Treat path/ancestry comparison as candidate discovery, not proof of semantic uniqueness.
+- Current PR census shows #313 closed unmerged; #315–#318 and #320 open/draft. No PR was created or modified this run.
+
+### Candidate decision and blockers
+- Keep `codex/recruitos-clean-consolidation-20261129` as the coverage-leading candidate for continued review only.
+- Do **not** create a Development integration PR: exact candidate and parent have no CI runs/statuses; live candidate migration contains a confirmed syntax defect; owner-bootstrap SECURITY DEFINER path remains permissive; Development is 48 commits divergent; correction PRs are stale/non-mergeable; and no disposable PostgreSQL 17 replay/rollback or catalog security evidence exists.
+- Next gates: independently inspect #315 versus #318 and select at most one; obtain exact corrected SQL and validate it in disposable PostgreSQL 17; replay all 41 migrations in order; exercise rollback and replay; inspect dependencies, RLS/FORCE RLS, grants, tenant isolation, idempotency/concurrency and every SECURITY DEFINER search_path; run full CI on exact candidate application SHA; then consider one reviewable PR targeting Development.
+- No Production/shared Supabase/Development/Preview database access or writes; no deployment; no DNS/secret/payment change; no direct push to main/development; no branch ref update, force-push, merge, branch/PR deletion or worktree/backup cleanup. All source branches, PRs and audit artifacts preserved.
