@@ -970,3 +970,9 @@ Progress: 114/329 alternatives (34.7%); 215 remain. This records ancestry/path d
 - Irrelevant/obsolete: none certified.
 
 Preserve #315/#318 as competing fixes for the same backup SQL; #316 owner-bootstrap hardening and #317 Cashfree provider-order guard remain separate. No migrations were applied. No database, deployment, payment, DNS, secrets, branch refs or PR merge state changed. Exact-head CI, PostgreSQL 17 replay/rollback, RLS/ACL verification, 48 development-only commit reconciliation and remaining 215 alternatives are blockers.
+
+
+### Run 12 final documentation-head reconciliation
+- The 8 new branch comparisons were run against candidate snapshot `6a3ffdfc860895560c1efe0c6bbb571bb2f09a2b`; the two subsequent commits only update these audit documents. The live branch tip after the writes is documentation-only and must be pinned in PR #321 after re-fetch.
+- Inventory: 330 branches, 320 PRs (288 open, 20 merged, 12 closed-unmerged). Alternative comparison ledger: 114/329 recorded, 215 remaining.
+- Exact snapshot validation: 0 push workflow runs, 0 pull_request workflow runs, 0 combined statuses. No fresh tests/build/lint or PostgreSQL replay/rollback.
