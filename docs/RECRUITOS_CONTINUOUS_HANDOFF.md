@@ -2911,3 +2911,37 @@ A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7
 - Keep codex/recruitos-clean-consolidation-20261129 as the leading broad-coverage inspection candidate only. Exact HEAD CI is absent; candidate is divergent from development by 48 commits; current backup migration is syntactically defective; full SQL dependency/security/replay validation is incomplete.
 - **Do not create a Development integration PR in this run.**
 - Next gates: choose exactly one backup correction; validate it and all 41 migrations on disposable PostgreSQL 17; audit RLS/grants, tenant isolation, idempotency and every SECURITY DEFINER search_path; run CI on the exact proposed integration SHA; then create at most one reviewable PR to development.
+
+## 2026-12-16 automation run 11 — live REST inventory, baseline ancestry and branch comparisons
+
+### Fresh repository inventory (direct REST pagination)
+- Branches: pages 1–4 returned 100 + 100 + 100 + 29 = **329 branches**; page 5 returned 0. Candidate branch is present on page 3.
+- Pull requests: pages 1–4 returned 100 + 100 + 100 + 19 = **319 PRs**. Fresh state totals: **287 open, 32 closed**. Closed-state merged split: **20 merged, 12 closed-unmerged** (merged_at checked across all four pages).
+- Current main HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Current candidate live branch HEAD: `b2ece99c1f4bb6717eab0eea1aa926a0fc25d95a`. This supersedes earlier candidate SHAs in prior run sections. Candidate branch has no associated open/merged PR returned by GitHub's commit-to-PR endpoint. PR #320 is a documentation-only audit handoff whose base is the candidate branch, not a candidate-to-development integration PR.
+
+### Actual ancestry comparison
+- Candidate vs main: **329 ahead / 1 behind**, status diverged; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate vs development: **329 ahead / 48 behind**, status diverged; same merge base.
+- Candidate comparison file list: **202 changed paths**. Candidate's 289-entry recursive tree contains **41 SQL migrations** and no truncated response. All 41 migration filenames have 14-digit prefixes; **0 duplicate timestamp prefixes** in this exact tree.
+- These counts establish breadth and ancestry, not semantic completeness or database correctness.
+
+### Exact-head CI and tests
+- Exact candidate SHA `b2ece99c1f4bb6717eab0eea1aa926a0fc25d95a`: push workflow runs **0**; pull_request workflow runs **0**. No current exact-head CI evidence.
+- No local npm test/build/lint, SQL parser, disposable PostgreSQL 17 replay, rollback/replay, RLS/ACL catalog check, or tenant-isolation test was run in this automation.
+- Historical successful workflow runs on other PR heads are not candidate CI evidence.
+
+### Alternative branch comparisons (partial batch)
+- Automated GitHub Compare API comparisons completed for **16 of 328 alternative branches** in this run. **312 alternatives remain un-compared**; this is not the requested full branch-by-branch completion.
+- First eight sampled branches: admin integrations (623 ahead, 329 behind, 202+ file list, 25 migration paths); agency onboarding (135 ahead, 329 behind, 45 files, 3 migration paths); agreement registry (368 ahead, 329 behind, 212 files, 23 migration paths); AI billing current Worker (398 ahead, 329 behind, 151 files, 19 migration paths); AI billing owner-role (364 ahead, 329 behind, 120 files, 20 migration paths); AI consent UI (497 ahead, 329 behind, 167 files, 15 migration paths); AI credit adjustment UI (459 ahead, 329 behind, 155 files, 14 migration paths); AI credit backup export completeness (175 ahead, 329 behind, 54 files, 4 migration paths).
+- Next eight sampled branches: backup payload preflight (212 ahead, 131 files, 12 migration paths); backup snapshot export (186 ahead, 56 files, 5 migration paths); AI DB reservations v2 (117 ahead, 107 files, 9 migration paths); v3 (126 ahead, 109 files, 9 migration paths); original reservations (103 ahead, 96 files, 6 migration paths); AI FIFO admin adjustments (409 ahead, 147 files, 14 migration paths); AI ledger fail-closed (235 ahead, 132 files, 12 migration paths); plus the eight first-page comparisons recorded in run log. All 16 sampled branches share merge base `b714c7a...`.
+- Sampled exception families: critical review 8 (AI billing/owner-role, consent, credit adjustment, reservation/FIFO and ledger safety); useful review 6 (agency/agreement and backup export/preflight families); duplicate/superseded 0 proven by exact patch equivalence; conflict/blocked 2 dependency-overlap clusters; irrelevant/obsolete 0 certified. These are provisional sampled family labels, not unique-change totals and not mutually exclusive.
+
+### Migration Audit & Fix coordination
+- Exact candidate tree migration inventory: 41 SQL files, all timestamped, no duplicate filename prefixes. Source manifest remains pinned to an older Phase 0 source commit; re-pin and blob-compare the full manifest against current candidate before calling it reconciled.
+- Candidate backup/restore migration remains a known source defect (unterminated creditsDelta regex and duplicated SQL tail); PR #315/#318 are competing same-file fixes. Do not merge both. PR #316 owner-bootstrap SECURITY DEFINER/search_path and strict boolean hardening; PR #317 Cashfree provider-order fail-closed guard; PR #320 audit handoff remains documentation-only. PostgreSQL 17 replay/rollback and catalog verification remain unperformed.
+- PR census confirms #320 is open; no PR with candidate as head was returned. No baseline integration PR to development was created.
+
+### Decision and safety
+- Keep this candidate as the leading broad-coverage inspection baseline, not a CI-certified stable release baseline. Do not create the development integration PR until exact-head CI, development's 48-commit divergence reconciliation, backup migration repair, and disposable PostgreSQL evidence are complete.
+- No branch/PR merge, ref update, force-push, deletion, deployment, Production/shared Supabase access/write, payment, secret, DNS, or configuration mutation occurred. Original refs and history remain intact.
