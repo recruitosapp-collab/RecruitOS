@@ -3388,3 +3388,50 @@ Compared each branch against candidate SHA 5ac174...; seven share merge base b71
 - Exception-ledger update commit: 13cd5ebca385daf953490ba6519519a06136fa0f.
 - Both updates are documentation-only; application-source snapshot remains unchanged. PR #321 must be pinned to the final post-handoff commit SHA after this final handoff write.
 - Corrected branch census is 330 (not 329); alternatives excluding candidate are 329. Recorded comparisons are 106/329, with 223 remaining. This denominator includes main/development branch refs as alternatives only when directly compared; semantic accounting remains incomplete.
+
+## Automation run 12 — 2026-12-17 05:24 IST
+
+### Fresh inventory and exact refs
+- Branch pagination: page counts 100 + 100 + 100 + 30 = **330 branches**; direct REST page 5 returned an empty array. Candidate branch is excluded from alternative comparisons, leaving 329 alternatives.
+- Pull request REST pages: 100 + 100 + 100 + 20 = **320 PRs**; status counts from the latest full census remain 288 open, 20 merged, 12 closed-unmerged. PR #321 remains Open/Draft, base `development`, mergeable=false.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`, exact live branch/PR head `6a3ffdfc860895560c1efe0c6bbb571bb2f09a2b`. Fetched branch API confirms commit author/committer timestamp 2026-12-16T23:04:44Z and message “docs: pin exact branch refs for run 11 exception comparisons”.
+- Main SHA: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development SHA: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Candidate vs main: 358 ahead / 1 behind; vs development: 358 ahead / 48 behind. Both share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; compare response lists 202 changed paths. Candidate remains the broadest inspected integration baseline, not a tested/release-certified baseline.
+- PR #321 is already pinned to exact head `6a3ffdfc860895560c1efe0c6bbb571bb2f09a2b`; no second baseline PR was created and no PR metadata change was needed.
+
+### Exact-head validation
+- At exact candidate SHA `6a3ffdfc860895560c1efe0c6bbb571bb2f09a2b`: push workflow runs **0**; pull_request workflow runs **0**; combined status entries **0**.
+- No fresh full test suite, build/lint, SQL parser, PostgreSQL 17 replay/rollback, RLS/ACL catalog checks, or tenant-isolation runtime tests were executed. Do not treat historical CI on other commits as current-head evidence.
+
+### Eight additional automated comparisons
+All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0c6bbb571bb2f09a2b`:
+
+| Branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/core-bank-statement-atomic-ledger` | 1022 | 548 | 125 | 22 | 30 | `49da3a27bcbf6578707fc375585223d3f5024480` |
+| `codex/core-bank-statement-reconciliation` | 995 | 548 | 122 | 21 | 29 | `49da3a27bcbf6578707fc375585223d3f5024480` |
+| `codex/billing-refund-postgres-ledger` | 29 | 358 | 15 | 1 | 4 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/cashfree-refund-dual-control-20261201-r1` | 589 | 358 | 248 | 36 | 92 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/cashfree-refund-reconciliation-ledger` | 15 | 358 | 9 | 0 | 3 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/cashfree-webhook-raw-byte-verification-20261128` | 449 | 358 | 151 | 15 | 58 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/core-agreement-relational-ledger` | 1233 | 548 | 160 | 25 | 41 | `49da3a27bcbf6578707fc375585223d3f5024480` |
+| `codex/candidate-intake-cv-bulk-281` | 230 | 163 | 23 | 1 | 7 | `cd1b014badfa050fdf91e8ed2acec613d41e069b` |
+
+- Recorded comparison progress: **114/329 alternatives (34.7%)**, 215 alternatives remain. This is a cumulative branch/path comparison ledger; file overlap and ahead counts do not prove semantic uniqueness or equivalence.
+
+### Exception classification (this batch; provisional)
+- Critical review: bank-statement atomic ledger/reconciliation; Cashfree refund dual-control, raw-byte webhook verification and refund reconciliation; billing refund PostgreSQL ledger; candidate bulk intake integrity.
+- Useful review: none newly certified as safe-to-defer without inspecting full patch and dependencies; agreement relational ledger requires its own dependency analysis.
+- Duplicate/superseded: no exact patch-equivalence established in this batch.
+- Conflict/blocked: bank-statement atomic/reconciliation and agreement relational branches use independent merge base `49da3a27...`; candidate intake uses `cd1b014...`; treat as separate ancestry stacks, not direct cherry-picks. Cashfree refund branches have overlapping financial trust-boundary scope; reconcile before recovery.
+- Irrelevant/obsolete: none certified.
+
+### Migration Audit & Fix coordination
+- Existing 41-file timestamped candidate inventory remains filename-level evidence only; this run did not execute SQL migrations.
+- Backup/restore malformed `creditsDelta` regex and duplicated SQL tail remain unresolved in candidate source; PRs #315/#318 are competing correction paths and only one may be selected after disposable PostgreSQL 17 replay/rollback.
+- Owner-bootstrap SECURITY DEFINER search_path/strict JSON boolean hardening remains separate (#316); Cashfree provider-order fail-closed guard remains separate (#317).
+- New bank-statement, agreement, and Cashfree refund stacks contain 21–36 migration paths in some comparisons; dependency closure and source-of-truth reconciliation required before recovery.
+
+### Safety and blockers
+- No merge, direct push to main/development, force-push, branch deletion, database access/write, deployment, payment action, DNS or secret changes.
+- Blockers: exact candidate CI absent; backup SQL syntax defect; owner-bootstrap hardening; Cashfree webhook guard; no disposable PostgreSQL 17 replay/rollback or RLS/ACL evidence; 48 development-only commits; 215 alternative branches still need comparison and semantic accounting.
