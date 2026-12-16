@@ -1740,3 +1740,49 @@ All comparisons below use base `38e695be3c6849f0b03736d0858458ce7f1ed13c`:
 - PR #313 is merged into integration and supplies historical green CI evidence only; it does not certify current HEAD.
 - Next safe steps: run exact-current-HEAD CI/tests/build/lint in an isolated GitHub workflow; compare and test only one backup-restore patch; independently validate #316 and #317; reconcile AI/billing migration dependencies; perform ordered disposable PostgreSQL 17 replay and rollback; continue remaining branch comparisons.
 - No branch deletion, merge, retarget, force-push, production/shared Supabase access/write, migration execution, deployment, secret/DNS/payment configuration change, or live payment action occurred.
+
+
+## Automation run 14 — fresh baseline and migration blocker verification (2026-12-16 09:25 IST)
+
+### Fresh repository inventory
+- Repository: `recruitosapp-collab/RecruitOS`; default branch `main`.
+- Branch REST pagination: 100 + 100 + 100 + 29 = **329 branches**; no additional branch page.
+- Pull request REST pagination: open 100 + 100 + 87 = **287 open**; closed page returned **32**. The preceding complete all-state census records 20 merged and 12 closed unmerged, for **319 PRs total**. Current run reconfirmed all 287 open and 32 closed records; no PR was modified.
+- Candidate migration directory `supabase/migrations/`: **41 SQL files**, fetched from the current candidate branch. All 14-digit filename prefixes are unique and sorted ascending. This is filename inventory only, not proof of SQL execution/dependency correctness.
+
+### Current baseline and exact ancestry
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Fresh Git refs HEAD: **`480b093ceb999d1d9a8054195b12e32a7d9efb2e`**.
+- The two commits after application snapshot `38e695be3c6849f0b03736d0858458ce7f1ed13c` change only `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md` and `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`; no application source or migration path changed in those two commits.
+- Main HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; candidate comparison: **278 ahead / 1 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- Development HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; candidate comparison: **278 ahead / 48 behind**, same merge base, 202 changed paths.
+- The application snapshot is a coverage-leading inspected candidate, not a proven safest/buildable baseline. Only sampled branches have semantic exception comparisons; all 329 names are inventoried but not all 329 changes have been classified.
+
+### Exact current CI evidence
+- Actions run listing filtered to the candidate branch returned **0 runs**.
+- Exact current HEAD `480b093ceb999d1d9a8054195b12e32a7d9efb2e`: push and pull_request workflow-run lookups both returned **0 runs**; combined status list returned **0 checks**.
+- The two successful CI runs associated with historical PR #313 head `495e415c7a3eb4f12170aaba825f65dd934ef799` remain historical evidence only. They do not validate the current candidate application snapshot or current HEAD.
+- No local npm test/build/lint or disposable PostgreSQL command was executed in this run; the automation runtime did not provide an established disposable RecruitOS checkout/database. Do not describe these checks as passing.
+
+### Direct SQL source findings — blockers confirmed
+- Current candidate backup/restore migration blob: `2e6f692a29a40898e353e6806f6fb4fea2508118`.
+- In `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, line 166 contains an unterminated regex string:
+  `or coalesce(v_entry ->> 'creditsDelta', '') !~ '^-?[0-9]+`
+  The quote/regex is not closed before the next SQL line. This is a concrete SQL syntax blocker; the 41-file manifest and filename checks do not catch it. Do not integrate this migration unchanged.
+- Current owner-bootstrap migration blob: `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`. Its SECURITY DEFINER function declares `set search_path = public, pg_temp`; this is not the restricted catalog-only search path required for a hardened definer function. PR #316 is the separate hardening exception and must be patch-reviewed and tested before selecting its correction.
+- The backup/restore function does use `set search_path = pg_catalog, pg_temp`, revokes execute from public/anon/authenticated and grants service_role. Those positive source observations do not offset the malformed regex or replace replay/catalog tests.
+- No SQL syntax checker or PostgreSQL parser was run; the malformed quote was found by direct source inspection.
+
+### PRs and exceptions preserved
+- PR #315 and #318 remain competing repairs to the same backup/restore migration; compare exact changed patch and regression assertions, select at most one, and verify in disposable PostgreSQL before integration.
+- PR #316 is the separate owner-bootstrap SECURITY DEFINER/search_path hardening exception.
+- PR #317 is the separate Cashfree provider-order matching guard.
+- PR #320 is documentation-only audit handoff. It remains open/Draft and its recorded base is stale relative to current candidate HEAD.
+- AI entitlements/FIFO and billing durable-read/catalogue stacks remain large divergent exception families; do not merge either wholesale. Continue exception-only comparison and dependency mapping.
+- Branch inventory is complete; full unique-change reconciliation across all branches is not. No safe-to-delete branch is certified.
+
+### Decision and safety
+- Keep the canonical branch as the coverage-leading review candidate only.
+- **Do not create the Development integration PR yet.** Candidate remains 48 commits behind Development; current-head CI is absent; backup/restore SQL has a concrete syntax defect; owner-bootstrap definer search_path needs hardening; full ordered PostgreSQL 17 replay/rollback, RLS/grants, tenant isolation and idempotency validation remain unproven.
+- No branch/PR merge, retarget, deletion, force-push, deployment, Production/shared Supabase query/write, migration execution, secret/DNS/payment configuration change, or live payment action occurred.
+- The separate All-Branch Consolidation automation remains a coordination workstream; this run records the same canonical candidate and blockers in this shared handoff. Do not start a second integration/merge path.
