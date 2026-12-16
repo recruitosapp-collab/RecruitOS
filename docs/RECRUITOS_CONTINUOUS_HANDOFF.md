@@ -2091,3 +2091,92 @@ Earlier 20-branch comparison batch remains recorded above. These 10 are incremen
 - Do not create the single development baseline PR yet. Current candidate has 293 commits ahead of development but is 48 behind it, exact current HEAD has no CI/status evidence, and the known malformed backup migration has not been corrected/validated in candidate. A broad PR now would knowingly propose an unvalidated SQL defect and unresolved development divergence.
 - Next safe gates: isolate #318 correction for disposable PostgreSQL 17 replay; validate all 41 migrations in order and rollback; inspect effective function ACLs/RLS/FORCE RLS/SECURITY DEFINER; independently validate #316 and #317; run CI on the exact current candidate SHA.
 - No source migration/application change, PR creation/merge/retarget, ref update, force-push, branch deletion, deployment, Production/shared Supabase/Preview write, payment, secrets, or DNS change performed. Preserve all branches, PRs, backups and worktrees.
+
+
+## Automation turn 11 — fresh GitHub baseline and branch reconciliation (2026-12-16 14:26 IST)
+
+### Complete live inventory
+- Branch listing via GitHub branch-search cursor pagination: pages 100 + 100 + 100 + 29 + terminal page 0 = **329 unique branch refs**. Candidate branch present; no branch was created, deleted, or retargeted.
+- PR inventory via paginated user-PR connector and direct REST pages: **319 PRs**, 287 open and 32 closed (20 merged, 12 closed-unmerged); highest PR #320. Open PR search top-100 alone is capped, so the full paginated inventory is the authoritative count.
+- Candidate branch live ref: `codex/recruitos-clean-consolidation-20261129` at **`9d2adcd21ac30340a98af3594507baa936c6e05f`**. This is a documentation-only audit commit; parent `28f8e75f96b83215a9d946fafaa53c16cc69a189`, whose parent is `973fd086137b9c1413bd88b7f30ef74916ef8bde`. Do not represent the documentation HEAD as a fresh application test commit.
+- Main HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Exact candidate compare: main -> candidate **295 ahead / 1 behind**, development -> candidate **295 ahead / 48 behind**, common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths in each comparison.
+- Candidate recursive tree inventory remains 289 entries, including **41 SQL migrations** and 94 test/spec-related paths. Counts are coverage indicators, not proof that all branch changes are represented or that all migrations execute.
+
+### Exact CI/build evidence and blockers
+- Exact candidate HEAD `9d2adcd21ac30340a98af3594507baa936c6e05f`: GitHub Actions push workflow runs **0**; combined status entries **0**.
+- Its earlier ancestor `973fd086137b9c1413bd88b7f30ef74916ef8bde` has one completed successful Cloudflare Workers Build check `153254888442` (completed 2026-12-16 07:59:32–08:00:00 UTC). This is a Cloudflare automatic branch-preview build check, not a full npm test/build/lint workflow, and this audit did not trigger or use a Preview deployment.
+- Historical application SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`: RecruitOS CI `48246463881` and Quality checks `48246463918` both success. This SHA is main HEAD, not the current candidate branch HEAD; do not transfer its green status to the candidate.
+- PR #318 exact head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: RecruitOS CI `49548882199` and Quality checks `49548882565`, both success. PR #316 exact head `2e59266fdf3e9401da533189f8d564923d86ed2e`: runs `49272730924` and `49272730933`, both success. PR #317 exact head `802131ffeef1b4e88aad2e7763c0416046bc2616`: runs `49505350498` and `49505350522`, both success. These PR checks do not establish PostgreSQL replay, rollback, RLS/ACL correctness or payment end-to-end safety.
+- No local npm test/build/lint, SQL parser, disposable PostgreSQL 17 replay, rollback, replay-after-rollback or database catalog checks were run in this automation execution.
+
+### Critical migration reconciliation
+- Candidate backup/restore migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` remains blob `2e6f692a29a40898e353e6806f6fb4fea2508118` (19,282 bytes). Static source inspection confirms the unterminated `creditsDelta` regex literal and duplicated SQL tail. Do not integrate this file unchanged.
+- Corrected PR #318 file is blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` (13,715 bytes / 268 lines). Source contains one restore function, one REVOKE, one EXECUTE GRANT and one COMMENT; numeric JSON type/integrality and pre-cast +/-1,000,000 bounds are present. Static checks only; PostgreSQL 17 replay and rollback remain pending.
+- #315 and #318 remain Open/Draft, both target the candidate, both base at stale SHA `170be91318aefc710859b38461ea705fb9a88795`, and both modify the same migration. Keep them separate; do not combine or merge either without exact patch review and disposable database evidence.
+- #316 owner-bootstrap hardening and #317 Cashfree provider-order fail-closed validation remain independent Open/Draft critical exceptions. #316 corrects SECURITY DEFINER search_path/strict JSON boolean validation; #317 requires a persisted provider-order reference match and adds a regression test. Their historical CI is green, but database/catalog and trust-boundary tests remain required.
+
+### Incremental automated branch comparisons — 40 branches this run
+All compared against exact candidate HEAD `9d2adcd21ac30340a98af3594507baa936c6e05f`. These are ancestry and changed-path statistics, not semantic duplicate proofs.
+
+**AI/billing/platform and critical PR families (20):**
+| Branch family | Ahead | Behind | Files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| AI billing current Worker | 398 | 295 | 151 | 19 | 59 |
+| AI billing owner role | 364 | 295 | 120 | 20 | 42 |
+| AI credit reservations v3 | 126 | 295 | 109 | 9 | 40 |
+| AI FIFO admin adjustments | 409 | 295 | 147 | 14 | 56 |
+| AI entitlements/FIFO | 354 | 295 | 118 | 19 | 41 |
+| Billing durable-read catalogue | 412 | 295 | 195 | 30 | 64 |
+| Core ATS/CRM Worker | 210 | 295 | 172 | 18 | 61 |
+| Candidate intake bulk | 230 | 100 | 23 | 1 | 7 |
+| Backup restore #315 branch | 40 | 49 | 2 | 1 | 0 |
+| Backup restore #318 branch | 4 | 49 | 3 | 1 | 0 |
+| Owner-bootstrap #316 branch | 6 | 49 | 2 | 1 | 0 |
+| Cashfree #317 branch | 3 | 49 | 3 | 0 | 1 |
+| Data migration security hardening | 579 | 295 | 172 | 15 | 67 |
+| Data migration source manifest idempotency | 728 | 295 | 282 | 32 | 98 |
+| Data migration atomic attachments | 341 | 295 | 106 | 13 | 37 |
+| Agency onboarding | 135 | 295 | 45 | 3 | 13 |
+| Agreement registry Worker API | 368 | 295 | 212 | 23 | 79 |
+| Admin integrations UI | 623 | 295 | 266 | 29 | 91 |
+| AI consent UI idempotency | 497 | 295 | 167 | 15 | 66 |
+| Cloudflare-only backend migration | 1 | 295 | 1 | 0 | 0 |
+
+**Data-migration family (20):**
+| Branch family | Ahead | Files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|
+| Active owner membership guard | 321 | 100 | 11 | 34 |
+| Ambiguous commit recovery | 703 | 280 | 31 | 97 |
+| Atomic owner RPC guard | 346 | 108 | 13 | 35 |
+| Attachment preview authorization | 701 | 280 | 31 | 97 |
+| Chunk context AAD | 687 | 280 | 31 | 97 |
+| Client owner mapping | 217 | 70 | 8 | 26 |
+| Strict CSV parser | 744 | 284 | 33 | 99 |
+| Spreadsheet formula guard | 381 | 168 | 25 | 57 |
+| Database manifest guard | 739 | 284 | 33 | 99 |
+| Durable attachment resume | 366 | 112 | 14 | 37 |
+| Export integrity | 227 | 70 | 8 | 26 |
+| Export snapshot consistency | 376 | 168 | 25 | 57 |
+| Import submission conflicts | 318 | 100 | 11 | 34 |
+| Data migration jobs foundation | 553 | 170 | 15 | 66 |
+| Root attachment authorization | 220 | 70 | 8 | 26 |
+| Data migration security hardening | 579 | 172 | 15 | 67 |
+| Serialized reconcile | 711 | 282 | 32 | 98 |
+| Source manifest idempotency | 728 | 282 | 32 | 98 |
+| XLSX bounded decompression | 686 | 278 | 30 | 96 |
+| XLSX XML boundaries | 767 | 284 | 33 | 99 |
+
+### Exception ledger classification (reviewed sample, not repository-wide completion)
+- **Critical (8 change families):** backup restore SQL correction (select one of #315/#318), owner-bootstrap SECURITY DEFINER hardening (#316), Cashfree provider-order fail-closed guard (#317), AI credit reservations/FIFO/entitlements, billing durable-read/catalogue, data-migration owner/security/authorization, durable attachment recovery, and migration source-manifest/idempotency/reconciliation.
+- **Useful (4 families):** ATS/CRM Worker coverage, candidate intake/import, agency onboarding, agreement registry/UI/export and AI consent UI (defer until baseline works).
+- **Duplicate/superseded (1 confirmed conflict):** #315/#318 are competing patches to the same backup-restore migration; do not combine. No other branch family is certified duplicate solely from path/ancestry counts.
+- **Conflict/blocked (4 factors):** 48 development-only commits; stale base SHA on #315–#318; overlapping AI/billing/data-migration stacks with divergent ancestry; missing exact candidate CI and PostgreSQL replay/rollback evidence.
+- **Irrelevant/obsolete:** 0 confirmed. **Safe to delete:** 0 certified.
+- Full semantic comparison and unique-change accounting for all 328 non-candidate branches is not complete. The 40 comparisons above are incremental evidence only; no claim of repository-wide consolidation.
+
+### Decision and safety
+- Keep this branch as the coverage-leading review candidate, not a release-certified baseline.
+- Do **not** create a broad PR to development yet: current candidate HEAD has no full CI run/status; known backup SQL defect remains in the candidate; development is 48 commits divergent; and all-41-migration PostgreSQL 17 replay/rollback/catalog validation is absent.
+- Next gates: isolate #318 correction for disposable PostgreSQL 17 replay; validate all 41 migrations in order, rollback and replay; inspect RLS/FORCE RLS, grants, tenant isolation, idempotency/concurrency and every SECURITY DEFINER search_path; then validate #316/#317 and run CI against the exact candidate application SHA.
+- No PR was created, merged, closed or retargeted. No branch ref update, force-push, deletion, deployment, Production/shared Supabase/Development/Preview database write, secret/DNS/payment-setting change or live payment action occurred. Preserve all branches, PRs, backups and worktrees.
