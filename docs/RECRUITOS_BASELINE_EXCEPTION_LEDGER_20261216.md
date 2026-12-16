@@ -717,3 +717,17 @@ All 15 share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba` and are 322 c
 - Open PR search returned 100 results (cap); closed search returned 32. Previous complete census 319 (287 open, 20 merged, 12 closed-unmerged) is retained as last complete census, not fresh complete evidence.
 - No existing PR targets development from this candidate. No baseline PR was created because exact-head CI is absent, candidate is 48 commits behind/deviant from development, backup SQL is malformed, and database replay/catalog evidence is missing.
 - No branch/PR merge, ref update, deletion, force-push, deployment, database write, Preview/Production/shared Supabase access, payment, DNS or secret mutation occurred.
+
+
+### Run 12 PR inventory correction — complete REST pagination
+A direct GitHub REST `pulls?state=all&per_page=100&page=N` enumeration was completed after the capped search query. This supersedes the search-cap limitation recorded earlier in the run 12 section.
+
+| REST page | Records | Open | Closed | Merged |
+|---|---:|---:|---:|---:|
+| 1 | 100 | 90 | 10 | 4 |
+| 2 | 100 | 99 | 1 | 0 |
+| 3 | 100 | 96 | 4 | 0 |
+| 4 | 19 | 2 | 17 | 16 |
+| **Total** | **319** | **287** | **32** | **20** |
+
+Of the 32 closed PRs, 20 are merged and 12 closed without merge. This is a fresh complete PR census, not a historical estimate.
