@@ -1518,3 +1518,10 @@ The three AI-credit refs share merge base `b714c7a6840ca05a1760b106e3437d2c2667b
 - This run executed no application test, build, lint, browser E2E or SQL replay. Exact pinned candidate push workflow matches: **0**.
 - No new development PR created: candidate has not met exact-head CI and disposable database gates, and integration is 48 commits behind development.
 - No source migration was edited. No branch/PR merged, retargeted, deleted or force-pushed; no production/shared Supabase access, migration execution, deployment, secrets/DNS/payment configuration changes or live payment action.
+
+
+### Run 16 ledger counts and PR decision clarification
+- Branches enumerated: **329**. Recorded comparison progress: prior cumulative **at least 43/328** plus 5 new comparisons in run 16 = **at least 48/328**; this is not complete all-branch semantic accounting.
+- Sampled exception families only: **critical 4** (AI-credit/FIFO remaining stack; #316 owner-bootstrap; #317 Cashfree; one backup-restore correction from #315/#318), **useful 3**, **duplicate/superseded 1 confirmed migration body** (exact blob `a86ced58fe0eba4bd57ff5e3eefc7996e3c1f0e2`), **conflict/blocked 4** (development divergence, no exact-SHA CI, PostgreSQL replay/catalog gates missing, current PR-search action unusable), **irrelevant/obsolete 0 confirmed**, **safe-to-clean 0 certified**. Counts are sampled families, not repository-wide totals.
+- Candidate PR link: **none**. No PR targeting `development` was created because no exact-head passing CI or disposable PostgreSQL replay is available and integration is 48 commits behind development. Candidate branch remains `codex/recruitos-clean-consolidation-20261129`; pinned application-code evidence SHA is `cef1fa228708b926e8a700dac3016818004f51f2` (not asserted as the latest branch HEAD).
+- Current PR total/status counts: **not verified** this run. Connector search did not return PR records reliably; do not reuse the 2026-12-12 historical 313 count as current.
