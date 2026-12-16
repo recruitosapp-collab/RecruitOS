@@ -2525,3 +2525,44 @@ The following 12 compare operations were attempted. Successful results are ances
 - Do not create a Development integration PR: candidate application SHA has no push CI; migration syntax defect is confirmed; Owner Bootstrap SECURITY DEFINER path remains permissive; Development is 48 commits divergent; PR corrections are open/draft/non-mergeable; no disposable PostgreSQL 17 replay, rollback/replay, dependency closure, RLS/grant catalog, tenant-isolation or concurrency/idempotency evidence exists.
 - Next gates: validate the PR #318 migration alone in disposable PostgreSQL; replay all 41 migrations in order; test rollback/replay; inspect dependencies, RLS/FORCE RLS, grants, tenant isolation, idempotency/concurrency and all SECURITY DEFINER search paths; run full CI on an exact application SHA; then consider one reviewable PR to Development.
 - No Production/shared Supabase/Development/Preview database access or writes; no deployment; no DNS/secret/payment changes; no direct push to main/development; no merge, force-push, branch deletion or worktree/backup cleanup. Preserve all source refs, PRs and audit files.
+
+
+## Automation run 11 — fresh GitHub baseline audit (2026-12-16 18:24 IST)
+
+### Fresh inventory and candidate
+- Repository metadata confirms `recruitosapp-collab/RecruitOS`, default branch `main`, authenticated account has push/admin permissions.
+- Branch search cursor pagination completed: **329 branches** (100 + 100 + 100 + 29; terminal cursor empty).
+- PR connector pagination completed: **319 PRs**; **287 open**, **32 closed**. Earlier full state reconciliation records 20 merged and 12 closed unmerged. Latest open PRs include #315, #316, #317, #318, #319 and #320; all six are Draft/open.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live branch HEAD fetched by commit/ref API: **`d563e6fe3b52dd50cab74a9639825297802b5e97`**. Commit title: `docs: record fresh run 15 RecruitOS baseline and migration audit`; this is an audit-document-only commit, not an application-code change.
+- Candidate comparison snapshot before this documentation-only commit remains `1192888b965b090cd449bcca3796be00e8492f20` as previously recorded. Current compare API at exact HEAD: Main **312 ahead / 1 behind**; Development **312 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Main comparison reports 202 changed paths; development comparison uses the same common merge base and candidate source tree. Candidate is coverage-leading by inspected breadth, not yet certified stable.
+- The current compare API lists source additions across Worker APIs, ATS/CRM, AI-credit/billing, data migration, backup/restore, Cashfree, and 41 migration inventory previously reconciled against the manifest (41/41 filenames and blob hashes exact). Manifest equality does not certify SQL execution.
+
+### Current exact CI status
+- Exact live candidate HEAD `d563e6fe3b52dd50cab74a9639825297802b5e97`: push workflow runs **0**, pull_request workflow runs **0**, combined status entries **0**.
+- No test, build, lint, SQL parser, PostgreSQL replay, rollback, or catalog/RLS test was run in this connector-only audit.
+- Historical successful PR #318 workflow runs are PR-specific and do not certify the current candidate or PostgreSQL migration behavior.
+
+### PR state and critical source blockers
+- Fresh metadata confirms #315 head `d4209575fae356381735ca8705055ed15c067765`, #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`, #317 head `802131ffeef1b4e88aad2e7763c0416046bc2616`, and #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`. All are open/Draft, base candidate, pinned base SHA `170be91318aefc710859b38461ea705fb9a88795`, and GitHub reports mergeable=false.
+- #315 and #318 compete for the same backup/restore migration path. Preserve both; select at most one after exact patch review and disposable PostgreSQL 17 replay/rollback.
+- Candidate source file `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, still contains an unterminated `creditsDelta` regex string and duplicated privilege/comment tail. Do not integrate unchanged.
+- Candidate owner-bootstrap reconciliation migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` has the recorded `SECURITY DEFINER` `search_path = public, pg_temp` hardening concern. PR #316 is separate forward-only correction.
+- PR #317 is a separate Cashfree provider-order matching guard. No payment action was performed.
+
+### Incremental branch comparisons
+- This run completed **10 additional branch-to-candidate compare API calls** (path/ancestry discovery, not semantic uniqueness certification): admin integrations; agency onboarding; agreement registry Worker read API; agreement UI/export; AI billing current Worker; AI billing owner-role lock; AI consent UI idempotency; AI credit adjustment UI contract; AI credit backup export completeness; AI credit backup payload preflight.
+- The first five comparisons share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; examples of substantial divergent paths include candidate registry, integrations, agreement, billing, AI consent/credit and backup validation. All are divergent; none was merged.
+- Cumulative all-branch semantic exception accounting remains incomplete. Branch enumeration is complete, but do not claim every alternative branch has been semantically compared or every unique change accounted for.
+
+### Exception ledger classification (sampled families; not repository-wide totals)
+- Critical: backup restore SQL correction; owner-bootstrap SECURITY DEFINER hardening; Cashfree provider-order validation; AI-credit/FIFO and durable billing/data-migration stacks requiring dependency review.
+- Useful: ATS/CRM, candidate intake, agency onboarding, agreement registry/UI, admin integrations, backup export/preflight, AI consent.
+- Duplicate/superseded: only the competing #315/#318 corrections to the same backup migration path are confirmed.
+- Conflict/blocked: Development is 48 commits divergent; PR #315–#318 are stale/non-mergeable against their pinned base; migration stacks overlap; current candidate has no CI status.
+- Irrelevant/obsolete: 0 certified. Safe-to-delete: 0 certified.
+- These are family-level sampled classifications; no final unique-path counts for all 328 alternatives are asserted.
+
+### Decision and safety
+- Keep this candidate as the coverage-leading inspection baseline, but **do not create a Development PR yet**: current HEAD has no CI; backup migration has a confirmed SQL defect; owner-bootstrap hardening and full migration runtime evidence remain open; Development is 48 commits divergent.
+- Next gates: exact review of #315 vs #318 and choose at most one; disposable PostgreSQL 17 ordered replay of all 41 migrations, rollback and replay; verify RLS/FORCE RLS, grants, SECURITY DEFINER search_path, tenant isolation, idempotency/concurrency and backup compensation; run full CI on the exact application snapshot; then consider one reviewable PR to Development.
+- No PR created/merged/retargeted/closed; no branch ref update, force-push, branch deletion, worktree/backup deletion, database access/write, deployment, secret/DNS/payment configuration change, or direct push to main/development. Preserve all history and source branches.
