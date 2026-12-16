@@ -390,3 +390,30 @@ Do not open a development baseline PR until current-head CI and PostgreSQL gates
 - No development PR created; baseline not certified.
 - No unique changes claimed consolidated beyond exact source/ancestry evidence.
 - No merge, retarget, deletion, force-push, database write/migration, deploy, secret/DNS/payment change.
+
+
+## 2026-12-16 11:26 IST — fresh evidence update
+
+Candidate branch `codex/recruitos-clean-consolidation-20261129`, exact HEAD `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Main comparison: 282 ahead / 1 behind, 202 changed paths (35 SQL paths, 79 test/spec paths). Development comparison: 282 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+### CI evidence
+- Candidate push: RecruitOS CI **48246463881 success**; Quality checks **48246463918 success**.
+- PR #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: CI **49548882199 success**, Quality **49548882565 success**.
+- PR #317 head `802131ffeef1b4e88aad2e7763c0416046bc2616`: CI **49505350498 success**, Quality **49505350522 success**.
+- No local test/build/lint or disposable PostgreSQL replay/rollback in this run.
+
+### Exception ledger (confirmed families, not all-branch final counts)
+- **Critical:** #318 backup/restore SQL repair candidate; #316 owner-bootstrap SECURITY DEFINER/search_path hardening; #317 Cashfree provider-order fail-closed guard; AI-credit/FIFO and durable billing divergent stacks requiring dependency reconciliation.
+- **Useful:** migration audit/handoff documentation and non-blocking feature branches.
+- **Duplicate/superseded:** #315 and #318 edit the same backup/restore migration; select one repair only.
+- **Conflict/blocked:** candidate migration still contains an unterminated creditsDelta regex and duplicated SQL tail; #315/#316/#317/#318 are stale-base Draft PRs and report mergeable=false; development is 48 commits ahead of candidate.
+- **Irrelevant/obsolete:** none newly proven.
+- **Safe-to-clean:** none certified.
+
+### Inventory limitations
+- Branch listing fully paginated: 329 refs (100 + 100 + 100 + 29).
+- PR search refresh: 100 open results (search cap) and 32 closed results. Last complete PR census remains 319 from prior run; this run did not establish a new complete all-state PR total.
+- Exhaustive semantic comparison of every non-candidate branch is still outstanding; do not treat commit/path overlap as semantic equivalence.
+
+### Decision
+Keep the integration candidate as coverage leader, but do not create the development baseline PR until one backup migration repair passes disposable PostgreSQL 17 replay/rollback and full migration/security validation. No merges, retargets, ref updates, deletions, production/shared database writes, deployments, or configuration changes.
