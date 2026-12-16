@@ -3257,3 +3257,52 @@ Compared 12 additional alternatives against the exact candidate head `818470...`
 
 ### Safety
 - No PR created, merged, or closed; no branch ref changed/deleted; no force-push; no database access/write; no deployment; no DNS, secrets, or payment settings changed. Production, shared Supabase, Preview and Development remain untouched.
+
+
+## Automation run 11 — 2026-12-17 03:24 IST
+
+### Fresh inventory
+- Branches: 329; search cursor pages 100 + 100 + 100 + 29, then terminal cursor page empty.
+- Pull requests: 320 total from REST pagination: 288 open (100 + 100 + 88), 32 closed (includes 20 merged and 12 closed unmerged). This supersedes the prior 319 count.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- PR #321 remains Open/Draft, base `development`, 350 commits, 202 changed files, mergeable=false. PR body currently records head `0b56d3debc33258b73fb0948f10be3c079b5d19c`; do not assume that is the branch tip until the post-update PR fetch confirms it.
+
+### Ancestry and source coverage
+- Comparison against main: 350 ahead / 1 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Comparison against development: 350 ahead / 48 behind; same common base; 202 changed paths.
+- Previously inventoried source: 289 tree entries, 41 SQL migrations, 95 test/spec paths. No new full migration replay was performed.
+- Exact candidate workflow evidence for `0b56d3debc33258b73fb0948f10be3c079b5d19c`: push runs 0, pull_request runs 0, combined statuses 0. No fresh full tests, build/lint, PostgreSQL 17 replay or rollback in this run.
+
+### New branch comparisons (12)
+All compared against candidate branch; all had common base `b714c7a...` except API rate-limit recovery (base `0cd97f2836372dc1ab495c0718feb73c46d7b749`) and vendor-partner session revocation (base `49da3a27bcbf6578707fc375585223d3f5024480`).
+- ai-interview-evidence-summaries: ahead 144, 42 files, 2 migration paths, 13 test paths.
+- ai-resume-candidate-import-review: 41, 15, 0, 5.
+- ai-resume-pdf-docx-extraction: 17, 8, 0, 2.
+- ai-resume-profile-evidence-validation: 31, 11, 0, 3.
+- ai-worker-legacy-fallback-guard: 346, 210, 22, 73.
+- api-rate-limit-recovery: 7, 7, 0, 2; distinct base.
+- atomic-backup-ai-ledger-import: 161, 51, 3, 16.
+- atomic-cv-retention-audit: 33, 13, 1, 3.
+- atomic-settings-store-audit: 528, 241, 25, 84.
+- atomic-team-store-audit: 468, 233, 24, 81.
+- atomic-vendor-partner-session-revocation: 839, 111, 25, 23; distinct base.
+- atomic-workspace-store-audit: 535, 246, 26, 85.
+- Recorded comparison progress: 98/328 alternatives (29.9%); 230 remain. This is path/ancestry comparison, not proof of unique semantic changes.
+
+### Exception categories (provisional, inspected branches only)
+- Critical review: owner/session isolation, atomic settings/team/workspace persistence, AI billing/ledger and backup integrity, interview evidence.
+- Useful review: resume extraction/import/profile evidence and CV retention.
+- Duplicate/superseded: no new exact patch-equivalence established in this batch.
+- Conflict/blocked: distinct ancestry for API rate-limit and vendor session revocation; large overlapping atomic-store migration stacks; development remains 48 commits divergent.
+- Irrelevant/obsolete: none newly certified.
+
+### Migration Audit & Fix coordination
+- Candidate backup migration remains flagged for malformed creditsDelta regex and duplicated SQL tail; competing correction PRs #315/#318 must not both be applied.
+- Owner-bootstrap SECURITY DEFINER search_path/strict boolean hardening remains separate (#316).
+- Cashfree stored provider-order fail-closed validation remains separate (#317).
+- PR #318 body states its fix is source-level only; PostgreSQL 17 replay, rollback, catalog ACL/RLS and tenant-owner revocation tests remain pending.
+- No Production/shared Supabase or Preview database access/write, migration application, deployment, secret/DNS/payment changes.
+
+### Safety and remaining gates
+- No merge, direct push to main/development, force-push, branch deletion, or application recovery performed.
+- Next: verify current branch head/PR head after documentation commit; pin PR #321 exact head; exact-head CI; choose one backup fix after disposable PostgreSQL 17 replay; validate #316/#317; compare remaining 230 branches and perform semantic patch accounting; reconcile 48 development-only commits.
