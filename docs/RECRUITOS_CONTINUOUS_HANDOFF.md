@@ -1686,3 +1686,57 @@ Owner-bootstrap PR branch comparison by guessed branch name returned 404; do not
 - Exact green CI is proven only on PR #313's historical code-bearing head `495e415...`, not the present integration HEAD.
 - No full semantic comparison of all 329 branches is complete. Targeted comparison rows above are evidence for sampled branches only; no repository-wide exception totals or safe-to-clean branches are certified.
 - No application source recovery, merge, retarget, branch deletion, force-push, Production/shared Supabase operation, deployment, secret/DNS/payment change, or live payment action occurred.
+
+
+## Automation run 13 — fresh GitHub baseline verification (2026-12-16 09:24 IST)
+
+### Repository inventory (fresh REST pagination)
+- Repository: `recruitosapp-collab/RecruitOS`; public; default branch `main`; connected account has admin/maintain/push permissions.
+- Branches: **329**. Branch search pages returned 100 + 100 + 100 + 29; terminal page returned 0 and cursor null.
+- Pull requests: **319 total** from direct REST `/pulls?state=all&per_page=100&page=N` pagination (100 + 100 + 100 + 19). Status counts: **287 open, 32 closed; 20 merged and 12 closed unmerged**. Highest PR number #320.
+- PR #313 is **closed/merged**, merged 2026-12-11T11:20:35Z into the canonical integration branch; merge commit `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`. It did not merge into development.
+
+### Candidate branch and exact ancestry
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- **Fresh current branch HEAD: `38e695be3c6849f0b03736d0858458ce7f1ed13c`** (Git refs API).
+- Main HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; candidate compare: **276 ahead / 1 behind**, status diverged, **202 changed paths**.
+- Development HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; candidate compare: **276 ahead / 48 behind**, status diverged, **202 changed paths**.
+- Common merge base for both comparisons: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate recursive tree at HEAD: **289 entries, truncated=false**; **41 SQL migrations**, **94 test-related paths**, 93 worker-api/worker paths, 49 server paths and 34 src paths.
+- The candidate is the **coverage-leading inspected whole-product candidate**, not yet proven to be the single most stable repository-wide baseline: not all 329 branches have semantic comparisons and full CI/database validation is missing.
+- Code-bearing comparison anchor `7271ef746c76ef576b141463873518af16069016` is five commits behind current HEAD; comparison shows only the two audit documentation files changed between that anchor and current HEAD. Do not confuse the previous pinned SHA `70e497115b661877ea428662f85c845cbcd29e52` with current HEAD.
+
+### Exact CI/test evidence
+- Current candidate HEAD `38e695be3c6849f0b03736d0858458ce7f1ed13c`: push-event Actions query returned **0 workflow runs**; combined status query returned **0 status entries**. This is no evidence of a pass.
+- Code-bearing anchor `7271ef746c76ef576b141463873518af16069016`: push-event Actions query also returned **0 runs**.
+- Historical PR #313 code-bearing head `495e415c7a3eb4f12170aaba825f65dd934ef799`: RecruitOS CI run **47518703879** and Quality checks **47518703869** were successful. These results apply only to that historical PR head, not current integration HEAD.
+- No full application test, build, lint, browser E2E, disposable PostgreSQL 17 replay/rollback, or RLS/grant/SECURITY DEFINER catalog validation was run in this automation run.
+
+### Fresh critical PR patch comparisons against candidate HEAD
+All comparisons below use base `38e695be3c6849f0b03736d0858458ce7f1ed13c`:
+| PR | Head SHA | Ahead / behind | Changed paths | Distinct source finding |
+|---|---|---:|---:|---|
+| #315 | `d4209575fae356381735ca8705055ed15c067765` | 40 / 30 | 2 | Same backup-restore migration path as #318 |
+| #316 | `2e59266fdf3e9401da533189f8d564923d86ed2e` | 6 / 30 | 2 | Separate owner-bootstrap SECURITY DEFINER hardening migration |
+| #317 | `802131ffeef1b4e88aad2e7763c0416046bc2616` | 3 / 30 | 3 | Cashfree Worker webhook provider-order matching + regression test |
+| #318 | `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85` | 4 / 30 | 3 | Competing correction to the same backup-restore migration |
+| #320 | `19d7b0e9121fb721bbbabff78cc30f4ae67122ac` | 4 / 30 | 1 | Documentation-only audit handoff |
+- PRs #315, #316, #317, #318 and #320 are all Open/Draft and based on the integration branch at recorded base SHA `170be91318aefc710859b38461ea705fb9a88795`, not current HEAD. Do not treat mergeable status as established.
+- AI entitlements/FIFO branch: 354 ahead / 276 behind, 118 changed paths, 19 migration paths, 41 test paths.
+- Billing durable-read catalogue branch: 412 ahead / 276 behind, 195 changed paths, 30 migration paths, 64 test paths.
+- Both large AI/billing stacks are divergent and contain substantial independent work; do not classify as duplicates or merge wholesale.
+
+### Exception ledger — inspected sample, not final repository-wide totals
+- **Critical:** owner-bootstrap hardening (#316); Cashfree provider-order guard (#317); one backup-restore correction (#315 or #318, mutually exclusive); AI entitlements/FIFO stack; billing durable-read stack.
+- **Useful:** documentation-only migration audit handoffs (#319/#320) and noncritical feature increments pending semantic review.
+- **Duplicate/superseded:** #315 and #318 overlap on the same migration file and are competing alternatives; choose at most one after exact source/test review. Previously confirmed FIFO body collision remains reconciled at the candidate's later migration version; do not reintroduce the old timestamp.
+- **Conflict/blocked:** candidate is 48 commits behind development; current exact-head CI is absent; #315–#320 PRs use a stale recorded base SHA; PostgreSQL replay/catalog checks pending.
+- **Irrelevant/obsolete:** 0 newly confirmed. **Safe-to-clean:** 0 certified.
+- Branch enumeration is complete, but semantic comparisons and unique-change accounting across all branches are not. Do not claim full consolidation.
+
+### Baseline decision and blockers
+- Keep this integration branch as the current **coverage-leading candidate only**.
+- No new PR to development created: current HEAD has no verified CI, candidate is 48 commits behind development, the critical source patches are still unvalidated, and the 41-migration chain lacks disposable PostgreSQL 17 replay/rollback/catalog evidence.
+- PR #313 is merged into integration and supplies historical green CI evidence only; it does not certify current HEAD.
+- Next safe steps: run exact-current-HEAD CI/tests/build/lint in an isolated GitHub workflow; compare and test only one backup-restore patch; independently validate #316 and #317; reconcile AI/billing migration dependencies; perform ordered disposable PostgreSQL 17 replay and rollback; continue remaining branch comparisons.
+- No branch deletion, merge, retarget, force-push, production/shared Supabase access/write, migration execution, deployment, secret/DNS/payment configuration change, or live payment action occurred.
