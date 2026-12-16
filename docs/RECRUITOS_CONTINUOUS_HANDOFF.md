@@ -3161,3 +3161,14 @@ All compare each branch HEAD against exact candidate PR head `425a3397f3cef27605
 - Preview database remains prohibited for testing because prior handoff records its Supabase URL as Production. Only a genuinely disposable local PostgreSQL instance is acceptable.
 - Blockers: exact candidate CI absent; backup SQL syntax defect; owner-bootstrap search_path hardening; 48-commit development divergence; PR #321 dirty/non-mergeable; no disposable PostgreSQL 17 replay/rollback/catalog proof; incomplete semantic comparison of remaining branches.
 - Safety: no PR/branch mutation, merge, force-push, deployment, database write, DNS/secret/payment change. Production, shared Supabase, Preview and Development remain untouched.
+
+
+## Scheduled baseline audit continuation — 2026-12-17 01:26 IST
+
+- Fresh branch enumeration: 329 branches (100 + 100 + 100 + 29; terminal page verified in this run's enumeration). PR search remains capped at 100 open results; closed search returned 32. The last complete REST census remains 319 total (287 open, 20 merged, 12 closed-unmerged); a new complete PR pagination was not available in this run.
+- Baseline PR #321 remains open and Draft according to the latest repository search result. Its pinned head in the PR body is `425a3397f3cef276059bf02ea40228c238d66e42`, base `development`; do not merge while gates remain open. [PR #321](https://github.com/recruitosapp-collab/RecruitOS/pull/321).
+- Candidate-to-development compare freshly returned 344 ahead / 48 behind, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths. Prior candidate-to-main compare is 341 ahead / 1 behind from the latest recorded complete comparison; recheck both refs together before any integration decision.
+- Exact pinned PR-head CI lookup for `425a3397f3cef276059bf02ea40228c238d66e42`: push runs 0; pull_request runs 0; combined status entries 0. No new test/build/lint or PostgreSQL replay was executed. Historical CI is not current-head evidence.
+- The branch search interface returned branch names only; the attempt to automate a further comparison batch hit the tool-call budget before any additional compare result was safely recorded. Do not increment the semantic comparison count. Previously verified progress remains 74/328 alternatives; 254 remain.
+- Migration gates unchanged: backup migration #315/#318 competing same-file fixes; owner-bootstrap hardening #316; Cashfree order-reference guard #317; all 41 migrations still need disposable PostgreSQL 17 ordered replay/rollback and RLS/ACL/SECURITY DEFINER verification.
+- No code recovered, no PR merged, no ref updated, no branch deleted, no force-push, no database access/write, no deployment, no payment/DNS/secret configuration changed.
