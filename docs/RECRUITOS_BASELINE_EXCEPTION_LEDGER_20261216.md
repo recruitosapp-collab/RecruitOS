@@ -554,3 +554,19 @@ No source recovery batch was applied because the reviewed backup corrections req
 | ai-credit-reservation-lifecycle | 165 | 301 | 52 | 3 | 18 |
 - The four short-lived review branches share merge base 170be91318aefc710859b38461ea705fb9a88795; larger feature families share b714c7a6840ca05a1760b106e3437d2c2667beba. Ahead/behind and path counts are not semantic equivalence proof.
 - Total alternative branches compared cannot be certified from incremental samples alone; full 328-branch semantic ledger remains incomplete. No branch is classified irrelevant/obsolete or safe to delete.
+
+## 2026-12-16 16:25 IST — Run 11 incremental exception ledger
+
+- Fresh repository census: 329 branches; 319 PRs (287 open, 20 merged, 12 closed unmerged).
+- Candidate exact HEAD: `a922f988b1b4c7b0546aee42d7aced82c2a11168`; source comparison snapshot `1192888b965b090cd449bcca3796be00e8492f20`.
+- Main comparison: 303 ahead / 1 behind. Development: 303 ahead / 48 behind. Merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Fifteen fresh branch comparisons succeeded: `codex/admin-integrations-ui-20261128`, `codex/agency-onboarding-invitations`, `codex/agreement-registry-worker-read-api-20261128`, `codex/agreement-ui-export-worker-20261128`, `codex/ai-billing-current-worker-integration-20261129-r1`, `codex/ai-billing-owner-role-lock-20261129-r1`, `codex/ai-consent-ui-idempotency-20261128-r1`, `codex/ai-credit-adjustment-ui-contract-20261128-r1`, `codex/ai-credit-backup-export-completeness`, `codex/ai-credit-backup-payload-preflight-20261127`, `codex/ai-credit-backup-snapshot-export`, `codex/ai-credit-db-reservations-2026-11-27-v2`, `codex/ai-credit-db-reservations-2026-11-27-v3`, `codex/ai-credit-db-reservations-2026-11-27`, `codex/ai-credit-fifo-admin-adjustments-20261128-r1`.
+- These are ancestry/path-level exception candidates, not yet semantically certified unique features. Do not add all changed paths as unique exceptions without patch-level review.
+- Critical: backup restore SQL defect; owner-bootstrap hardening; Cashfree order-reference guard; AI credit/FIFO and billing migration stacks needing dependency audit.
+- Useful: agency onboarding, agreement registry/UI, admin integrations, AI consent UI, backup export/preflight/snapshot improvements.
+- Duplicate/superseded: PR #315 and #318 both modify the same backup-restore migration; keep one correction only.
+- Conflict/blocked: candidate 48 commits behind development; overlapping migration stacks; current candidate head has zero workflow runs/statuses.
+- Irrelevant/obsolete: 0 confirmed. Safe-to-delete: 0 certified.
+- Exact candidate migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118` has unterminated regex and repeated privilege/comment tail. PR #318 correction blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` is the review candidate; its historical source CI passed, but PostgreSQL replay/rollback is pending.
+- Current-head CI: 0 push runs, 0 PR runs, 0 combined status entries. No test success claimed for current head.
+- Development PR: none created pending SQL and CI gates.
