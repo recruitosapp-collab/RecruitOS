@@ -3005,3 +3005,43 @@ A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7
 - The current main SHA c2c47cbd062e3427bb21c05bebce2554c35290d6 has successful push workflows 48246463881 (RecruitOS CI) and 48246463918 (Quality checks). Main is the only currently verified exact-head build baseline in this comparison, but is less feature-complete than the integration candidate; do not silently equate 'green main' with the complete product baseline.
 - After this handoff update, candidate branch HEAD is 408f2c8edfc42bd2ad7945a69e36142dcbc66545. The commit updates only docs/RECRUITOS_CONTINUOUS_HANDOFF.md. Fresh compare: 334 ahead / 1 behind main; 334 ahead / 48 behind development; 202 changed paths; common merge base b714c7a6840ca05a1760b106e3437d2c2667beba. New HEAD push workflow runs=0.
 - Therefore there is no branch that currently satisfies both the broadest inspected feature coverage and exact-head green CI plus migration safety. Keep the clean-consolidation branch as provisional coverage baseline; main is the verified build baseline; do not create a Development integration PR until candidate exact-SHA CI and all disposable database gates pass.
+
+
+## Scheduled baseline consolidation — 2026-12-16 23:26 IST
+
+### Fresh inventory and candidate
+- Direct REST pagination refreshed: **329 branches** (100 + 100 + 100 + 29) and **319 pull requests** (100 + 100 + 100 + 19). PR states: 287 open, 32 closed; 20 merged and 12 closed-unmerged.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`. Exact branch/PR head at final verification: `b0257d2183909a2d6ab809418d8c4b0e500ac07e`.
+- Compare against `main`: 335 ahead / 1 behind; against `development`: 335 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`. Both comparisons report 202 changed paths.
+- Candidate tree: 289 entries, 41 SQL migration files; all 41 have 14-digit timestamp prefixes and there are zero duplicate timestamp groups in this exact tree. 95 test/spec-related paths were counted in the prior tree audit. Filename uniqueness is not SQL replay/dependency proof.
+- Candidate exact HEAD `b0257d2...`: push workflow runs 0; pull_request workflow runs 0; combined statuses 0. No fresh full test, build, lint, PostgreSQL 17 replay, rollback, RLS/ACL or tenant-isolation execution is claimed.
+
+### Reviewable baseline PR
+- Created Draft PR #321 targeting `development`: https://github.com/recruitosapp-collab/RecruitOS/pull/321
+- PR head SHA: `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; base SHA: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; 335 commits, 202 changed files; GitHub reports `mergeable=false` at verification.
+- Draft PR is review/CI vehicle only. Do not merge until exact-head CI, development divergence/conflicts, backup SQL correction, all 41 migration replay/rollback and security catalog gates pass.
+
+### New automated branch comparisons
+- 40 additional alternatives compared against the pinned candidate in this run; prior recorded sample 24/328, cumulative sample **64/328**, leaving **264 alternatives** for comparison and semantic accounting.
+- This batch includes candidate-consent/CV-retention/document/registry/submission branches; collection/interview/offer/placement/payment/recruiter/vendor ledger families; and data-migration owner guard, ambiguous commit recovery, atomic attachments and attachment-preview authorization.
+- Large accounting/relational stacks commonly share merge base `49da3a27bcbf6578707fc375585223d3f5024480`; the primary candidate family uses `b714c7a6840ca05a1760b106e3437d2c2667beba`; reporting regressions has separate base `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Do not compare raw ahead counts across these bases as a completeness score.
+- Notable data-migration branches: ambiguous-commit recovery 280 paths / 31 migration paths / 97 test paths; attachment preview authorization 280 / 31 / 97; atomic attachments 106 / 13 / 37; active-owner membership guard 100 / 11 / 34. These are high-priority semantic exceptions; no changes recovered yet.
+- Vendor payout/credit-note/payment allocation, issued invoice, requirement registry and recruiter incentive branches form related accounting dependency families; do not treat them as independent merge candidates.
+
+### Exception classification for this run
+- Critical review: data-migration ambiguous commit recovery, atomic attachment/authorization and owner-membership guards; registry search-path hardening; payment allocation/vendor payout/issued-invoice/credit-note integrity; candidate-consent and retention guards.
+- Useful review: interview consent/scheduling/lifecycle, offer-document lifecycle/completion, placement/replacement guarantees, recruiter incentives, client CRM, collection receipt/follow-up audit and vendor document lock.
+- Duplicate/superseded: no new exact patch-equivalence pair certified in this 40-branch sample. Related feature families remain overlap candidates, not proven duplicates.
+- Conflict/blocked: separate merge-base clusters (b714c7a, 49da3a2, cd1b014), extensive shared migration stacks, 48 commits of development divergence, candidate exact-head CI absent, PR #321 mergeable=false.
+- Irrelevant/obsolete: none certified.
+- These are sample-level triage categories, not final repository-wide exception totals. Preserve all 329 branch refs and all PRs.
+
+### Migration Audit & Fix coordination
+- The exact candidate tree contains 41 SQL migration files with zero duplicate timestamp prefixes; this supersedes the prior suspected duplicate-prefix report for this tree. Full semantic ordering, applied-ledger reconciliation and dependency closure remain pending.
+- Backup migration `20261130150000_recruitos_backup_restore_atomic.sql` still has the unterminated `creditsDelta` regex and duplicated SQL tail. PRs #315 and #318 compete on the same path; choose one only after isolated PostgreSQL 17 replay/rollback and ACL/RLS review.
+- Owner-bootstrap SECURITY DEFINER/search-path and strict JSON boolean hardening (#316) and Cashfree provider-order fail-closed guard (#317) remain separate critical review changes.
+- No migration rename/reorder, database write, Preview/Production/shared Supabase access, deployment, payment, DNS or secret mutation performed.
+
+### Safety and remaining work
+- No merge, force-push, direct push to `main`/`development`, branch deletion, backup/worktree/PR mutation or source-code recovery performed.
+- Continue comparisons for the remaining 264 branches. Classify only after patch/content equivalence and migration dependency review; do not claim consolidation complete.
