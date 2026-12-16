@@ -3226,3 +3226,34 @@ Compared 12 additional alternatives against the exact candidate head `818470...`
 - The 12 branch comparisons and ancestry counts in this run are anchored to application-equivalent source snapshot `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; the verified comparison head immediately before this run's documentation commits was `818470bdd4cb9c9863ae09b5c7f22f5f4bf73e45`.
 - This run's handoff and exception-ledger documentation commits advanced the same candidate branch to `e9f3c0b34eac9f6b05d274b809cb8e78427d6425`; commit diff is documentation-only. Exact-head Actions and combined-status lookups at `e9f3c0b...` returned 0 push runs, 0 pull_request runs, and 0 statuses.
 - Branch enumeration terminal page confirmed 329 total. PR listing confirmed 320 total: 288 open, 20 merged, 12 closed-unmerged. PR #321 remains open/Draft and targets development. Its body is being aligned with the final post-documentation candidate head; no merge.
+
+
+## Scheduled baseline audit — 2026-12-17 02:32 IST
+
+### Fresh inventory
+- Branch enumeration completed with cursor pagination: page counts 100 + 100 + 100 + 29 + terminal empty page; total 329 branches. First page and continuation pages were fetched from the repository's branch search; final cursor returned 0 branches and null.
+- Pull request search: 100 open results returned (search interface cap; not a complete open census in this execution). Closed query returned 32 closed PRs. The existing PR #321 body records the latest complete census as 320 total: 288 open, 20 merged, 12 closed-unmerged; use that as the last complete census, not as a new full pagination result.
+- Existing PR #321 is Open/Draft, targets development, and its latest recorded head is 14a3598dffdcb8803a4dedd3698d28aa1fc9de0e. No new integration PR was created.
+
+### Candidate comparison
+- Candidate branch: codex/recruitos-clean-consolidation-20261129.
+- Exact comparison head from PR #321's current body: 14a3598dffdcb8803a4dedd3698d28aa1fc9de0e. Candidate application snapshot pinned by the prior handoff remains b0257d2183909a2d6ab809418d8c4b0e500ac07e; intervening audit commits are documentation-only per the recorded commit review.
+- Fresh compare API by branch name returned 349 ahead / 1 behind main and 349 ahead / 48 behind development; both diverged, common merge base b714c7a6840ca05a1760b106e3437d2c2667beba, 202 changed paths. These branch-name comparisons include the current documentation tail and are not a new application-only comparison.
+- Candidate exact PR head 14a3598d...: push workflow runs 0; pull_request workflow runs 0. No full candidate tests/build/lint or combined status evidence was produced. Candidate remains a coverage-leading review candidate, not a build-certified baseline. Main's prior successful runs #48246463881 and #48246463918 remain historical reference only.
+
+### Migration evidence and correction
+- Re-fetched the migration verification document: blob c3172031b2977e26dadb99b0c08ee438e9da8089. It records a pinned 2026-12-06 recursive tree verification: 41 manifest entries, 41 SQL entries, 41 exact path/blob matches, no extras/mismatches, tree truncated=false. This is historical pinned-tree evidence; recursive enumeration was not repeated in this execution.
+- Re-fetched candidate migration supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql: blob 2e6f692a29a40898e353e6806f6fb4fea2508118. Lines 166-167 contain an unterminated regex string: coalesce(v_entry ->> 'creditsDelta', '') !~ '^-?[0-9]+ followed by the next OR clause, so SQL parsing is blocked.
+- Re-fetched both correction branches: codex/backup-restore-migration-fix-20261213 and codex/backup-restore-fix-current-integration-20261215 both contain blob c456bdff95cd880f97f7af2ff04e99df6e2c1d46 at that path. The PR #315 body still cites 2b3f1588a9d1abd4596018736aa0f07f6c0a10a9, which does not match the live fetched file. Treat live Git blob SHA as authoritative; #315/#318 are competing/same-file review paths and only one correction should be selected after PostgreSQL validation.
+- Re-fetched owner-bootstrap migration supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql: blob 2322d3aebd7a0afc38df9f39e63d0b80f6b0393a; contains one SECURITY DEFINER and SET search_path = public, pg_temp. PR #316 proposes a forward hardening migration but replay/catalog validation remains outstanding.
+- No SQL parser, PostgreSQL 17 replay, rollback/replay, dependency closure, RLS/grant/FORCE RLS catalog audit, tenant-isolation runtime test, or idempotency/concurrency test was run in this execution. Do not infer these from the manifest match.
+
+### Exceptions and blockers
+- Preserve #315/#318 as one backup-migration correction family; live corrected blob matches c456bdff... on both fetched branches despite stale #315 body SHA.
+- Preserve #316 owner-bootstrap hardening and #317 Cashfree provider-order guard as separate review exceptions.
+- Continue AI credit reservations/FIFO/entitlements, billing/invoice/refund, data migration/attachment recovery, candidate consent/document/registry/retention, submission pipeline, CRM, collections/receipt integrity, agency/agreement, interview/offer/placement and vendor/accounting families as exception candidates.
+- Semantic unique-change classification of alternatives remains incomplete; no branches declared obsolete.
+- Blockers: candidate exact-head CI absent; backup migration syntax defect; owner-bootstrap search_path hardening; 48 development-only commits; PR #321 remains Draft/non-mergeable; disposable PostgreSQL 17 replay/rollback and catalog evidence absent; open PR search capped at 100 results in this execution.
+
+### Safety
+- No PR created, merged, or closed; no branch ref changed/deleted; no force-push; no database access/write; no deployment; no DNS, secrets, or payment settings changed. Production, shared Supabase, Preview and Development remain untouched.
