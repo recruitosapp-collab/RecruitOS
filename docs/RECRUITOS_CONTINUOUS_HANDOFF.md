@@ -3382,3 +3382,9 @@ Compared each branch against candidate SHA 5ac174...; seven share merge base b71
 
 ### Safety
 - No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase or Preview database access/write, deployment, live payment, DNS or secret changes. Existing PRs, original branches, backups and history preserved.
+
+### Run 11 final documentation-head reconciliation — 2026-12-17 04:31 IST
+- Handoff update commit: fd000914f8911191df8fe7d72176656182c86e0a.
+- Exception-ledger update commit: 13cd5ebca385daf953490ba6519519a06136fa0f.
+- Both updates are documentation-only; application-source snapshot remains unchanged. PR #321 must be pinned to the final post-handoff commit SHA after this final handoff write.
+- Corrected branch census is 330 (not 329); alternatives excluding candidate are 329. Recorded comparisons are 106/329, with 223 remaining. This denominator includes main/development branch refs as alternatives only when directly compared; semantic accounting remains incomplete.
