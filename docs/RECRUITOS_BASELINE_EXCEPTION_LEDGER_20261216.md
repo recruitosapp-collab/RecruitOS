@@ -463,3 +463,38 @@ The 20 comparisons are incremental progress only; all alternative branches have 
 ## Final comparison pin — 2026-12-16 12:24 IST
 
 Latest branch HEAD after audit docs: `cb52ed64e2a5208237f63808ee251743a0a1661a`. Fresh compare: 287 ahead / 1 behind main; 287 ahead / 48 behind development; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Application CI remains pinned to `c2c47cbd062e3427bb21c05bebce2554c35290d6` (RecruitOS CI `48246463881` success; Quality checks `48246463918` success). Latest documentation HEAD push run lookup: 0. The 20-branch batch above is incremental; no all-branch semantic completion claim.
+
+
+## Incremental comparison ledger — 2026-12-16 13:30 IST
+
+### Fresh inventory pin
+- 329 branches (four REST pages); 319 PRs: 287 open, 20 merged, 12 closed unmerged.
+- Candidate codex/recruitos-clean-consolidation-20261129 SHA 973fd086137b9c1413bd88b7f30ef74916ef8bde.
+- Candidate vs main: 293 ahead / 1 behind; vs development: 293 ahead / 48 behind; 202 changed paths; merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Tree: 289 entries, 41 SQL migrations, 94 test/spec-like paths.
+- Exact candidate SHA CI: push runs 0, PR runs 0, combined status entries 0. Historical c2c47cbd... green runs 48246463881 and 48246463918 are not current-head evidence.
+
+### Ten additional branch comparisons
+| Branch | Ahead | Behind | Paths | Migrations | Tests |
+|---|---:|---:|---:|---:|---:|
+| admin integrations UI | 623 | 293 | 266 | 29 | 91 |
+| agreement registry Worker read API | 368 | 293 | 212 | 23 | 79 |
+| agreement UI/export Worker | 400 | 293 | 221 | 24 | 83 |
+| AI consent UI idempotency | 497 | 293 | 167 | 15 | 66 |
+| AI credit adjustment UI contract | 459 | 293 | 155 | 14 | 60 |
+| AI credit backup export completeness | 175 | 293 | 54 | 4 | 17 |
+| AI credit backup payload preflight | 212 | 293 | 131 | 12 | 49 |
+| AI credit backup snapshot export | 186 | 293 | 56 | 5 | 18 |
+| AI credit DB reservations v3 | 126 | 293 | 109 | 9 | 40 |
+| AI credit ledger fail-closed | 235 | 293 | 132 | 12 | 50 |
+
+All ten share merge base b714c7a6840ca05a1760b106e3437d2c2667beba. Ahead/behind and path counts are not proof that every listed path is unique or that every commit is unrecoverable in the candidate. The 10 comparisons are incremental; no full 328-branch semantic completion claim.
+
+### Exception groups (current evidence)
+- **Critical:** backup restore SQL correction; owner-bootstrap search_path/strict boolean hardening; Cashfree provider-order reference guard; AI credit reservation/ledger/FIFO/entitlement and billing durable-read stacks.
+- **Useful:** ATS/CRM Worker, candidate intake/CV bulk, agency onboarding, agreement registry/UI/export, AI consent and interview evidence.
+- **Duplicate/superseded:** #315 and #318 are competing edits to the same backup migration; retain one only after isolated DB validation. Previously identified exact identical FIFO migration blob is duplicate; other FIFO changes remain in scope.
+- **Conflict/blocked:** 48 commits on development not in candidate; stale base for #318; overlapping AI/billing migration histories; exact candidate HEAD has no CI/status and no disposable PostgreSQL replay.
+- **Irrelevant/obsolete:** none confirmed. **Safe-to-clean:** none certified.
+
+No source recovery batch was applied because the reviewed backup corrections require disposable PostgreSQL validation first; #316/#317 require separate security/payment-path validation. Original refs and PRs remain intact.
