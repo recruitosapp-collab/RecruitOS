@@ -2866,3 +2866,48 @@ Of the 32 closed PRs, 20 are merged and 12 closed without merge. This is a fresh
 
 ### Run 12 migration filename audit correction — current candidate tree
 A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7a34ac0f23` returned all 289 entries (not truncated). It contains **41 SQL migration files**, all 41 with 14-digit timestamp prefixes, and **zero duplicate timestamp groups**. This directly verifies filename-prefix uniqueness for this exact tree and supersedes the earlier provisional duplicate-version concern. It does not establish SQL dependency correctness, applied-ledger reconciliation, parseability, replay, rollback, or catalog security. Keep the separate malformed backup/restore SQL and owner-bootstrap hardening findings open.
+
+## 2026-12-16 automation run 13 — REST refresh and current candidate tree audit
+
+### Fresh GitHub inventory
+- Branch REST pagination: 100 + 100 + 100 + 29 = **329 branches**.
+- Pull-request REST pagination: 100 + 100 + 100 + 19 = **319 PRs**; state totals: **287 open, 32 closed**. Prior complete census split closed PRs as 20 merged and 12 closed-unmerged; this run did not independently recompute merged flags for all closed PRs.
+- Current refs: main = `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development = `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; candidate = `aafd04411fb3084bbed3b5f4f43fb49278d4e9e8`.
+- Candidate branch HEAD is live at `aafd04411fb3084bbed3b5f4f43fb49278d4e9e8`; this supersedes older documentation SHAs recorded in previous runs.
+
+### Candidate comparison
+- Candidate vs main: **328 ahead / 1 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, status diverged.
+- Candidate vs development: **328 ahead / 48 behind**, same merge base, status diverged.
+- Exact candidate HEAD push workflow runs: **0**; pull_request workflow runs: **0**; combined status entries: **0**.
+- Prior CI on other PR heads is not candidate CI evidence.
+
+### Complete current migration directory enumeration
+- GitHub Contents API on the exact candidate branch returned **41 SQL migration files**.
+- All 41 filenames have 14-digit prefixes; filenames sort ascending; duplicate timestamp prefixes: **0**.
+- Each directory entry returned a Git blob SHA. This is source inventory, not proof that migrations were applied to a database.
+- Candidate backup migration blob: `2e6f692a29a40898e353e6806f6fb4fea2508118`.
+- Candidate owner-bootstrap reconciliation migration blob: `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`.
+- Backup migration remains the previously identified syntax blocker: unterminated creditsDelta regex literal and duplicated SQL tail. PR #318 corrected alternative blob: `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; it has not been executed in PostgreSQL.
+- Owner-bootstrap candidate migration requires SECURITY DEFINER/search_path hardening review; PR #316 forward-only proposal has not been replayed.
+
+### PR status refresh
+- PR #313 is closed.
+- PRs #315, #316, #317, #318 and #320 are open Draft PRs, all targeting the candidate branch rather than development.
+- Current PR heads: #315 `d4209575fae356381735ca8705055ed15c067765`; #316 `2e59266fdf3e9401da533189f8d564923d86ed2e`; #317 `802131ffeef1b4e88aad2e7763c0416046bc2616`; #318 `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`; #320 `19d7b0e9121fb721bbbabff78cc30f4ae67122ac`.
+- #315 and #318 are competing same-file backup fixes; do not merge both. #316 owner hardening and #317 Cashfree order-reference guard remain separate exceptions.
+
+### Exception branches refreshed
+- Backup correction branch HEAD: `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`.
+- Owner Bootstrap hardening branch HEAD: `2e59266fdf3e9401da533189f8d564923d86ed2e`.
+- Cashfree order-reference hardening branch HEAD: `802131ffeef1b4e88aad2e7763c0416046bc2616`.
+- These are selective-recovery exceptions, not wholesale merge candidates. AI credit/FIFO/entitlement, billing, data-migration, consent, document-retention, agency-onboarding and agreement-registry families remain unclassified across the full alternative-branch set.
+
+### Tests and limitations actually observed this run
+- Ran: branch REST pagination; pull REST pagination; candidate-vs-main and candidate-vs-development comparisons; candidate migration directory enumeration; exact-HEAD push and pull_request workflow lookups; combined status lookup; PR state/head refresh.
+- Not run: local npm test/build/lint; SQL parser; PostgreSQL 17 replay; rollback/replay; dependency-closure proof; RLS/effective-grant catalog inspection; tenant-isolation or concurrency tests; complete SECURITY DEFINER/search_path audit.
+- No database was contacted. No Production, shared Supabase or Development data was changed. No deployment, DNS, secret or payment-setting mutation occurred.
+
+### Decision
+- Keep codex/recruitos-clean-consolidation-20261129 as the leading broad-coverage inspection candidate only. Exact HEAD CI is absent; candidate is divergent from development by 48 commits; current backup migration is syntactically defective; full SQL dependency/security/replay validation is incomplete.
+- **Do not create a Development integration PR in this run.**
+- Next gates: choose exactly one backup correction; validate it and all 41 migrations on disposable PostgreSQL 17; audit RLS/grants, tenant isolation, idempotency and every SECURITY DEFINER search_path; run CI on the exact proposed integration SHA; then create at most one reviewable PR to development.
