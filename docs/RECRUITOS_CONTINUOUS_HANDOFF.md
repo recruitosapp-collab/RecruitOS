@@ -2693,3 +2693,55 @@ The four short-lived correction branches share merge base `170be91318aefc710859b
 - Do not create a Development integration PR: exact application SHA has no CI, candidate SQL includes the malformed backup migration, owner-bootstrap search-path hardening remains a separate exception migration, and candidate is 48 commits behind/diverged from development.
 - Prioritize independent validation of the corrected backup migration and owner-bootstrap hardening migration; recover only those reviewed files after isolated tests, not the entire divergent exception branches.
 - No PR created/merged/retargeted/closed; no direct push to main/development; no branch deletion or force-push; no database access/write, Production/shared Supabase action, deployment, secret/DNS/payment change, or worktree/backup/audit deletion.
+
+
+## Automation audit — 2026-12-16 20:33 IST (Run 11 live refresh)
+
+### Fresh inventory and exact candidate ref
+- Repository metadata confirms `recruitosapp-collab/RecruitOS`, default branch `main`, repository writable by the connected GitHub account.
+- Branch pagination freshly completed: 100 + 100 + 100 + 29 = **329 branches**; terminal cursor returned an empty page.
+- PR search returned 100 open results (search result cap) and 32 closed results. This does not establish a fresh complete PR census. Retain the last independently complete census as historical: 319 total (287 open, 20 merged, 12 closed unmerged).
+- Fetching the candidate by branch ref resolves exact live HEAD **`dc8a1b3cd774802898c1f92896c53d6eddbaadf4`**. The commit changes only `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`; it is documentation-only.
+- Candidate vs `main`: **319 ahead / 1 behind**, 202 changed paths, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate vs `development`: **319 ahead / 48 behind**, 202 changed paths, same merge base. This is divergent, not fast-forward.
+- Candidate coverage inventory carried forward from the latest verified tree audit: 41 SQL migration files, 94 test-related paths, 202 changed paths and 289 recursive tree entries. No fresh recursive tree enumeration was available in this run.
+
+### Exact-head CI evidence
+- For exact live candidate SHA `dc8a1b3cd774802898c1f92896c53d6eddbaadf4`: push workflow runs **0**, pull_request workflow runs **0**, combined status entries **0**.
+- No current-head test, build, lint, PostgreSQL replay or rollback result is claimed.
+- PR #315's historical exact-head CI success is PR-specific and does not certify the candidate or migration runtime.
+
+### Ten additional automated branch comparisons
+All ten branches below were compared against exact candidate SHA `dc8a1b3cd774802898c1f92896c53d6eddbaadf4`; all share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, except billing durable-read projection:
+- `codex/ai-credit-owner-approved-refunds`: 274 ahead / 319 behind; 64 paths, 4 migration paths, 24 test/spec paths.
+- `codex/ai-credit-purchased-admin-spend-order`: 269 / 319; 65 paths, 5 migrations, 23 test/spec paths.
+- `codex/ai-credit-reservation-backup-quiescence`: 128 / 319; 116 paths, 10 migrations, 43 test/spec paths.
+- `codex/ai-credit-reservation-lifecycle`: 165 / 319; 52 paths, 3 migrations, 18 test/spec paths.
+- `codex/ai-credit-reservation-refresh-20261127`: 189 / 319; 126 paths, 11 migrations, 47 test/spec paths.
+- `codex/ai-credit-schema-readiness-gate`: 266 / 319; 63 paths, 4 migrations, 23 test/spec paths.
+- `codex/ai-credit-settlement-invariants-20261127`: 143 / 319; 121 paths, 11 migrations, 45 test/spec paths.
+- `codex/ai-credit-snapshot-lock-contract-postflight`: 189 / 319; 56 paths, 5 migrations, 18 test/spec paths.
+- `codex/ai-credit-stale-hold-reconciliation`: 247 / 319; 61 paths, 4 migrations, 21 test/spec paths.
+- `codex/billing-durable-read-projection-20261130-r1`: 45 ahead / 124 behind; 8 paths, 1 migration, 3 test/spec paths; separate merge base `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+These are ancestry/path inventories, not proof that every path is a unique feature. The AI-credit branches are dependency-related and must be semantically reconciled before recovery.
+
+### Migration Audit & Fix reconciliation correction
+- PR #320's latest audit comment explicitly supersedes the earlier Run 11 false-positive correction: the candidate tree at recorded canonical ref `170be91318aefc710859b38461ea705fb9a88795` contains two different migration files sharing version prefix `20261130100000`:
+  - `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql`, blob `9eb9ae1fd21ae42f85f4ae78643a7020677b2d5c`.
+  - `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`.
+- Treat this duplicate version as a migration-ordering blocker. Do not renumber or reorder without reconciling dependency order and the already-applied migration ledger. The latest comment also re-confirms backup migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118` has an unterminated regex and repeated SQL tail.
+- The corrected backup migration and owner-bootstrap hardening remain source-only candidates. Disposable PostgreSQL 17 replay/rollback, full dependency closure, effective grants/RLS/FORCE RLS and SECURITY DEFINER catalog checks remain unexecuted.
+- Cashfree route source still conditionally compares provider-order IDs only when both are non-null; missing incoming `cf_order_id` remains a fail-closed exception when a persisted provider order exists. PR #317 is the narrow review candidate.
+
+### Exception ledger classification for this batch
+- Critical: backup restore syntax/semantic correction; duplicate migration version ordering; owner-bootstrap SECURITY DEFINER/search_path regression; Cashfree provider-order fail-closed guard; AI-credit reservation/FIFO/settlement/owner-refund dependencies; billing durable-read.
+- Useful: lifecycle, backup-quiescence, schema-readiness and snapshot-lock test/operational increments, subject to semantic deduplication.
+- Duplicate/superseded: only competing #315/#318 corrections to the same backup migration path are confirmed as same-file alternatives. Do not combine them.
+- Conflict/blocked: development 48 commits divergent; AI-credit branches share a broad base but have overlapping migration/test histories; billing projection is on a separate base; exact candidate CI absent; migration replay/catalog evidence absent.
+- Irrelevant/obsolete: none newly certified. Safe-to-delete: none.
+- This run adds ten branch comparisons; it does not complete semantic accounting of all 328 alternatives.
+
+### Decision and safety
+- Retain this branch as the coverage-leading inspection candidate, not a release-certified baseline.
+- Do not create the development integration PR yet: current candidate has no exact-SHA CI, the migration chain has a duplicate timestamp prefix and malformed backup migration, owner-bootstrap hardening remains unresolved, and candidate is 48 commits behind/divergent from development.
+- No PR created/merged/retargeted/closed; no branch ref moved/deleted; no direct push to main/development; no database/Preview write, deployment, payment action, secrets/DNS change, or backup/history deletion.
