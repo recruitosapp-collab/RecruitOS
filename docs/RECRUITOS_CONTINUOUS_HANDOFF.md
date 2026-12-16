@@ -1923,3 +1923,28 @@ All comparisons use base `6125e541702a7af0b59739ab81fbd179c445b86e`:
 - Keep the candidate as coverage leader. **Do not open the single development PR yet**: the migration defect remains in the candidate even though current-head application CI is green.
 - Next gates: validate one repair (prefer #318's numeric validation only after review) on disposable PostgreSQL 17; replay all 41 migrations in order; rollback/replay; inspect RLS/FORCE RLS, grants, tenant isolation, idempotency and SECURITY DEFINER search paths; then rerun exact candidate CI and reconcile critical exceptions.
 - No merge, retarget, branch deletion, force-push, Production/shared Supabase/Preview database write, deployment, live payment, DNS or secret change occurred.
+
+
+## Automation run 12 — fresh repository refresh (2026-12-16 11:33 IST)
+
+### Live refs and branch inventory
+- Refreshed branch search with page size 100. Pages returned 100, 100, 100, and 29 branch names; the fourth page includes `main`. The connector's cursor token remained non-null after page four, so a terminal empty page was requested; it returned 0 branches and cursor null. Treat 329 as the observed branch count; do not infer additional branches from the opaque cursor.
+- Candidate branch `codex/recruitos-clean-consolidation-20261129` current branch HEAD: `9a891bb5511b9858183449c41aaab6a448b83cc4`, a documentation-only exception-ledger commit. Its application/code baseline remains `c2c47cbd062e3427bb21c05bebce2554c35290d6` as recorded in the previous run. The latest branch HEAD is not itself an independently tested application snapshot.
+- PR refresh: open PR search returned 100 records and is capped; the closed PR search returned 0 records in this connector response. This connector search is not a complete PR enumeration. Last complete REST pagination snapshot recorded in this handoff remains 319 PRs (287 open, 32 closed); it was not independently re-enumerated by the available connector in this run.
+
+### Candidate comparison and CI
+- Fresh compare against `main`: 284 ahead / 1 behind; 202 changed paths; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Fresh compare against `development`: 284 ahead / 48 behind; 202 changed paths; same merge base.
+- These ahead counts include documentation-only commits after the application snapshot; they do not represent 284 independently validated feature commits.
+- Exact application snapshot `c2c47cbd062e3427bb21c05bebce2554c35290d6`: Push workflow RecruitOS CI run **48246463881** completed success; Quality checks run **48246463918** completed success. Pull-request-event lookup returned no runs. No local tests/build/lint were run in this automation execution.
+
+### Migration evidence
+- The previously pinned migration source manifest records 41 SQL files, 14-digit prefixes, ascending order and zero duplicate prefixes at its pinned source commit. It is an inventory, not a SQL replay certificate.
+- Re-fetched current candidate backup/restore migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. The creditsDelta regex literal remains unterminated (`!~ '^-?[0-9]+`) and duplicated SQL tail remains after the first function privilege/comment block. This is a concrete syntax blocker.
+- The source has numeric-type and integer casts plus idempotency checks, but these are not proof of safe behavior; malformed syntax prevents certification. RLS/grants, tenant isolation, all SECURITY DEFINER search_path declarations, dependency closure, replay and rollback have not been executed/fully verified in this run.
+
+### Exceptions and decision
+- Preserve #315/#318 as competing repairs to the same migration; select one only after patch review and disposable PostgreSQL 17 parser/replay/rollback. Preserve #316 owner-bootstrap search_path hardening and #317 Cashfree provider-order fail-closed guard as separate exceptions.
+- Preserve AI-credit reservation/FIFO/entitlement and billing durable-read/catalogue families for exception-only recovery. Exhaustive semantic comparison of all 328 non-candidate branches is not complete; no branch is certified for deletion.
+- Keep this branch as the coverage-leading candidate only. Do not create a Development integration PR while the candidate SQL syntax blocker and PostgreSQL/security validation gaps remain.
+- No merge, retarget, ref update, branch deletion, force-push, deployment, Production/shared database write, secret/DNS/payment configuration change, or live payment action occurred. The All-Branch Consolidation workstream is coordinated through this shared handoff; do not start a competing bulk merge path.
