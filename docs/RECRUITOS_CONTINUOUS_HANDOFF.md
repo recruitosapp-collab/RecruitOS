@@ -3050,3 +3050,56 @@ A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7
 ### Final ref pin after this run's documentation commits
 - The application-source snapshot used for the 40-branch comparison batch was `b0257d2183909a2d6ab809418d8c4b0e500ac07e`. The subsequent handoff and exception-ledger commits are documentation-only.
 - The baseline branch and Draft PR #321 now point to the latest documentation-updated HEAD; see the final GitHub branch ref and PR head SHA. The application tree and 202-path comparison are unchanged by these documentation-only commits.
+
+
+## Automation run 11 — fresh GitHub verification (2026-12-17 00:31 IST)
+
+### Inventory
+- Branch search pagination refreshed: 100 + 100 + 100 + 29 = **329 branches**; terminal page returned 0 and cursor exhausted.
+- PR inventory limitation: `search_prs` returned 100 open results (connector search cap); closed search returned 0 in this query. The last complete REST census remains **319 PRs (287 open, 20 merged, 12 closed-unmerged)**, but a complete fresh PR pagination was not available through the current connector action. Do not label the PR census freshly reverified.
+
+### Candidate and ancestry
+- Candidate: `codex/recruitos-clean-consolidation-20261129`.
+- Draft baseline PR #321 confirms exact head SHA **425a3397f3cef276059bf02ea40228c238d66e42**, base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; PR remains open/Draft, mergeable=false, 339 commits and 202 changed files.
+- Exact PR-head compare: against main **339 ahead / 1 behind**; against development **339 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths in each comparison.
+- Candidate inventory evidence retained: recursive tree 289 entries, 41 timestamped SQL migrations, 95 test/spec-related paths. Filename inventory is not SQL replay or feature-completeness proof.
+- PR #321 body contains older comparison numbers (337 ahead) and older application snapshot details; current exact-head compare (339) supersedes those stale numbers. Keep PR Draft; do not merge.
+
+### Exact-head CI/test evidence
+- SHA `425a3397f3cef276059bf02ea40228c238d66e42`: push workflow runs **0**, pull_request workflow runs **0**, combined status entries **0**.
+- No fresh test/build/lint execution or PostgreSQL 17 replay/rollback/catalog test was run. Do not claim a pass.
+- PR #321 remains Draft/open and mergeable=false. No integration merge performed.
+
+### Ten additional automated branch comparisons
+All compare each branch HEAD against exact candidate PR head `425a3397f3cef276059bf02ea40228c238d66e42`.
+| Branch | Ahead / behind | Merge base | Changed paths | Migration paths | Test paths |
+|---|---:|---|---:|---:|---:|
+| billing invoice/refund registry data migration | 401 / 339 | b714c7a | 190 | 29 | 62 |
+| Cashfree payment verification fail-closed | 9 / 339 | b714c7a | 6 | 0 | 2 |
+| Cloudflare-only backend migration | 1 / 339 | b714c7a | 1 | 0 | 0 |
+| Core ATS/CRM consolidation | 147 / 339 | b714c7a | 131 | 14 | 44 |
+| Client inactive-status edit | 4 / 144 | cd1b014 | 3 | 0 | 1 |
+| Collections issued-invoice guard | 6 / 144 | cd1b014 | 5 | 0 | 2 |
+| Concurrent tenant-store session isolation v2 | 4 / 339 | b714c7a | 4 | 0 | 2 |
+| Candidate registry pipeline reconciliation | 206 / 339 | b714c7a | 158 | 18 | 56 |
+| Billing PostgreSQL verification bootstrap | 1 / 339 | b714c7a | 1 | 0 | 0 |
+| Atomic vendor-partner session revocation | 839 / 529 | 49da3a2 | 111 | 25 | 21 |
+
+- Cumulative recorded comparisons: **74/328**; **254 alternatives remain**. This is path/ancestry evidence, not complete semantic uniqueness accounting. Ahead/behind counts from different merge bases must not be compared as a feature ranking.
+
+### Exception triage for this batch (sample only)
+- **Critical:** billing invoice/refund registry migration stack; Cashfree payment verification guard; tenant-store session isolation; candidate registry pipeline and atomic vendor-partner revocation security. Core ATS/CRM and vendor/session branches need dependency-aware review.
+- **Useful:** client inactive-status edit; collections issued-invoice guard; Cloudflare-only backend migration and billing verification bootstrap (small deltas; inspect exact patches before recovery).
+- **Duplicate/superseded:** none proven by exact patch equivalence in this batch.
+- **Conflict/blocked:** three merge-base clusters (b714c7a, cd1b014, 49da3a2); billing/registry/vendor migration overlap; PR #321's 48-commit development divergence and no exact-head CI.
+- **Irrelevant/obsolete:** none certified.
+- These are sampled change families, not final repository-wide exception totals.
+
+### Migration Audit & Fix coordination
+- Existing candidate inventory remains 41 timestamped SQL files; this does not prove applied-ledger reconciliation, dependency order, parseability, RLS/grants or rollback.
+- Backup/Restore SQL defect remains open; PRs #315/#318 compete on the same migration and only one may be selected after disposable PostgreSQL 17 replay/rollback.
+- Owner-bootstrap hardening (#316) and Cashfree order-reference guard (#317) remain separate critical review items. No database execution or shared/Production/Preview Supabase write was performed.
+
+### Safety and next gates
+- No merge, direct push to main/development, force-push, branch deletion, deployment, DB write, secrets/DNS/payment change or original PR/branch mutation.
+- Keep PR #321 Draft. Next: reconcile candidate against development's 48 commits; choose and replay one backup correction on disposable PostgreSQL 17; validate owner-bootstrap/Cashfree security; run exact-head CI; continue comparing remaining 254 alternatives.
