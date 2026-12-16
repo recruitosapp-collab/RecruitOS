@@ -281,3 +281,38 @@ PR snapshot: #189 Open/Draft (9 commits, 12 files, mergeable=true; recorded CI f
 Sampled exceptions: critical AI-credit/FIFO, #316, one of #315/#318, #317; useful agency/agreement/interview feature families; duplicate/superseded stale FIFO migration body already represented and competing #315/#318 migration path; conflict/blocked 48-commit development divergence, failed #189 CI and stale-base Draft PRs; irrelevant/obsolete 0 confirmed; safe-to-clean 0 certified. Not repository-wide final counts.
 
 No full tests/build/lint or PostgreSQL 17 replay ran. No development PR opened; no source recovery, merge, retarget, deletion, force-push, production/shared Supabase action, deployment or configuration/payment change.
+
+## 2026-12-16 automation run 11 — current integration comparison
+
+### Repository inventory
+- Branches: 329 (complete pagination 100 + 100 + 100 + 29; final page empty).
+- Pull requests: 319 (287 open, 32 closed; 20 merged, 12 closed unmerged); highest observed #320.
+- PR #313 is now merged into the canonical integration branch (merge commit `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`), not development.
+
+### Current comparison base
+- Branch: `codex/recruitos-clean-consolidation-20261129`
+- HEAD: `70e497115b661877ea428662f85c845cbcd29e52`
+- Main: 273 ahead / 1 behind; 202 changed paths (33 migration paths, 79 test paths).
+- Development: 273 ahead / 48 behind; same merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate tree: 41 SQL migration files. Candidate exact-HEAD push workflow lookup: 0 runs.
+
+### New targeted branch comparisons
+| Branch | Ahead | Behind | Files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| backup-restore-migration-fix-20261213 | 40 | 27 | 2 | 1 | 0 |
+| cashfree-order-reference-hardening-20261215 | 3 | 27 | 3 | 0 | 1 |
+| backup-restore-fix-current-integration-20261215 | 4 | 27 | 3 | 1 | 0 |
+| migration-audit-evidence-20261215-run11 | 1 | 27 | 1 | 0 | 0 |
+| migration-audit-handoff-20261215-run11 | 4 | 27 | 1 | 0 | 0 |
+| ai-entitlements-and-fifo-credit-migrations-20261129-r1 | 354 | 273 | 118 | 19 | 41 |
+| billing-durable-read-plan-catalogue-current-data-migration-20261201-r1 | 412 | 273 | 195 | 30 | 64 |
+
+### Classification updates (sampled only)
+- **Critical:** owner-bootstrap SECURITY DEFINER hardening (#316; fetch actual head ref before comparison); backup-restore SQL repair (choose exactly one of #315/#318); Cashfree provider-order reference guard (#317); billing durable-read catalogue branch requires full dependency review before classification/recovery.
+- **Useful:** migration audit evidence/handoff PRs #319/#320 (documentation only); retain as traceability, not application feature recovery.
+- **Duplicate/superseded:** #315 and #318 are competing corrections to the same backup-restore migration; not both recoverable. PR #313's owner-setup migration filename correction is already merged into integration.
+- **Conflict/blocked:** candidate is 48 commits behind development; exact current integration HEAD has no push CI run; PostgreSQL replay/rollback/catalog evidence absent.
+- **Irrelevant/obsolete:** none newly confirmed.
+- **Safe-to-clean:** none certified.
+
+PR #313 exact historical CI head `495e415c7a3eb4f12170aaba825f65dd934ef799` passed RecruitOS CI #47518703879 and Quality checks #47518703869. These results do not prove current candidate HEAD `70e4971...` is green. No full repository-wide semantic exception count is claimed; all 329 branch refs are enumerated but only selected branches have been compared in this run.
