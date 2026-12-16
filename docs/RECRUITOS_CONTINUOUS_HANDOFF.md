@@ -2658,3 +2658,38 @@ The four short-lived correction branches share merge base `170be91318aefc710859b
 - Disposable database availability check on the local execution host found no `psql`, `postgres`, `pg_ctl`, `docker` or `podman` executable. Therefore no local PostgreSQL 17 replay/rollback was possible in this run; no remote database was contacted.
 - Static scan clarification: 41 current candidate migration files were individually fetched in batches. The scan counted 88 SECURITY DEFINER occurrences; found three migration files with SECURITY DEFINER functions using `search_path = public, pg_temp` (20261124120000, 20261124123000, 20261130084827), plus one SECURITY DEFINER function in 20261118131529 with no SET search_path line. The set has no CREATE POLICY statements in these 41 migration files, while RLS enablement exists for agencies, workspace_stores and ai_credit_ledger. This is a static source observation, not an effective-policy/ACL catalog result.
 - No PR created, no merge/ref update, no branch deletion, no deployment, no database access/write, and no Production/shared Supabase/Preview action.
+
+
+## Automation audit — 2026-12-16 20:24 IST (Run 11 fresh verification)
+
+### Repository inventory
+- Branch search completed through cursors: pages 100 + 100 + 100 + 29; terminal cursor `MzI5` returned an empty page. Total branch refs: 329. No refs were changed.
+- Pull request search connector did not return PR objects for `is:pr` queries (the search response contained an ordinary issue only). The latest previously complete PR census recorded in this handoff remains 319 total: 287 open, 20 merged, 12 closed unmerged. This run does not claim a newly completed PR enumeration.
+- Live candidate self-comparison confirms branch HEAD `7eb006b6eaa66f7af559ce60357bc13ec8d1fa49`. Fetching that commit confirms its only changed path is `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`; it is documentation-only. Its application parent/snapshot remains `30f5ae1662fb52761c2cad992e07f3b937810080`.
+- Candidate vs main: 318 ahead / 1 behind; main HEAD `c2c47cbd062e3427bb21c05bebce2554c35290d6`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate vs development: 318 ahead / 48 behind; same merge base. Both comparisons are divergent, not fast-forward.
+- Exact application snapshot `30f5ae1662fb52761c2cad992e07f3b937810080`: push workflow runs 0, pull_request workflow runs 0, combined status entries 0. No current-candidate CI success established.
+
+### Fresh critical exception branch comparisons
+- `codex/backup-restore-fix-current-integration-20261215`: 4 ahead / 72 behind candidate; 3 changed paths (handoff, audit record, backup migration). Its corrected backup migration is blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`.
+- `codex/owner-bootstrap-search-path-hardening-20261214`: 6 ahead / 72 behind candidate; 2 changed paths (handoff and new forward migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`). Migration blob `b2cbe911c3787515656910e16d7b215928f9a3dc`.
+- `codex/cashfree-order-reference-hardening-20261215`: 3 ahead / 72 behind candidate; 3 changed paths (handoff, Worker Cashfree billing route and test).
+- These are exception candidates only. Each correction branch diverges from the candidate at merge base `170be91318aefc710859b38461ea705fb9a88795`; do not merge its branch wholesale.
+
+### Static SQL correction review
+- Candidate backup migration remains blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, with the unterminated `creditsDelta` regex and duplicated trailing SQL previously recorded.
+- Corrected backup migration from the current-integration exception branch was fetched and inspected: one restore function definition, one REVOKE, one EXECUTE GRANT and one COMMENT. The regex defect is removed. It validates JSON numeric type, integral numeric value, and bounds before integer cast; function uses `SET search_path = pg_catalog, pg_temp`. This is source-level inspection only, not PostgreSQL execution.
+- Owner hardening migration was fetched and inspected: `SECURITY DEFINER`, `SET search_path = pg_catalog, pg_temp`, strict JSON boolean checks for owner/active flags, audit event field checks, bounded session expiry, one REVOKE and one service_role EXECUTE GRANT. It is a new forward migration, not an edit to the earlier reconciliation migration.
+- Current candidate migration directory count remains 41 from the latest full directory inspection in the prior audit record. This run did not fetch a new recursive tree listing for every file, nor execute the full dependency graph.
+- Static SQL syntax parser, disposable PostgreSQL 17 replay, rollback/replay, effective RLS/grants catalog, tenant-isolation/concurrency tests and attachment compensation tests were not run.
+
+### CI and PR evidence
+- Exact candidate application snapshot has no push or pull_request runs and no combined status checks.
+- Previously recorded successful CI on PR correction heads #315–#318 is PR-specific and does not certify candidate application SHA or SQL runtime.
+- PR enumeration could not be independently refreshed through the connector search action in this run; retain the last complete census as historical evidence, not a fresh count.
+
+### Decision
+- Retain `codex/recruitos-clean-consolidation-20261129` as coverage-leading inspection candidate only.
+- Do not create a Development integration PR: exact application SHA has no CI, candidate SQL includes the malformed backup migration, owner-bootstrap search-path hardening remains a separate exception migration, and candidate is 48 commits behind/diverged from development.
+- Prioritize independent validation of the corrected backup migration and owner-bootstrap hardening migration; recover only those reviewed files after isolated tests, not the entire divergent exception branches.
+- No PR created/merged/retargeted/closed; no direct push to main/development; no branch deletion or force-push; no database access/write, Production/shared Supabase action, deployment, secret/DNS/payment change, or worktree/backup/audit deletion.
