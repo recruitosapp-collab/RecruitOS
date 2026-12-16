@@ -3331,3 +3331,54 @@ All compared against candidate branch; all had common base `b714c7a...` except A
 - Exception recovery remains selective: AI credits/FIFO/entitlements, billing/invoice/refunds, data migration/attachments, owner bootstrap, Cashfree, candidate consent/retention, ATS/CRM, agency/agreement/placement. Prior coordinated ledger records 98/328 alternatives compared; 230 remain. No claim of semantic completion.
 - Blockers: 48 development-only commits; candidate exact-SHA CI absent; backup SQL syntax defect; owner-bootstrap search_path hardening; Cashfree fail-closed verification; no disposable PostgreSQL replay, RLS/grants, tenant isolation, idempotency, or rollback/replay proof.
 - No merge, direct push to main/development, force-push, branch deletion, deployment, database write, payment/DNS/secret change. Production, shared Supabase, and Development remain untouched.
+
+
+## Automation run 11 — 2026-12-17 04:31 IST (fresh REST reconciliation)
+
+### Inventory correction
+- Fresh cursor-based branch enumeration: 100 + 100 + 100 + 30 + terminal empty page = **330 branches**. The previous 329 count was an off-by-one reporting error: page four contained 30, not 29.
+- Fresh pull-request listing returned **320 PRs**: 288 open, 20 merged, 12 closed-unmerged. PR #321 remains Open/Draft, base development, mergeable=false.
+- Repository is public; connected GitHub account has admin/maintain/push permissions. No direct writes to main or development were made.
+
+### Candidate and exact ancestry
+- Candidate: codex/recruitos-clean-consolidation-20261129.
+- Exact PR #321 head SHA at this audit: 5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4 (354 commits, 202 changed files). The PR body was stale and still pinned a5801d656d5359ca20db87e8a1b01867542fbd6d.
+- Exact-head compare: main 354 ahead / 1 behind; development 354 ahead / 48 behind. Both report merge base b714c7a6840ca05a1760b106e3437d2c2667beba. Candidate remains divergent from both targets.
+- Exact SHA recursive tree: 289 entries, not truncated; 41 timestamped SQL migrations; 0 duplicate timestamp prefixes; 94 test/spec-named paths. This is source-tree evidence, not SQL execution or test success.
+- Compare against main reports 202 changed paths. Candidate remains the coverage-leading review baseline among inspected stacks, not a build-certified or release-ready baseline.
+
+### Exact-head CI/test evidence
+- At exact SHA 5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4: push workflow runs = 0; pull_request workflow runs = 0. No full test suite, build/lint, PostgreSQL 17 replay/rollback, or RLS/ACL catalog verification was executed in this run.
+- Historical successful runs on other PR heads are not evidence for this exact SHA.
+
+### Eight additional automated branch comparisons
+Compared each branch against candidate SHA 5ac174...; seven share merge base b714c7a..., while tenant-isolation-foundation uses distinct base 49da3a27bcbf6578707fc375585223d3f5024480.
+
+| Branch | Ahead vs candidate | Changed paths | Migration paths | Test/spec paths | Provisional disposition |
+|---|---:|---:|---:|---:|---|
+| backup-export-quiescence-budget-20261127 | 244 | 182 | 19 | 63 | Critical review; backup/export consistency |
+| backup-restore-compensation-completeness-20261127 | 143 | 108 | 8 | 40 | Critical review; compensation/restore semantics |
+| backup-route-fail-closed-no-legacy-fallback-20261127 | 132 | 108 | 8 | 40 | Critical review; fail-closed routing; overlap review |
+| billing-entitlement-fail-closed-guards | 12 | 5 | 0 | 1 | Critical security guard |
+| billing-invoice-payment-source-registry | 32 | 20 | 2 | 5 | Critical financial ledger review |
+| cashfree-payment-verification-fail-closed | 9 | 6 | 0 | 2 | Critical payment trust-boundary review |
+| tenant-isolation-foundation | 804 | 96 | 21 | 19 | Conflict/blocked; independent ancestry cluster |
+| worker-no-fallback-rollback-contract | 117 | 38 | 2 | 12 | Useful/critical runtime rollback contract |
+
+- Cumulative comparison ledger: 106/329 alternative branches compared (32.2%); 223 alternatives remain. Compare file lists and commit counts are divergence evidence, not proof of unique semantic functionality.
+- No branch classified irrelevant/obsolete. No branch deleted, merged, or recovered in this batch.
+
+### Exception categories (sampled branches only)
+- Critical: backup/export quiescence and compensation, backup route fail-closed, entitlement guards, invoice/payment source registry, Cashfree verification, tenant/session isolation.
+- Useful: worker no-fallback/rollback contract pending overlap review.
+- Duplicate/superseded: backup compensation and backup route branches have overlapping file sets, but exact patch equivalence is not certified. PRs #315/#318 remain competing same-migration correction paths.
+- Conflict/blocked: tenant-isolation-foundation has distinct merge base 49da3a2..., 21 migration paths and 804 ahead commits relative to candidate; treat as independent stack, not a small cherry-pick. Development remains 48 commits divergent.
+- Irrelevant/obsolete: 0 certified.
+
+### Migration Audit & Fix coordination
+- Candidate tree confirms 41 timestamped migrations and no duplicate timestamp prefixes, but no ordered SQL replay, dependency closure, rollback/replay, RLS/grants/FORCE RLS or SECURITY DEFINER catalog audit ran.
+- Backup migration 20261130150000_recruitos_backup_restore_atomic.sql remains flagged: live blob 2e6f692a29a40898e353e6806f6fb4fea2508118, malformed unterminated creditsDelta regex and duplicated SQL tail. PRs #315/#318 are competing corrections; preserve both until a single correction is validated.
+- Owner-bootstrap hardening remains separate (#316); Cashfree provider-order fail-closed correction remains separate (#317).
+
+### Safety
+- No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase or Preview database access/write, deployment, live payment, DNS or secret changes. Existing PRs, original branches, backups and history preserved.
