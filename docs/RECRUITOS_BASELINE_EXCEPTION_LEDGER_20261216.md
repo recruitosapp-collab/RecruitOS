@@ -897,3 +897,18 @@ Merge bases: first four, #7–#9 use `b714c7a...`; client inactive-status and co
 - Cumulative ancestry/path comparisons: 86/328; 242 remain. Do not equate changed paths with unique unrepresented changes. Semantic classification incomplete.
 - Critical review: candidate consent/document/registry/retention, submission pipeline, CRM, receipt audit, plus backup restore, owner-bootstrap, Cashfree, billing/AI-credit/FIFO, data migration and tenant/session security. Useful: CV retention guard, profile/paginated registry, collection follow-up audit. Conflict/blocked: 48 development commits, separate registry ancestry, overlapping migration dependencies, absent exact-head CI. Duplicate/superseded: #315/#318 same backup migration; choose one only after source/patch/replay review. Irrelevant/obsolete: 0 certified.
 - PR #321 remains Draft; no code recovery or merge. No direct target push, force-push, deletion, database access/write, deployment, payment, DNS or secret changes.
+
+
+## Automation run 11 — 2026-12-17 03:24 IST
+
+Comparison progress is now 98/328 alternatives (29.9%); 230 remain. Fresh branch inventory is 329. Fresh PR inventory is 320 total: 288 open, 32 closed (20 merged, 12 closed unmerged).
+
+Candidate: `codex/recruitos-clean-consolidation-20261129`; PR #321 remains Draft/Open against development, 350 commits, 202 changed files, mergeable=false. Candidate vs main: 350 ahead/1 behind; vs development: 350 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+New 12-branch batch: ai-interview-evidence-summaries (42 files/2 migrations/13 tests); ai-resume-candidate-import-review (15/0/5); ai-resume-pdf-docx-extraction (8/0/2); ai-resume-profile-evidence-validation (11/0/3); ai-worker-legacy-fallback-guard (210/22/73); api-rate-limit-recovery (7/0/2, distinct merge base); atomic-backup-ai-ledger-import (51/3/16); atomic-cv-retention-audit (13/1/3); atomic-settings-store-audit (241/25/84); atomic-team-store-audit (233/24/81); atomic-vendor-partner-session-revocation (111/25/23, distinct merge base); atomic-workspace-store-audit (246/26/85). Counts are GitHub Compare API changed-path totals, not unique semantic changes.
+
+Classification for inspected sample only: Critical review—atomic team/workspace/settings security and persistence, AI billing/ledger/backup, vendor session revocation, interview evidence. Useful—resume import/extraction/profile validation and CV retention. Duplicate/superseded—no new exact equivalence proven. Conflict/blocked—distinct merge bases for API rate-limit and vendor session branch; overlapping migration-heavy atomic store stacks; 48 development-only commits. Irrelevant/obsolete—none newly certified.
+
+Exact SHA checked this run (PR body head `0b56d3debc33258b73fb0948f10be3c079b5d19c`): push workflow runs 0; pull_request workflow runs 0; combined statuses 0. No fresh tests/build/lint or PostgreSQL replay/rollback.
+
+Migration blockers unchanged: backup migration malformed creditsDelta regex/duplicated tail (#315 vs #318, choose one only); owner-bootstrap SECURITY DEFINER search_path and boolean validation (#316); Cashfree provider-order fail-closed guard (#317). PostgreSQL 17 replay, rollback, RLS/ACL/catalog validation and dependency closure remain pending. No database/deployment/configuration actions.
