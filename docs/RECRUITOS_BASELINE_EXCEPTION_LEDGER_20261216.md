@@ -657,3 +657,63 @@ No source recovery batch was applied because the reviewed backup corrections req
 - Conflict/blocked: development 48 commits divergent; AI-credit stack overlapping migration histories; billing projection separate base; no current candidate CI; no disposable PostgreSQL evidence.
 - Irrelevant/obsolete: none newly certified. Safe-to-delete: none.
 - Total comparisons in this batch: 10. Full semantic accounting of all 328 alternatives remains incomplete.
+
+
+## 2026-12-16 automation run 12 — live inventory, exact HEAD and 15 more comparisons
+
+### Repository inventory
+- Branch search cursor pagination completed: 100 + 100 + 100 + 29 = **329 branches**; final cursor was `MzI5` and returned 29 on page 4.
+- Fresh PR search returned 100 open results (search cap) and 32 closed results. The previous complete PR census remains 319 (287 open, 20 merged, 12 closed-unmerged), but a new complete PR inventory was **not** obtained in this run; do not label the 319 figure as freshly reverified.
+- Repository is public, default branch `main`; connected GitHub account has admin/maintain/push permissions.
+
+### Candidate and ancestry
+- Candidate: `codex/recruitos-clean-consolidation-20261129`.
+- Exact live branch HEAD: `f06e5d31f066a094aac25a3416d7e74c37699112` (commit message: `docs: record fresh baseline and migration audit run 11`, 2026-12-16T15:56:34Z). Documentation-only update relative to the application source snapshot.
+- Compare against `main`: 322 ahead / 1 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Compare against `development`: 322 ahead / 48 behind; same merge base; 202 changed paths.
+- Candidate recursive Git tree at tree SHA `65477ecd76d671b88dcdd40c6bc3bb7a34ac0f23`: 289 entries, 41 SQL migration files, 95 test/spec-named paths. The main comparison contains 33 changed migration paths and 79 changed test/spec paths; these are different measures from total tree inventory.
+
+### Exact CI/test evidence
+- For exact live HEAD `f06e5d31f066a094aac25a3416d7e74c37699112`: push workflow runs = 0; pull_request workflow runs = 0; combined status entries = 0.
+- No local tests, build, lint, SQL parser, disposable PostgreSQL 17 replay, rollback/replay, RLS/ACL catalog inspection, tenant-isolation or failure-injection test ran in this run.
+- Historical PR #315 CI success belongs to its own head, not this candidate. PR #318/#316/#317 remain open Draft and mergeable=false; none is treated as candidate CI evidence.
+
+### 15 new branch comparisons against candidate
+All 15 share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba` and are 322 commits behind candidate; ahead counts below are branch-specific ancestry counts, not unique feature counts.
+| Branch | Ahead | Changed paths | Migration paths | Test/spec paths |
+|---|---:|---:|---:|---:|
+| admin-integrations-ui | 623 | 266 | 29 | 91 |
+| agency-onboarding-invitations | 135 | 45 | 3 | 13 |
+| agreement-registry-worker-read-api | 368 | 212 | 23 | 79 |
+| agreement-ui-export-worker | 400 | 221 | 24 | 83 |
+| AI billing current Worker | 398 | 151 | 19 | 59 |
+| AI billing owner role | 364 | 120 | 20 | 42 |
+| AI consent UI idempotency | 497 | 167 | 15 | 66 |
+| AI credit adjustment UI contract | 459 | 155 | 14 | 60 |
+| AI backup export completeness | 175 | 54 | 4 | 17 |
+| AI backup payload preflight | 212 | 131 | 12 | 49 |
+| AI backup snapshot export | 186 | 56 | 5 | 18 |
+| AI DB reservations v2 | 117 | 107 | 9 | 39 |
+| AI DB reservations v3 | 126 | 109 | 9 | 40 |
+| AI DB reservations original | 103 | 96 | 6 | 34 |
+| AI FIFO admin adjustments | 409 | 147 | 14 | 56 |
+
+### Exception classification for this comparison batch
+- Critical review families: 6 (AI billing current/owner role, consent idempotency, credit adjustment, reservation stack, FIFO adjustments). Treat overlapping reservation/credit branches as dependency families, not independent merge candidates.
+- Useful review families: 7 (admin integrations, agency onboarding, agreement registry, agreement UI/export, backup export completeness, payload preflight, snapshot export).
+- Duplicate/superseded: 0 newly proven by exact patch equivalence in this batch.
+- Conflict/blocked: 2 overlap clusters requiring semantic patch and migration-order reconciliation (AI credit/reservation/FIFO; agreement/admin integration overlap).
+- Irrelevant/obsolete: 0 certified.
+- These are 15 sampled branches only; 313 other alternatives still require comparison and semantic accounting. Do not call this the final repository-wide exception total.
+
+### Migration and PR coordination
+- Current candidate tree enumeration confirms 41 SQL migration files. Do not conflate that total with 33 changed migration paths in the main comparison.
+- Backup/restore migration remains malformed in candidate source: unterminated `creditsDelta` regex and duplicated SQL tail. PR #315 and #318 are competing same-file corrections; #318 proposes JSON numeric/integer/range checks, but its own description still requires disposable PostgreSQL 17 replay, rollback, ACL/RLS catalog review and attachment compensation tests.
+- PR #316 is a separate forward-only owner-bootstrap SECURITY DEFINER/search_path and strict JSON boolean hardening migration; replay/catalog/idempotency/caller-compatibility tests pending.
+- PR #317 is a separate Cashfree provider-order fail-closed guard with a regression test; local Node/PostgreSQL tests not run. Its Cloudflare preview bot comment is not a production deployment authorization or application test proof.
+- PR #320 is documentation-only migration/webhook audit handoff. Its latest PR body records backup defect and says full semantic/dependency audit and PostgreSQL replay remain pending. The alleged duplicate migration prefix needs current full-tree verification before renumbering; no renumbering performed.
+
+### PR inventory limitation and integration decision
+- Open PR search returned 100 results (cap); closed search returned 32. Previous complete census 319 (287 open, 20 merged, 12 closed-unmerged) is retained as last complete census, not fresh complete evidence.
+- No existing PR targets development from this candidate. No baseline PR was created because exact-head CI is absent, candidate is 48 commits behind/deviant from development, backup SQL is malformed, and database replay/catalog evidence is missing.
+- No branch/PR merge, ref update, deletion, force-push, deployment, database write, Preview/Production/shared Supabase access, payment, DNS or secret mutation occurred.
