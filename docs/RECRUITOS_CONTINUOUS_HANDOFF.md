@@ -3220,3 +3220,9 @@ Compared 12 additional alternatives against the exact candidate head `818470...`
 - PR #321 body was updated only to correct stale baseline SHA, ancestry counts, inventory and outstanding gates; it remains Draft and unmerged.
 - No direct push to main/development, no merge, no force-push, no branch deletion, no Production/shared Supabase or Preview database access/write, no deployment, no payment/DNS/secret changes.
 - Preserve all original branches, PRs, backups and history. Continue with disposable local PostgreSQL only for migration validation.
+
+
+### Run 11 final SHA reconciliation
+- The 12 branch comparisons and ancestry counts in this run are anchored to application-equivalent source snapshot `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; the verified comparison head immediately before this run's documentation commits was `818470bdd4cb9c9863ae09b5c7f22f5f4bf73e45`.
+- This run's handoff and exception-ledger documentation commits advanced the same candidate branch to `e9f3c0b34eac9f6b05d274b809cb8e78427d6425`; commit diff is documentation-only. Exact-head Actions and combined-status lookups at `e9f3c0b...` returned 0 push runs, 0 pull_request runs, and 0 statuses.
+- Branch enumeration terminal page confirmed 329 total. PR listing confirmed 320 total: 288 open, 20 merged, 12 closed-unmerged. PR #321 remains open/Draft and targets development. Its body is being aligned with the final post-documentation candidate head; no merge.
