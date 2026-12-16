@@ -939,3 +939,34 @@ Migration blockers unchanged: backup migration malformed creditsDelta regex/dupl
 | codex/worker-no-fallback-rollback-contract | 117 | 38 | 2 | 12 |
 
 All eight comparisons were against candidate source/head 5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4. Seven share merge base b714c7a6840ca05a1760b106e3437d2c2667beba; tenant-isolation-foundation uses 49da3a27bcbf6578707fc375585223d3f5024480. Changed-path overlap is not proof of exact patch equivalence.
+
+## Automation run 12 — 2026-12-17 05:24 IST
+
+Candidate exact head: `6a3ffdfc860895560c1efe0c6bbb571bb2f09a2b` on `codex/recruitos-clean-consolidation-20261129`. Candidate-vs-main: 358 ahead/1 behind; candidate-vs-development: 358 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+
+Fresh branch inventory is 330 (100+100+100+30; page 5 empty); 329 alternatives exclude the candidate. PR census is 320 (288 open, 20 merged, 12 closed-unmerged). PR #321 remains Open/Draft, targets development, exact head matches candidate, mergeable=false.
+
+Exact candidate CI evidence: push runs 0, pull_request runs 0, combined statuses 0. No full tests/build/lint or PostgreSQL 17 replay/rollback/catalog validation run.
+
+### New comparison records
+| Branch | Ahead | Behind | Files | SQL | Test/spec | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/core-bank-statement-atomic-ledger` | 1022 | 548 | 125 | 22 | 30 | `49da3a27...` |
+| `codex/core-bank-statement-reconciliation` | 995 | 548 | 122 | 21 | 29 | `49da3a27...` |
+| `codex/billing-refund-postgres-ledger` | 29 | 358 | 15 | 1 | 4 | `b714c7a...` |
+| `codex/cashfree-refund-dual-control-20261201-r1` | 589 | 358 | 248 | 36 | 92 | `b714c7a...` |
+| `codex/cashfree-refund-reconciliation-ledger` | 15 | 358 | 9 | 0 | 3 | `b714c7a...` |
+| `codex/cashfree-webhook-raw-byte-verification-20261128` | 449 | 358 | 151 | 15 | 58 | `b714c7a...` |
+| `codex/core-agreement-relational-ledger` | 1233 | 548 | 160 | 25 | 41 | `49da3a27...` |
+| `codex/candidate-intake-cv-bulk-281` | 230 | 163 | 23 | 1 | 7 | `cd1b014...` |
+
+Progress: 114/329 alternatives (34.7%); 215 remain. This records ancestry/path differences, not semantic uniqueness.
+
+### Classification
+- Critical review: bank-statement atomic ledger/reconciliation, billing refund ledger, Cashfree refund dual-control/raw-byte verification/reconciliation, candidate bulk intake.
+- Useful: none newly certified; agreement relational ledger requires dependency/security review.
+- Duplicate/superseded: no exact patch equivalence proven in this batch.
+- Conflict/blocked: separate ancestry for bank-statement/agreement (`49da3a27...`) and candidate intake (`cd1b014...`); Cashfree refund stacks overlap in trust-boundary scope and require reconciliation.
+- Irrelevant/obsolete: none certified.
+
+Preserve #315/#318 as competing fixes for the same backup SQL; #316 owner-bootstrap hardening and #317 Cashfree provider-order guard remain separate. No migrations were applied. No database, deployment, payment, DNS, secrets, branch refs or PR merge state changed. Exact-head CI, PostgreSQL 17 replay/rollback, RLS/ACL verification, 48 development-only commit reconciliation and remaining 215 alternatives are blockers.
