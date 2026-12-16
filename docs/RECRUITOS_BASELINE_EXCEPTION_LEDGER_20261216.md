@@ -924,3 +924,18 @@ Migration blockers unchanged: backup migration malformed creditsDelta regex/dupl
 - Critical sampled exceptions: backup/export/compensation, fail-closed routes, entitlement, invoice/payment registry, Cashfree, tenant/session isolation. Useful: worker rollback contract pending overlap review. Duplicate/superseded: backup compensation and route branches have overlapping file sets but exact patch equivalence not certified; #315/#318 remain competing corrections. Conflict/blocked: tenant-isolation stack has separate ancestry and 21 migrations; development has 48 divergent commits. Irrelevant/obsolete: 0 certified.
 - Backup migration defect remains at blob 2e6f692a29a40898e353e6806f6fb4fea2508118; owner-bootstrap #316 and Cashfree #317 remain separate. No PostgreSQL 17 replay, rollback, RLS/ACL/FORCE RLS or SECURITY DEFINER catalog tests.
 - No merge, force-push, deletion, database write, deployment, payment, DNS or secrets change.
+
+### Run 11 — exact branch refs for the eight new comparisons
+
+| Exact branch | Ahead | Changed paths | Migration paths | Test/spec paths |
+|---|---:|---:|---:|---:|
+| codex/backup-export-quiescence-budget-20261127 | 244 | 182 | 19 | 63 |
+| codex/backup-restore-compensation-completeness-20261127 | 143 | 108 | 8 | 40 |
+| codex/backup-route-fail-closed-no-legacy-fallback-20261127 | 132 | 108 | 8 | 40 |
+| codex/billing-entitlement-fail-closed-guards | 12 | 5 | 0 | 1 |
+| codex/billing-invoice-payment-source-registry | 32 | 20 | 2 | 5 |
+| codex/cashfree-payment-verification-fail-closed | 9 | 6 | 0 | 2 |
+| codex/tenant-isolation-foundation | 804 | 96 | 21 | 19 |
+| codex/worker-no-fallback-rollback-contract | 117 | 38 | 2 | 12 |
+
+All eight comparisons were against candidate source/head 5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4. Seven share merge base b714c7a6840ca05a1760b106e3437d2c2667beba; tenant-isolation-foundation uses 49da3a27bcbf6578707fc375585223d3f5024480. Changed-path overlap is not proof of exact patch equivalence.
