@@ -316,3 +316,42 @@ No full tests/build/lint or PostgreSQL 17 replay ran. No development PR opened; 
 - **Safe-to-clean:** none certified.
 
 PR #313 exact historical CI head `495e415c7a3eb4f12170aaba825f65dd934ef799` passed RecruitOS CI #47518703879 and Quality checks #47518703869. These results do not prove current candidate HEAD `70e4971...` is green. No full repository-wide semantic exception count is claimed; all 329 branch refs are enumerated but only selected branches have been compared in this run.
+
+
+## Automation run 13 — exact-head and exception refresh (2026-12-16 09:24 IST)
+
+Candidate base: `38e695be3c6849f0b03736d0858458ce7f1ed13c` on `codex/recruitos-clean-consolidation-20261129`.
+
+### Confirmed inventory
+- 329 branches (100 + 100 + 100 + 29; terminal page empty).
+- 319 PRs: 287 open, 32 closed (20 merged, 12 closed unmerged).
+- #313 merged into integration at `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`.
+
+### Candidate comparisons
+- Main `c2c47cbd062e3427bb21c05bebce2554c35290d6`: 276 ahead / 1 behind; 202 changed paths.
+- Development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`: 276 ahead / 48 behind; 202 changed paths.
+- Merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Recursive tree: 289 entries, not truncated; 41 SQL migrations; 94 test-related paths.
+
+### Current validation
+- Current HEAD push workflows: 0 returned; combined statuses: 0.
+- Full tests/build/lint and disposable PostgreSQL 17 replay/rollback/catalog checks: not run.
+- Historical #313 code head `495e415c7a3eb4f12170aaba825f65dd934ef799` had successful runs 47518703879 and 47518703869; not current-head evidence.
+
+### Critical exceptions and patch-level evidence
+- #315 head `d4209575fae356381735ca8705055ed15c067765`: 40 ahead / 30 behind; 2 paths, including backup-restore migration.
+- #318 head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: 4 ahead / 30 behind; 3 paths, same backup-restore migration. Mutually exclusive alternatives; choose at most one after disposable tests.
+- #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`: 6 ahead / 30 behind; separate owner-bootstrap SECURITY DEFINER hardening migration.
+- #317 head `802131ffeef1b4e88aad2e7763c0416046bc2616`: 3 ahead / 30 behind; Cashfree Worker provider-order guard and regression test.
+- #320 head `19d7b0e9121fb721bbbabff78cc30f4ae67122ac`: documentation-only.
+- AI entitlements/FIFO: 354 ahead / 276 behind, 118 paths (19 migrations, 41 tests).
+- Billing durable-read catalogue: 412 ahead / 276 behind, 195 paths (30 migrations, 64 tests).
+
+### Classification (sample only; not global totals)
+- Critical: #316, #317, one of #315/#318, AI entitlements/FIFO, billing durable-read.
+- Useful: #319/#320 audit handoffs and other feature increments pending review.
+- Duplicate/superseded: #315/#318 compete on the same migration path; previously verified FIFO migration body must not be reintroduced at its stale colliding version.
+- Conflict/blocked: 48-commit development divergence, missing exact-head CI, stale-base open Draft PRs, pending database validation.
+- Irrelevant/obsolete: 0 newly confirmed. Safe-to-clean: 0 certified.
+
+Do not open a development baseline PR until current-head CI and PostgreSQL gates pass. No merge, retarget, deletion, force-push, production/shared database write, deployment, secret/DNS/payment change.
