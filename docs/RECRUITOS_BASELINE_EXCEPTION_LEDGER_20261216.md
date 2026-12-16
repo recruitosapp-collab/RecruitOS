@@ -599,3 +599,19 @@ No source recovery batch was applied because the reviewed backup corrections req
 - Duplicate/superseded: #315/#318 only, as competing corrections to the same migration path. Conflict/blocked: Development 48 commits divergent; PR #315–#318 stale/non-mergeable; candidate CI absent; migration dependency/replay proof absent. Irrelevant/obsolete: 0 certified; safe-to-delete: 0.
 - Branch census complete; full semantic comparison of all 328 alternatives and final unique-change counts remain incomplete.
 - Preserve all branches, PRs, worktrees, backups and history. No merges, PR state changes, branch updates, direct main/development pushes, database writes, deployments, secret/DNS/payment changes.
+
+
+## Fresh automated comparison batch — 2026-12-16 19:25 IST
+
+- Exact candidate branch HEAD: `5870f9fb5b70b5f7ed329c0b371269c113606b5d` (documentation-only tip).
+- Main: 314 ahead / 1 behind; Development: 314 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Exact candidate HEAD: 0 push workflow runs, 0 pull_request runs, 0 combined status entries.
+- Ten comparisons added: backup restore fix (#315 family) 40 ahead/68 behind/2 paths; current integration backup fix 4/68/3; owner-bootstrap hardening 6/68/2; Cashfree order guard 3/68/3; AI DB reservations v3 126/314/109 (9 migration, 40 test paths); AI FIFO admin adjustments 409/314/147 (14 migration, 56 test paths); AI entitlements/FIFO 354/314/118 (19 migration, 41 test paths); billing durable-read 412/314/195 (30 migration, 64 test paths); core ATS/CRM Worker 210/314/172 (18 migration, 61 test paths); agency onboarding 135/314/45 (3 migration, 13 test paths).
+- Critical: backup restore SQL correction; owner-bootstrap SECURITY DEFINER search_path/strict-boolean correction; Cashfree stored provider-order fail-closed guard; AI credit/FIFO and billing/data-migration stacks requiring dependency-aware reconciliation.
+- Useful: ATS/CRM, agency onboarding, agreement/admin integrations, candidate intake, AI consent, backup export/preflight.
+- Duplicate/superseded: only competing #315/#318 edits to the same backup migration are confirmed; preserve both source PRs, select at most one after isolated validation.
+- Conflict/blocked: development is 48 commits divergent; correction PR branches have separate merge base `170be913...`; current candidate has no exact-SHA CI; PostgreSQL 17 replay/rollback and RLS/grants/SECURITY DEFINER catalog proof absent.
+- Irrelevant/obsolete: none certified. Safe-to-delete: none.
+- Branch inventory pagination complete: 329 (100+100+100+29). PR search this run returned 100 open results (search cap) and 32 closed; retain last complete 319 census (287 open, 20 merged, 12 closed-unmerged) as prior verified inventory, not a fresh complete open-record fetch.
+- Full semantic classification of all 328 alternatives remains incomplete; this batch is ten comparisons, not full consolidation.
+- No PR/source recovery created, no merge, branch update/deletion, force-push, database write, deployment, payment, DNS or secret changes.
