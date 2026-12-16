@@ -586,3 +586,16 @@ No source recovery batch was applied because the reviewed backup corrections req
 ### Run 13 final HEAD correction
 - After documentation-only updates, live candidate branch HEAD is `7f6683487589a7dcfb79a668b4acafb5080fbb8e`.
 - Exact compare at that HEAD: Main 308 ahead / 1 behind; Development 308 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Push workflow runs: 0.
+
+
+## Automation run 11 — incremental exception ledger update (2026-12-16)
+
+- Fresh inventory: 329 branches and 319 PRs (287 open, 32 closed; prior full reconciliation: 20 merged, 12 closed unmerged).
+- Candidate exact live HEAD: `d563e6fe3b52dd50cab74a9639825297802b5e97`; application comparison snapshot remains `1192888b965b090cd449bcca3796be00e8492f20`. Main: 312 ahead/1 behind; Development: 312 ahead/48 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Exact live HEAD CI: push 0, pull_request 0, combined statuses 0. No local tests/build/lint or PostgreSQL execution performed.
+- Ten new branch comparisons completed: admin integrations, agency onboarding, agreement registry Worker API, agreement UI/export, AI billing Worker, AI billing owner role, AI consent UI, AI credit adjustment UI, backup export completeness, backup payload preflight. These are divergent path/ancestry candidates; semantic unique-change status is not yet certified.
+- Critical: backup restore correction (#315/#318 competing same-file fixes); owner-bootstrap SECURITY DEFINER hardening (#316); Cashfree provider-order validation (#317); AI-credit/FIFO and billing/data-migration dependency stacks.
+- Useful: agency/agreement/admin integrations, ATS/CRM, AI consent and backup export/preflight features.
+- Duplicate/superseded: #315/#318 only, as competing corrections to the same migration path. Conflict/blocked: Development 48 commits divergent; PR #315–#318 stale/non-mergeable; candidate CI absent; migration dependency/replay proof absent. Irrelevant/obsolete: 0 certified; safe-to-delete: 0.
+- Branch census complete; full semantic comparison of all 328 alternatives and final unique-change counts remain incomplete.
+- Preserve all branches, PRs, worktrees, backups and history. No merges, PR state changes, branch updates, direct main/development pushes, database writes, deployments, secret/DNS/payment changes.
