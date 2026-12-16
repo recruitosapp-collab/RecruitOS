@@ -832,3 +832,45 @@ Candidate pinned at `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; all results belo
 ### Final application snapshot note
 - The 40-branch batch was compared to application snapshot `b0257d2183909a2d6ab809418d8c4b0e500ac07e`. The handoff/ledger commits added after the batch contain documentation only; no application paths or migration files changed.
 - Draft baseline PR: https://github.com/recruitosapp-collab/RecruitOS/pull/321 (target `development`; remain Draft; not mergeable at last check).
+
+
+## Automation run 11 supplement — 2026-12-17 00:31 IST
+
+### Exact baseline pin
+- Candidate: `codex/recruitos-clean-consolidation-20261129` @ `425a3397f3cef276059bf02ea40228c238d66e42` (confirmed by open Draft PR #321).
+- PR #321 targets `development`, base SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`, 339 commits / 202 changed files; GitHub mergeable=false.
+- Exact compare: main 339 ahead / 1 behind; development 339 ahead / 48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Exact-head workflows: push 0; pull_request 0; combined statuses 0. No tests/build/lint or PostgreSQL replay run.
+
+### New comparison batch (10 branches)
+| Branch | Ahead / behind | Changed paths | SQL paths | Test paths | Triage |
+|---|---:|---:|---:|---:|---|
+| billing invoice/refund registry | 401 / 339 | 190 | 29 | 62 | Critical |
+| Cashfree payment verification | 9 / 339 | 6 | 0 | 2 | Critical |
+| Cloudflare-only backend migration | 1 / 339 | 1 | 0 | 0 | Useful / inspect |
+| Core ATS/CRM consolidation | 147 / 339 | 131 | 14 | 44 | Critical / dependency review |
+| Client inactive-status edit | 4 / 144 | 3 | 0 | 1 | Useful |
+| Collections issued-invoice guard | 6 / 144 | 5 | 0 | 2 | Useful / billing dependency |
+| Concurrent tenant-store session isolation v2 | 4 / 339 | 4 | 0 | 2 | Critical security review |
+| Candidate registry pipeline reconciliation | 206 / 339 | 158 | 18 | 56 | Critical / dependency review |
+| Billing PostgreSQL verification bootstrap | 1 / 339 | 1 | 0 | 0 | Useful / inspect |
+| Atomic vendor-partner session revocation | 839 / 529 | 111 | 25 | 21 | Critical security review |
+
+Merge bases: first four, #7–#9 use `b714c7a...`; client inactive-status and collections issued-invoice use `cd1b014...`; atomic vendor-partner revocation uses `49da3a2...`. Do not rank raw ahead counts across different merge bases.
+
+### Current cumulative coverage and categories
+- Automated comparisons recorded: **74/328 alternatives**; **254 remain**. This count is path/ancestry comparisons, not semantic unique-change accounting.
+- Critical sampled families: billing invoice/refund registry, Cashfree verification, Core ATS/CRM, tenant session isolation, candidate registry pipeline, atomic vendor-partner revocation, plus previously recorded backup/owner-bootstrap/AI-credit/data-migration families.
+- Useful sampled families: client inactive status, issued-invoice guard, Cloudflare-only backend migration, billing verification bootstrap.
+- Duplicate/superseded: 0 newly proven by exact patch equivalence in this batch.
+- Conflict/blocked: three ancestry clusters (`b714c7a`, `cd1b014`, `49da3a2`), overlapping billing/registry/vendor migration stacks, 48 commits of development divergence, absent exact-head CI.
+- Irrelevant/obsolete: 0 certified. No branch is certified safe to delete.
+
+### PR inventory caveat
+- Branch pagination freshly confirmed 329 refs (100 + 100 + 100 + 29; terminal empty page).
+- The current PR search action returned only 100 open results and did not expose full REST pagination. Last complete PR census remains 319 (287 open, 20 merged, 12 closed-unmerged); not freshly reverified in this run.
+
+### Migration gates and safety
+- Keep backup migration corrections #315/#318 as competing changes; select at most one after disposable PostgreSQL 17 replay/rollback and ACL/RLS review.
+- #316 owner-bootstrap SECURITY DEFINER/search_path and strict-boolean hardening; #317 Cashfree provider-order matching remain independent critical items.
+- No migration rename/reorder/execution, database access/write, deployment, merge, branch deletion, force-push, DNS/secret/payment change performed.
