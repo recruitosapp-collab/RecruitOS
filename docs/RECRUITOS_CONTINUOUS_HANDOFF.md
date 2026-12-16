@@ -1605,3 +1605,40 @@ The three AI-credit refs share merge base `b714c7a6840ca05a1760b106e3437d2c2667b
 - Migration Audit & Fix: choose one reviewed backup-restore patch only after exact patch comparison and disposable PostgreSQL 17 replay; keep #316 and #317 independent; reconcile AI-credit migrations before recovery.
 - No development-target PR opened because integration is not proven stable and no candidate passed exact-head CI plus migration gates.
 - No merge, retarget, deletion, force-push, production/shared Supabase access/write, migration execution, deployment, live payment, secret/DNS/config change.
+
+## Automation run 12 — fresh baseline refresh (2026-12-16 08:24 IST)
+
+### Repository state
+- Repository metadata refreshed: public, default branch `main`; connected GitHub account has admin/maintain/push permissions.
+- Branch enumeration completed through cursor pagination: 100 + 100 + 100 + 29; terminal cursor null. **329 branch names** observed.
+- Open PR search returned 100 records (search result cap reached); the latest visible records include #320 through #315. This is not a complete open-PR census. Closed/all-state PR census not completed in this run; do not claim a total.
+- No branch was deleted, renamed, force-pushed or merged.
+
+### Exact baseline HEAD and comparisons
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`
+- **Fresh current HEAD from Git refs API: `70e497115b661877ea428662f85c845cbcd29e52`**.
+- Main SHA: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; comparison candidate vs main: **273 ahead / 1 behind**, 273 commits in compare response.
+- Development SHA: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; comparison candidate vs development: **273 ahead / 48 behind**, 273 commits in compare response.
+- Candidate recursive Git tree: **289 entries, truncated=false**.
+- Current tree contains **41** files under `supabase/migrations/*.sql`. Ordered filename inventory and exact paths were emitted in the audit run; the 41 paths span 2026-11-18 through 2026-11-30. This is an inventory, not proof of dependency closure or execution safety.
+- Previous pinned candidate SHA `099f114fd06d21cb7b8d28c57dbc4881015657c0` is stale; previous exact HEAD `7271ef746c76ef576b141463873518af16069016` is also stale. Use `70e497115b661877ea428662f85c845cbcd29e52` for future checks.
+
+### CI evidence
+- Requested exact-HEAD workflow runs for events `push` and `pull_request`; connector response did not provide usable run records (null/empty payload). **No successful or failed run can be asserted from this query.**
+- Exact-HEAD combined status lookup from prior run had no status records; current SHA combined status was not independently established in this run.
+- No application tests, build, lint, disposable PostgreSQL replay, rollback, RLS/grant catalog checks, or tenant-isolation tests were executed.
+
+### PR and exception status
+- Open PR search returned 100 records and was capped; visible relevant PRs remain:
+  - #315 and #318: competing repairs to the same backup/restore migration; compare exact patches and select at most one only after disposable DB validation.
+  - #316: owner-bootstrap SECURITY DEFINER/search_path hardening; preserve as independent security exception.
+  - #317: Cashfree provider-order matching guard; preserve as independent payment-integrity exception.
+  - #319/#320: documentation-only audit handoffs, stale base SHA `170be91318aefc710859b38461ea705fb9a88795`, both Draft; do not use as integration evidence.
+- No integration PR to `development` created: candidate remains 48 commits behind development and exact-HEAD CI plus disposable PostgreSQL gates are unproven. Creating a whole-baseline PR now would be reviewable but not evidence-backed or safe.
+- Other branch families remain exception-only until semantic diff: AI credit reservations/FIFO/entitlements; agency onboarding; agreement registry/export; AI interview evidence; owner bootstrap; Cashfree; backup/restore. Do not reintroduce the previously identified stale FIFO migration body at the 12:00 version; candidate contains the reconciled later 12:20 path.
+
+### Decision and blockers
+- Keep this branch as **coverage-leading candidate only**, not certified buildable/stable.
+- Main blockers: exact SHA CI/build/test evidence; full semantic audit of all 41 migration bodies and dependency ordering; disposable PostgreSQL 17 replay + rollback/replay; catalog proof for RLS/FORCE RLS, grants, tenant isolation, idempotency and SECURITY DEFINER/search_path; full PR inventory; semantic comparison of all 329 branches.
+- No Production/shared Supabase migration, no Preview/shared database write, no deployment, no DNS/secret/payment-setting change, and no branch/PR mutation performed.
+- Next safe work: obtain exact SHA workflow/check evidence; run tests/build/lint in an isolated disposable environment; then PostgreSQL 17 replay and catalog assertions. Only after all gates pass, open one integration PR to `development`.
