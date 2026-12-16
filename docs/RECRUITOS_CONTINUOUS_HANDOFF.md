@@ -3317,3 +3317,17 @@ All compared against candidate branch; all had common base `b714c7a...` except A
 - No application source changed in this run. No test/build/lint, SQL parser, PostgreSQL replay/rollback, RLS/ACL catalog check, or deployment was executed.
 - Final blocker set remains: backup restore source defect (#315/#318 competing corrections), owner-bootstrap SECURITY DEFINER search_path/boolean hardening (#316), Cashfree provider-order fail-closed guard (#317), 48 development-only commits, 230 unreviewed alternatives, exact-head CI absent.
 - No merge, direct push to main/development, force-push, branch deletion, database write, deployment, payment, DNS or secret changes.
+
+
+## Run 12 fresh audit — 2026-12-17 03:34 IST
+- Refreshed GitHub REST inventory: branches pages returned 100 + 100 + 100 + 29 = 329; PR pages returned 100 + 100 + 100 + 20 = 320 (all-state list; terminal page reached).
+- Live branch refs: main `c2c47cbd062e3427bb21c05bebce2554c35290d6`; development `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; candidate `codex/recruitos-clean-consolidation-20261129` at `a5801d656d5359ca20db87e8a1b01867542fbd6d`.
+- Candidate comparison: main 353 ahead / 1 behind; development 353 ahead / 48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Candidate application snapshot previously recorded as `b0257d2183909a2d6ab809418d8c4b0e500ac07e`; current branch-head commit is handoff-only.
+- Existing PR #321 remains Open/Draft, targets development, mergeable=false, 353 commits and 202 changed files. No duplicate integration PR created.
+- Candidate recursive Git tree: 289 entries, not truncated; 41 `supabase/migrations/*.sql` files; timestamp prefixes unique and lexicographically ordered. All 41 paths and blob SHAs are recorded in the tree result from this run. This is source-tree evidence, not SQL execution.
+- Re-fetched backup migration confirms unterminated regex at the `creditsDelta` check (`!~ '^-?[0-9]+` without closing quote). Blob remains `2e6f692a29a40898e353e6806f6fb4fea2508118`. Owner bootstrap migration blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` still declares `SECURITY DEFINER SET search_path = public, pg_temp`.
+- Candidate exact-head push and pull_request workflow lookups returned no runs in this run. No local tests/build/lint, SQL parser, PostgreSQL replay/rollback, RLS/ACL catalog check, or tenant-isolation execution was run.
+- Last complete PR census: 320 (288 open, 20 merged, 12 closed unmerged) remains in the prior verified handoff; this run freshly fetched all 320 PR records, but did not recompute merged-vs-unmerged across all closed records in the compact audit.
+- Exception recovery remains selective: AI credits/FIFO/entitlements, billing/invoice/refunds, data migration/attachments, owner bootstrap, Cashfree, candidate consent/retention, ATS/CRM, agency/agreement/placement. Prior coordinated ledger records 98/328 alternatives compared; 230 remain. No claim of semantic completion.
+- Blockers: 48 development-only commits; candidate exact-SHA CI absent; backup SQL syntax defect; owner-bootstrap search_path hardening; Cashfree fail-closed verification; no disposable PostgreSQL replay, RLS/grants, tenant isolation, idempotency, or rollback/replay proof.
+- No merge, direct push to main/development, force-push, branch deletion, deployment, database write, payment/DNS/secret change. Production, shared Supabase, and Development remain untouched.
