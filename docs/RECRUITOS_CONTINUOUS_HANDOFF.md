@@ -2003,3 +2003,10 @@ After the two audit-document commits, latest branch HEAD is `cb52ed64e2a5208237f
 - Keep this branch as the **coverage-leading review candidate only**. Do not create the Development integration PR yet: current exact application parent has no matching push CI evidence, and the live candidate migration contains a concrete SQL syntax blocker.
 - Required gates: select one backup/restore repair and reconcile its base; execute full Node tests/build/lint on the exact resulting candidate SHA; validate all 41 migrations in disposable PostgreSQL 17 in order; rollback and replay; inspect dependencies, RLS/FORCE RLS, grants, tenant isolation, idempotency and every SECURITY DEFINER function's fixed search_path; then recover only unique valuable exceptions and create one reviewable PR to `development`.
 - No merge, PR retarget, branch ref update, force-push, branch deletion, deployment, Production/shared Supabase/Preview database write, secrets/DNS/payment configuration change, or live payment action occurred. Source branches and PRs remain preserved.
+
+
+### Turn 11 final pagination and exception-PR status addendum — 2026-12-16 12:27 IST
+- Branch REST page 5 returned **0** refs after pages 1–4 returned 100 + 100 + 100 + 29; branch pagination is terminal at 329.
+- PR REST pages 1–4 returned 100 + 100 + 100 + 19 = 319; computed status totals are 287 open and 32 closed, with 20 merged and 12 closed-unmerged.
+- Fresh direct PR reads: #315 Open/Draft head `d4209575fae356381735ca8705055ed15c067765`; #316 Open/Draft head `2e59266fdf3e9401da533189f8d564923d86ed2e`; #317 Open/Draft head `802131ffeef1b4e88aad2e7763c0416046bc2616`; #318 Open/Draft head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`. All four target the candidate branch; #315 and #318 remain alternative edits to the same backup/restore migration.
+- The audit handoff update was committed as `dc2a8666b8cfbfa6baa47d138eaeb07b85d0f1a7` (commit fetch confirmed). No integration PR was opened because the current candidate application parent lacks current exact-SHA CI evidence and the checked-in SQL syntax defect remains.
