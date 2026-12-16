@@ -355,3 +355,38 @@ Candidate base: `38e695be3c6849f0b03736d0858458ce7f1ed13c` on `codex/recruitos-c
 - Irrelevant/obsolete: 0 newly confirmed. Safe-to-clean: 0 certified.
 
 Do not open a development baseline PR until current-head CI and PostgreSQL gates pass. No merge, retarget, deletion, force-push, production/shared database write, deployment, secret/DNS/payment change.
+
+
+## Automation run 11 — 2026-12-16 10:26 IST: fresh exact-head and PR patch ledger
+
+### Inventory
+- Branches: 329 (REST pages 100/100/100/29).
+- PRs: 319 (REST pages 100/100/100/19); 287 open, 32 closed, 20 merged, 12 closed unmerged; highest #320.
+
+### Candidate comparison anchor
+- Branch: `codex/recruitos-clean-consolidation-20261129`.
+- Current HEAD: `6125e541702a7af0b59739ab81fbd179c445b86e`.
+- Main: 279 ahead / 1 behind; Development: 279 ahead / 48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Both comparisons list 202 changed paths. Candidate remains coverage-leading in the inspected sample only.
+
+### Patch-level exceptions
+| Class | Item | Evidence / disposition |
+|---|---|---|
+| Critical | Backup restore SQL | Candidate blob `2e6f692a29a40898e353e6806f6fb4fea2508118` has an unterminated creditsDelta regex and duplicated SQL tail. #315 and #318 both change this same migration; mutually exclusive. #318 has a recorded corrected source commit `69066bf7b02c930044ee79ba822b42f88b189fc8`; historical CI runs 49515949383 and 49515949588 passed on that exact commit. Still needs PostgreSQL 17 parser/replay/rollback. |
+| Critical | Owner-bootstrap security | #316 head `2e59266fdf3e9401da533189f8d564923d86ed2e`; forward-only hardened migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`; disposable catalog/runtime validation pending. |
+| Critical | Cashfree order guard | #317 head `802131ffeef1b4e88aad2e7763c0416046bc2616`; requires missing incoming provider order reference to fail closed when stored reference exists; regression test included. Exact-head CI and webhook replay evidence not established in this run. |
+| Critical | AI/FIFO + durable billing | Prior comparisons: 118 and 195 changed paths respectively. Large divergent stacks; dependency and migration review required; no wholesale merge. |
+| Useful | Audit handoff docs | #318 contains migration audit evidence; documentation is not a substitute for SQL execution evidence. |
+| Duplicate/superseded | #315 vs #318 | Same migration path; do not combine. Select one correction only after source review and disposable DB validation. |
+| Conflict/blocked | Current baseline | 48 commits behind development; no current-head push workflow run; malformed migration; stale PR bases. |
+| Irrelevant/obsolete | None confirmed | No branch certified obsolete. |
+
+### Test evidence
+- Candidate HEAD `6125e541702a7af0b59739ab81fbd179c445b86e`: push event 0 runs; pull_request event no usable run collection.
+- No local app tests/build/lint or disposable PostgreSQL run in this automation execution.
+- Historical corrected migration commit `69066bf7b02c930044ee79ba822b42f88b189fc8`: CI 49515949383 and Quality 49515949588 succeeded for npm ci, test, build and lint. Scope is only that exact commit.
+
+### Final status
+- No development PR created; baseline not certified.
+- No unique changes claimed consolidated beyond exact source/ancestry evidence.
+- No merge, retarget, deletion, force-push, database write/migration, deploy, secret/DNS/payment change.
