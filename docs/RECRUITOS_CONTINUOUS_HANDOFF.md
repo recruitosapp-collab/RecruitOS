@@ -2945,3 +2945,9 @@ A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7
 ### Decision and safety
 - Keep this candidate as the leading broad-coverage inspection baseline, not a CI-certified stable release baseline. Do not create the development integration PR until exact-head CI, development's 48-commit divergence reconciliation, backup migration repair, and disposable PostgreSQL evidence are complete.
 - No branch/PR merge, ref update, force-push, deletion, deployment, Production/shared Supabase access/write, payment, secret, DNS, or configuration mutation occurred. Original refs and history remain intact.
+
+
+### Run 11 continuation — eight further branch comparisons and final live ref
+- Additional comparisons completed: 8 (branches: AI credit ledger month validation, owner-approved refunds, purchased/admin spend order, reservation backup quiescence, reservation lifecycle, reservation refresh, schema readiness gate, settlement invariants). Each is diverged from candidate with common merge base `b714c7a...`; file/migration/test path counts respectively: 149/14/57, 64/4/24, 65/5/23, 116/10/43, 52/3/18, 126/11/47, 63/4/23, 121/11/45.
+- Cumulative automated branch comparisons this run: **24/328**; **304 alternatives remain**. Comparisons are ancestry/path inventories, not yet semantic proof of unique changes.
+- Documentation updates moved candidate branch tip after the earlier snapshot. Final live branch tip must be read from the branch ref; this continuation's final audit-doc update is on the candidate branch. The application tree remains unchanged by documentation-only commits.
