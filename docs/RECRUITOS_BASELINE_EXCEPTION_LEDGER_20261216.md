@@ -256,3 +256,10 @@ AI-credit refs share the integration merge base; the three later review branches
 - Irrelevant/obsolete: none newly proven. Safe-to-clean: none certified.
 
 No source migration, app code, database, branch or PR was modified. No tests/build/lint were run in this inventory-only batch. No merge, retarget, deletion, force-push, deployment, production/shared DB access or payment/config action.
+
+
+## Automation run 16 correction — migration body already represented
+
+The entitlements/FIFO branch's `20261128120000_recruitos_data_migration_commit_reconciliation.sql` has the exact Git blob `a86ced58fe0eba4bd57ff5e3eefc7996e3c1f0e2`, identical to integration's `20261128122000_recruitos_data_migration_commit_reconciliation.sql`. Integration reserves `20261128120000` as a compatibility marker and relocates the body to `20261128122000`; it separately places the team-store audit at `20261128121000`. The branch's stale 12:00 filename must not be imported: it would reintroduce a duplicate version prefix. Classify this one migration as **duplicate/superseded**, but keep the remaining FIFO/entitlements branch under critical review (comparison: 19 migration paths, 41 test paths). Manifest 41/41 verification is only a pinned path/blob check, not SQL replay. PostgreSQL 17 ordered replay, rollback and catalog checks remain pending.
+
+Current run 16: 329 branch names enumerated via 100+100+100+29; complete current PR inventory unavailable because search returned issue #281 for an `is:pr` query and no closed PR records. Integration ref compare: 267 ahead/1 behind main; 267 ahead/48 behind development; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Pinned code-evidence SHA `cef1fa228708b926e8a700dac3016818004f51f2` has zero push workflow runs. Five new branch comparisons are recorded in the handoff. No app tests/build/lint or database replay were run. No changes to source migrations or protected environments.
