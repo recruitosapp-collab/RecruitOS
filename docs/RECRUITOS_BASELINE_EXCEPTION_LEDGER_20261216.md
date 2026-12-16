@@ -874,3 +874,14 @@ Merge bases: first four, #7–#9 use `b714c7a...`; client inactive-status and co
 - Keep backup migration corrections #315/#318 as competing changes; select at most one after disposable PostgreSQL 17 replay/rollback and ACL/RLS review.
 - #316 owner-bootstrap SECURITY DEFINER/search_path and strict-boolean hardening; #317 Cashfree provider-order matching remain independent critical items.
 - No migration rename/reorder/execution, database access/write, deployment, merge, branch deletion, force-push, DNS/secret/payment change performed.
+
+
+## Scheduled audit continuation — 2026-12-17 01:26 IST
+
+- Fresh branch enumeration confirmed 329 refs. PR search returned 100 open (search cap) and 32 closed; last complete REST census remains 319 (287 open, 20 merged, 12 closed-unmerged), not newly fully paginated this run.
+- PR #321 remains open/Draft; pinned head in its current indexed body: `425a3397f3cef276059bf02ea40228c238d66e42`. Keep Draft. https://github.com/recruitosapp-collab/RecruitOS/pull/321
+- Fresh candidate-to-development compare: 344 ahead / 48 behind, common base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths. Main comparison from last complete recorded run: 341 ahead / 1 behind; should be refreshed alongside development before any PR update.
+- Pinned-head CI: push 0 runs; pull_request 0 runs; combined statuses 0. No fresh tests/build/lint or SQL replay.
+- No additional branch comparisons were safely completed in this run; comparison progress remains 74/328, 254 outstanding. A branch-listing call returned names only; a subsequent multi-call batch exceeded the execution call budget before yielding comparison evidence.
+- Categories remain provisional: critical (backup restore, owner-bootstrap, Cashfree, billing/AI-credit/FIFO/reservation, tenant/session and data-migration security); useful (ATS/CRM, agency, agreement, interview/offer/placement, vendor/accounting and backup export); duplicate/superseded (#315/#318 same-file competing correction); conflict/blocked (development divergence, ancestry/migration overlap, absent current-head CI); irrelevant/obsolete 0 certified.
+- No unique changes recovered, no merge, no force-push, no branch deletion, no database write, deployment, payment, DNS or secret change.
