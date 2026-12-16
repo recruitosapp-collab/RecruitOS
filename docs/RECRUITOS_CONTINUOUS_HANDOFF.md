@@ -3172,3 +3172,51 @@ All compare each branch HEAD against exact candidate PR head `425a3397f3cef27605
 - The branch search interface returned branch names only; the attempt to automate a further comparison batch hit the tool-call budget before any additional compare result was safely recorded. Do not increment the semantic comparison count. Previously verified progress remains 74/328 alternatives; 254 remain.
 - Migration gates unchanged: backup migration #315/#318 competing same-file fixes; owner-bootstrap hardening #316; Cashfree order-reference guard #317; all 41 migrations still need disposable PostgreSQL 17 ordered replay/rollback and RLS/ACL/SECURITY DEFINER verification.
 - No code recovered, no PR merged, no ref updated, no branch deleted, no force-push, no database access/write, no deployment, no payment/DNS/secret configuration changed.
+
+
+## Automation run 11 — fresh repository audit (2026-12-17 02:24 IST)
+
+### Inventory and baseline pin
+- Fresh branch enumeration completed through the terminal empty cursor page: 329 branches total (100 + 100 + 100 + 29; final continuation returned 0 and cursor null).
+- Fresh PR listing returned 320 records: 288 open, 32 closed, of which 20 merged and 12 closed-unmerged. This supersedes the prior 319-record census.
+- Existing baseline PR #321 remains Open/Draft, targets `development`, reports mergeable=false, and its actual live head SHA is `818470bdd4cb9c9863ae09b5c7f22f5f4bf73e45`. The PR body had stale pinned SHA/counts; corrected body now records the actual head and fresh comparison evidence. No duplicate PR created.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129` @ `818470bdd4cb9c9863ae09b5c7f22f5f4bf73e45`. Commit title: documentation-only exception-ledger continuation; its only changed path is `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`. Application snapshot remains `b0257d2183909a2d6ab809418d8c4b0e500ac07e`.
+- Fresh compare at exact PR head: main 346 ahead / 1 behind; development 346 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths in each comparison. Candidate remains divergent from both targets; 48 development commits need reconciliation.
+
+### Exact-head CI and test evidence
+- At `818470bdd4cb9c9863ae09b5c7f22f5f4bf73e45`: push workflow runs 0; pull_request workflow runs 0; combined status entries 0.
+- Fresh full tests, build/lint, PostgreSQL 17 replay, rollback/replay, RLS/ACL/FORCE RLS/SECURITY DEFINER catalog checks: not run in this automation execution. Do not claim success.
+- Candidate source inventory previously recorded: 41 SQL migration files and 95 test/spec-related paths; this run did not re-run recursive tree migration enumeration. Treat those as previous evidence, not a new test result.
+
+### New automated branch comparison batch
+Compared 12 additional alternatives against the exact candidate head `818470...`; all comparisons returned successfully. All except the relational registry branch use merge base `b714c7a...`; `codex/core-candidate-registry-relational` uses `49da3a27bcbf6578707fc375585223d3f5024480`.
+
+| Branch | Ahead | Changed paths | Triage |
+|---|---:|---:|---|
+| core-candidate-consent-ledger-atomic | 86 | 21 | Critical review: consent/retention/security |
+| core-candidate-cv-retention-api-guard | 43 | 16 | Useful/critical privacy guard review |
+| core-candidate-document-ledger | 225 | 47 | Critical candidate-document persistence review |
+| core-candidate-profile-relational-ledger | 141 | 37 | Useful/registry dependency review |
+| core-candidate-registry-owner-filters | 183 | 43 | Critical authorization/query review |
+| core-candidate-registry-paginated-read | 175 | 43 | Useful/registry API review |
+| core-candidate-registry-relational | 1355 | 180 | Conflict/blocked: separate ancestry cluster; inspect as independent stack |
+| core-candidate-retention-owner-guard | 147 | 37 | Critical privacy/owner guard review |
+| core-candidate-submission-pipeline-atomic | 117 | 28 | Critical pipeline consistency review |
+| core-client-crm-relational-ledger | 1161 | 148 | Critical CRM/data model dependency review |
+| core-collection-followup-event-log | 965 | 118 | Useful/financial audit trail review |
+| core-collection-receipt-audit-lifecycle | 941 | 113 | Critical financial receipt/audit review |
+
+- Cumulative automated comparisons recorded: 86/328 alternatives; 242 remain. This is ancestry/path evidence, not proof that each changed path is a unique unrepresented feature. Semantic patch equivalence and final unique-change accounting remain incomplete.
+- No branch classified irrelevant/obsolete and no branch certified safe to delete. No changes recovered in this batch.
+
+### Exception categories and blockers
+- Critical review families: backup restore (#315/#318 competing same-file correction), owner-bootstrap security (#316), Cashfree provider-order guard (#317), candidate consent/document/registry/retention, submission pipeline, CRM, collection receipt integrity, billing/AI-credit/FIFO/reservations, data-migration and tenant/session security.
+- Useful review: CV retention API guard, profile/paginated registry, collection follow-up audit, ATS/CRM and other previously logged agency/agreement/interview/offer/placement/vendor workflows.
+- Duplicate/superseded: #315/#318 are competing edits to one backup migration; exact live file equivalence must be checked before selecting one. No additional exact patch-equivalence pair certified in this batch.
+- Conflict/blocked: 48 development commits divergent; candidate/main and candidate/development both diverged from common base; relational registry has separate merge base `49da3a2...`; overlapping schema/migration dependencies; exact-head CI absent.
+- Irrelevant/obsolete: 0 certified.
+
+### Safety
+- PR #321 body was updated only to correct stale baseline SHA, ancestry counts, inventory and outstanding gates; it remains Draft and unmerged.
+- No direct push to main/development, no merge, no force-push, no branch deletion, no Production/shared Supabase or Preview database access/write, no deployment, no payment/DNS/secret changes.
+- Preserve all original branches, PRs, backups and history. Continue with disposable local PostgreSQL only for migration validation.
