@@ -735,3 +735,31 @@ Of the 32 closed PRs, 20 are merged and 12 closed without merge. This is a fresh
 
 ### Run 12 migration filename audit correction — current candidate tree
 A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7a34ac0f23` returned all 289 entries (not truncated). It contains **41 SQL migration files**, all 41 with 14-digit timestamp prefixes, and **zero duplicate timestamp groups**. This directly verifies filename-prefix uniqueness for this exact tree and supersedes the earlier provisional duplicate-version concern. It does not establish SQL dependency correctness, applied-ledger reconciliation, parseability, replay, rollback, or catalog security. Keep the separate malformed backup/restore SQL and owner-bootstrap hardening findings open.
+
+
+## Automation run 11 — live comparison ledger (2026-12-16)
+
+- Live candidate: `codex/recruitos-clean-consolidation-20261129` @ `b2ece99c1f4bb6717eab0eea1aa926a0fc25d95a`.
+- Live inventory: 329 branches; 319 PRs (287 open, 20 merged, 12 closed-unmerged).
+- Candidate vs main: 329 ahead / 1 behind. Candidate vs development: 329 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate exact-head workflow runs: push 0; pull_request 0. No local tests or PostgreSQL replay run.
+- **Coverage accounting:** 16/328 alternative branches compared this run; 312 remain. Do not describe this ledger as complete.
+
+### Sampled unique-change review families
+- **Critical review:** AI billing current Worker; AI billing owner-role; AI consent idempotency; AI credit adjustment; reservation v2/v3/original; FIFO admin adjustments; ledger fail-closed. These are related dependency stacks, not independent merge candidates.
+- **Useful review:** agency onboarding; agreement registry; backup export completeness; backup payload preflight; backup snapshot export; admin integrations (large cross-cutting feature set requiring finer semantic split).
+- **Duplicate/superseded:** none newly proven by exact patch equivalence in the 16-branch sample. The separate #315/#318 same-file backup SQL correction conflict remains.
+- **Conflict/blocked:** AI reservation/credit/FIFO migration overlap; admin/agreement cross-cutting overlap. Require patch-level and migration dependency reconciliation.
+- **Irrelevant/obsolete:** none certified.
+
+These labels are triage signals derived from changed paths and feature families; they are not a proof that every file is unique or that all branches have been accounted for. GitHub Compare responses show each sampled feature branch diverges from the candidate (candidate is 329 commits ahead in the comparison's behind count); common merge base is the same foundation commit. No code was recovered or merged in this run.
+
+### Migration source reconciliation
+- Exact candidate recursive tree: 289 entries, 41 SQL migrations, 0 missing 14-digit filename prefixes, 0 duplicate timestamp prefixes.
+- This filename audit does not prove SQL parseability, migration dependency closure, source-manifest hash parity, applied-ledger reconciliation, rollback, RLS/ACL correctness or runtime safety.
+- Backup restore defect, owner-bootstrap security hardening and Cashfree provider-order guard remain critical independent review items; #315/#318 are competing corrections to one migration file.
+
+### Remaining work
+- Compare the remaining 312 branches against the exact candidate SHA.
+- For every branch, classify unique code/migration changes by patch/content equivalence, not only filename overlap or commit count.
+- Re-pin and verify the 41-file migration manifest at candidate SHA; perform disposable PostgreSQL 17 replay/rollback and catalog checks before any development integration PR.
