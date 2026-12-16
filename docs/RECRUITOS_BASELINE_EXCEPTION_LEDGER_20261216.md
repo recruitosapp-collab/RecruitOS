@@ -509,3 +509,29 @@ No source recovery batch was applied because the reviewed backup corrections req
 - Candidate backup restore migration remains malformed (unterminated `creditsDelta` regex and duplicate SQL tail). #318 corrected source blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; #318 CI runs `49548882199` and `49548882565` success. #316 CI runs `49272730924`, `49272730933` success; #317 CI runs `49505350498`, `49505350522` success. These are source/application CI, not PostgreSQL replay/catalog proof. #315 and #318 remain Draft/Open, both base on stale `170be913...`; do not combine.
 - No Development baseline PR created. Blockers: exact candidate CI, disposable PostgreSQL 17 replay/rollback of all 41 migrations, RLS/grants/SECURITY DEFINER catalog checks, owner revocation/tenant isolation/attachment compensation, and 48 commits of development divergence.
 - No merge, branch deletion, force-push, deployment, Production/shared Supabase/Preview write, secrets/DNS/payment configuration change or live payment action. Original branches, PRs, backups and worktrees remain intact.
+
+
+## Automation audit update — 2026-12-16, run 12
+
+### Verified inventory
+- Branches: **329**, complete pagination; terminal page empty.
+- Pull requests: **319** complete records: **287 open**, **20 merged**, **12 closed unmerged**.
+
+### Candidate pin and ancestry
+- Branch: `codex/recruitos-clean-consolidation-20261129`
+- Exact live HEAD recorded in handoff: `f06663d35d353a5a2e0e96c7fe97bf1233cfe885` (documentation-only audit commit).
+- Last application-source snapshot documented: `1192888b965b090cd449bcca3796be00e8492f20`; exact push runs/statuses returned: 0/0.
+- Main comparison: 298 ahead / 1 behind; Development: 298 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+
+### Corrected classification
+- **Critical:** backup restore SQL repair (PR #315/#318 are competing alternatives to one path), owner-bootstrap SECURITY DEFINER forward hardening (PR #316), Cashfree provider-order guard (PR #317), and separately reconciled AI-credit/FIFO and billing/data-migration feature families.
+- **Useful:** migration/webhook audit documentation (#319/#320) and feature branches awaiting dependency review.
+- **Duplicate/superseded:** one confirmed overlapping backup-migration correction path (#315/#318); do not merge both. **Do not claim duplicate migration timestamp prefixes or duplicate CREATE POLICY statements:** PR #315's latest static 41-file inventory explicitly found none. Full semantic duplication/dependency audit is still pending.
+- **Conflict/blocked:** competing backup migration patches; owner-bootstrap regression requires forward-only fix; stale PR bases; missing exact-candidate CI; Development ancestry divergence.
+- **Irrelevant/obsolete:** none certified.
+
+### Exact gates and safety
+- Candidate exact-SHA CI: no push run or combined status returned for documented application snapshot; no new test/build/lint execution in this run.
+- PostgreSQL 17 replay/rollback, catalog ACL/RLS/FORCE RLS, owner-revocation, idempotency, tenant isolation and attachment compensation: not run.
+- No complete semantic classification of all 328 alternatives yet. No branch is certified safe to delete.
+- No Development PR created and no source recovery merged. All original branches, PRs, worktrees, backups and history remain intact. No database writes, deployments, payments, DNS or secret changes.
