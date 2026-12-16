@@ -458,3 +458,8 @@ Counts are GitHub compare API commit and changed-path statistics, not proof ever
 - **Irrelevant/obsolete:** none confirmed. **Safe-to-clean:** none certified.
 
 The 20 comparisons are incremental progress only; all alternative branches have not yet been semantically reconciled. No branch or PR was modified, merged, deleted, force-pushed or retargeted.
+
+
+## Final comparison pin — 2026-12-16 12:24 IST
+
+Latest branch HEAD after audit docs: `cb52ed64e2a5208237f63808ee251743a0a1661a`. Fresh compare: 287 ahead / 1 behind main; 287 ahead / 48 behind development; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Application CI remains pinned to `c2c47cbd062e3427bb21c05bebce2554c35290d6` (RecruitOS CI `48246463881` success; Quality checks `48246463918` success). Latest documentation HEAD push run lookup: 0. The 20-branch batch above is incremental; no all-branch semantic completion claim.
