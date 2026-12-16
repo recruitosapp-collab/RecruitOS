@@ -3138,3 +3138,9 @@ All compare each branch HEAD against exact candidate PR head `425a3397f3cef27605
 
 ### Safety
 - No PR created/merged/closed; existing #321 preserved. No direct push to main/development, force-push, branch deletion, deployment, DNS/secret/payment change, or database write. Production, shared Supabase and Development were not modified. Preserve all branches, PRs, worktrees and audit artifacts.
+
+
+### Run 11 addendum — recursive migration tree reconciliation
+- Fetched the candidate recursive Git tree at application SHA `a9663995e4e3fc2ae96dd1046d122efcf44e99bc`; GitHub returned `truncated=false`, 289 tree entries.
+- Compared all SQL blobs under `supabase/migrations/` against all 41 rows in `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md`: **41/41 exact filename and blob-SHA matches**, zero missing, zero mismatched and zero unmanifested SQL files. The manifest metadata still names the historical Phase 0 source commit; this exact blob match now establishes the same source content at the current candidate tree. Keep the manifest's historical provenance explicit rather than rewriting its original capture metadata.
+- Confirmed 14-digit prefixes are unique and filenames are ascending. This is stronger source-inventory evidence only; it does not validate SQL dependencies or execution.
