@@ -3045,3 +3045,8 @@ A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7
 ### Safety and remaining work
 - No merge, force-push, direct push to `main`/`development`, branch deletion, backup/worktree/PR mutation or source-code recovery performed.
 - Continue comparisons for the remaining 264 branches. Classify only after patch/content equivalence and migration dependency review; do not claim consolidation complete.
+
+
+### Final ref pin after this run's documentation commits
+- The application-source snapshot used for the 40-branch comparison batch was `b0257d2183909a2d6ab809418d8c4b0e500ac07e`. The subsequent handoff and exception-ledger commits are documentation-only.
+- The baseline branch and Draft PR #321 now point to the latest documentation-updated HEAD; see the final GitHub branch ref and PR head SHA. The application tree and 202-path comparison are unchanged by these documentation-only commits.
