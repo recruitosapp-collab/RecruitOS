@@ -763,3 +763,11 @@ These labels are triage signals derived from changed paths and feature families;
 - Compare the remaining 312 branches against the exact candidate SHA.
 - For every branch, classify unique code/migration changes by patch/content equivalence, not only filename overlap or commit count.
 - Re-pin and verify the 41-file migration manifest at candidate SHA; perform disposable PostgreSQL 17 replay/rollback and catalog checks before any development integration PR.
+
+
+### Run 11 continuation — eight further branch comparisons and final live ref
+- Additional comparisons completed: 8 (branches: AI credit ledger month validation, owner-approved refunds, purchased/admin spend order, reservation backup quiescence, reservation lifecycle, reservation refresh, schema readiness gate, settlement invariants). Each is diverged from candidate with common merge base `b714c7a...`; file/migration/test path counts respectively: 149/14/57, 64/4/24, 65/5/23, 116/10/43, 52/3/18, 126/11/47, 63/4/23, 121/11/45.
+- Cumulative automated branch comparisons this run: **24/328**; **304 alternatives remain**. Comparisons are ancestry/path inventories, not yet semantic proof of unique changes.
+- Documentation updates moved candidate branch tip after the earlier snapshot. Final live branch tip must be read from the branch ref; this continuation's final audit-doc update is on the candidate branch. The application tree remains unchanged by documentation-only commits.
+
+- Cumulative sample for run 11: 24/328 alternatives compared; 304 remain. The added eight branches extend the AI-credit/reservation dependency family; no automatic merge/recovery performed.
