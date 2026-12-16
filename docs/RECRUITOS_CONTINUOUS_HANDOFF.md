@@ -1121,3 +1121,55 @@ The authoritative refresh is recorded in `docs/RECRUITOS_BRANCH_PR_MAP_20261211.
 - No source migration was edited; no integration PR was created; no existing PR was merged/retargeted/closed; no branch ref was moved or deleted.
 - No Production/shared Supabase or Preview writes, deployments, payment actions, DNS or secret changes occurred.
 - Next: finish branch pagination and reconcile with the committed branch/PR census; obtain exact current ref heads and full PR head-ref map; run a complete current-tree migration filename/body audit; validate corrected migrations and full sequence in disposable PostgreSQL 17; establish exact-candidate CI evidence. Only then decide whether one reviewable PR to `development` is safe. Branch cleanup remains **none certified** until every open/closed PR head, backup/rollback role, unique commit and protected branch has been reconciled.
+
+
+## 2026-12-16 — Fresh baseline-first inventory (automation run 7)
+
+### Repository inventory (GitHub REST, refreshed in this run)
+- Branch pagination: page 1 = 100, page 2 = 100, page 3 = 100, page 4 = 29; total **329 branch refs**. This reconciles the prior 329/330 discrepancy: current live result is 329.
+- Pull requests, state=all: pages 1–3 = 100 each, page 4 = 19; total **319 PR records**.
+- Pull requests, state=open: pages 1–2 = 100 each, page 3 = 87; total **287 open PRs**.
+- All source refs and PRs were left untouched.
+
+### Current branch heads and candidate comparison
+- `main`: `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- `development`: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Candidate branch `codex/recruitos-clean-consolidation-20261129`: current live HEAD **`099f114fd06d21cb7b8d28c57dbc4881015657c0`**.
+- Candidate vs main: diverged; 270 commits ahead, 1 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Candidate vs development: diverged; 270 commits ahead, 48 behind; same merge base; 202 changed paths.
+- Candidate tree query returned `truncated=false`, 289 tree entries. It contains app, Worker, test, documentation and migration content; this is coverage evidence, not proof of buildability.
+
+### Migration inventory and specific version-marker finding
+- Candidate: **41** files under `supabase/migrations/*.sql`.
+- Main: **8** migration files.
+- Development: **9** migration files.
+- Candidate filename version prefixes are 14 digits and unique in the returned tree; no duplicate prefixes found.
+- The `20261128120000_recruitos_migration_version_collision_marker.sql` file is deliberately comments-only. Its text says the former duplicate bodies were moved to unique versions `20261128121000` (team store audit) and `20261128122000` (data migration commit reconciliation), retaining the old version marker for compatibility. This corrects the earlier assumption that a second active migration body still shared the 120000 prefix.
+- The backup/restore migration at `20261130150000_recruitos_backup_restore_atomic.sql` contains a PL/pgSQL dependency preflight and a SECURITY DEFINER function with `search_path = pg_catalog, pg_temp`. This is only a source inspection sample; the full function, grants, RLS behavior and runtime dependencies remain to be validated.
+- No migration was applied to Production, Development or shared Supabase. No disposable PostgreSQL replay/rollback was available in this run.
+
+### CI/build/test evidence
+- GitHub Actions workflow-run lookup for exact candidate SHA `099f114fd06d21cb7b8d28c57dbc4881015657c0` returned **zero runs** for both `push` and `pull_request` events.
+- Therefore no passing CI, npm test, build or lint result is claimed for this exact HEAD. Historical green results recorded above belong to older PR #313 heads and do not certify this candidate SHA.
+- Candidate `package.json` scripts: `npm test` runs Node test files; `npm run build` runs Vite; `npm run lint` runs oxlint. These commands were not executed in this automation run.
+
+### Baseline decision
+- Retain `codex/recruitos-clean-consolidation-20261129` at `099f114fd06d21cb7b8d28c57dbc4881015657c0` as the **leading coverage candidate under review**, not as a verified buildable or release-ready baseline.
+- Do **not** create an integration PR to `development` yet: exact-head CI is absent, full migration semantics and disposable replay/rollback are unverified, and the candidate diverges substantially from the live development head (48 commits behind). The candidate is not yet clearly safe enough for a reviewable integration PR.
+- No merge, deployment, force-push, branch deletion, database write, DNS/secret/payment change or Actions rerun was performed.
+
+### Exceptions to preserve for later recovery (not merges)
+- PR #315 / branch `codex/backup-restore-migration-fix-20261213` and PR #318 / branch `codex/backup-restore-fix-current-integration-20261215`: competing backup/restore SQL corrections; compare patches and select one validated fix, do not combine blindly.
+- PR #316 / `codex/owner-bootstrap-search-path-hardening-20261214`: owner bootstrap SECURITY DEFINER/search_path hardening.
+- PR #317 / `codex/cashfree-order-reference-hardening-20261215`: Cashfree provider-order matching guard.
+- PR #309 / `codex/preview-shared-db-write-guard-20261202-r1`: fail-closed Preview DB write guard; preserve its dependency ancestry.
+- PR #308 / `codex/billing-postgres-verification-bootstrap-20261202-r1`: disposable PostgreSQL verifier; inspect and use only if its workflow is safe and truly disposable.
+- PR #282 / `codex/candidate-intake-cv-bulk-281`: CV-assisted candidate intake and CSV bulk import.
+- Earlier AI credit reservation/FIFO, settlement, snapshot-lock and stale-hold branches remain exception candidates; their exact unique deltas have not been re-audited in this run.
+
+### Next actions
+1. Fetch and hash-verify every candidate migration against a pinned manifest; inspect dependency references, ordering and all SECURITY DEFINER/search_path/grant/RLS statements.
+2. Resolve any migration-history compatibility concerns against the Production ledger without writing to Production; keep Development untouched until the entire chain passes.
+3. Run exact-SHA CI/build/test in a disposable/reviewable workflow, then replay and rollback all 41 migrations in a disposable PostgreSQL 17 instance.
+4. Compare remaining branch tips to this pinned candidate using merge-base/unique-commit and file-diff evidence; record only genuinely unique, potentially valuable deltas.
+5. Reassess the single-candidate integration PR only after the above gates pass.
