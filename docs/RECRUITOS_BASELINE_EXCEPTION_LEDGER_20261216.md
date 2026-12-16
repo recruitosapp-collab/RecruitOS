@@ -615,3 +615,45 @@ No source recovery batch was applied because the reviewed backup corrections req
 - Branch inventory pagination complete: 329 (100+100+100+29). PR search this run returned 100 open results (search cap) and 32 closed; retain last complete 319 census (287 open, 20 merged, 12 closed-unmerged) as prior verified inventory, not a fresh complete open-record fetch.
 - Full semantic classification of all 328 alternatives remains incomplete; this batch is ten comparisons, not full consolidation.
 - No PR/source recovery created, no merge, branch update/deletion, force-push, database write, deployment, payment, DNS or secret changes.
+
+
+## Automation run 11 — live-ref refresh and AI-credit exception batch (2026-12-16)
+
+### Candidate and inventory
+- Branch census freshly completed: **329** (100 + 100 + 100 + 29). Candidate branch `codex/recruitos-clean-consolidation-20261129` resolves to exact live HEAD `dc8a1b3cd774802898c1f92896c53d6eddbaadf4`; this commit is documentation-only.
+- Candidate vs main: 319 ahead / 1 behind; vs development: 319 ahead / 48 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths in each comparison.
+- Current exact-head workflow evidence: 0 push runs, 0 pull_request runs, 0 combined statuses. No test/build/lint or PostgreSQL execution is claimed.
+- PR search returned 100 open results (capped) and 32 closed. Last complete PR census remains 319 total: 287 open, 20 merged, 12 closed unmerged; not freshly re-enumerated completely.
+
+### Ten additional compare results (candidate SHA above)
+| Branch | Ahead / behind | Changed paths | Migration paths | Test/spec paths |
+|---|---:|---:|---:|---:|
+| ai-credit-owner-approved-refunds | 274 / 319 | 64 | 4 | 24 |
+| ai-credit-purchased-admin-spend-order | 269 / 319 | 65 | 5 | 23 |
+| ai-credit-reservation-backup-quiescence | 128 / 319 | 116 | 10 | 43 |
+| ai-credit-reservation-lifecycle | 165 / 319 | 52 | 3 | 18 |
+| ai-credit-reservation-refresh | 189 / 319 | 126 | 11 | 47 |
+| ai-credit-schema-readiness-gate | 266 / 319 | 63 | 4 | 23 |
+| ai-credit-settlement-invariants | 143 / 319 | 121 | 11 | 45 |
+| ai-credit-snapshot-lock-postflight | 189 / 319 | 56 | 5 | 18 |
+| ai-credit-stale-hold-reconciliation | 247 / 319 | 61 | 4 | 21 |
+| billing-durable-read-projection | 45 / 124 | 8 | 1 | 3 |
+
+- First nine branches share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; billing projection has separate merge base `cd1b014badfa050fdf91e8ed2acec613d41e069b`.
+- Treat these as dependency-related exception families, not nine independent merge candidates. Compare actual patches and migration dependencies before classifying unique behavior.
+
+### Migration audit correction (supersedes earlier false-positive note)
+- Latest PR #320 audit comment identifies a real duplicate migration version prefix `20261130100000` in the recorded canonical tree:
+  - `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` — blob `9eb9ae1fd21ae42f85f4ae78643a7020677b2d5c`.
+  - `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` — blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`.
+- Do not renumber either migration until dependency ordering and the applied migration ledger are reconciled. This explicitly supersedes the earlier claim that the duplicate version prefix was absent.
+- Backup/restore migration remains malformed at recorded candidate blob `2e6f692a29a40898e353e6806f6fb4fea2508118`; correction branches #315/#318 are competing same-file fixes. PostgreSQL 17 replay/rollback and catalog ACL/RLS checks are still pending.
+- Owner-bootstrap search_path/strict-boolean hardening and Cashfree provider-order fail-closed checks remain separate critical exceptions.
+
+### Classification
+- Critical: backup restore; duplicate migration-version ordering; owner-bootstrap security; Cashfree order binding; AI-credit reservation/FIFO/settlement/owner-refund stack; billing durable-read.
+- Useful: backup quiescence, schema readiness, snapshot lock, reservation lifecycle increments pending semantic deduplication.
+- Duplicate/superseded: #315/#318 same migration-path alternatives only.
+- Conflict/blocked: development 48 commits divergent; AI-credit stack overlapping migration histories; billing projection separate base; no current candidate CI; no disposable PostgreSQL evidence.
+- Irrelevant/obsolete: none newly certified. Safe-to-delete: none.
+- Total comparisons in this batch: 10. Full semantic accounting of all 328 alternatives remains incomplete.
