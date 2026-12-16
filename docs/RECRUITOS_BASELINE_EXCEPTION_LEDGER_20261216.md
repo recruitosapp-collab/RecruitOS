@@ -417,3 +417,44 @@ Candidate branch `codex/recruitos-clean-consolidation-20261129`, exact HEAD `c2c
 
 ### Decision
 Keep the integration candidate as coverage leader, but do not create the development baseline PR until one backup migration repair passes disposable PostgreSQL 17 replay/rollback and full migration/security validation. No merges, retargets, ref updates, deletions, production/shared database writes, deployments, or configuration changes.
+
+
+## Automation comparison batch — 2026-12-16 12:24 IST
+
+Candidate ref: `codex/recruitos-clean-consolidation-20261129`. The GitHub compare endpoint returned 285 commits ahead / 1 behind `main` and 285 ahead / 48 behind `development`, common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths in both. Candidate exact application SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6` has push CI: RecruitOS CI `48246463881` success; Quality checks `48246463918` success. No pull_request runs returned; no database replay/rollback.
+
+### 20 newly compared refs
+
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test/spec paths |
+|---|---:|---:|---:|---:|---:|
+| `codex/ai-billing-current-worker-integration-20261129-r1` | 398 | 285 | 151 | 19 | 59 |
+| `codex/ai-billing-owner-role-lock-20261129-r1` | 364 | 285 | 120 | 20 | 42 |
+| `codex/ai-credit-db-reservations-2026-11-27-v3` | 126 | 285 | 109 | 9 | 40 |
+| `codex/ai-credit-fifo-admin-adjustments-20261128-r1` | 409 | 285 | 147 | 14 | 56 |
+| `codex/ai-credit-schema-readiness-gate` | 266 | 285 | 63 | 4 | 23 |
+| `codex/ai-credit-settlement-invariants-20261127` | 143 | 285 | 121 | 11 | 45 |
+| `codex/ai-credit-snapshot-lock-contract-postflight` | 189 | 285 | 56 | 5 | 18 |
+| `codex/ai-credit-stale-hold-reconciliation` | 247 | 285 | 61 | 4 | 21 |
+| `codex/ai-entitlements-and-fifo-credit-migrations-20261129-r1` | 354 | 285 | 118 | 19 | 41 |
+| `codex/billing-durable-read-plan-catalogue-current-data-migration-20261201-r1` | 412 | 285 | 195 | 30 | 64 |
+| `codex/backup-restore-migration-fix-20261213` | 40 | 39 | 2 | 1 | 0 |
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 39 | 3 | 1 | 0 |
+| `codex/owner-bootstrap-search-path-hardening-20261214` | 6 | 39 | 2 | 1 | 0 |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 39 | 3 | 0 | 1 |
+| `codex/migration-audit-evidence-20261215-run11` | 1 | 39 | 1 | 0 | 0 |
+| `codex/migration-audit-handoff-20261215-run11` | 4 | 39 | 1 | 0 | 0 |
+| `codex/cloudflare-only-backend-migration-20261127` | 1 | 285 | 1 | 0 | 0 |
+| `codex/core-ats-crm-on-worker-platform-20261127` | 210 | 285 | 172 | 18 | 61 |
+| `codex/candidate-intake-cv-bulk-281` | 230 | 90 | 23 | 1 | 7 |
+| `codex/agency-onboarding-invitations` | 135 | 285 | 45 | 3 | 13 |
+
+Counts are GitHub compare API commit and changed-path statistics, not proof every path is semantically unique. `behind` is relative to the candidate ref.
+
+### Exception grouping (sampled)
+- **Critical:** AI billing/current Worker and owner-role locks; reservation lifecycle; FIFO admin adjustments; schema readiness; settlement invariants; snapshot-lock; stale-hold; entitlements/FIFO; durable billing catalogue; owner-bootstrap security; Cashfree order-reference guard; backup restore (choose only one correction).
+- **Useful:** Core ATS/CRM Worker platform; candidate intake/CV bulk; agency onboarding; migration audit handoff docs.
+- **Duplicate/superseded:** backup restore PR #315 and #318 are mutually exclusive edits to the same migration; do not merge both. Prior exact blob evidence for a stale FIFO migration body remains duplicate/superseded; retain other FIFO changes for semantic review.
+- **Conflict/blocked:** multiple large divergent stacks share overlapping paths/migration histories; do not batch merge. Development remains 48 commits divergent from candidate. #316/#317/#318 remain Draft and `mergeable=false` on stale base. PostgreSQL 17 ordered replay, rollback, RLS/grants/SECURITY DEFINER catalog checks remain pending.
+- **Irrelevant/obsolete:** none confirmed. **Safe-to-clean:** none certified.
+
+The 20 comparisons are incremental progress only; all alternative branches have not yet been semantically reconciled. No branch or PR was modified, merged, deleted, force-pushed or retargeted.
