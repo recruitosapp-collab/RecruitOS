@@ -1642,3 +1642,47 @@ The three AI-credit refs share merge base `b714c7a6840ca05a1760b106e3437d2c2667b
 - Main blockers: exact SHA CI/build/test evidence; full semantic audit of all 41 migration bodies and dependency ordering; disposable PostgreSQL 17 replay + rollback/replay; catalog proof for RLS/FORCE RLS, grants, tenant isolation, idempotency and SECURITY DEFINER/search_path; full PR inventory; semantic comparison of all 329 branches.
 - No Production/shared Supabase migration, no Preview/shared database write, no deployment, no DNS/secret/payment-setting change, and no branch/PR mutation performed.
 - Next safe work: obtain exact SHA workflow/check evidence; run tests/build/lint in an isolated disposable environment; then PostgreSQL 17 replay and catalog assertions. Only after all gates pass, open one integration PR to `development`.
+
+
+## 2026-12-16 — fresh GitHub reconciliation (automation run 11)
+
+### Refreshed repository state
+- Branch enumeration completed through GitHub REST pagination: 100 + 100 + 100 + 29 = **329 branches**; page 5 was empty.
+- Pull requests fetched directly from the REST `/pulls?state=all&per_page=100&page=N` endpoint: **319 total** (287 open, 32 closed; 20 merged, 12 closed unmerged). Highest observed PR number: **#320**.
+- The earlier #313 status in this handoff was stale: **PR #313 is now closed and merged**, merge commit `e854cf5a5f0448aee8ad3c26fa71ecbabe345e99`. It merged Phase 0 work into the canonical integration branch, not into `development`.
+
+### Candidate and ancestry (fresh API comparisons)
+- Whole-product candidate remains `codex/recruitos-clean-consolidation-20261129`, exact current HEAD `70e497115b661877ea428662f85c845cbcd29e52`.
+- `main` HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; compare: candidate is **273 ahead / 1 behind**, 202 changed paths, including 33 migration paths and 79 test-related paths.
+- `development` HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; compare: candidate is **273 ahead / 48 behind**, same merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- The pinned candidate recursive tree has 41 SQL migration files. The 33 migration paths above are changed paths in the comparison, not the total migration inventory.
+- Phase 0 PR #313 head was `f3b03e304faf8a1d9485cf11dfaebd402b3e40b9`; its base was the canonical branch at `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Its CI evidence is specifically for earlier code-bearing head `495e415c7a3eb4f12170aaba825f65dd934ef799`: RecruitOS CI run **47518703879** and Quality checks **47518703869**, both completed success. Do not attribute those runs to current integration HEAD `70e4971...`.
+- Current integration HEAD push-event workflow lookup returned **0 runs**. Current integration and development PR eligibility therefore remain unproven at exact HEAD.
+
+### Targeted exception comparisons against current integration HEAD
+
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| backup-restore-migration-fix-20261213 | 40 | 27 | 2 | 1 | 0 |
+| cashfree-order-reference-hardening-20261215 | 3 | 27 | 3 | 0 | 1 |
+| backup-restore-fix-current-integration-20261215 | 4 | 27 | 3 | 1 | 0 |
+| migration-audit-evidence-20261215-run11 | 1 | 27 | 1 | 0 | 0 |
+| migration-audit-handoff-20261215-run11 | 4 | 27 | 1 | 0 | 0 |
+| ai-entitlements-and-fifo-credit-migrations-20261129-r1 | 354 | 273 | 118 | 19 | 41 |
+| billing-durable-read-plan-catalogue-current-data-migration-20261201-r1 | 412 | 273 | 195 | 30 | 64 |
+
+Owner-bootstrap PR branch comparison by guessed branch name returned 404; do not infer its branch name or classify its patch from that failed lookup. PR #316 remains a distinct review candidate and requires fetching its actual head ref before further comparison.
+
+### PR and exception reconciliation
+- PR #313: **merged into integration**, not development. It records 41 migration files with unique 14-digit version prefixes and the owner-setup filename reconciliation to `20261130084827`; this is source inventory evidence, not PostgreSQL replay evidence.
+- PRs #315/#318: competing fixes for the same backup-restore migration; keep mutually exclusive until source patch and disposable PostgreSQL validation choose one.
+- PR #316: owner-bootstrap SECURITY DEFINER/search_path hardening; source change is separate from backup/restore.
+- PR #317: Cashfree provider-order reference guard; CI and webhook replay validation still required.
+- PRs #319/#320: documentation/audit evidence only; both remain open Draft on the canonical branch.
+- Fresh targeted comparison confirms AI entitlements/FIFO and billing durable-read catalogue branches contain substantial independent work (118/195 changed paths respectively); do not label them duplicates or recover them wholesale.
+
+### Decision
+- Keep the canonical integration branch as the coverage-leading candidate; **do not open a whole-baseline PR to development yet**. It remains 48 commits behind development, has no current-HEAD push workflow run, and the 41-migration chain has not passed disposable PostgreSQL 17 ordered replay/rollback plus catalog assertions.
+- Exact green CI is proven only on PR #313's historical code-bearing head `495e415...`, not the present integration HEAD.
+- No full semantic comparison of all 329 branches is complete. Targeted comparison rows above are evidence for sampled branches only; no repository-wide exception totals or safe-to-clean branches are certified.
+- No application source recovery, merge, retarget, branch deletion, force-push, Production/shared Supabase operation, deployment, secret/DNS/payment change, or live payment action occurred.
