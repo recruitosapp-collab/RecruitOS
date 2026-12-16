@@ -2745,3 +2745,46 @@ These are ancestry/path inventories, not proof that every path is a unique featu
 - Retain this branch as the coverage-leading inspection candidate, not a release-certified baseline.
 - Do not create the development integration PR yet: current candidate has no exact-SHA CI, the migration chain has a duplicate timestamp prefix and malformed backup migration, owner-bootstrap hardening remains unresolved, and candidate is 48 commits behind/divergent from development.
 - No PR created/merged/retargeted/closed; no branch ref moved/deleted; no direct push to main/development; no database/Preview write, deployment, payment action, secrets/DNS change, or backup/history deletion.
+
+
+## Automation audit — 2026-12-16 21:25 IST (fresh repository refresh)
+
+### Repository inventory
+- Repository connection is live and writable; default branch remains `main`.
+- Branch search pagination completed from a fresh cursor: 100 + 100 + 100 + 29, followed by an empty terminal page. **329 branch refs** verified. No branch refs were changed.
+- PR search did not provide PR objects for the requested repository query in this run (the returned search item was ordinary issue #281, not a PR). Therefore the last complete PR census remains historical evidence only: 319 total (287 open, 20 merged, 12 closed unmerged). A fresh complete PR inventory is still outstanding; do not describe the historical count as freshly re-fetched.
+- Candidate branch `codex/recruitos-clean-consolidation-20261129` resolves to exact live HEAD `dfa1fc01f9f4dac8f65a0152018380be752d70db`. Its commit message is `docs: extend RecruitOS baseline exception ledger run 11`; changed path is only `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md` (documentation-only).
+- Candidate vs main: **321 ahead / 1 behind**, 202 changed paths, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate vs development: **321 ahead / 48 behind**, 202 changed paths, same merge base. Both comparisons are divergent.
+- The previous handoff records application snapshot `30f5ae1662fb52761c2cad992e07f3b937810080`; this run did not independently establish that it is the direct parent of the current documentation HEAD. Treat it as previously recorded snapshot, not a newly proven parent.
+- Exact current candidate HEAD `dfa1fc01f9f4dac8f65a0152018380be752d70db`: push workflow runs 0 and pull_request workflow runs 0. No exact-HEAD CI is established.
+
+### Migration source checks
+- Fetched `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md`: it records 41 files, unique ascending 14-digit prefixes and exact Git blob IDs at pinned source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6` on `codex/recruitos-phase0-baseline-20261205`. This manifest is a pinned inventory from that source branch, not a fresh recursive listing of the current candidate directory.
+- Independently fetched three relevant files from the current candidate:
+  - `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` — blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`.
+  - `20261130100000_recruitos_ai_entitlement_period_fail_closed.sql` — blob `9eb9ae1fd21ae42f85f4ae78643a7020677b2d5c`.
+  - `20261130150000_recruitos_backup_restore_atomic.sql` — blob `2e6f692a29a40898e353e6806f6fb4fea2508118`.
+- Current candidate lookup for `20261130100000_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` returned 404, while the owner-setup reconciliation file exists at prefix `20261130084827`. Thus the previously recorded PR #320 duplicate-prefix allegation (both owner setup and AI entitlement at `20261130100000`) is **not reproduced by these live candidate path lookups**. The AI entitlement file exists at `20261130100000`; owner reconciliation exists at `20261130084827`. This does not prove all 41 candidate filenames are unique because a full current-candidate directory enumeration was not available in this run.
+- Backup migration remains defective at blob `2e6f692a29a40898e353e6806f6fb4fea2508118`: unterminated `creditsDelta` regex and duplicated SQL tail are still present in the fetched source.
+- The 41-file manifest proves inventory at its pinned commit only; it does not prove dependency closure, SQL syntax, replay, rollback, effective RLS/grants, tenant isolation or idempotency.
+
+### Exception comparisons against exact candidate HEAD
+All comparisons use candidate `dfa1fc01f9f4dac8f65a0152018380be752d70db`; all are divergent from merge base `170be91318aefc710859b38461ea705fb9a88795`:
+- `codex/backup-restore-fix-current-integration-20261215`: 4 ahead / 75 behind; changed paths are handoff, audit note and backup migration. Corrected migration blob previously inspected: `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`.
+- `codex/owner-bootstrap-search-path-hardening-20261214`: 6 ahead / 75 behind; changed paths are handoff and new forward migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`; blob previously inspected: `b2cbe911c3787515656910e16d7b215928f9a3dc`.
+- `codex/cashfree-order-reference-hardening-20261215`: 3 ahead / 75 behind; changed paths are handoff, `worker-api/cashfreeBillingRoutes.js`, and its test.
+- These are exception candidates only. Do not merge the divergent branches wholesale.
+
+### Tests and evidence actually obtained this run
+- GitHub read operations: complete branch cursor pagination; exact candidate commit fetch; main/development comparisons; three exception-branch comparisons; manifest fetch; three candidate migration fetches; candidate push and pull_request workflow lookups.
+- Candidate current-HEAD push and pull_request workflow results: zero runs each.
+- No PR was created. PR search could not refresh the PR census.
+- No local npm tests/build/lint, SQL parser, PostgreSQL 17 replay, rollback/replay, RLS/ACL catalog query, tenant-isolation, concurrency or SECURITY DEFINER runtime test was run.
+- No database was contacted. No Production, shared Supabase, Development, Preview, deployment, DNS, secrets or payment settings were changed.
+
+### Decision and next gates
+- Keep `codex/recruitos-clean-consolidation-20261129` as coverage-leading inspection candidate only; it is not release/build certified.
+- Do not create a Development integration PR: candidate is 48 commits behind/divergent from development, exact-HEAD CI is absent, the backup migration remains syntactically defective, and full candidate migration enumeration plus disposable PostgreSQL replay/catalog validation are outstanding.
+- Correct the migration-version exception ledger using the current live paths above; retain the historical duplicate allegation as a stale/unreproduced finding until full candidate enumeration is available.
+- Next: obtain a complete PR list via a supported paginated endpoint; enumerate all candidate migration paths and blobs; choose one backup correction; run all migrations and rollback/replay on disposable PostgreSQL 17; verify RLS/grants/tenant isolation/idempotency and every SECURITY DEFINER search_path; then run CI on the exact proposed integration source. Only then consider one reviewable PR to development.
