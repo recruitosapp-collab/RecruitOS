@@ -2318,3 +2318,22 @@ Preserve these families for later semantic recovery. Full comparison of the rema
 - Full semantic comparison of every non-candidate branch remains incomplete; incremental exception samples must not be described as a complete all-branch ledger. Continue branch comparisons in bounded batches, preserving all original refs/PRs/worktrees/backups.
 - No Development PR created: exact candidate CI absent, unresolved backup SQL correction and owner-bootstrap hardening, and Development divergence remain release blockers.
 - No merge, branch ref update, force-push, branch/PR deletion, database write (Production/shared Supabase/Development/Preview), deployment, payment, DNS or secrets change was performed.
+
+### Run 12 follow-up: exact post-audit commit and 10 targeted comparisons
+- The prior run-12 entry's live-HEAD SHA was the pre-update documentation commit. Sequential handoff/ledger updates advanced the branch; the pinned application-source snapshot remains 1192888b965b090cd449bcca3796be00e8492f20 and is still the CI evidence target to verify. Exact branch-tip CI is not implied by documentation commits.
+- Recomputed candidate-vs-main at post-ledger SHA e957f7179808eb47f9f3bfc666223095fdbdbe30: 301 ahead / 1 behind, 202 changed paths, merge base b714c7a6840ca05a1760b106e3437d2c2667beba. Candidate-vs-development: 301 ahead / 48 behind on the same merge base.
+- Ten further automated comparisons against the post-ledger candidate SHA:
+| Branch | Ahead | Behind | Files | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| backup-restore-migration-fix-20261213 | 40 | 55 | 2 | 1 | 0 |
+| backup-restore-fix-current-integration-20261215 | 4 | 55 | 3 | 1 | 0 |
+| owner-bootstrap-search-path-hardening-20261214 | 6 | 55 | 2 | 1 | 0 |
+| cashfree-order-reference-hardening-20261215 | 3 | 55 | 3 | 0 | 1 |
+| ai-credit-db-reservations-v3 | 126 | 301 | 109 | 9 | 40 |
+| ai-credit-fifo-admin-adjustments | 409 | 301 | 147 | 14 | 56 |
+| ai-entitlements-and-fifo-credit-migrations | 354 | 301 | 118 | 19 | 41 |
+| billing-durable-read-plan-catalogue | 412 | 301 | 195 | 30 | 64 |
+| core-ats-crm-on-worker-platform | 210 | 301 | 172 | 18 | 61 |
+| ai-credit-reservation-lifecycle | 165 | 301 | 52 | 3 | 18 |
+- The four short-lived review branches share merge base 170be91318aefc710859b38461ea705fb9a88795; larger feature families share b714c7a6840ca05a1760b106e3437d2c2667beba. Ahead/behind and path counts are not semantic equivalence proof.
+- Total alternative branches compared cannot be certified from incremental samples alone; full 328-branch semantic ledger remains incomplete. No branch is classified irrelevant/obsolete or safe to delete.
