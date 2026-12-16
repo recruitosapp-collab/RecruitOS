@@ -2951,3 +2951,49 @@ A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7
 - Additional comparisons completed: 8 (branches: AI credit ledger month validation, owner-approved refunds, purchased/admin spend order, reservation backup quiescence, reservation lifecycle, reservation refresh, schema readiness gate, settlement invariants). Each is diverged from candidate with common merge base `b714c7a...`; file/migration/test path counts respectively: 149/14/57, 64/4/24, 65/5/23, 116/10/43, 52/3/18, 126/11/47, 63/4/23, 121/11/45.
 - Cumulative automated branch comparisons this run: **24/328**; **304 alternatives remain**. Comparisons are ancestry/path inventories, not yet semantic proof of unique changes.
 - Documentation updates moved candidate branch tip after the earlier snapshot. Final live branch tip must be read from the branch ref; this continuation's final audit-doc update is on the candidate branch. The application tree remains unchanged by documentation-only commits.
+
+
+## Automation audit — 2026-12-16 23:25 IST (fresh GitHub API verification)
+
+### Repository census
+- Repository default branch: main. Repository ID: 1462361430.
+- Branch REST pagination: 100 + 100 + 100 + 29 = 329 branches; terminal page exhausted.
+- Pull-request REST pagination (state=all): 100 + 100 + 100 + 19 = 319 PRs.
+- PR state totals: 287 open/unmerged, 12 closed/unmerged, 20 closed/merged.
+- Important correction: PR #313 is MERGED (2026-12-11 11:20:35Z), merge commit e854cf5a5f0448aee8ad3c26fa71ecbabe345e99. Its earlier “closed unmerged / Draft” description is stale and incorrect. PR #313 head f3b03e304faf8a1d9485cf11dfaebd402b3e40b9; base was this canonical branch at cd1b014badfa050fdf91e8ed2acec613d41e069b. Its exact-head RecruitOS CI run 47979928144 and Quality checks run 47979928240 both completed successfully.
+
+### Current baseline and comparisons
+- Candidate branch: codex/recruitos-clean-consolidation-20261129.
+- Exact current HEAD: 7f103f2863a04978d858dc2baee5acca5d4913d2 (commit message: docs: append run 11 AI credit comparison continuation).
+- This HEAD changes only docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md; its parent is f181763adf93ad2ae073101bdda4b4c3ebe05cc6. Do not treat documentation-only HEAD as a newly tested application build.
+- main HEAD: c2c47cbd062e3427bb21c05bebce2554c35290d6.
+- development HEAD: ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6.
+- GitHub compare candidate against main: diverged, 333 ahead / 1 behind; 202 changed paths; common merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Compare candidate against development: diverged, 333 ahead / 48 behind; 202 changed paths; same merge base.
+- Candidate exact HEAD workflow runs: push=0, pull_request=0; combined statuses empty. No candidate build/test/lint success is claimed.
+- Recommendation remains the coverage-leading inspection candidate only, not a certified buildable/release baseline.
+
+### Current SQL inventory
+- Fresh GitHub Contents API enumeration of supabase/migrations on candidate returned 41 files.
+- All are files; lexical filename order is ascending; all 14-digit version prefixes are unique (41 unique).
+- This verifies source inventory and naming only. Dependency closure, PostgreSQL syntax, RLS/effective grants, tenant isolation, idempotency/concurrency and rollback/replay are not certified.
+- Exact candidate Backup/Restore migration blob: 2e6f692a29a40898e353e6806f6fb4fea2508118. The source has a demonstrably unterminated regex at line 166: or coalesce(v_entry ->> creditsDelta, '') !~ '^-?[0-9]+ (no closing quote/pattern terminator). This is a hard SQL syntax blocker. Corrected alternative blob previously inspected on PR #318: c456bdff95cd880f97f7af2ff04e99df6e2c1d46; PR #318 remains open/draft and is not merged.
+- Candidate Owner Bootstrap migration blob: 2322d3aebd7a0afc38df9f39e63d0b80f6b0393a; its SECURITY DEFINER function declares search_path = public, pg_temp. This requires hardening/review before integration.
+- The existing handoff records that the stable Preview Worker uses the same Supabase URL as Production. A different tenant UUID does not prove isolation. Keep Preview read-only; do not run tenant writes or migration tests there. No Production/shared Supabase/Development SQL was applied by this audit.
+
+### PR correction and exception comparisons
+- PR #315: open/draft, head d4209575fae356381735ca8705055ed15c067765.
+- PR #316: open/draft, head 2e59266fdf3e9401da533189f8d564923d86ed2e.
+- PR #317: open/draft, head 802131ffeef1b4e88aad2e7763c0416046bc2616.
+- PR #318: open/draft, head 21096fdac3a962c78ba9ab4ce4e6be846a8fbc85.
+- PR #320: open/draft, head 19d7b0e9121fb721bbbabff78cc30f4ae67122ac.
+- PRs #315 and #318 both propose the same corrected Backup/Restore migration blob; do not integrate both.
+- Exact branch comparisons against candidate: Backup fix 4 ahead/87 behind (3 changed paths, 1 SQL); Owner hardening 6 ahead/87 behind (2 paths, 1 SQL); Cashfree guard 3 ahead/87 behind (3 paths, 0 SQL); AI entitlement/FIFO 354 ahead/333 behind (118 paths, 19 SQL); Billing durable reads 412 ahead/333 behind (195 paths, 30 SQL). Treat these as exception families for selective review, not merge instructions.
+- Three PRs #315-#318 have prior successful PR CI records, but these do not validate candidate SHA. PR #313 has successful exact-head CI as noted above.
+
+### Actions and safety
+- No integration PR created because the candidate is diverged from development, has no exact-HEAD CI, and contains a SQL syntax blocker plus SECURITY DEFINER search_path concern.
+- No PostgreSQL disposable replay/rollback was run in this audit; no local database result is claimed.
+- No merge, deployment, branch deletion, force-push, DNS/secret/payment change, or database write was performed.
+- Preserve main, development, all 329 source branches, all PRs, worktrees and audit artifacts.
+- Next gate: validate corrected Backup/Restore and Owner Bootstrap changes in disposable PostgreSQL 17; replay all 41 migrations in order, test rollback/replay, inspect catalog RLS/grants and tenant isolation, then run full CI at an exact application SHA. Only after all gates pass consider one reviewable integration PR targeting development.
