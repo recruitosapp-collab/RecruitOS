@@ -2296,3 +2296,25 @@ Preserve these families for later semantic recovery. Full comparison of the rema
 - PR #320 has an automatic Cloudflare preview bot deployment comment for its earlier documentation head. This run did not initiate a deployment; avoid new PRs until preview automation behavior and DB isolation are reviewed.
 - Coordinate with All-Branch Consolidation through this shared handoff and the same pinned candidate/exception ledger. No bulk merge or cleanup is authorized.
 - No PR created/merged/closed/retargeted; no branch ref update, force-push or deletion; no local tests/build/lint or PostgreSQL replay; no Production/shared Supabase/Development/Preview database writes, manual deployment, payment, DNS or secret changes. Preserve all branches, PRs, worktrees, backups and audit artifacts.
+
+
+## Automation audit update — 2026-12-16, run 12
+
+### Fresh inventory and candidate pin
+- Repository: `recruitosapp-collab/RecruitOS`; complete branch pagination: **329** (100 + 100 + 100 + 29; terminal cursor returned 0).
+- Complete pull-request pagination: **319** records (100 + 100 + 100 + 19); **287 open**, **20 merged**, **12 closed unmerged**.
+- Coverage candidate: `codex/recruitos-clean-consolidation-20261129`; exact live HEAD recorded in the preceding handoff: **f06663d35d353a5a2e0e96c7fe97bf1233cfe885** (documentation-only audit commit).
+- Last pinned application-source snapshot in the preceding handoff: **1192888b965b090cd449bcca3796be00e8492f20**. Exact push workflow runs and combined statuses for that snapshot: **0 / 0**; no candidate CI success is claimed.
+- Exact live HEAD comparison: main **298 ahead / 1 behind**, development **298 ahead / 48 behind**; common merge base **b714c7a6840ca05a1760b106e3437d2c2667beba**; changed paths **202** in each comparison.
+
+### Migration-source reconciliation correction
+- The latest PR #315 audit text states the canonical candidate has **41 SQL migration files**, with no duplicate 14-digit timestamp prefixes and no duplicate CREATE POLICY statements in the static inventory. Earlier ledger language implying confirmed duplicate migration versions/policies is withdrawn; the exact pinned 41-file manifest is authoritative for source inventory, while full semantic dependency and database validation remain pending.
+- PR #315 and #318 both alter `20261130150000_recruitos_backup_restore_atomic.sql`; preserve both review histories and select at most one correction after full patch review and disposable PostgreSQL 17 replay/rollback. PR #318's description requires PostgreSQL 17 replay, catalog ACL/RLS inspection, rollback, tenant-owner revocation and attachment compensation tests. PR #315's exact current head and workflow evidence must be re-fetched before selecting it.
+- PR #316 separately addresses the later owner-bootstrap SECURITY DEFINER regression (`search_path = public, pg_temp` in candidate) using a forward-only hardening migration; do not rewrite an already-applied historical migration. PR #317 separately requires persisted Cashfree provider-order matching.
+
+### Evidence and blockers
+- Historical exact-head green runs recorded for PR #315/#316/#317/#318 in prior audit entries are not candidate CI. Current pinned candidate source snapshot has no exact-SHA push run/status evidence.
+- No PostgreSQL 17 ordered replay, rollback/replay-after-rollback, effective ACL/RLS/FORCE RLS catalog proof, tenant isolation, concurrency/idempotency or attachment compensation validation was executed in this run.
+- Full semantic comparison of every non-candidate branch remains incomplete; incremental exception samples must not be described as a complete all-branch ledger. Continue branch comparisons in bounded batches, preserving all original refs/PRs/worktrees/backups.
+- No Development PR created: exact candidate CI absent, unresolved backup SQL correction and owner-bootstrap hardening, and Development divergence remain release blockers.
+- No merge, branch ref update, force-push, branch/PR deletion, database write (Production/shared Supabase/Development/Preview), deployment, payment, DNS or secrets change was performed.
