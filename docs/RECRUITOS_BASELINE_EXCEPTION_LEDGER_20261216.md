@@ -731,3 +731,7 @@ A direct GitHub REST `pulls?state=all&per_page=100&page=N` enumeration was compl
 | **Total** | **319** | **287** | **32** | **20** |
 
 Of the 32 closed PRs, 20 are merged and 12 closed without merge. This is a fresh complete PR census, not a historical estimate.
+
+
+### Run 12 migration filename audit correction — current candidate tree
+A recursive tree read of exact application tree `65477ecd76d671b88dcdd40c6bc3bb7a34ac0f23` returned all 289 entries (not truncated). It contains **41 SQL migration files**, all 41 with 14-digit timestamp prefixes, and **zero duplicate timestamp groups**. This directly verifies filename-prefix uniqueness for this exact tree and supersedes the earlier provisional duplicate-version concern. It does not establish SQL dependency correctness, applied-ledger reconciliation, parseability, replay, rollback, or catalog security. Keep the separate malformed backup/restore SQL and owner-bootstrap hardening findings open.
