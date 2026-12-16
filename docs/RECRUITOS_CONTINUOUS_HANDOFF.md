@@ -1479,3 +1479,42 @@ All comparisons used base ref `codex/recruitos-clean-consolidation-20261129`; an
 - **No development integration PR created**: exact-head CI and disposable PostgreSQL gates are unmet; the high-value FIFO/entitlements exception has an unresolved migration version collision.
 - Ten new branch comparisons completed. Cumulative recorded comparisons are at least 43/328 against prior 33/328, leaving at least 285 not yet compared; semantic review remains incomplete.
 - No tests, build, lint or database replay were run. No branch/PR merged, retargeted, deleted or force-pushed; no Production/shared Supabase access, migration execution, deployment, secrets/DNS/payment configuration change.
+
+## Automation run 16 — fresh inventory, migration collision reconciliation and comparison batch (2026-12-16 06:25 IST)
+
+### Fresh repository state
+- Branch search pagination completed this run: 100 + 100 + 100 + 29 = **329 branch names**; continuation ended after the fourth page (cursor `MzI5`). Search action exposes names only, not branch HEAD SHAs, so this run does not claim a new exact SHA for every ref.
+- PR search action did not return a usable PR inventory: the `is:pr` query returned issue #281 (not a PR record), and the closed query returned no records. Therefore no current total/open/merged/closed PR count is asserted. The last complete PR census in the repository remains the 2026-12-12 snapshot (313 total); it is historical, not current.
+- Fresh compare of integration branch ref `codex/recruitos-clean-consolidation-20261129`: **267 ahead / 1 behind main**, **267 ahead / 48 behind development**; common merge base remains `b714c7a6840ca05a1760b106e3437d2c2667beba`. Current main SHA returned: `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Development SHA remains last observed `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6` (not newly returned in this compare).
+- Pinned application-code evidence SHA remains `cef1fa228708b926e8a700dac3016818004f51f2`; do not conflate it with later documentation commits. Its push-event workflow lookup returned **0 runs**. This is absence of a matching run, not a test pass.
+
+### Fresh branch comparisons against integration
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test paths |
+|---|---:|---:|---:|---:|---:|
+| `codex/ai-credit-reservation-lifecycle` | 165 | 267 | 52 | 3 | 18 |
+| `codex/ai-credit-schema-readiness-gate` | 266 | 267 | 63 | 4 | 23 |
+| `codex/ai-entitlements-and-fifo-credit-migrations-20261129-r1` | 354 | 267 | 118 | 19 | 41 |
+| `codex/backup-restore-migration-fix-20261213` | 40 | 21 | 2 | 1 | 0 |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 21 | 3 | 0 | 1 |
+
+The three AI-credit refs share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; the backup/Cashfree refs share later base `170be91318aefc710859b38461ea705fb9a88795`. These are ancestry and changed-path facts, not semantic uniqueness proofs.
+
+### Material migration-source reconciliation (exact file evidence)
+- Integration manifest `docs/RECRUITOS_MIGRATION_SOURCE_MANIFEST.md` pins source commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`, 41 migration paths, and reports zero duplicate prefixes **within that pinned manifest**. Verification document records 41/41 path/blob matches against the pinned Git tree; it explicitly does not certify SQL replay, rollback or runtime behavior.
+- Integration migration `20261128120000_recruitos_migration_version_collision_marker.sql` (blob `4cc8a496d22884cbef26a08c99b78a7a9f68f669`) is a marker only. Its comments state the two original bodies were moved to unique versions `20261128121000_recruitos_atomic_team_store_audit.sql` and `20261128122000_recruitos_data_migration_commit_reconciliation.sql`.
+- The integration's moved reconciliation migration at `20261128122000_recruitos_data_migration_commit_reconciliation.sql` has blob `a86ced58fe0eba4bd57ff5e3eefc7996e3c1f0e2`.
+- The entitlements/FIFO exception branch still names the **same exact blob** `a86ced58fe0eba4bd57ff5e3eefc7996e3c1f0e2` as `20261128120000_recruitos_data_migration_commit_reconciliation.sql`. Thus this particular migration body is already represented in integration under the collision-resolved `20261128122000` version. Do **not** import the exception branch's old `20261128120000` filename; that would reintroduce a version collision. This is a confirmed duplicate/superseded migration path/body, not proof that the entire FIFO/entitlements branch is redundant (it still has 19 migration and 41 test paths in its comparison).
+- The other moved integration migration `20261128121000_recruitos_atomic_team_store_audit.sql` is present at a distinct version. Ordered replay still needs disposable PostgreSQL validation.
+
+### Exception ledger correction (sampled)
+- **Critical:** remaining AI-credit/FIFO entitlement and reservation changes; owner-bootstrap hardening #316; Cashfree order-reference guard #317; choose one reviewed backup-restore correction from competing alternatives #315/#318.
+- **Useful:** interview evidence summaries, agency onboarding and agreement registry/export pending patch-level semantic review.
+- **Duplicate/superseded (confirmed):** the exact reconciliation migration blob above, already present at integration version `20261128122000`; exclude the stale `20261128120000` copy from recovery. #315/#318 remain competing edits to the backup-restore migration, not proven identical patches.
+- **Conflict/blocked:** integration is 48 commits behind development; exact pinned code SHA has no push run; PostgreSQL 17 replay/rollback/catalog checks missing; PR inventory connector returned unusable data this run.
+- **Irrelevant/obsolete:** none confirmed. **Safe-to-clean branches:** none certified.
+- Counts are change-family samples, not final repository-wide exception totals; 329 refs have been enumerated but semantic comparison of every branch is not complete.
+
+### Test and safety evidence
+- This run executed no application test, build, lint, browser E2E or SQL replay. Exact pinned candidate push workflow matches: **0**.
+- No new development PR created: candidate has not met exact-head CI and disposable database gates, and integration is 48 commits behind development.
+- No source migration was edited. No branch/PR merged, retargeted, deleted or force-pushed; no production/shared Supabase access, migration execution, deployment, secrets/DNS/payment configuration changes or live payment action.
