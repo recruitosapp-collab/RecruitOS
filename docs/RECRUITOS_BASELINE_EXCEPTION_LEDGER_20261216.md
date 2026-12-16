@@ -912,3 +912,15 @@ Classification for inspected sample only: Critical review—atomic team/workspac
 Exact SHA checked this run (PR body head `0b56d3debc33258b73fb0948f10be3c079b5d19c`): push workflow runs 0; pull_request workflow runs 0; combined statuses 0. No fresh tests/build/lint or PostgreSQL replay/rollback.
 
 Migration blockers unchanged: backup migration malformed creditsDelta regex/duplicated tail (#315 vs #318, choose one only); owner-bootstrap SECURITY DEFINER search_path and boolean validation (#316); Cashfree provider-order fail-closed guard (#317). PostgreSQL 17 replay, rollback, RLS/ACL/catalog validation and dependency closure remain pending. No database/deployment/configuration actions.
+
+
+## Automation run 11 — 2026-12-17 04:31 IST
+
+- Branch census corrected to 330 (100 + 100 + 100 + 30 + terminal empty page); PR census 320 (288 open, 20 merged, 12 closed-unmerged).
+- Candidate exact PR head at comparison: 5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4; main 354 ahead/1 behind, development 354 ahead/48 behind; common merge base b714c7a6840ca05a1760b106e3437d2c2667beba; 202 changed paths.
+- Exact tree: 289 entries, 41 timestamped SQL migrations, no duplicate prefixes, 94 test/spec paths. Exact-head push runs 0; pull_request runs 0. No full tests/build/lint or PostgreSQL replay/rollback.
+- Eight new branch comparisons recorded in continuous handoff: backup export quiescence (244 ahead/182 paths/19 migrations/63 tests); backup compensation (143/108/8/40); backup route fail-closed (132/108/8/40); billing entitlement guard (12/5/0/1); billing invoice/payment registry (32/20/2/5); Cashfree verification (9/6/0/2); tenant isolation foundation (804/96/21/19, distinct merge base 49da3a2...); worker no-fallback rollback (117/38/2/12).
+- Cumulative comparison ledger 106/329 alternatives (32.2%); 223 remain. This is not semantic completion.
+- Critical sampled exceptions: backup/export/compensation, fail-closed routes, entitlement, invoice/payment registry, Cashfree, tenant/session isolation. Useful: worker rollback contract pending overlap review. Duplicate/superseded: backup compensation and route branches have overlapping file sets but exact patch equivalence not certified; #315/#318 remain competing corrections. Conflict/blocked: tenant-isolation stack has separate ancestry and 21 migrations; development has 48 divergent commits. Irrelevant/obsolete: 0 certified.
+- Backup migration defect remains at blob 2e6f692a29a40898e353e6806f6fb4fea2508118; owner-bootstrap #316 and Cashfree #317 remain separate. No PostgreSQL 17 replay, rollback, RLS/ACL/FORCE RLS or SECURITY DEFINER catalog tests.
+- No merge, force-push, deletion, database write, deployment, payment, DNS or secrets change.
