@@ -2566,3 +2566,48 @@ The following 12 compare operations were attempted. Successful results are ances
 - Keep this candidate as the coverage-leading inspection baseline, but **do not create a Development PR yet**: current HEAD has no CI; backup migration has a confirmed SQL defect; owner-bootstrap hardening and full migration runtime evidence remain open; Development is 48 commits divergent.
 - Next gates: exact review of #315 vs #318 and choose at most one; disposable PostgreSQL 17 ordered replay of all 41 migrations, rollback and replay; verify RLS/FORCE RLS, grants, SECURITY DEFINER search_path, tenant isolation, idempotency/concurrency and backup compensation; run full CI on the exact application snapshot; then consider one reviewable PR to Development.
 - No PR created/merged/retargeted/closed; no branch ref update, force-push, branch deletion, worktree/backup deletion, database access/write, deployment, secret/DNS/payment configuration change, or direct push to main/development. Preserve all history and source branches.
+
+
+## Automation run — 2026-12-16 19:25 IST (fresh verification)
+
+### Inventory and baseline pin
+- Branch enumeration completed through cursor pagination: 329 branches (100 + 100 + 100 + 29); final cursor `MzI5` was exhausted. No branches were changed.
+- PR refresh: open search returned 100 results (search result cap) and closed search returned 32. The prior complete connector census was 319 total (287 open, 20 merged, 12 closed-unmerged); this run did not independently retrieve all 287 open PR records, so the prior full total is retained as last complete census, not represented as a new complete PR fetch.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact live HEAD from self-compare: `5870f9fb5b70b5f7ed329c0b371269c113606b5d`. Commit is the audit-document-only Run 11 handoff/ledger update; it did not change application source.
+- Candidate vs main: 314 ahead / 1 behind, 202 changed paths; main HEAD `c2c47cbd062e3427bb21c05bebce2554c35290d6`. Candidate vs development: 314 ahead / 48 behind; development HEAD `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`. Both comparisons share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Existing source inventory for this candidate: 41 SQL migration files, 94 test/spec-related paths, 289 recursive tree entries. These counts establish breadth, not successful SQL execution or complete semantic coverage.
+
+### Exact CI and migration evidence
+- For exact current HEAD `5870f9fb5b70b5f7ed329c0b371269c113606b5d`: push workflow runs 0; pull_request workflow runs 0; combined status entries 0. No new test/build/lint/PostgreSQL execution was performed in this run.
+- Candidate migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` blob remains `2e6f692a29a40898e353e6806f6fb4fea2508118`; source body still ends with one REVOKE/GRANT/COMMENT block, but the earlier confirmed unterminated `creditsDelta` regex defect remains in the body. PR #318 proposes JSON numeric-type/integer/range validation and removal of duplicate SQL tail; PR #315 proposes an anchored integer-string regex/range check. They are competing edits to the same migration path; choose one only after exact patch review and disposable PostgreSQL 17 replay/rollback.
+- PR #315's latest description also identifies an independent owner-bootstrap regression in `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`: later reconciliation changed SECURITY DEFINER search_path to `public, pg_temp` and weakened strict JSON boolean validation. PR #316 is a separate forward-only hardening migration. PR #317 separately rejects missing incoming Cashfree provider-order reference when a stored reference exists. Keep all three corrections isolated and reviewable.
+- PostgreSQL 17 ordered replay of all 41 migrations, rollback/replay, dependency closure, RLS/FORCE RLS, grants, SECURITY DEFINER catalog checks, owner-revocation/tenant-isolation and attachment-compensation evidence remain absent.
+
+### Ten fresh branch comparisons (candidate as base)
+| Branch | Ahead | Behind | Changed paths | Migration paths | Test/spec paths |
+|---|---:|---:|---:|---:|---:|
+| backup-restore-migration-fix-20261213 | 40 | 68 | 2 | 1 | 0 |
+| backup-restore-fix-current-integration-20261215 | 4 | 68 | 3 | 1 | 0 |
+| owner-bootstrap-search-path-hardening-20261214 | 6 | 68 | 2 | 1 | 0 |
+| cashfree-order-reference-hardening-20261215 | 3 | 68 | 3 | 0 | 1 |
+| ai-credit-db-reservations-v3 | 126 | 314 | 109 | 9 | 40 |
+| ai-credit-fifo-admin-adjustments | 409 | 314 | 147 | 14 | 56 |
+| ai-entitlements-and-fifo-credit-migrations | 354 | 314 | 118 | 19 | 41 |
+| billing-durable-read-plan-catalogue | 412 | 314 | 195 | 30 | 64 |
+| core-ats-crm-on-worker-platform | 210 | 314 | 172 | 18 | 61 |
+| agency-onboarding-invitations | 135 | 314 | 45 | 3 | 13 |
+
+The four short-lived correction branches share merge base `170be91318aefc710859b38461ea705fb9a88795`; feature families share `b714c7a6840ca05a1760b106e3437d2c2667beba`. Compare counts are ancestry/path-level evidence, not proof each changed path is semantically unique.
+
+### Exception classification (sampled; not final repository-wide counts)
+- **Critical:** backup-restore correction; owner-bootstrap SECURITY DEFINER fix; Cashfree provider-order guard; AI-credit reservations/FIFO/entitlements; durable billing/data-migration stacks pending dependency review.
+- **Useful:** core ATS/CRM Worker, agency onboarding, agreement/admin integrations, candidate intake, AI consent and backup export/preflight.
+- **Duplicate/superseded:** #315 and #318 compete on one backup migration file; do not integrate both. No other family is certified duplicate based on this run's path-level comparisons.
+- **Conflict/blocked:** 48 development-only commits relative to candidate; short-lived PR correction branches diverged from their pinned base; overlapping migration histories; current candidate exact SHA has no CI status; database replay/catalog evidence missing.
+- **Irrelevant/obsolete:** none certified. **Safe-to-delete:** none certified.
+- Complete semantic accounting of all 328 alternative branches remains unfinished. This run added 10 automated comparisons only; do not claim all branch code/migrations consolidated.
+
+### Decision and safety
+- Keep this candidate as the coverage-leading inspection baseline. Do not open the Development baseline PR yet: exact HEAD CI is absent, backup SQL and owner-bootstrap security blockers remain, PostgreSQL evidence is missing, and Development is 48 commits divergent.
+- No source recovery PR was created because the critical SQL/security changes require isolated validation first. Existing PRs and original refs remain unchanged.
+- No merge, force-push, branch deletion, direct push to main/development, Production/shared Supabase/Preview database access or write, deployment, secret/DNS/payment configuration change, or live payment action.
