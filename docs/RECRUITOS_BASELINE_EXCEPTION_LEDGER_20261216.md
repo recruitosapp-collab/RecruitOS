@@ -1061,3 +1061,26 @@ Preserve #315/#318 as competing fixes for the same backup SQL; #316 owner-bootst
 - Cumulative comparison register: 159/329; 170 remain. Critical-review candidates: Gemini/public API migration stack, AI reservations, fallback/route registry and tenant isolation. Useful: model discovery and Worker platform integration. Duplicate/superseded: main data-migration r1/r2 overlap; exact patch equivalence not proven. Conflict/blocked: overlapping migration dependencies. Irrelevant/obsolete: none newly certified.
 - Exact-head statuses: 0 combined statuses; 0 push runs; 0 pull_request runs. No fresh tests/build/lint or PostgreSQL replay/rollback. 48 development-only commits remain unresolved. Existing critical PRs #316/#317/#318 remain unmerged pending validation.
 - No merge, target-branch push, force-push, deletion, database write, deployment, payment, DNS or secrets changes.
+
+
+## Automation run 11 — 2026-12-17 11:26 IST; candidate `60c43d135b776620f75f22130be699a61f394d3c`
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/core-agreement-invoice-billing-models` | 896 | 568 | 111 | 21 | 25 | `49da3a27bcbf6578707fc375585223d3f5024480` |
+| `codex/core-ats-crm-on-worker-platform-20261127` | 210 | 378 | 172 | 18 | 61 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/core-candidate-consent-evidence` | 74 | 378 | 17 | 0 | 4 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/candidate-duplicate-phone-review-20261128` | 427 | 378 | 232 | 25 | 88 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/candidate-registry-pipeline-reconciliation-20261127` | 206 | 378 | 158 | 18 | 56 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/collections-issued-invoice-guard-20261201` | 6 | 183 | 5 | 0 | 2 | `cd1b014badfa050fdf91e8ed2acec613d41e069b` |
+| `codex/cloudflare-route-parity-data-inventory-20261127` | 125 | 378 | 112 | 8 | 41 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/client-inactive-status-edit-20261202` | 4 | 183 | 3 | 0 | 1 | `cd1b014badfa050fdf91e8ed2acec613d41e069b` |
+
+### Classification for this batch (provisional; path deltas are not proof of semantic uniqueness)
+- **Critical review:** consent evidence; duplicate-phone safeguards; candidate registry pipeline reconciliation; issued-invoice eligibility guard; Cloudflare route parity/security review.
+- **Useful review:** ATS/CRM Worker platform integration; agreement/invoice/billing model stack, subject to migration ordering and ownership review.
+- **Duplicate/superseded:** no new exact patch or blob equivalence proven in this batch.
+- **Conflict/blocked:** agreement/invoice model branch has independent `49da3a27...` ancestry; collections and client-status branches use `cd1b014...`; registry/ATS and Cloudflare paths overlap other migration families and need dependency-aware reconciliation.
+- **Irrelevant/obsolete:** none certified.
+
+Cumulative comparisons now **167/329**; **162 remain**. No branch was merged, rebased, deleted or force-pushed. No database/deployment/configuration action.
