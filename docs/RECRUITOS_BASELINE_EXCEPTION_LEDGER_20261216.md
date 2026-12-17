@@ -1182,3 +1182,15 @@ Application-source comparison snapshot: `5a50d44485abc96d04578f5c7211f2e35004c63
 - Cumulative comparison register: **207/329 (62.9%); 122 remain**. These are ancestry/path comparisons only, not proof of semantic uniqueness or completion. Ahead counts do not rank completeness. No patch equivalence was inferred from overlapping paths.
 - Dependency warning: the six `49da3a27...` ancestry paths contain overlapping CRM/collections/interview/invoice SQL stacks; the two `b714c7a...` interview branches are a separate family. Do not cherry-pick as one batch; reconcile migration order, ownership and Worker/UI dependencies first.
 - No branches merged, rebased, deleted or force-pushed. No recovery PR created because candidate exact-head CI and disposable PostgreSQL validation remain absent.
+
+
+## Fresh exception comparison batch — 2026-12-17 17:26 IST
+Comparison base candidate: `codex/recruitos-clean-consolidation-20261129` at `e358d82e39b3a5bb4680ff769948417a9df88cee`.
+
+| Exception branch | Ahead | Behind | Changed paths | Merge base | Potentially valuable payload |
+|---|---:|---:|---:|---|---|
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 147 | 3 | `170be913...` | Corrected `20261130150000_recruitos_backup_restore_atomic.sql` only; blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. |
+| `codex/owner-bootstrap-search-path-hardening-20261214` | 6 | 147 | 2 | `170be913...` | Forward-hardening migration only; blob `b2cbe911c3787515656910e16d7b215928f9a3dc`. |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 147 | 3 | `170be913...` | Worker provider-order guard and regression test; inspect semantics before recovery. |
+
+All three comparisons share the same ancestry base. Changed paths include documentation; do not count those as unique application features. Preserve all source branches and PRs. No merge/cherry-pick performed. Recover only the specific migration or route/test payload after SQL dependency, replay, and exact-head CI validation. These three focused comparisons are not a full comparison of all 329 alternatives.
