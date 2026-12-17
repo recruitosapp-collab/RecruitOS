@@ -4100,3 +4100,7 @@ At `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe`:
 - Candidate exact-head CI/build/test/lint absent.
 - Backup/Restore SQL syntax defect blocks migration execution; dependency closure and all database/security/replay checks remain unproven despite 41/41 source SHA integrity.
 - Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment operation, DNS or secrets/configuration change.
+
+
+## Audit correction — comparison ledger deduplication — 2026-12-17 20:36 IST
+The eight AI-credit/backup branches compared in the 20:34 audit batch were already present in the existing exception ledger. Therefore **zero new unique branch comparisons** were added in that batch. The provisional 247/329 figure in the immediately preceding 20:35 section is superseded and must not be used. The latest separately retrieved All-Branch Consolidation ledger remains **239/329 (72.6%), 90 remaining**. The fresh comparisons are refreshed ancestry/path measurements only, not new branch coverage. No exception-ledger update was necessary.
