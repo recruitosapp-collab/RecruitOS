@@ -3685,3 +3685,10 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - All-Branch Consolidation ledger latest available in the handoff records 183/329 comparisons (146 remaining); this run did not complete new semantic comparisons. Do not claim full reconciliation.
 - Blockers: exact-head CI absent; 48 Development-only commits; Backup/Restore SQL syntax defect; Owner Bootstrap search_path/privilege review; complete migration individual SHA verification and PostgreSQL 17 ordered replay, idempotency, RLS/grants, tenant isolation, rollback/replay remain unrun. Deployment workflow boundary review remains required.
 - No PR created or updated, no merge, no direct push to main/development, no force-push, branch deletion, deployment, database write, or DNS/secrets/payment change.
+
+
+### Audit correction — Backup/Restore alternative re-fetched, 2026-12-17 13:34 IST
+- Fetched `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` from `codex/backup-restore-fix-current-integration-20261215` directly. Actual blob SHA: `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; file length 13,715 bytes; exactly one function definition and one revoke block. The corrected source validates JSON numeric/integral/range semantics for `creditsDelta`, and its tail ends after the service_role grant and function comment; no duplicate SQL tail was observed.
+- Candidate copy remains blob `2e6f692a29a40898e353e6806f6fb4fea2508118` and is defective: the `creditsDelta` regex literal is unterminated. The correction is a selective migration-file exception only; no branch merge or migration execution performed.
+- Candidate exact head remains `d4dd12379d6694c9f5a2b33fee150838720a4b56`; PR #321 remains Open/Draft, target `development`, mergeable=false. Candidate comparisons: main 385 ahead/1 behind; development 385 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Current recursive tree enumerates 41 SQL files in 289 entries, not truncated. Individual migration blob re-fetch did not complete in this run; no 41/41 claim. Exact-head statuses/workflow runs remain zero.
