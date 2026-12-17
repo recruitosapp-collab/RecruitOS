@@ -4180,3 +4180,51 @@ The eight AI-credit/backup branches compared in the 20:34 audit batch were alrea
 - Latest available All-Branch Consolidation ledger in the handoff remains 247/329 ancestry/path comparisons (82 remain); no newer completed ledger was retrieved. This is not semantic uniqueness certification. No new alternative branch was classified as semantically unique in this run.
 - 48 Development-only commits remain unreconciled. Existing selective recovery reviews #316/#317/#318 remain unmerged; preserve competing backup PR #315 as well.
 - Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, deployment, database write, payment operation, DNS or secrets/configuration change.
+
+
+## Scheduled baseline audit — 2026-12-17 22:26 IST (fresh connected GitHub verification)
+
+### Live inventory and candidate
+- Repository: `recruitosapp-collab/RecruitOS`; default branch `main`; repository permissions include admin/push, but no target-branch write was performed.
+- Branch pagination: REST pages 1–3 returned 100 + 100 + 30; page 4 empty. **330 branches total / 329 alternatives**.
+- Pull requests: REST open pages 1–3 returned 100 + 100 + 88; page 4 empty. Closed page 1 returned 32; page 2 empty. **320 PRs total: 288 open, 20 merged, 12 closed unmerged**.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact live candidate HEAD and PR #321 HEAD at start of this audit: `22023c879d411e63b32e1656012a364359baaa9d`. PR metadata and branch ref agree.
+- Application-source comparison snapshot: `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf`. A recursive Git-tree comparison from this snapshot to the live head found only the two audit-document leaf files changed (handoff and exception ledger); the additional `docs` entry is the directory tree object, not an application file.
+- Candidate vs `main`: **412 ahead / 1 behind**. Candidate vs `development`: **412 ahead / 48 behind**. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`. Compare API reports **202 changed paths**. PR #321: Open/Draft, base `development`, **412 commits / 202 changed files**, mergeable=false. Keep Draft; do not create a duplicate PR.
+
+### Exact-head CI and migration evidence
+- Exact live head `22023c879d411e63b32e1656012a364359baaa9d`: **0 combined status entries; 0 push workflow runs; 0 pull_request workflow runs**.
+- Fresh full tests: **not run**. Build: **not run**. Lint: **not run**. PostgreSQL 17 ordered migration replay: **not run**. Rollback/replay-after-rollback: **not run**.
+- Existing source inventory recorded earlier: 41 timestamped SQL migration files and 94 test/spec-named paths. This is file inventory only, not proof of SQL validity or execution.
+- Migration/security PRs remain Open/Draft and candidate-targeted: #318 backup/restore correction (preferred review path; #315 alternative preserved), #317 Cashfree order-reference hardening, #316 owner-bootstrap search-path hardening. All report mergeable=false. No migration was executed.
+
+### Eight new alternative branch comparisons against application snapshot `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf`
+The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blob SHA comparison then measured branch paths absent from the candidate tree and paths with a different blob SHA. These are path/content deltas, **not semantic uniqueness proof**; review patches and dependencies before recovery.
+
+| Alternative branch | Ahead | Behind | Changed blob paths | Paths absent from candidate | Existing paths with different blob | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `codex/data-migration-xlsx-bounded-decompression-20261128-r1` | 686 | 407 | 284 | 177 | 107 | 49 | 92 | `b714c7a...` |
+| `codex/data-migration-export-integrity-20261129-r12` | 227 | 407 | 70 | 10 | 60 | 3 | 18 | `b714c7a...` |
+| `codex/dpdp-privacy-request-workflow` | 3 | 407 | 49 | 3 | 46 | 0 | 12 | `b714c7a...` |
+| `codex/encrypted-tenant-backup-export-20261127-v2` | 237 | 407 | 198 | 124 | 74 | 40 | 65 | `b714c7a...` |
+| `codex/fail-closed-cloud-store-context` | 815 | 597 | 109 | 71 | 38 | 26 | 20 | `49da3a27...` |
+| `codex/finance-approval-permission-guard` | 1110 | 597 | 147 | 102 | 45 | 30 | 32 | `49da3a27...` |
+| `codex/invoice-adjustment-webhook-outbox-20261129` | 1077 | 407 | 412 | 315 | 97 | 117 | 139 | `b714c7a...` |
+| `codex/tenant-session-rpc-active-membership-guard-20261127` | 821 | 597 | 110 | 72 | 38 | 28 | 19 | `49da3a27...` |
+
+### Run 12 exception triage (provisional; counts are branch-level, categories do not certify patch uniqueness)
+- **Critical review: 6** — XLSX bounded-decompression/parser limits; encrypted tenant backup export; fail-closed cloud-store context; finance approval permission guard; invoice adjustment/webhook outbox; tenant-session active-membership guard.
+- **Useful/dependency review: 2** — data-migration export-integrity follow-up; DPDP privacy-request workflow.
+- **Duplicate/superseded proven: 0** — no exact semantic/patch equivalence established in this batch.
+- **Conflict/blocked: 3 dependency-family flags** — migration/backup stack; tenant/store/session authorization stack; invoice/webhook/finance ledger stack. These overlap the review categories and are not additional branches.
+- **Irrelevant/obsolete certified: 0**.
+- Cumulative ancestry/path comparison register: **255/329 (77.5%); 74 alternatives remain**. This cumulative figure counts the previous 247 recorded comparisons plus these eight branch refs. It is not completion of semantic unique-change accounting.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint evidence is absent; do not claim candidate is build-certified.
+- PostgreSQL 17 ordered replay, rollback, RLS/FORCE RLS, grants, SECURITY DEFINER search-path, tenant-isolation and webhook/idempotency validation remain pending.
+- 74 alternative branches remain to compare; prior and current branch-path deltas still need semantic review to determine truly unique changes.
+- Review Cloudflare production-deploy workflow boundaries separately before any merge/release.
+- No merge, direct push to `main` or `development`, force-push, branch deletion, worktree/backup/history deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
