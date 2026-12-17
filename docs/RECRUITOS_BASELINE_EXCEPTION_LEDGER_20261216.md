@@ -1390,3 +1390,58 @@ Cumulative comparison register: **263/329 (79.9%), 66 remaining**; ancestry/path
 
 ### Run 13 accounting correction
 A full-prefix audit confirmed all eight branches revalidated in run 13 were already listed in earlier ledger tables. The prior statement “8 new comparisons / 263 of 329” was an overcount. Correct cumulative register: **255/329 (77.5%), 74 remaining**. Run 13 adds zero new branch-count progress; live diff revalidation and exact #315/#318 migration blob equality remain valid. Do not double-count these exceptions.
+
+
+## Automation run 14 — fresh GitHub audit — 2026-12-18 00:24 IST
+
+### Live inventory and baseline pin
+- Repository: `recruitosapp-collab/RecruitOS`. Branch pagination verified: 100 + 100 + 100 + 30 + terminal empty page = **330 branches**, including the candidate and **329 alternatives**.
+- Open PR search was split into creation-date windows: 100 results for 2020-01-01..2026-12-10 and 7 for 2026-12-11..2026-12-17; 0 in 2026-12-18..2026-12-31. The search connector did not expose a complete open-PR enumeration; do not certify a fresh 288-open total from this result. Closed search returned 32. PR #321 was independently located and remains Open/Draft, targeting development. Its historical body contains stale audit snapshots; this run adds a current comment rather than overwriting its audit history.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live HEAD from branch self-compare: **`db72246991fe8f95216f49361899a8ad2ef9ef2f`**. PR #321's indexed body still references earlier snapshots; a direct PR head field was not returned by the search connector, so exact PR-head equality cannot be freshly asserted from that response.
+- Candidate vs main: **423 ahead / 1 behind**, 202 changed paths. Candidate vs development: **423 ahead / 48 behind**, 202 changed paths. Both comparisons share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- The prior verified application comparison snapshot is `535f3242344f5548f835d365f90d16a51eb4c480`. Live compare from that snapshot to the current candidate shows **7 commits, all limited to the two audit documents**; application source therefore remains unchanged since that snapshot.
+
+### Exact current-head validation
+At exact live candidate HEAD `db72246991fe8f95216f49361899a8ad2ef9ef2f`:
+- Combined status entries: **0**.
+- Push workflow runs: **0**.
+- Pull-request workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 replay/rollback: **not run**.
+- These are absence-of-evidence results, not passing CI.
+
+### New branch comparisons in this run
+Seven previously unrecorded branch refs were compared; one branch was already present in the prior ledger and is not double-counted.
+
+| Branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/platform-foundation-migration-ledger-reconcile-20261130` | 15 | 228 | 18 | 3 | 6 | `cd1b014...` |
+| `codex/privacy-request-worker-api-20261128` | 499 | 423 | 239 | 53 | 91 | `b714c7a...` |
+| `codex/webhook-receiver-transactional-inbox-20261128` | 662 | 423 | 273 | 54 | 94 | `b714c7a...` |
+| `codex/normalized-partner-registry-webhooks-20261129` | 1,098 | 423 | 300 | 116 | 80 | `b714c7a...` |
+| `codex/private-file-tenant-prefix-isolation-20261127` | 165 | 423 | 109 | 11 | 41 | `b714c7a...` |
+| `codex/payment-ledger-webhook-outbox-20261129` | 988 | 423 | 300 | 114 | 81 | `b714c7a...` |
+| `codex/public-api-agreement-detail-outbox-20261129` | 968 | 423 | 300 | 106 | 85 | `b714c7a...` |
+
+Already recorded and revalidated, not counted again: `codex/tenant-session-rpc-active-membership-guard-20261127` (821 ahead / 613 behind, 98 paths, 28 SQL, 19 test/spec; merge base `49da3a27...`).
+
+### Run 14 exception triage — provisional, branch-level
+- **Critical review: 5** — migration-ledger reconciliation/postflight; DPDP privacy-request Worker workflow; transactional webhook inbox/claim/finalization; normalized partner registry/webhook authorization; tenant-prefix private-file isolation.
+- **Useful/dependency review: 2** — payment-ledger webhook outbox and agreement-detail outbox/read integration. Their large diffs include substantial shared baseline paths; do not treat all changed paths as unique feature code.
+- **Duplicate/superseded proven: 0** — no patch/blob equivalence proof established in this batch.
+- **Conflict/blocked: 3 dependency-family flags** — distinct migration ancestry (`cd1b014...` versus `b714c7a...`); webhook inbox/partner/payment outbox overlap; private-document tenant isolation/privacy workflow overlap. These flags overlap the review categories, not additional branches.
+- **Irrelevant/obsolete certified: 0**.
+- Cumulative ancestry/path register: **262/329 (79.6%); 67 alternatives remain**. This is path/ancestry coverage, not semantic unique-change completion.
+
+### Migration Audit & Fix coordination
+- The platform-foundation migration-ledger branch has a distinct merge base `cd1b014...` and adds three SQL paths plus migration-ledger/postflight scripts and six test/spec paths. Reconcile its applied-version manifest and postflight assumptions against the candidate migration inventory before recovery.
+- The privacy, webhook, partner, payment and agreement branches share merge base `b714c7a...` but contain 53–116 SQL paths in several large stacks. Review ordered migration dependencies, RLS/ACL, SECURITY DEFINER search paths, idempotency and tenant ownership at patch level; do not wholesale cherry-pick.
+- Existing #315/#318 backup migration payload remains previously proven byte-identical; preserve both PRs and apply that payload once only after disposable PostgreSQL validation. #316 owner-bootstrap and #317 Cashfree remain review-only.
+- No SQL was executed and no critical recovery PR was created because exact-head CI and disposable database evidence remain absent.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint and PostgreSQL 17 replay/rollback are not certified.
+- PR search did not provide a complete fresh open-PR census; PR #321 is confirmed open/draft via search, but current head equality was not exposed as a dedicated PR field.
+- 67 alternatives remain for ancestry/path comparison; all prior deltas still require semantic patch-level accounting.
+- Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
