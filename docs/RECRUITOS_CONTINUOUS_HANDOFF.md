@@ -3631,3 +3631,42 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - These comparisons justify selective exception recovery only. Do not merge full branches; choose the one corrected backup migration blob and retain the owner/Cashfree forward changes with their regression tests after disposable validation.
 - Local runtime capability check: `psql`, `postgres`, `docker` and `podman` are not installed; Python packages `pglast`, `sqlparse`, `psycopg` and `pg8000` are also unavailable. Therefore no local PostgreSQL 17 disposable instance or SQL parser could be run in this execution. Do not claim SQL syntax/replay/rollback certification beyond source-level detection of the malformed candidate regex.
 - Public documentation lookup completed 2026-12-17: GitHub's official docs describe commit comparison as the way to review branch ancestry and changed files, and Activity/Pulse as repository change context. Links: https://docs.github.com/en/pull-requests/how-tos/commit-changes/comparing-commits ; https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/using-the-activity-view-to-see-changes-to-a-repository .
+
+
+## Scheduled baseline audit — 2026-12-17 12:26 IST
+
+### Fresh repository state
+- Repository metadata: public `recruitosapp-collab/RecruitOS`, default branch `main`; connected GitHub integration reports admin/maintain/push permissions.
+- Branch search pagination completed: 100 + 100 + 100 + 30; final cursor null. **330 branches total**, including `main`, `development`, and the candidate.
+- Pull-request REST pagination completed for `state=all`, pages 100 + 100 + 100 + 20 = **320 PRs**. Page aggregation: open 288, closed 32; merged 20, closed unmerged 12. PR #321 is Open/Draft, unmerged, base `development`, mergeable=false.
+- Candidate recursive Git tree at exact PR head `4cd8c8957fd086c49d1f6c2366c2abc2fd1c68f7`: 289 entries, `truncated=false`, 41 timestamped `supabase/migrations/*.sql` files. All 41 were individually fetched in four batches and every returned blob SHA exactly matched the recursive tree entry (**41/41, 0 mismatches, 0 fetch errors**). 14-digit migration prefixes are unique and filenames are ascending.
+
+### Candidate and exact-head evidence
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact PR/branch head `4cd8c8957fd086c49d1f6c2366c2abc2fd1c68f7`.
+- Main: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; candidate comparison **383 ahead / 1 behind**, 202 changed paths, 33 SQL migration paths.
+- Development: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; candidate comparison **383 ahead / 48 behind**, same common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- PR #321: https://github.com/recruitosapp-collab/RecruitOS/pull/321 — Open/Draft, base development, current head above, mergeable=false. Keep as the single review vehicle; do not create a duplicate PR.
+- Exact-head CI: combined status entries 0; push workflow runs 0; pull_request workflow runs 0. No fresh application build, lint, or test suite was run at this SHA. Candidate changes CI and Cloudflare deployment workflows; previous audit observed an automatic Preview deployment record, so avoid pushing to this head until the workflow boundary is reviewed.
+
+### Migration source findings
+- All 41 individual migration fetches matched their exact tree blob SHA. Filename ordering and version-prefix uniqueness pass. This verifies source integrity only, not SQL syntax, dependency closure, or database replay.
+- Candidate Backup/Restore migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, remains defective: `creditsDelta` regex has an unterminated string (`!~ '^-?[0-9]+`) and an additional duplicated SQL tail after the first function privilege/comment block. Do not integrate as written.
+- Corrected alternative source blob from PR #315 and #318 remains `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; both branches carry the same correction content. Choose one correction path only after disposable PostgreSQL validation.
+- Owner Bootstrap candidate migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`, uses SECURITY DEFINER and `search_path = public, pg_temp`. Forward hardening branch migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`, blob `b2cbe911c3787515656910e16d7b215928f9a3dc`, sets `pg_catalog, pg_temp`, revokes PUBLIC/anon/authenticated and grants service_role. Source inspection only; no DB catalog or replay proof.
+
+### Selective exception comparisons
+- Backup correction branch `codex/backup-restore-fix-current-integration-20261215`: 4 ahead / 137 behind candidate; three paths (handoff, migration audit, SQL migration).
+- Owner Bootstrap hardening branch `codex/owner-bootstrap-search-path-hardening-20261214`: 6 ahead / 137 behind; two paths (handoff and forward migration).
+- Cashfree order-reference hardening branch `codex/cashfree-order-reference-hardening-20261215`: 3 ahead / 137 behind; three paths (handoff, route, regression test).
+- All three comparisons share merge base `170be91318aefc710859b38461ea705fb9a88795`. Preserve as selective exception candidates; do not merge whole branches.
+- Parallel All-Branch Consolidation task latest completed ledger was fetched: **175/329 alternatives compared; 154 remaining**. Eight additional AI-credit/reservation/interview-evidence comparisons are recorded by that task. This is its completed ledger, not eight new comparisons by this audit.
+
+### Tests actually run and not run
+- Run: complete 330-branch pagination; complete 320-PR REST pagination and status aggregation; repository metadata fetch; PR #321 fetch; candidate-vs-main and candidate-vs-development commit comparisons; exact-head combined-status and push/PR workflow-run lookups; recursive tree fetch; 41 individual SQL file fetches with 41/41 blob SHA equality; migration filename/version/order checks; three candidate-to-exception branch comparisons; cross-task automation result lookup.
+- Not run: local Node tests, application build/lint, SQL parser, PostgreSQL 17 disposable replay, rollback/replay, migration dependency closure, RLS/FORCE RLS/effective grants catalog checks, tenant-isolation, idempotency/concurrency tests. No database environment was provisioned or connected.
+- Local environment capability previously checked: psql/PostgreSQL, Docker/Podman and SQL parser packages were unavailable; therefore no disposable PostgreSQL test is claimed.
+
+### Decision and safety
+- Clean-consolidation remains the coverage-leading provisional candidate, not a proven buildable or safe release baseline. Exact-head CI is absent; malformed Backup/Restore SQL is a blocker; 48 development-only commits remain unresolved; Cloudflare workflow changes need deployment-boundary review.
+- Keep PR #321 Draft. No new integration PR is justified and no branch is clearly certified superior enough for Development integration.
+- No PR was created/updated/merged/closed; no direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase/Development DB write, DNS/secret/payment configuration change. Preserve all branches, PRs, worktrees, backups and audit files.
