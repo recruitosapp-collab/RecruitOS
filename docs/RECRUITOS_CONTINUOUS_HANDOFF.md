@@ -3474,3 +3474,11 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 - Branch census: 330; last complete PR census: 320 (fresh PR search endpoint did not return a complete list this run).
 - Alternative comparison ledger: 122/329 recorded, 207 remain.
 - No tests/build/lint/SQL execution performed in this audit-only pass; exact-head workflow evidence must be queried again after the documentation commit.
+
+
+### Run 11 final SHA correction — 2026-12-17 06:24 IST
+- The preceding handoff append initially referenced the ledger commit rather than the final branch tip. This correction supersedes that placeholder: the final live candidate branch/PR #321 head after both audit-file writes is `b6a247edfbfb705e0b50fdab1587c62553da339d`.
+- PR #321 was re-fetched after the documentation writes: Open/Draft, target `development`, head SHA matches `b6a247edfbfb705e0b50fdab1587c62553da339d`, mergeable=false.
+- The 8 comparisons were performed against the pre-documentation application snapshot `17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad`; the intervening audit commits modify only the two documentation files.
+- Branch count 330; alternative refs 329; comparison ledger 122/329 (207 remaining). Last complete PR census is 320 (288 open, 20 merged, 12 closed-unmerged); this run's search action did not provide a complete PR listing.
+- Exact-head workflow runs are re-queried after this correction; no application tests, build/lint, SQL execution or database validation were run in this audit-only update.
