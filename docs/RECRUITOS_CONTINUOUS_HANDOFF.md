@@ -4239,3 +4239,30 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 - The previously completed 41/41 migration blob verification remains pinned to application snapshot `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe`; this run re-fetched the known defective Backup/Restore migration and confirmed blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. No SQL parser or disposable database replay was run.
 - No semantic alternative branch reconciliation was newly completed; latest available All-Branch ledger remains 247/329 ancestry/path comparisons (82 remain), not semantic uniqueness certification.
 - Keep #321 Draft. No merges, target-branch direct pushes, force-pushes, branch deletion, deployment, DB writes, payment operations, DNS or secrets changes.
+
+
+## Scheduled baseline & migration audit — 2026-12-17 23:26 IST (Run 11, fresh GitHub connector)
+
+### Live inventory and candidate
+- Branch pages 1–4 returned 100 + 100 + 100 + 30: **330 branches**.
+- Pull-request pages 1–4 returned 100 + 100 + 100 + 20: **320 PR records**. Current raw list includes 288 open and 32 closed; the last verified closed-state classification was 20 merged and 12 closed-unmerged. Do not treat the merged split as newly recomputed in this run.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact live branch HEAD: `535f3242344f5548f835d365f90d16a51eb4c480`.
+- PR #321 direct GET: Open/Draft, base `development`, exact head `535f3242344f5548f835d365f90d16a51eb4c480`, 416 commits, 202 changed files, mergeable=false. Branch and PR head now match. Keep Draft; do not create duplicate integration PR.
+- Candidate vs main: **416 ahead / 1 behind**; vs development: **416 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; both compare responses report 202 changed paths.
+- Exact current candidate HEAD checks: **0 pull_request workflow runs; 0 push workflow runs**. No fresh build, tests or lint executed. Candidate remains not build-certified.
+
+### Migration inventory
+- Recursive tree at application snapshot `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe`: 289 entries, not truncated, 41 timestamped SQL migration files, unique version prefixes and ascending filename order.
+- Prior complete pinned-source audit recorded **41/41 individual blob fetch matches** at that application snapshot. Current branch HEAD includes later audit-document commits; application tree snapshot is pinned explicitly to avoid implying the migration blobs were newly re-fetched at a different source SHA in this run.
+- Candidate Backup/Restore migration `20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, retains the known unterminated creditsDelta regex string and duplicated privilege/comment tail. Corrected alternative blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` in PR #318 remains selective recovery only.
+- Candidate Owner Bootstrap blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` uses SECURITY DEFINER with `search_path = public, pg_temp`; hardened alternative `b2cbe911c3787515656910e16d7b215928f9a3dc` in PR #316 remains under review.
+- No SQL parser, dependency closure, disposable PostgreSQL 17 replay, rollback/replay, RLS/ACL, tenant-isolation, idempotency/concurrency or SECURITY DEFINER catalog validation executed.
+
+### Exceptions and coordination
+- Latest available All-Branch Consolidation ledger recorded 247/329 ancestry/path comparisons (82 remain). This is not semantic uniqueness certification; no new alternative was semantically certified in this run.
+- 48 Development-only commits remain unreconciled. PRs #316/#317/#318 remain selective review candidates; competing backup PR #315 remains preserved.
+- Review Cloudflare deployment workflow changes separately before any merge/release.
+
+### Safety
+- No PR created, merged, closed or retargeted. No direct push to main/development, force-push, branch deletion, deployment, database write, Production/shared Supabase operation, payment, DNS or secrets/configuration change.
+- Preserve all source branches, PRs, worktrees, backups and audit files. Keep #321 Draft until exact-head CI, full disposable migration/security validation and Development divergence reconciliation are proven.
