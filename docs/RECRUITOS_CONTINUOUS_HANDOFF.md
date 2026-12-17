@@ -3450,3 +3450,49 @@ All compared against candidate branch; all had common base `b714c7a...` except A
 - PR #321 remains the existing integration review vehicle per prior verified handoff: Open/Draft, base development, mergeable=false. Do not create a duplicate PR. This run did not obtain a fresh PR metadata response; verify current PR head/base before any update.
 - Integration decision: keep PR #321 Draft. Candidate is coverage-leading but not build-certified; exact live head SHA is currently unresolved by connector metadata; SQL defect remains; 48 development-only commits remain; migration replay and database security certification are absent.
 - Safety: no PR create/update/merge/close, no branch/ref update, no force-push, branch deletion, deployment, database access/write, DNS/secret/payment change. Production, shared Supabase and Development remain untouched.
+
+
+## Automation run 11 — 2026-12-17 09:25 IST (fresh connected GitHub refresh)
+
+### Repository inventory
+- Branch search pagination completed: 100 + 100 + 100 + 30 + terminal empty page = **330 branches**.
+- PR #321 fetched directly from GitHub: Open, Draft, not merged, `mergeable=false`; base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; head branch `codex/recruitos-clean-consolidation-20261129`; exact head SHA **`55f1fc30353904ac55c5afecc6ffc1204e1ff149`**; updated 2026-12-17 02:57:21 UTC.
+- The connected GitHub issue-search action did not return a usable complete PR listing (broad PR query surfaced an unrelated issue); therefore the last complete census in this handoff remains historical: **320 PRs (288 open, 20 merged, 12 closed unmerged)**. Do not label it a fresh census.
+- All-Branch Consolidation automation lookup by the previously recorded IDs returned NOT_FOUND/404. Its latest available ledger content in the handoff records 142/329 comparisons; no new progress is claimed and task execution could not be independently coordinated through the automation lookup.
+
+### Candidate and ancestry
+- Candidate exact current PR head: **`55f1fc30353904ac55c5afecc6ffc1204e1ff149`**.
+- Main compare: **373 ahead / 1 behind**, 202 changed paths; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Development compare: **373 ahead / 48 behind**, 202 changed paths; development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate remains coverage-leading by recorded changed-path breadth, but cannot be called buildable/safest while exact-head CI is absent and migration replay is not proven.
+
+### Exact-head CI
+At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
+- Push workflow runs: **0**.
+- Pull-request workflow runs: **0**.
+- Combined status entries: **0**.
+- No exact-head build/test/lint success evidence.
+- Historical successful main runs do not certify this candidate.
+
+### Migration source evidence and blockers
+- Re-fetched `docs/RECRUITOS_MIGRATION_MANIFEST_VERIFICATION.md`, blob `c3172031b2977e26dadb99b0c08ee438e9da8089`. It records a pinned 2026-12-06 tree with 41 migration entries, 41/41 path/blob matches, zero duplicate 14-digit version prefixes, ascending filenames and non-truncated tree. This is pinned historical source inventory, not a fresh 41-file replay or current-head semantic certification.
+- Re-fetched candidate Backup/Restore migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob **`2e6f692a29a40898e353e6806f6fb4fea2508118`**. The `creditsDelta` regex is unterminated at the source line; candidate SQL is not parseable as written.
+- Corrected alternative source blob remains **`c456bdff95cd880f97f7af2ff04e99df6e2c1d46`** (PR #318 review path preferred in prior ledger context; #315/#318 are one correction family, both preserved). No PostgreSQL execution was performed.
+- Re-fetched owner forward-hardening migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`, blob **`b2cbe911c3787515656910e16d7b215928f9a3dc`**. Source uses SECURITY DEFINER, `search_path = pg_catalog, pg_temp`, revokes execution from PUBLIC/anon/authenticated and grants service_role. This is source inspection only, not database catalog proof.
+- No migration dependency-closure check, SQL parser, disposable PostgreSQL 17 replay, rollback/replay, RLS/FORCE RLS/effective-grant catalog inspection, tenant-isolation or idempotency/concurrency test was run in this execution.
+
+### Exception and integration decision
+- Preserve selective recovery families: Backup/Restore correction; Owner Bootstrap forward hardening; Cashfree provider-order guard; AI credits/FIFO/reservations/entitlements; billing/invoice/refund; bank-statement ledger; candidate intake/consent/registry/retention; data migration/attachments; ATS/CRM/submission; collections; agency/agreement/interview/offer/placement; vendor/accounting; tenant/session security.
+- The prior ledger records 142/329 alternative comparisons; this run did not perform additional semantic branch comparisons. Distinct ancestry clusters and 48 development-only commits remain unresolved.
+- PR #321 remains the sole review vehicle, Open/Draft/non-mergeable. Do not create a duplicate PR. Keep Draft; no candidate is currently proven buildable/safest enough to promote.
+- Candidate CI/deployment workflow changes and the previously observed automatic Cloudflare Preview behavior require workflow-boundary review before any PR-head update.
+
+### Tests and actions actually performed
+- Completed fresh branch pagination (330, terminal cursor empty).
+- Fetched PR #321 metadata and exact head/base SHA.
+- Ran main/candidate and development/candidate commit comparisons.
+- Queried exact-head push runs, pull_request runs and combined statuses.
+- Re-fetched pinned migration manifest, candidate broken Backup/Restore SQL and owner hardening SQL.
+- Did not run local tests, build, lint, SQL parser, PostgreSQL, rollback/replay or any database catalog/runtime test.
+- No PR create/update/merge/close; no direct main/development push; no force-push; no branch deletion; no deployment; no database access/write; no DNS/secret/payment changes. Production, shared Supabase and Development remain untouched.
