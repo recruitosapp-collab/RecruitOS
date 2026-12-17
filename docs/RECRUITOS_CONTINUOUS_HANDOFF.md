@@ -3641,3 +3641,26 @@ The 330-branch inventory and 320-PR pagination results, 175/329 comparison regis
 - Existing PR #321 remains Open/Draft, target development, mergeable=false. Keep Draft; do not create a duplicate PR.
 - Blockers: 48 development-only commits; no exact-head CI/test evidence; 41 migration files inventoried but ordered PostgreSQL replay/rollback and RLS/ACL/SECURITY DEFINER catalog checks absent; validate #316/#317/#318; 146 alternative comparisons and semantic reconciliation remain.
 - Safety: no merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secret/configuration change.
+
+
+## Automation run 11 — fresh connected-GitHub audit (2026-12-17 14:24 IST)
+
+- Repository metadata confirms `main` is the default branch. Full branch pagination completed: **330 branches** across five pages (100+100+100+30+terminal empty); candidate excluded leaves **329 alternatives**.
+- PR #321 was directly fetched: Open/Draft, base `development`, head branch `codex/recruitos-clean-consolidation-20261129`, exact HEAD `d4dd12379d6694c9f5a2b33fee150838720a4b56`, 385 commits, 202 changed files, mergeable=false. Existing reviewable PR retained; no duplicate PR created.
+- Candidate vs main: **385 ahead / 1 behind**; vs development: **385 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. This is a path/ancestry comparison, not a proof that every feature is complete.
+- Exact-head evidence at `d4dd12379d6694c9f5a2b33fee150838720a4b56`: combined status entries **0**; push workflow runs **0**; pull_request workflow runs **0**. No fresh full tests, build/lint, or PostgreSQL execution evidence.
+- PR census: current open-PR search returned its **100-result cap**, so it does not establish the total open count. Closed search returned 32. Last complete census remains 320 total (288 open, 20 merged, 12 closed-unmerged); treat that as prior census, not newly re-certified.
+- Eight newly recorded branch comparisons against exact candidate HEAD:
+  - `codex/ai-resume-candidate-import-review`: 41 ahead / 385 behind; 15 paths; 0 SQL; 5 test/spec paths; merge base `b714c7a...`.
+  - `codex/ai-resume-pdf-docx-extraction`: 17 / 385; 8 paths; 0 SQL; 2 test/spec; same base.
+  - `codex/ai-resume-profile-evidence-validation`: 31 / 385; 11 paths; 0 SQL; 3 test/spec; same base.
+  - `codex/ai-worker-legacy-fallback-guard-20261127`: 346 / 385; 210 paths; 44 SQL; 73 test/spec; same base.
+  - `codex/api-rate-limit-recovery`: 7 / 399; 7 paths; 0 SQL; 2 test/spec; merge base `0cd97f2836372dc1ab495c0718feb73c46d7b749`.
+  - `codex/atomic-backup-ai-ledger-import`: 161 / 385; 51 paths; 3 SQL; 16 test/spec; same base.
+  - `codex/atomic-cv-retention-audit`: 33 / 385; 13 paths; 1 SQL; 3 test/spec; same base.
+  - `codex/atomic-settings-store-audit-20261128-r11`: 528 / 385; 241 paths; 47 SQL; 84 test/spec; same base.
+- The eight refs above were absent from the ledger's previously enumerated branch-ref set. Comparison register moves from **183 to 191 / 329** (58.1%); **138 alternatives remain**. This remains ancestry/path accounting only; semantic uniqueness and complete branch coverage are not certified.
+- Provisional triage: Critical review—legacy fallback guard, atomic backup/AI-ledger import, atomic settings-store audit, CV retention audit. Useful—resume import, PDF/DOCX extraction and profile evidence; rate-limit recovery requires separate API/security review. Duplicate/superseded—none newly proven by exact patch/blob equivalence. Conflict/blocked—legacy fallback and atomic settings/backup branches contain substantial SQL overlap; reconcile migration ordering and ownership before recovery. Irrelevant/obsolete—none certified.
+- Existing migration blockers remain: #318 preferred backup correction (#315 preserved; exact migration-file equivalence previously established only for that file); #317 Cashfree missing-order-reference guard; #316 owner-bootstrap hardening. PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, grants and SECURITY DEFINER checks remain unverified.
+- PR #321 contains a Cloudflare bot comment recording a Preview deployment for commit `d4dd123...` on 2026-12-17 07:57 UTC. This is an external Git-integration preview event, not an action executed by this audit. No deployment was initiated here; production/shared systems were not accessed.
+- No merge, direct push to `main`/`development`, force-push, branch deletion, database write, payment, DNS or secrets change.
