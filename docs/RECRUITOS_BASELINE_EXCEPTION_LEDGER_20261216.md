@@ -1216,3 +1216,24 @@ Candidate: `codex/recruitos-clean-consolidation-20261129`, exact comparison head
 - Candidate exact-head validation at `a1d0f2ea6b87af6fc6c0f401d2e44402dea069b4`: combined statuses 0; push workflow runs 0; pull_request workflow runs 0. No fresh tests/build/lint or PostgreSQL 17 replay/rollback.
 - Existing critical review PRs #315/#318 (prefer #318 for review, preserve #315), #316 owner-bootstrap, and #317 Cashfree remain unmerged pending migration/security validation. No migration executed and no branch recovered in this batch.
 - No branch merged, rebased, deleted or force-pushed. No deployment, Production/shared Supabase write, payment, DNS or secrets change.
+
+
+## Scheduled comparison batch — 2026-12-17 18:24 IST (run 11)
+Application snapshot: `e358d82e39b3a5bb4680ff769948417a9df88cee`; exact candidate branch/PR #321 HEAD: `e1f17e25b40a1433073a8c69a9f1d8d1da5bf17e` (documentation-only child commit).
+
+| Alternative | Ahead | Behind | Paths | SQL | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/core-offer-document-completion-guard` | 912 | 583 | 111 | 26 | 25 | `49da3a27...` |
+| `codex/core-offer-document-lifecycle` | 75 | 393 | 21 | 0 | 6 | `b714c7a...` |
+| `codex/core-payment-allocation-atomic-ledger` | 1069 | 583 | 130 | 30 | 31 | `49da3a27...` |
+| `codex/core-placement-guarantee-relational-atomic` | 172 | 393 | 38 | 3 | 14 | `b714c7a...` |
+| `codex/core-placement-lifecycle-validation` | 835 | 583 | 101 | 26 | 21 | `49da3a27...` |
+| `codex/core-recruiter-incentive-ledger-atomic` | 228 | 393 | 47 | 4 | 19 | `b714c7a...` |
+| `codex/core-recruiter-incentive-validation` | 818 | 583 | 99 | 26 | 20 | `49da3a27...` |
+| `codex/core-requirement-registry-relational-ledger` | 1279 | 583 | 170 | 40 | 45 | `49da3a27...` |
+
+Provisional categories: critical review 6 (payment allocation, placement guarantee/lifecycle, recruiter incentive ledger/validation, requirement registry); useful/dependency review 2 (offer-document completion/lifecycle); exact duplicate/superseded proof 0; two ancestry/conflict families (`49da3a27...`, `b714c7a...`); irrelevant/obsolete certified 0. Conflict flags overlap the branch triage; do not add them as separate branch counts.
+
+These compare responses establish divergence and changed-path inventory only. Semantic uniqueness, patch equivalence and whether each change is absent from the candidate still require targeted diff/content review. Do not cherry-pick whole branches. No recovery PR created because exact candidate CI and disposable PostgreSQL migration/security validation are absent.
+
+Cumulative alternative comparison register: **223/329 (67.8%); 106 remaining**. Exact candidate checks: 0 combined statuses, 0 pull_request workflow runs, 0 push workflow runs; no fresh tests/build/lint. Candidate vs main 397/1; vs development 397/48; common base `b714c7a...`.
