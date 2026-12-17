@@ -4118,3 +4118,11 @@ The eight AI-credit/backup branches compared in the 20:34 audit batch were alrea
 - Migration/security PRs #318 (preferred backup correction), #317 (Cashfree provider-order guard), and #316 (owner-bootstrap hardening) remain Open/Draft, candidate-targeted, unmerged and mergeable=false. PostgreSQL 17 replay/rollback and catalog/security validation remain pending.
 - Blockers: 48 development-only commits; PR #321 head metadata discrepancy; zero exact-head CI evidence; no fresh tests/build/lint; migration replay/rollback/RLS/ACL/SECURITY DEFINER checks pending; 82 alternatives remain to compare and semantically account; deployment workflow changes need separate boundary review.
 - No merge, direct push to main/development, force-push, branch deletion, database write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Final verification correction — 2026-12-17 21:24 IST
+- Open PR search was partitioned by creation-date windows to avoid the 100-result cap: Nov 15 (1), Nov 22–24 (2), Nov 25–26 (77), Nov 27 (76), Nov 28 (56), Nov 29–30 (53), and Dec 1–17 (23); no open PRs were found before Nov 15. Total **288 open PRs**. Closed search returned **32**, of which **20 merged / 12 closed unmerged**. Fresh total: **320 PRs**.
+- Final audit-document commit on candidate branch: `76d8d6e3f10cdf72f9af96452ad0281267bb52d7`. Both handoff and exception-ledger blobs were fetched back and verified.
+- PR #321 was re-read after the documentation commits: Open/Draft, base `development`, **409 commits / 202 changed files**, mergeable=false; its head now matches final candidate branch SHA `76d8d6e3f10cdf72f9af96452ad0281267bb52d7`. The prior metadata lag is resolved.
+- Final candidate vs main: **409 ahead / 1 behind**; vs development: **409 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Final documentation commit status: 0 combined statuses, 0 pull_request workflow runs, 0 push workflow runs. No tests/build/lint were run; application source snapshot `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf` has the same zero-check result.
