@@ -1,3 +1,5 @@
+> **Current authoritative status — 2026-12-18 01:26 IST:** Candidate `codex/recruitos-clean-consolidation-20261129` at `80c44fa966772f138b71c3bda4faff89021ad711`; PR #321 Open/Draft to `development`; 330 branches / 329 alternatives; 270/329 ancestry/path comparisons; 427 ahead/1 behind `main`, 427 ahead/48 behind `development`; exact-head statuses and workflow runs 0; tests/build/lint and PostgreSQL replay not run. Older baseline metadata below is retained as historical context; use this current override and the latest dated run section for operational decisions.
+
 # RecruitOS Continuous Handoff
 
 Date: 2026-12-06
@@ -4463,3 +4465,48 @@ At exact current PR/candidate ref `89d6d6469170d130183efc2a4064eecb472f1ee8`:
 ### Safety
 - No PR created, merged, closed or retargeted. No direct push to `main` or `development`, force-push, branch deletion, deployment, database write, Production/shared Supabase operation, payment, DNS, or secrets/configuration change.
 - Preserve all original branches, PRs, worktrees, backups and audit files. Keep #321 Draft until the exact-head CI, disposable migration/security validation and Development divergence gates are proven.
+
+
+## Scheduled baseline audit — 2026-12-18 01:26 IST (fresh connected GitHub run)
+
+### Authoritative current pin (supersedes older snapshots above)
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact live candidate branch HEAD and PR #321 head SHA: `80c44fa966772f138b71c3bda4faff89021ad711`. GitHub PR metadata reports #321 Open/Draft, unmerged, base `development`, 427 commits, 202 changed files, mergeable=false. A direct compare of PR head SHA to the candidate branch ref returns identical (0 ahead/0 behind).
+- Candidate vs `main`: 427 ahead / 1 behind; vs `development`: 427 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. PR #321 remains the single reviewable baseline PR; keep Draft.
+- Branch inventory fully paginated: 100 + 100 + 100 + 30 = **330 unique branches**, candidate excluded = **329 alternatives**.
+- Fresh PR search returned 100 open results in the oldest broad date partition and 7 in 2026-12-11..2026-12-18; this connector's search result cap prevents a complete current open-PR census. Closed search returned 32; do not claim 288 open as freshly verified. #321 was independently fetched.
+
+### Exact-head validation at `80c44fa966772f138b71c3bda4faff89021ad711`
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 replay/rollback: **not run**.
+- This is absence of CI evidence, not a passing result. Candidate remains not build-certified.
+
+### Eight new branch comparisons against the exact candidate SHA
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base | Provisional triage |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/billing-owner-read-draft-catalogue-guard-20261130` | 13 | 232 | 5 | 0 | 2 | `cd1b014...` | Useful; billing read guard |
+| `codex/billing-postgres-verification-bootstrap-20261202-r1` | 1 | 427 | 1 | 0 | 0 | `b714c7a...` | Useful/blocked; adds dedicated verification workflow |
+| `codex/billing-preview-draft-catalogue-20261130` | 16 | 232 | 19 | 3 | 8 | `cd1b014...` | Critical review; billing preview/catalogue plus migration changes |
+| `codex/billing-preview-draft-catalogue-clean-20261130` | 1 | 232 | 1 | 0 | 0 | `cd1b014...` | Conflict review; same Billing.jsx area, equivalence not proven |
+| `codex/billing-refund-tax-review-ui-20261201-r1` | 657 | 427 | 257 | 42 | 99 | `b714c7a...` | Critical review; refund/tax UI and ledger integration |
+| `codex/candidate-consent-relational-ledger-20261128` | 77 | 427 | 27 | 4 | 7 | `b714c7a...` | Critical review; consent relational persistence |
+| `codex/candidate-registry-ats-reconciliation-20261127` | 228 | 427 | 168 | 37 | 60 | `b714c7a...` | Critical review; ATS/registry reconciliation |
+| `codex/candidate-registry-integration-20261127` | 240 | 427 | 159 | 36 | 56 | `b714c7a...` | Critical review; overlapping registry integration stack |
+
+- Cumulative ancestry/path comparison register: **270/329 (82.1%); 59 alternatives remain**. The eight refs above were not present in either prior handoff or exception ledger; no previously recorded branch was counted again. This is path/ancestry coverage, not semantic uniqueness certification.
+- Batch counts: critical review **5**; useful/dependency review **2**; duplicate/superseded proven **0**; conflict/blocked family flags **3** (billing preview variants, separate `cd1b014...` vs `b714c7a...` ancestry, overlapping candidate-registry/ATS integration); irrelevant/obsolete certified **0**. Conflict flags overlap the review categories, not extra branches.
+
+### Migration Audit & Fix coordination
+- Two billing-preview branches have a distinct `cd1b014...` base and overlapping `Billing.jsx`, Worker billing routes, and migration paths. Reconcile against the candidate and each other at patch/blob level; do not cherry-pick the full branch.
+- Candidate consent and ATS registry stacks share `b714c7a...` ancestry but add SQL and persistence paths. Validate ordered migration dependencies, RLS/grants, tenant scoping and rollback in a disposable PostgreSQL 17 environment before any selective recovery.
+- The billing PostgreSQL verification workflow branch is not a test pass; inspect its workflow boundary and make it a reviewable change only after validating that it does not target Production/shared Supabase.
+- No recovery PR was created because exact-head tests and disposable database evidence are absent.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/tests/lint absent; 41-migration inventory is source verification, not replay evidence.
+- PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation and webhook/payment idempotency remain uncertified.
+- PR #321 remains Open/Draft/unmerged. No merge, direct push to `main` or `development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
