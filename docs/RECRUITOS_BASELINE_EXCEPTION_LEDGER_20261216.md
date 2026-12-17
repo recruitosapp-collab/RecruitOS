@@ -1122,3 +1122,23 @@ Candidate exact HEAD: `4cd8c8957fd086c49d1f6c2366c2abc2fd1c68f7`; common base fo
 | `codex/core-candidate-registry-relational` | 1355 | 573 | 180 | 43 | 49 | `49da3a27...` | Critical review; ancestry conflict |
 
 No exact patch equivalence or obsolete classification is asserted. These are path/ancestry deltas, not semantic uniqueness certificates. Cumulative comparisons **183/329 (55.6%); 146 remain**. No branch was merged, rebased, deleted or force-pushed.
+
+
+## Fresh comparison batch — 2026-12-17 14:24 IST
+
+Candidate exact PR HEAD: `d4dd12379d6694c9f5a2b33fee150838720a4b56`; merge base for seven branches below is `b714c7a6840ca05a1760b106e3437d2c2667beba`, except API rate-limit recovery which uses `0cd97f2836372dc1ab495c0718feb73c46d7b749`.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base | Provisional classification |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/ai-resume-candidate-import-review` | 41 | 385 | 15 | 0 | 5 | `b714c7a...` | Useful; resume intake review |
+| `codex/ai-resume-pdf-docx-extraction` | 17 | 385 | 8 | 0 | 2 | `b714c7a...` | Useful; extraction validation |
+| `codex/ai-resume-profile-evidence-validation` | 31 | 385 | 11 | 0 | 3 | `b714c7a...` | Useful; profile evidence |
+| `codex/ai-worker-legacy-fallback-guard-20261127` | 346 | 385 | 210 | 44 | 73 | `b714c7a...` | Critical review; fallback and migration safety |
+| `codex/api-rate-limit-recovery` | 7 | 399 | 7 | 0 | 2 | `0cd97f2...` | Useful/blocked pending API security review |
+| `codex/atomic-backup-ai-ledger-import` | 161 | 385 | 51 | 3 | 16 | `b714c7a...` | Critical review; backup/ledger atomicity |
+| `codex/atomic-cv-retention-audit` | 33 | 385 | 13 | 1 | 3 | `b714c7a...` | Critical review; retention evidence |
+| `codex/atomic-settings-store-audit-20261128-r11` | 528 | 385 | 241 | 47 | 84 | `b714c7a...` | Critical review; atomic settings/migration stack |
+
+These are diverged ancestry/path comparisons; ahead counts do not rank completeness. The substantial SQL overlap in the legacy-fallback and atomic settings/backup families requires dependency-aware migration reconciliation. No exact patch equivalence was established in this batch. No branch was merged, rebased, deleted or force-pushed.
+
+Cumulative comparison register: **191/329 (58.1%); 138 remain**. This is not semantic unique-change completion.
