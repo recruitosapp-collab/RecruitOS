@@ -4424,3 +4424,42 @@ At exact current PR/candidate ref `89d6d6469170d130183efc2a4064eecb472f1ee8`:
 - SQL source verified, but migration dependency closure, syntax certification, PostgreSQL 17 ordered replay, rollback/replay, RLS/FORCE RLS, effective grants, tenant isolation, idempotency/concurrency and SECURITY DEFINER/search_path catalog tests remain pending.
 - Review candidate CI/deployment workflow changes separately before integration.
 - Keep PR #321 **Draft and unmerged**. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled baseline & migration audit — 2026-12-18 01:25 IST
+
+### Fresh repository inventory
+- Repository metadata: `recruitosapp-collab/RecruitOS`; default branch `main`; public; not archived; connected GitHub account has admin/push/pull/maintain permissions.
+- Branch REST pagination: 100 + 100 + 100 + 30 = **330 branches**; candidate included, 329 alternatives. Page 4 ends at `main`; no additional page observed in prior terminal-page verification.
+- Open PR REST pagination: 100 + 100 + 88 = **288 open PRs**; closed PR pagination: 32 + 0 = **32 closed PRs**. Total **320**. The closed split of 20 merged / 12 closed-unmerged is retained from the last fully classified census; current closed pages were retrieved, but this run did not individually reclassify every closed record's `merged_at`.
+- PR #321 freshly fetched: Open, Draft, unmerged, target `development`, mergeable=false, 426 commits, 202 changed files. The normalized PR response did not expose a dedicated `head.sha` field. Its current PR body identifies the PR head/application snapshot as `89d6d6469170d130183efc2a4064eecb472f1ee8`.
+- Candidate branch REST endpoint currently reports branch HEAD **`b8f105ef1d6bc34df5bf1d336ffc9348585dda98`**, whose parent is **`89d6d6469170d130183efc2a4064eecb472f1ee8`**. Thus the latest branch head is one audit-document commit beyond the PR body's identified head. Do not claim branch/PR SHA equality until the PR head field is independently exposed. The application snapshot remains `89d6d646...`.
+- Compare API at candidate branch: `main` **426 ahead / 1 behind**; `development` **426 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Compare response reports 202 changed paths.
+
+### Exact-head CI/build evidence
+- Application snapshot `89d6d6469170d130183efc2a4064eecb472f1ee8`: **0 pull_request workflow runs; 0 push workflow runs**.
+- Fresh build, tests and lint: **not run**.
+- This is missing evidence, not a passing CI result. Candidate is not build-certified.
+
+### Complete SQL migration source verification
+- Recursive tree at exact application snapshot `89d6d646...`: **289 entries**, `truncated=false`; **41** files under `supabase/migrations/`.
+- All **41 migration files were individually fetched** at this exact ref. Each fetched Git blob SHA was compared with the corresponding recursive-tree entry: **41/41 matches; 0 mismatches**.
+- Filename prefixes are 14-digit timestamps; inventory is lexically ascending and has **0 duplicate version prefixes**.
+- Source bytes and filename ordering are verified only. No PostgreSQL parser, dependency closure, disposable PostgreSQL 17 replay, rollback/replay, RLS/FORCE RLS, effective grants, tenant-isolation, idempotency/concurrency, or SECURITY DEFINER catalog test was run.
+- Confirmed candidate defect in `20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`: unterminated `creditsDelta` regex literal and duplicated SQL tail. Corrected alternative remains `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` in PR #318; keep as selective recovery only, do not merge the branch.
+- Candidate Owner Bootstrap migration blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` uses `SECURITY DEFINER` and `search_path = public, pg_temp`. Hardened alternative `b2cbe911c3787515656910e16d7b215928f9a3dc` remains PR #316 review-only pending dependency, ACL and replay validation.
+
+### All-Branch Consolidation coordination
+- Retrieved the latest result of the parallel **RecruitOS Fast Baseline Consolidation** task. Its last completed ledger reports **262/329 ancestry/path comparisons (67 remaining)**, with 7 new comparisons in that task's last run. This is not proof of semantic unique-change reconciliation; do not add those branches again in this task's count without checking the shared ledger.
+- Important outstanding families include migration-ledger reconciliation (separate `cd1b014...` ancestry), DPDP privacy requests, transactional webhook inbox, normalized partner registry, tenant-prefix private-file isolation, payment/refund outbox, agreement outbox, Cashfree provider-order guard, owner-bootstrap hardening, AI-credit reservations/FIFO, and backup/restore.
+- No new alternative branch was independently semantically certified in this run.
+
+### Candidate recommendation and blockers
+- Keep `codex/recruitos-clean-consolidation-20261129` as the **coverage-leading provisional candidate**, not as a proven buildable/release-ready baseline.
+- Keep existing PR #321 Open/Draft and unmerged; do not create a duplicate integration PR.
+- Blockers: exact-head CI/build/tests/lint absent; 48 Development-only commits unreconciled; 41-migration dependency closure and PostgreSQL syntax/replay/rollback not tested; RLS/FORCE RLS/effective grants/tenant isolation/idempotency/SECURITY DEFINER checks not certified; 67 alternatives remain in the parallel task's last ledger.
+- The 202-path diff includes CI and Cloudflare production/preview workflow changes; review deployment boundaries separately before any integration.
+
+### Safety
+- No PR created, merged, closed or retargeted. No direct push to `main` or `development`, force-push, branch deletion, deployment, database write, Production/shared Supabase operation, payment, DNS, or secrets/configuration change.
+- Preserve all original branches, PRs, worktrees, backups and audit files. Keep #321 Draft until the exact-head CI, disposable migration/security validation and Development divergence gates are proven.
