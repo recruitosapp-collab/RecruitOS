@@ -4266,3 +4266,52 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 ### Safety
 - No PR created, merged, closed or retargeted. No direct push to main/development, force-push, branch deletion, deployment, database write, Production/shared Supabase operation, payment, DNS or secrets/configuration change.
 - Preserve all source branches, PRs, worktrees, backups and audit files. Keep #321 Draft until exact-head CI, full disposable migration/security validation and Development divergence reconciliation are proven.
+
+
+## Scheduled baseline audit — 2026-12-17 23:25 IST (fresh GitHub connector run)
+
+### Live inventory and selected candidate
+- Repository: `recruitosapp-collab/RecruitOS`. REST branch pagination returned 100 + 100 + 100 + 30; next page empty: **330 branches / 329 alternatives**.
+- REST PR pagination returned 100 + 100 + 88 open; next page empty, and 32 closed; next page empty: **320 PRs total (288 open, 20 merged, 12 closed unmerged)**.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`, exact live branch/PR #321 HEAD: `535f3242344f5548f835d365f90d16a51eb4c480`.
+- PR #321 is Open/Draft, targets `development`, 416 commits / 202 changed files, mergeable=false. Keep this single review PR; no duplicate PR created.
+- Candidate vs `main`: **416 ahead / 1 behind**. Candidate vs `development`: **416 ahead / 48 behind**. Common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Comparing prior application snapshot `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf` to current HEAD shows **9 commits / 2 changed paths**, both audit documents only. No application-source path changed in this documentation interval.
+
+### Exact-head validation
+- Current HEAD `535f3242344f5548f835d365f90d16a51eb4c480`: **0 combined status entries; 0 push workflow runs; 0 pull_request workflow runs**.
+- Fresh full tests/build/lint: **not run**. PostgreSQL 17 ordered replay and rollback: **not run**. Do not claim green CI or release readiness.
+- Existing candidate coverage inventory: 41 migration files and 94 test/spec-named paths; inventory does not establish execution correctness.
+
+### Eight new branch comparisons against candidate HEAD
+| Branch / PR context | Head SHA | Ahead | Behind | Changed paths | SQL | Test/spec paths | Merge base |
+|---|---|---:|---:|---:|---:|---:|---|
+| `codex/migration-audit-evidence-20261215-run11` (#319) | `c9a8a30fb32f15bb4f72a1b4b4fa14725d795c5f` | 1 | 170 | 1 | 0 | 0 | `170be913...` |
+| `codex/backup-restore-fix-current-integration-20261215` (#318) | `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85` | 4 | 170 | 3 | 1 | 0 | `170be913...` |
+| `codex/cashfree-order-reference-hardening-20261215` (#317) | `802131ffeef1b4e88aad2e7763c0416046bc2616` | 3 | 170 | 3 | 0 | 1 | `170be913...` |
+| `codex/owner-bootstrap-search-path-hardening-20261214` (#316) | `2e59266fdf3e9401da533189f8d564923d86ed2e` | 6 | 170 | 2 | 1 | 0 | `170be913...` |
+| `codex/backup-restore-migration-fix-20261213` (#315) | `d4209575fae356381735ca8705055ed15c067765` | 40 | 170 | 2 | 1 | 0 | `170be913...` |
+| `codex/cashfree-refund-raw-body-signature-tests-20261202-r1` (#312) | `2dc0cdfad2740321e60e5c30e3bfa94c288ec945` | 757 | 416 | 263 | 45 | 101 | `b714c7a...` |
+| `codex/requirements-safe-tat-deadline-20261202` (#311) | `839fdcc87f62576a886421ff5445f8e512f57d00` | 4 | 221 | 3 | 0 | 1 | `cd1b014...` |
+| `codex/client-inactive-status-edit-20261202` (#310) | `4633308cce36c3779c2094a149ebe9de3cdb34c2` | 4 | 221 | 3 | 0 | 1 | `cd1b014...` |
+
+- Cumulative ancestry/path comparison register: **263/329 (79.9%); 66 alternatives remain**. This adds eight branch refs to the previously recorded 255. It is not semantic unique-change certification.
+
+### Run 13 exception triage (branch-level provisional)
+- **Critical review: 4** — backup/restore migration correction (#318); Cashfree provider-order matching and regression test (#317); owner-bootstrap SECURITY DEFINER search-path migration (#316); Cashfree refund raw-body signature stack (#312).
+- **Useful/dependency review: 3** — migration audit evidence (#319; documentation-only); malformed requirement TAT deadline handling (#311); preserving inactive client status on edit (#310).
+- **Duplicate/superseded: 1** — #315 backup migration file is byte-identical to #318's migration file (both fetched blob SHA `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`). Keep both PRs/history; treat the migration payload as one represented change, do not apply twice.
+- **Conflict/blocked: 2 dependency-family flags** — backup restore migration/replay family (#315/#318); Cashfree webhook/refund signature and provider-order family (#312/#317). These overlap branch categories and are not additional branches.
+- **Irrelevant/obsolete certified: 0**.
+
+### Migration Audit & Fix coordination
+- Read #318 and #315 migration sources: exact same blob SHA `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; source explicitly says do not apply until isolated Preview tenant separation, encrypted attachment compensation, backup verification and rollback pass in disposable PostgreSQL.
+- #316 owner-bootstrap migration fetched at blob `b2cbe911c3787515656910e16d7b215928f9a3dc`; its source requires agencies, workspace stores, memberships and sessions dependencies before hardening.
+- #317 has Worker route and regression test changes; #312 is a much larger 757-ahead/263-path stack and must be patch/dependency-reviewed, not wholesale recovered.
+- No migration was executed. PostgreSQL 17 replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER checks, Cashfree signature/idempotency and tenant isolation remain pending.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI evidence absent; tests/build/lint and database replay not run.
+- 66 alternative branches remain; prior and current path/blob differences still require semantic accounting.
+- Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
