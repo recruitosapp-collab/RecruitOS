@@ -3706,3 +3706,59 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - Main exact-SHA push workflows: RecruitOS CI run `48246463881` (completed/success) and Quality checks run `48246463918` (completed/success). Main pull_request workflow-run lookup returned none; combined status list empty.
 - Candidate exact live SHA `d4dd12379d6694c9f5a2b33fee150838720a4b56`: push runs 0, pull_request runs 0, combined statuses 0. Therefore main is the only one of these two refs with directly verified successful workflow runs; the candidate remains broader but is not build-certified.
 - Candidate ancestry remains 385 ahead/1 behind main and 385 ahead/48 behind development; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. PR #321 Open/Draft, mergeable=false.
+
+
+## Scheduled baseline and migration audit — 2026-12-17 16:28 IST
+
+### Fresh repository inventory
+- Repository metadata: public; default branch `main`; admin/push permissions available through the connected `recruitosapp-collab` account.
+- Branch inventory: **330 total**; page sizes 100 + 100 + 100 + 30, followed by terminal empty cursor. Candidate excluded: **329 alternatives**.
+- Pull requests: REST open pages 100 + 100 + 88 = **288 open**; closed page **32**. Closed PR objects classify by `merged_at`: **20 merged**, **12 closed unmerged**. Total **320**.
+- PR #321 fresh metadata: Open, Draft, unmerged, base `development`, head branch `codex/recruitos-clean-consolidation-20261129`, exact head `e358d82e39b3a5bb4680ff769948417a9df88cee`, 393 commits, 202 changed files, `mergeable=false`.
+
+### Candidate and ancestry
+- Provisional coverage-leading candidate: `codex/recruitos-clean-consolidation-20261129`.
+- Exact live branch/PR head: `e358d82e39b3a5bb4680ff769948417a9df88cee`.
+- Main SHA: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; comparison: **393 ahead / 1 behind**.
+- Development SHA: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; comparison: **393 ahead / 48 behind**.
+- Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Compare API reports 202 changed paths. Workflow changes include modified `.github/workflows/ci.yml`, modified `.github/workflows/cloudflare-production-deploy.yml`, and added `.github/workflows/recruitos-preview-deploy.yml`; review deployment boundaries separately.
+- Keep existing PR #321 Draft and unmerged. No duplicate integration PR created.
+
+### Exact-head CI evidence
+- At exact head `e358d82e39b3a5bb4680ff769948417a9df88cee`: push workflow runs **0**, pull_request workflow runs **0**, combined statuses **0**.
+- No fresh application tests, build, or lint were run. Main historical successful run references remain `48246463881` (RecruitOS CI) and `48246463918` (Quality checks); these do not certify candidate head.
+- No local PostgreSQL tooling was available in this execution environment: `psql`, `postgres`, `docker`, `podman`, and `pg_isready` were not found.
+
+### Complete candidate SQL source inventory
+- Recursive Git tree at exact head: **289 entries**, `truncated=false`.
+- **41** timestamped `supabase/migrations/*.sql` files enumerated.
+- Fixed-width 14-digit versions are unique (**0 duplicates**) and filenames sort ascending.
+- All **41/41** files were individually fetched at this exact SHA and their returned Git blob SHA matched the corresponding recursive tree entry. This is source-integrity verification, not SQL execution/replay certification.
+- Candidate migration #41, `20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, remains defective: the `creditsDelta` regex line is unterminated (missing closing quote/end anchor) and duplicated SQL validation/function/privilege tail remains.
+- Preferred selective correction source: branch `codex/backup-restore-fix-current-integration-20261215`, same migration blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` (13,715 bytes). Corrected version checks JSON numeric type, integral numeric value, bounded range, and idempotency key; one function/revoke/grant block and no duplicate tail observed. Recover only this migration after disposable PostgreSQL replay/rollback; do not merge its branch wholesale.
+- Candidate Owner Bootstrap migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql`, blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`, uses `SECURITY DEFINER` with `search_path = public, pg_temp`. It revokes PUBLIC/anon/authenticated and grants service_role, but the mutable public search path and effective authorization/catalog behavior need hardening/validation.
+- Forward hardening alternative: branch `codex/owner-bootstrap-search-path-hardening-20261214`, migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`, blob `b2cbe911c3787515656910e16d7b215928f9a3dc`; uses `pg_catalog, pg_temp`, strict JSON boolean validation, restricted EXECUTE grants. Treat as forward migration; validate dependency ordering before recovery.
+- No SQL parser, disposable PostgreSQL 17 replay, rollback/replay, RLS/FORCE RLS, effective grants, tenant-isolation, concurrency/idempotency or SECURITY DEFINER catalog tests were run. Do not certify migration completeness/executability.
+
+### Focused exception comparisons against exact candidate head
+All three share merge base `170be91318aefc710859b38461ea705fb9a88795`:
+| Alternative | Ahead | Behind | Changed paths | Recovery note |
+|---|---:|---:|---:|---|
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 147 | 3 | Critical; corrected migration file only |
+| `codex/owner-bootstrap-search-path-hardening-20261214` | 6 | 147 | 2 | Critical; forward migration and tests only |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 147 | 3 | Critical; route guard and `worker-api/cashfreeBillingRoutes.test.js`; no migration |
+These are ancestry/path comparisons, not proof of semantic uniqueness. Preserve all source branches and PRs; no cherry-pick or merge was performed.
+
+### All-Branch Consolidation coordination
+- Latest completed parallel task result retrieved during this run: **207/329** alternative ancestry/path comparisons recorded (**122 remain**).
+- Its latest batch records CRM, collections, interview lifecycle/consent, and issued-invoice integrity comparisons. Do not recount those as this run's new comparisons.
+- Semantic unique-change accounting is incomplete; changed-path overlap is not proof of duplication.
+
+### Blockers and safety
+- 48 Development-only commits remain unreconciled.
+- Exact candidate-head CI absent; tests/build/lint not run.
+- Backup SQL syntax defect and Owner Bootstrap search-path review block migration certification.
+- PostgreSQL replay/rollback, dependency closure, RLS/ACL, tenant isolation, idempotency/concurrency and deployment-workflow boundary review remain pending.
+- 122 alternative branches remain for comparison/semantic accounting.
+- No PR create/update/merge/close, no branch deletion or force-push, no direct push to main/development, no deployment, no Production/shared Supabase/Development database write, and no DNS/secret/payment configuration change.
