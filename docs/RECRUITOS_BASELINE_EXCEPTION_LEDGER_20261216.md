@@ -1142,3 +1142,23 @@ Candidate exact PR HEAD: `d4dd12379d6694c9f5a2b33fee150838720a4b56`; merge base 
 These are diverged ancestry/path comparisons; ahead counts do not rank completeness. The substantial SQL overlap in the legacy-fallback and atomic settings/backup families requires dependency-aware migration reconciliation. No exact patch equivalence was established in this batch. No branch was merged, rebased, deleted or force-pushed.
 
 Cumulative comparison register: **191/329 (58.1%); 138 remain**. This is not semantic unique-change completion.
+
+
+## Fresh exception comparison batch — 2026-12-17 15:33 IST
+
+Candidate application-source snapshot: `5a50d44485abc96d04578f5c7211f2e35004c63d`; final live documentation-updated candidate HEAD at start of this run: `6666acfab3c9ac2278bd49821405639bd369ebd6`. All eight exact branch names below were absent from the preceding ledger and were compared directly against the application snapshot.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base | Provisional classification |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/atomic-vendor-partner-session-revocation-20261127` | 839 | 578 | 111 | 36 | 23 | `49da3a27...` | Critical review; separate ancestry/security stack |
+| `codex/candidate-consent-ledger-worker-parity-20261128` | 496 | 388 | 241 | 53 | 93 | `b714c7a...` | Critical review; consent and Worker parity |
+| `codex/cashfree-refund-raw-body-signature-tests-20261202-r1` | 757 | 388 | 263 | 45 | 101 | `b714c7a...` | Critical review; webhook signature/payment integrity |
+| `codex/cashfree-webhook-hardening-current-data-migration-20261129-r1` | 396 | 388 | 180 | 28 | 59 | `b714c7a...` | Critical review; webhook and migration hardening |
+| `codex/core-candidate-retention-owner-guard-20261127` | 147 | 388 | 37 | 4 | 11 | `b714c7a...` | Critical review; candidate retention/ownership |
+| `codex/core-candidate-submission-pipeline-atomic` | 117 | 388 | 28 | 1 | 8 | `b714c7a...` | Useful/dependency review; submission lifecycle |
+| `codex/core-registry-search-path-hardening-20261127` | 1300 | 578 | 174 | 42 | 46 | `49da3a27...` | Critical review; separate ancestry/SQL security stack |
+| `codex/data-migration-security-hardening-20261128-r1` | 579 | 388 | 172 | 18 | 67 | `b714c7a...` | Critical review; migration authorization/integrity |
+
+These are ancestry/path deltas; ahead counts do not rank completeness. Seven critical-review branches and one useful/dependency-review branch were identified; two ancestry-stack conflict flags overlap those classifications. Exact duplicate/superseded: 0 proven. Irrelevant/obsolete: 0 certified. No semantic equivalence is claimed from file-path overlap alone.
+
+Cumulative comparison register: **199/329 (60.5%); 130 remain**. Do not treat this as complete unique-change accounting. No branch was merged, rebased, deleted or force-pushed. Recovery deferred pending exact candidate CI and disposable PostgreSQL/migration validation.
