@@ -1352,3 +1352,30 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 - 74 alternative branches remain to compare; prior and current branch-path deltas still need semantic review to determine truly unique changes.
 - Review Cloudflare production-deploy workflow boundaries separately before any merge/release.
 - No merge, direct push to `main` or `development`, force-push, branch deletion, worktree/backup/history deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Run 13 — 2026-12-17 23:25 IST: eight additional branch comparisons
+
+Candidate: `codex/recruitos-clean-consolidation-20261129` @ `535f3242344f5548f835d365f90d16a51eb4c480`; PR #321 Open/Draft -> `development`. Candidate vs main 416/1 ahead/behind; vs development 416/48; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Branch inventory 330 (329 alternatives); PR census 320 (288 open, 20 merged, 12 closed unmerged). Exact-head statuses: 0 combined, 0 push runs, 0 PR runs; tests/build/lint and PostgreSQL replay not run.
+
+| Branch | Ahead | Behind | Changed paths | SQL | Test/spec |
+|---|---:|---:|---:|---:|---:|
+| migration-audit-evidence-20261215-run11 (#319) | 1 | 170 | 1 | 0 | 0 |
+| backup-restore-fix-current-integration-20261215 (#318) | 4 | 170 | 3 | 1 | 0 |
+| cashfree-order-reference-hardening-20261215 (#317) | 3 | 170 | 3 | 0 | 1 |
+| owner-bootstrap-search-path-hardening-20261214 (#316) | 6 | 170 | 2 | 1 | 0 |
+| backup-restore-migration-fix-20261213 (#315) | 40 | 170 | 2 | 1 | 0 |
+| cashfree-refund-raw-body-signature-tests-20261202-r1 (#312) | 757 | 416 | 263 | 45 | 101 |
+| requirements-safe-tat-deadline-20261202 (#311) | 4 | 221 | 3 | 0 | 1 |
+| client-inactive-status-edit-20261202 (#310) | 4 | 221 | 3 | 0 | 1 |
+
+Cumulative comparison register: **263/329 (79.9%), 66 remaining**; ancestry/path count only, not semantic completion.
+
+### Run 13 branch-level exception counts
+- Critical review: **4** (#318 backup restore; #317 Cashfree provider-order validation; #316 owner-bootstrap search-path; #312 refund raw-body signature stack).
+- Useful/dependency review: **3** (#319 audit evidence doc; #311 safe TAT deadline; #310 inactive-client edit).
+- Duplicate/superseded: **1** (#315 migration payload byte-identical to #318; both blob SHA `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`). Preserve both PRs; apply the migration once only.
+- Conflict/blocked: **2 overlapping dependency-family flags** (backup restore; Cashfree webhook/refund). Irrelevant/obsolete certified: **0**.
+- #316 migration blob: `b2cbe911c3787515656910e16d7b215928f9a3dc`. No SQL execution or recovery performed.
+
+48 development-only commits, exact-head CI, tests/build/lint, PostgreSQL replay/rollback and semantic review of 66 remaining alternatives are blockers. No merge, protected-branch direct push, force-push, deletion, deployment, Production/shared Supabase write, payment, DNS or secrets change.
