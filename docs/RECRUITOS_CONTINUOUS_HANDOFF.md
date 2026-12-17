@@ -3706,3 +3706,53 @@ Repository: `recruitosapp-collab/RecruitOS`.
 - PostgreSQL 17 ordered replay, dependency closure, syntax, idempotency, RLS/FORCE RLS, effective grants, tenant-isolation tests, SECURITY DEFINER/search_path review, and rollback/replay remain unverified.
 - 48 Development-only commits remain to reconcile; 138 alternative branches remain in the parallel exception-accounting ledger.
 - Keep PR #321 Draft and unmerged until these gates are evidenced.
+
+
+## Scheduled baseline and migration audit — 2026-12-17 15:33 IST
+
+Repository: `recruitosapp-collab/RecruitOS`.
+
+### Fresh GitHub inventory
+- Repository metadata confirms `main` is the default branch and the connected account has repository push permission.
+- Branch pagination: 100 + 100 + 100 + 30 + terminal empty cursor = **330 branches** (329 alternatives excluding the baseline candidate).
+- Pull-request REST pagination: 100 + 100 + 100 + 20 = **320 PRs**; exact state aggregation: **288 open, 32 closed, 20 merged, 12 closed-unmerged**.
+- Existing PR #321 fetched directly: Open, Draft, target `development`, head branch `codex/recruitos-clean-consolidation-20261129`, exact latest PR HEAD `6666acfab3c9ac2278bd49821405639bd369ebd6`, 388 commits, 202 changed files, mergeable=false. PR URL: https://github.com/recruitosapp-collab/RecruitOS/pull/321.
+
+### Candidate and comparison
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact current PR/branch HEAD at inspection: `6666acfab3c9ac2278bd49821405639bd369ebd6`.
+- PR description identifies application-source comparison snapshot `5a50d44485abc96d04578f5c7211f2e35004c63d`; the current head also includes audit-document commits.
+- Compare at exact PR HEAD: main **388 ahead / 1 behind**; development **388 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths, including 33 migration paths and 79 test/spec-named paths.
+- This remains the coverage-leading provisional candidate, not certified buildable. Main remains the stronger verified CI reference.
+
+### Exact-head CI
+- Application-source SHA `5a50d44485abc96d04578f5c7211f2e35004c63d`: push workflow runs **0**, pull_request workflow runs **0**, combined status entries **0**.
+- Latest PR/documentation head `6666acfab3c9ac2278bd49821405639bd369ebd6`: pull_request workflow runs **0**.
+- No fresh local build, test suite, or lint was run.
+
+### SQL migration inventory and source fetch
+- Recursive tree at `6666acfab3c9ac2278bd49821405639bd369ebd6`: **289 entries**, `truncated=false`, **41** SQL migrations.
+- All 41 migration filenames have unique 14-digit version prefixes and are lexicographically ordered; duplicate versions **0**.
+- Individual `fetch_file` verification completed for **30/41** files; all 30 returned blob SHAs exactly matched their recursive-tree blob SHAs. The remaining 11 individual fetches were not completed in this run; do not claim 41/41 individual content verification.
+- Candidate Backup/Restore migration `20261130150000_recruitos_backup_restore_atomic.sql`: blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. Direct fetch confirms unterminated `creditsDelta` regex and duplicated SQL tail.
+- Corrected alternative from `codex/backup-restore-fix-current-integration-20261215`: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes; one function definition; malformed regex absent. Keep PR #318 as the selective recovery source; preserve PR #315 and its branch.
+- Owner Bootstrap forward-hardening migration from `codex/owner-bootstrap-search-path-hardening-20261214`: blob `b2cbe911c3787515656910e16d7b215928f9a3dc`; source contains SECURITY DEFINER, `search_path = pg_catalog, pg_temp`, privilege revocation and service_role execution grant. Dependency/replay validation remains pending.
+- PostgreSQL syntax parsing, ordered replay, dependency closure, RLS/FORCE RLS, effective grants, tenant isolation, idempotency/concurrency, SECURITY DEFINER catalog review, and rollback/replay were **not run**. No local PostgreSQL environment was used.
+
+### Parallel All-Branch Consolidation
+- Retrieved the other task's latest completed ledger: **191/329** alternatives compared; **138** remaining. That task's latest run was marked in_progress at inspection time. Do not double-count its comparisons as this run's work.
+- No additional semantic branch reconciliation is claimed in this run.
+
+### Integration and safety
+- Keep PR #321 Open/Draft and unmerged. No duplicate PR was created.
+- No merge, direct push to `main` or `development`, force-push, branch deletion, deployment, Production/shared Supabase access/write, DNS, secrets, or payment configuration change.
+- The only repository write in this run is this handoff documentation update on the existing candidate branch. Source branches and PRs are preserved.
+
+### Remaining blockers
+- 11 of 41 migration contents still need individual fetch-back SHA verification.
+- Exact candidate CI/build/test/lint evidence is absent.
+- Backup/Restore candidate SQL remains malformed; corrected PR #318 migration requires disposable PostgreSQL validation.
+- Owner Bootstrap and Cashfree security exceptions require regression validation.
+- 48 Development-only commits remain divergent.
+- 138 alternative branches remain in the parallel exception-accounting ledger.
+- Keep PR #321 Draft until the above gates are evidenced.
