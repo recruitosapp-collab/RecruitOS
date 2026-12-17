@@ -1194,3 +1194,25 @@ Comparison base candidate: `codex/recruitos-clean-consolidation-20261129` at `e3
 | `codex/cashfree-order-reference-hardening-20261215` | 3 | 147 | 3 | `170be913...` | Worker provider-order guard and regression test; inspect semantics before recovery. |
 
 All three comparisons share the same ancestry base. Changed paths include documentation; do not count those as unique application features. Preserve all source branches and PRs. No merge/cherry-pick performed. Recover only the specific migration or route/test payload after SQL dependency, replay, and exact-head CI validation. These three focused comparisons are not a full comparison of all 329 alternatives.
+
+
+## Fresh exception comparison batch — 2026-12-17 17:33 IST
+Candidate: `codex/recruitos-clean-consolidation-20261129`, exact comparison head `a1d0f2ea6b87af6fc6c0f401d2e44402dea069b4`; application-source snapshot `e358d82e39b3a5bb4680ff769948417a9df88cee`. All eight refs below were absent from both prior handoff and exception ledger and were compared directly against this candidate.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base | Provisional class |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/atomic-team-store-audit-20261128-r11` | 468 | 395 | 233 | 46 | 81 | `b714c7a...` | Critical review; atomic team persistence |
+| `codex/atomic-workspace-store-audit-20261128-r11` | 535 | 395 | 246 | 49 | 85 | `b714c7a...` | Critical review; atomic workspace persistence |
+| `codex/backup-export-quiescence-budget-20261127` | 244 | 395 | 182 | 40 | 63 | `b714c7a...` | Critical review; backup/export consistency |
+| `codex/backup-restore-compensation-completeness-20261127` | 143 | 395 | 108 | 11 | 40 | `b714c7a...` | Critical review; restore compensation |
+| `codex/backup-route-fail-closed-no-legacy-fallback-20261127` | 132 | 395 | 108 | 11 | 40 | `b714c7a...` | Critical review; backup route fail-closed behavior |
+| `codex/billing-entitlement-fail-closed-guards` | 12 | 395 | 5 | 0 | 1 | `b714c7a...` | Critical review; entitlement denial semantics |
+| `codex/billing-invoice-payment-source-registry` | 32 | 395 | 20 | 4 | 5 | `b714c7a...` | Critical review; payment-source registry integrity |
+| `codex/billing-invoice-registry-read-ui-current-data-migration-20261201-r1` | 447 | 395 | 206 | 34 | 70 | `b714c7a...` | Useful/dependency review; invoice registry read/UI and data migration |
+
+- New batch: critical review **7**; useful/dependency review **1**; exact duplicate/superseded **0 proven**; conflict/blocked **3 overlapping dependency-family flags** (overlap with review classifications); irrelevant/obsolete **0 certified**.
+- Cumulative ancestry/path comparison register: **215/329 (65.3%); 114 remain**. This does not prove semantic uniqueness or consolidation. Ahead counts are not quality rankings; changed-path overlap does not prove equivalence.
+- Dependency warnings: team/workspace atomic-store migrations overlap; backup export, restore compensation and fail-closed route changes must be reconciled as one ordered backup integrity family; billing entitlement and invoice payment-source/read migrations require billing-ledger and Worker/UI dependency review. Do not cherry-pick whole branches.
+- Candidate exact-head validation at `a1d0f2ea6b87af6fc6c0f401d2e44402dea069b4`: combined statuses 0; push workflow runs 0; pull_request workflow runs 0. No fresh tests/build/lint or PostgreSQL 17 replay/rollback.
+- Existing critical review PRs #315/#318 (prefer #318 for review, preserve #315), #316 owner-bootstrap, and #317 Cashfree remain unmerged pending migration/security validation. No migration executed and no branch recovered in this batch.
+- No branch merged, rebased, deleted or force-pushed. No deployment, Production/shared Supabase write, payment, DNS or secrets change.
