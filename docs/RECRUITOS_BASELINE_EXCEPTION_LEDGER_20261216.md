@@ -923,3 +923,21 @@ Migration blockers unchanged: backup migration malformed creditsDelta regex/dupl
 The branch's actual migration file was fetched directly. Blob SHA `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes, one function definition, one revoke block, numeric/integral/range checks for creditsDelta, and no duplicate SQL tail observed. Candidate file remains malformed at blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. Recover only this migration file after disposable PostgreSQL validation; do not merge the branch wholesale. No migration was executed.
 
 This is one focused additional ancestry/path comparison; it does not certify full semantic uniqueness or alter the shared All-Branch Consolidation cumulative register (latest recorded 183/329, 146 remaining).
+
+
+## Focused exception revalidation — 2026-12-17 16:28 IST
+
+Candidate reference: `codex/recruitos-clean-consolidation-20261129`, exact HEAD `e358d82e39b3a5bb4680ff769948417a9df88cee`.
+
+| Alternative branch | Ahead | Behind | Changed paths | Merge base | Classification / recovery |
+|---|---:|---:|---:|---|---|
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 147 | 3 | `170be91318aefc710859b38461ea705fb9a88795` | Critical; recover corrected backup migration only after disposable PostgreSQL replay/rollback |
+| `codex/owner-bootstrap-search-path-hardening-20261214` | 6 | 147 | 2 | `170be91318aefc710859b38461ea705fb9a88795` | Critical; forward migration and regression tests only after dependency/security validation |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 147 | 3 | `170be91318aefc710859b38461ea705fb9a88795` | Critical; route guard plus `worker-api/cashfreeBillingRoutes.test.js`; no SQL migration |
+
+### Source evidence
+- Backup correction branch migration blob: `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. It is the same corrected source in the previously reviewed #315/#318 alternatives; do not count those as separate implementations. Candidate's current file remains malformed at blob `2e6f692a29a40898e353e6806f6fb4fea2508118`.
+- Owner hardening migration blob: `b2cbe911c3787515656910e16d7b215928f9a3dc`; uses `SECURITY DEFINER`, `search_path = pg_catalog, pg_temp`, strict JSON boolean checks, revokes PUBLIC/anon/authenticated, and grants service_role.
+- Cashfree changed paths include `worker-api/cashfreeBillingRoutes.test.js`; no migration path was added by this comparison.
+
+These are ancestry and changed-path findings, not proof of semantic uniqueness. No branch was merged or cherry-picked. All source branches and PRs remain preserved. SQL execution, PostgreSQL replay/rollback, RLS/ACL, tenant isolation and regression execution remain pending.
