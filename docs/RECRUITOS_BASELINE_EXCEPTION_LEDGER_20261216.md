@@ -912,3 +912,14 @@ Classification for inspected sample only: Critical review—atomic team/workspac
 Exact SHA checked this run (PR body head `0b56d3debc33258b73fb0948f10be3c079b5d19c`): push workflow runs 0; pull_request workflow runs 0; combined statuses 0. No fresh tests/build/lint or PostgreSQL replay/rollback.
 
 Migration blockers unchanged: backup migration malformed creditsDelta regex/duplicated tail (#315 vs #318, choose one only); owner-bootstrap SECURITY DEFINER search_path and boolean validation (#316); Cashfree provider-order fail-closed guard (#317). PostgreSQL 17 replay, rollback, RLS/ACL/catalog validation and dependency closure remain pending. No database/deployment/configuration actions.
+
+
+## Focused exception revalidation — 2026-12-17 13:34 IST
+
+| Alternative branch | Ahead | Behind | Changed paths | Shared merge base | Finding |
+|---|---:|---:|---:|---|---|
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 139 | 3 | `170be91318aefc710859b38461ea705fb9a88795` | Critical selective recovery: corrected Backup/Restore migration |
+
+The branch's actual migration file was fetched directly. Blob SHA `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes, one function definition, one revoke block, numeric/integral/range checks for creditsDelta, and no duplicate SQL tail observed. Candidate file remains malformed at blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. Recover only this migration file after disposable PostgreSQL validation; do not merge the branch wholesale. No migration was executed.
+
+This is one focused additional ancestry/path comparison; it does not certify full semantic uniqueness or alter the shared All-Branch Consolidation cumulative register (latest recorded 183/329, 146 remaining).
