@@ -3670,3 +3670,18 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - Clean-consolidation remains the coverage-leading provisional candidate, not a proven buildable or safe release baseline. Exact-head CI is absent; malformed Backup/Restore SQL is a blocker; 48 development-only commits remain unresolved; Cloudflare workflow changes need deployment-boundary review.
 - Keep PR #321 Draft. No new integration PR is justified and no branch is clearly certified superior enough for Development integration.
 - No PR was created/updated/merged/closed; no direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase/Development DB write, DNS/secret/payment configuration change. Preserve all branches, PRs, worktrees, backups and audit files.
+
+
+## Automation audit — 2026-12-17 13:33 IST
+
+- Fresh REST inventory: 330 branches (100 + 100 + 100 + 30; terminal page empty). PR inventory: 320 total, 288 open and 32 closed (100 + 100 + 100 + 20). Do not infer merged/unmerged split from the closed-state list; merge status requires checking each PR's merged flag.
+- Repository metadata: public repository; default branch `main`; latest push timestamp reported as 2026-12-17T07:56:35Z.
+- Candidate `codex/recruitos-clean-consolidation-20261129`; exact live branch/PR #321 head `d4dd12379d6694c9f5a2b33fee150838720a4b56`. PR #321 Open/Draft, base `development`, mergeable=false, 385 commits, 202 changed files.
+- Candidate vs main: 385 ahead / 1 behind; vs development: 385 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths in each compare.
+- Exact-head CI: 0 pull_request workflow runs, 0 push workflow runs, 0 combined status entries. No build/test/lint executed in this run.
+- Fresh recursive candidate Git tree: 289 entries, not truncated, 41 SQL migration files. The complete filenames and blob SHAs are enumerated in the tree response; individual file SHA re-fetch was attempted but the tool call budget was exceeded before it could complete. Do not claim 41/41 individual content fetches in this run. Filenames are timestamp-prefixed; source SQL replay/dependency validation remains pending.
+- Direct source inspection reconfirmed candidate Backup/Restore migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118` contains an unterminated `creditsDelta` regex line (missing closing quote and end anchor). Candidate Owner Bootstrap migration blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` declares SECURITY DEFINER with `search_path = public, pg_temp`; effective authorization/catalog review is pending.
+- Alternative Backup/Restore branch `codex/backup-restore-fix-current-integration-20261215` is 4 commits ahead / 139 behind candidate, with 3 changed paths, including the migration correction; it is a selective exception, not a wholesale merge. Previously recorded corrected migration blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` remains to be re-fetched against this run's branch head.
+- All-Branch Consolidation ledger latest available in the handoff records 183/329 comparisons (146 remaining); this run did not complete new semantic comparisons. Do not claim full reconciliation.
+- Blockers: exact-head CI absent; 48 Development-only commits; Backup/Restore SQL syntax defect; Owner Bootstrap search_path/privilege review; complete migration individual SHA verification and PostgreSQL 17 ordered replay, idempotency, RLS/grants, tenant isolation, rollback/replay remain unrun. Deployment workflow boundary review remains required.
+- No PR created or updated, no merge, no direct push to main/development, no force-push, branch deletion, deployment, database write, or DNS/secrets/payment change.
