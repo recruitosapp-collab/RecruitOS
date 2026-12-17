@@ -3936,3 +3936,44 @@ All eight were compared against application snapshot `5a50d44485abc96d04578f5c72
 - Preserve selective recovery: corrected Backup/Restore migration, Owner Bootstrap search_path hardening, and Cashfree route guard; do not merge their full source branches.
 - 48 Development-only commits remain unreconciled. Candidate exact-head CI absent. SQL dependency closure, parser validation, PostgreSQL 17 replay, rollback/replay, RLS/ACL, tenant isolation, idempotency/concurrency and SECURITY DEFINER review remain incomplete.
 - No branch or PR was deleted, force-pushed, merged, deployed, or directly pushed to main/development. No Production or shared Supabase writes; no DNS, secrets, or payment settings changed.
+
+
+## Scheduled baseline audit — 2026-12-17 19:33 IST (fresh connected GitHub run)
+
+### Live inventory and baseline
+- Branch pagination: 100 + 100 + 100 + 30 = **330 branches**; 329 alternatives excluding candidate.
+- PR search returned 100 open results at its cap and 32 closed PRs. The last complete census was 320 total (288 open, 32 closed); 320 is historical, not a newly certified complete open-PR enumeration.
+- PR #321 is Open/Draft, targets development, has 400 commits / 202 changed files, mergeable=false; exact live head: 5af40b4eb3892460bb63f1835afc617af27b3e99.
+- Candidate branch: codex/recruitos-clean-consolidation-20261129. Main comparison: 400 ahead / 1 behind; development: 400 ahead / 48 behind; common merge base b714c7a6840ca05a1760b106e3437d2c2667beba.
+- Both candidate comparisons report 202 changed paths: 35 SQL paths and 79 test/spec-named paths. Candidate inventory carried forward: 41 migration files and 94 test/spec paths; inventory is not replay evidence.
+
+### Eight new branch comparisons against exact candidate head
+| Branch | Ahead | Behind | Paths | SQL | Test/spec | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| codex/admin-integrations-ui-20261128 | 623 | 400 | 266 | 53 | 91 | b714c7a... |
+| codex/agency-onboarding-invitations | 135 | 400 | 45 | 3 | 13 | b714c7a... |
+| codex/agreement-registry-worker-read-api-20261128 | 368 | 400 | 212 | 47 | 79 | b714c7a... |
+| codex/agreement-ui-export-worker-20261128 | 400 | 400 | 221 | 49 | 83 | b714c7a... |
+| codex/ai-billing-current-worker-integration-20261129-r1 | 398 | 400 | 151 | 21 | 59 | b714c7a... |
+| codex/ai-billing-owner-role-lock-20261129-r1 | 364 | 400 | 120 | 22 | 42 | b714c7a... |
+| codex/ai-consent-ui-idempotency-20261128-r1 | 497 | 400 | 167 | 18 | 66 | b714c7a... |
+| codex/ai-credit-adjustment-ui-contract-20261128-r1 | 459 | 400 | 155 | 17 | 60 | b714c7a... |
+
+Cumulative ancestry/path comparison register: **231/329 (70.2%); 98 alternatives remain**. Comparison records do not prove semantic uniqueness or absence from the candidate.
+
+### Provisional exception triage
+- Critical review: 2 — AI billing owner-role lock; AI consent UI idempotency.
+- Useful/dependency review: 3 — admin integrations UI, agency onboarding invitations, agreement registry Worker read API.
+- Conflict/blocked: 3 — agreement UI/export Worker stack, AI billing Worker integration, AI-credit adjustment UI contract. These overlap branch triage and are not extra branches.
+- Duplicate/superseded proven: 0. Irrelevant/obsolete certified: 0.
+
+### Exact candidate validation and migration evidence
+- Exact SHA 5af40b4eb3892460bb63f1835afc617af27b3e99: combined status entries 0; pull_request workflow runs 0; push workflow runs 0. No fresh tests, build, or lint command executed.
+- Backup/restore migration source fetched for inspection; no PostgreSQL parser, disposable PostgreSQL 17 replay/rollback, RLS/ACL, or SECURITY DEFINER catalog validation run.
+- Existing #315/#318 backup alternatives, #316 owner-bootstrap, and #317 Cashfree remain unmerged. No recovery PR created because exact-head CI and disposable database/security validation are absent.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint and PostgreSQL replay/rollback plus RLS/ACL/SECURITY DEFINER checks remain pending.
+- 98 alternatives remain for ancestry/path comparison; all compared branches still require semantic unique-change accounting.
+- Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment, DNS, secrets, or configuration change.
