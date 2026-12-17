@@ -1274,3 +1274,25 @@ Candidate: `codex/recruitos-clean-consolidation-20261129`, exact branch and PR #
 All eight are divergent. Triage: critical review 5 (tenant-context, cross-tenant session isolation, cutover integration, data migration foundation, Gemini migration/platform); useful/dependency review 3 (Gemini public API/model discovery/platform integration); duplicate/superseded proven 0; conflict/blocked 3 overlapping dependency families; irrelevant/obsolete certified 0. These are review classifications, not final semantic uniqueness proof. SQL filename filter returned zero paths in this batch; do not infer absence of migration-related code from that alone.
 
 Cumulative comparison register: **239/329 (72.6%), 90 remaining**. Exact candidate status contexts 0; push runs 0; pull_request runs 0; no fresh tests/build/lint. PostgreSQL 17 replay/rollback, RLS/ACL, SECURITY DEFINER and tenant-isolation E2E remain pending. Development remains 48 commits ahead of candidate; PR #321 stays Draft. No recovery PR or merge.
+
+
+## Scheduled comparison batch — 2026-12-17 21:24 IST
+Candidate source ref: `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf`; branch `codex/recruitos-clean-consolidation-20261129`. Main comparison 407 ahead/1 behind; development 407 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL | Test/spec paths | Merge base | Provisional review |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/worker-backup-restore` | 109 | 407 | 38 | 2 | 12 | `b714c7a...` | Critical review; backup/restore and AI usage routes |
+| `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | 295 | 407 | 141 | 15 | 53 | `b714c7a...` | Critical review; billing lifecycle/Cashfree sandbox |
+| `codex/worker-billing-lifecycle-integrated-20261128` | 413 | 407 | 231 | 47 | 83 | `b714c7a...` | Critical review; integrated billing lifecycle and migration stack |
+| `codex/worker-billing-read-api` | 10 | 407 | 6 | 0 | 2 | `b714c7a...` | Useful/dependency review; narrow billing read route |
+| `codex/worker-billing-route-registration-20261128-r1` | 356 | 407 | 142 | 16 | 53 | `b714c7a...` | Critical review; Worker route registration and migration dependencies |
+| `codex/worker-billing-subscription-cashfree-current-20261129-r5` | 402 | 407 | 149 | 26 | 50 | `b714c7a...` | Critical review; subscription/Cashfree migration family |
+| `codex/worker-cashfree-sandbox-routes-20261129-r1` | 442 | 407 | 159 | 26 | 55 | `b714c7a...` | Critical review; sandbox route and payment lifecycle |
+| `codex/worker-main-data-migration-integration-20261129-r1` | 213 | 407 | 69 | 8 | 26 | `b714c7a...` | Useful/dependency review; data migration integration foundation |
+
+- Batch classification: critical review **6**; useful/dependency review **2**; exact duplicate/superseded proof **0**; conflict/blocked dependency-family flags **3** (overlap with the review classes); irrelevant/obsolete certified **0**.
+- Cumulative ancestry/path comparison register: **247/329 (75.1%); 82 remain**. These are GitHub compare results, not proof every change is semantically unique or absent from candidate. Ahead counts are not quality rankings.
+- Dependency warning: billing lifecycle, route registration, subscription/Cashfree and data-migration branches share the same ancestry base but overlap heavily in SQL and Worker files. Review exact patches and migration order before any recovery; do not cherry-pick whole branches.
+- PR #321 metadata still reports head `e358d82...`, while the live candidate branch ref is `6e156a6...`; compare shows 14 intervening commits modify only the handoff and exception ledger. This synchronization discrepancy is recorded, not silently treated as resolved.
+- Exact source-head checks at `6e156a6...`: 0 combined statuses, 0 push workflow runs, 0 pull_request workflow runs. No fresh tests/build/lint or PostgreSQL 17 replay/rollback.
+- No recovery PR or merge created. Keep PR #321 Draft. No direct target-branch push, force-push, deletion, database write, deployment, payment, DNS or secrets change.
