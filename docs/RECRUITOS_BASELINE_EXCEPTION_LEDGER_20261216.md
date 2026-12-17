@@ -1386,3 +1386,7 @@ Cumulative comparison register: **263/329 (79.9%), 66 remaining**; ancestry/path
 - At that ref: main 419 ahead / 1 behind; development 419 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
 - Exact-head CI: 0 combined statuses, 0 push runs, 0 pull_request runs. Tests/build/lint and PostgreSQL replay/rollback not run.
 - The candidate source snapshot remains `535f3242344f5548f835d365f90d16a51eb4c480`; the nine commits since `6e156a6...` touch only handoff and exception-ledger documents. This addendum is documentation-only; final ledger commit is the new branch tip.
+
+
+### Run 13 accounting correction
+A full-prefix audit confirmed all eight branches revalidated in run 13 were already listed in earlier ledger tables. The prior statement “8 new comparisons / 263 of 329” was an overcount. Correct cumulative register: **255/329 (77.5%), 74 remaining**. Run 13 adds zero new branch-count progress; live diff revalidation and exact #315/#318 migration blob equality remain valid. Do not double-count these exceptions.
