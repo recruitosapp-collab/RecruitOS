@@ -3489,3 +3489,10 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 - Latest comparison at the prior exact source head: main 362 ahead/1 behind; development 362 ahead/48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. This run added 8 alternative branch comparisons, cumulative 122/329, 207 remaining.
 - Exact-head workflow evidence: 0 push runs and 0 pull_request runs. No full tests/build/lint or SQL replay/rollback performed.
 - Last complete PR census: 320 (288 open, 20 merged, 12 closed-unmerged); the current connected search did not return a complete PR listing, so do not present that census as freshly re-certified.
+
+
+### Run 11 migration-source reconciliation — 2026-12-17 06:24 IST
+- Backup migration source comparison: candidate blob `2e6f692a29a40898e353e6806f6fb4fea2508118`; both PR #315 and PR #318 branches contain identical corrected migration blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. This establishes duplicate/superseded status for that file only. Prefer #318 for review context; preserve #315 and #318, and do not merge either before disposable PostgreSQL 17 replay/rollback, RLS/ACL and backup compensation tests.
+- Cashfree source comparison: candidate route blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`; hardening route blob `df4a1d8939b6ac6f2dc2fdce77721fe876aafd9f`; regression test blob `566e0fcf49b6e1fcd175b044139c7245ccd82edf`. The existing PR #317 adds rejection when stored providerOrderId exists but incoming cf_order_id is absent. Keep it Draft pending tests/review; do not create duplicate PR.
+- PR #315/#318/#317 are Open/Draft and target the candidate branch; all report mergeable=false. These existing PRs are the reviewable recovery paths. No recovery merged.
+- Candidate application snapshot used for comparisons remains `17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad`; audit documents only changed after that snapshot. Comparison progress 122/329, 207 outstanding; branch census 330. Last complete PR census 320 is not freshly re-certified by current search.
