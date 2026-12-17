@@ -1296,3 +1296,11 @@ Candidate source ref: `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf`; branch `codex/
 - PR #321 metadata still reports head `e358d82...`, while the live candidate branch ref is `6e156a6...`; compare shows 14 intervening commits modify only the handoff and exception ledger. This synchronization discrepancy is recorded, not silently treated as resolved.
 - Exact source-head checks at `6e156a6...`: 0 combined statuses, 0 push workflow runs, 0 pull_request workflow runs. No fresh tests/build/lint or PostgreSQL 17 replay/rollback.
 - No recovery PR or merge created. Keep PR #321 Draft. No direct target-branch push, force-push, deletion, database write, deployment, payment, DNS or secrets change.
+
+
+## Final verification correction — 2026-12-17 21:24 IST
+- Fresh PR census completed by creation-date partition: **288 open**, **20 merged**, **12 closed unmerged**; **320 total**. The open search was split into non-overlapping date windows because a single search caps at 100.
+- Candidate branch final audit-document HEAD: `76d8d6e3f10cdf72f9af96452ad0281267bb52d7`; PR #321 now reports this same head, Open/Draft, base `development`, 409 commits / 202 files, mergeable=false.
+- Candidate vs main: 409 ahead / 1 behind; vs development: 409 ahead / 48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Final-head status: 0 combined statuses, 0 pull_request runs, 0 push runs. No fresh tests/build/lint or PostgreSQL 17 replay/rollback.
+- Handoff and ledger were both fetched back after writes; final blobs are recorded by the commit verification in the audit run.
