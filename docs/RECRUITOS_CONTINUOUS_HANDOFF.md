@@ -3699,3 +3699,10 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - The 41 migration filenames are lexicographically ordered from `20261118131529_recruitos_workspace_store.sql` through `20261130150000_recruitos_backup_restore_atomic.sql`; 41 version prefixes are unique, no duplicate version detected.
 - Important correction to the preceding note: individual content fetches for all 41 files were **not completed** in this run. Tree-level blob SHAs are present, but 41/41 fetch-back/content integrity is not certified here. This is separate from the 41-file tree enumeration and filename ordering checks.
 - Backup correction was directly re-fetched from the alternative branch and recorded in the exception ledger. No SQL execution, PostgreSQL replay, RLS/grant, tenant-isolation, idempotency or rollback test was run.
+
+
+### Main-versus-candidate CI evidence — 2026-12-17 13:36 IST
+- Main ref SHA re-confirmed by live commit comparison: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; current development SHA: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Main exact-SHA push workflows: RecruitOS CI run `48246463881` (completed/success) and Quality checks run `48246463918` (completed/success). Main pull_request workflow-run lookup returned none; combined status list empty.
+- Candidate exact live SHA `d4dd12379d6694c9f5a2b33fee150838720a4b56`: push runs 0, pull_request runs 0, combined statuses 0. Therefore main is the only one of these two refs with directly verified successful workflow runs; the candidate remains broader but is not build-certified.
+- Candidate ancestry remains 385 ahead/1 behind main and 385 ahead/48 behind development; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. PR #321 Open/Draft, mergeable=false.
