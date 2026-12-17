@@ -3620,3 +3620,24 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 The first audit note above records application-source snapshot `5f821cc638681deeea8a24c79d0cb3ee1d82163d`. The two audit-document commits then advanced the branch/PR head to `2f9d21476cc1a4c8aeaaa1e94c3dd498411e80e0`; these commits only update the handoff and exception ledger. At that intermediate documentation head, main was 382 ahead/1 behind and development 382 ahead/48 behind, same merge base `b714c7a...`, 202 paths (35 SQL, 79 test/spec paths). The handoff correction itself is another documentation-only commit; PR #321 is re-pinned to the final live ref after this commit. Exact-head status/workflow checks at the intermediate head: 0 combined statuses, 0 push runs, 0 pull_request runs. No test/build/lint or SQL replay was run.
 
 The 330-branch inventory and 320-PR pagination results, 175/329 comparison register and eight-branch AI-credit batch above remain the audit evidence. The earlier 20-merged/12-closed-unmerged split is not re-certified here; the current REST census directly establishes 288 open and 32 closed PRs. Do not infer merged state solely from closed state.
+
+
+## Automation run 11 — fresh connected-GitHub verification, 2026-12-17 13:25 IST
+
+- Repository branch pagination returned 330 branches across 100 + 100 + 100 + 30; terminal page empty. Candidate excluded leaves 329 alternatives.
+- PR inventory: connector search did not return a PR listing (the open query surfaced issue #281; closed query empty). Therefore 320 remains the last complete census (288 open + 32 closed), **not freshly re-certified**. PR #321 was directly fetched and is Open/Draft, base `development`, head branch `codex/recruitos-clean-consolidation-20261129`; its body still pins exact head `4cd8c8957fd086c49d1f6c2366c2abc2fd1c68f7`, 383 commits, 202 changed files, mergeable=false.
+- Current live candidate self-compare resolves exact branch HEAD: `4cd8c8957fd086c49d1f6c2366c2abc2fd1c68f7`. Candidate vs main: **383 ahead / 1 behind**; vs development: **383 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; both compare responses report 202 changed paths.
+- Eight additional alternative comparisons against the exact candidate HEAD:
+  - `codex/core-candidate-consent-guard`: 854 ahead / 573 behind; 103 changed paths, 26 SQL, 22 test/spec; merge base `49da3a27bcbf6578707fc375585223d3f5024480`.
+  - `codex/core-candidate-consent-ledger-atomic`: 86/383; 21 paths, 1 SQL, 6 tests; base `b714c7a...`.
+  - `codex/core-candidate-cv-retention-api-guard`: 43/383; 16 paths, 0 SQL, 3 tests; base `b714c7a...`.
+  - `codex/core-candidate-document-ledger`: 225/383; 47 paths, 7 SQL, 14 tests; base `b714c7a...`.
+  - `codex/core-candidate-profile-relational-ledger`: 141/383; 37 paths, 4 SQL, 11 tests; base `b714c7a...`.
+  - `codex/core-candidate-registry-owner-filters-20261127`: 183/383; 43 paths, 6 SQL, 14 tests; base `b714c7a...`.
+  - `codex/core-candidate-registry-paginated-read`: 175/383; 43 paths, 6 SQL, 14 tests; base `b714c7a...`.
+  - `codex/core-candidate-registry-relational`: 1355/573; 180 paths, 43 SQL, 49 tests; merge base `49da3a27...`.
+- Cumulative ancestry/path comparison register: **183/329 (55.6%); 146 alternatives remain**. This is not complete semantic uniqueness accounting. Provisional critical-review: consent guard/ledger, retention authorization, document ledger and registry authorization. Useful: profile relational ledger and paginated reads. Conflict/blocked: consent guard and registry relational use distinct `49da3a27...` ancestry; six other branches share `b714c7a...`; overlapping registry SQL must be dependency-reviewed. No new exact patch-equivalence or obsolete finding is asserted.
+- Exact candidate-head CI: push workflow runs **0**; pull_request workflow runs **0**. No fresh full tests/build/lint or PostgreSQL 17 replay/rollback performed.
+- Existing PR #321 remains Open/Draft, target development, mergeable=false. Keep Draft; do not create a duplicate PR.
+- Blockers: 48 development-only commits; no exact-head CI/test evidence; 41 migration files inventoried but ordered PostgreSQL replay/rollback and RLS/ACL/SECURITY DEFINER catalog checks absent; validate #316/#317/#318; 146 alternative comparisons and semantic reconciliation remain.
+- Safety: no merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secret/configuration change.
