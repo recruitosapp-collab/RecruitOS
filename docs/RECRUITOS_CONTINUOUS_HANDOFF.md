@@ -4574,3 +4574,40 @@ Already-recorded branch revalidation, not counted: `codex/cashfree-node-sandbox-
 - PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation, webhook/payment idempotency and refund reconciliation remain uncertified.
 - 174 alternative refs remain outside the conservative full-name traceable register; all path deltas still require semantic patch-level accounting.
 - Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled baseline/migration audit — 2026-12-18 02:26 IST
+
+### Fresh repository state
+- Repository: `recruitosapp-collab/RecruitOS`; default branch `main`; repository active and public.
+- Branch REST pagination: 100 + 100 + 100 + 30; total **330 branches** (329 alternatives excluding candidate).
+- Pull-request REST pagination: open 100 + 100 + 88 = **288**; closed **32**. Closed PR records were inspected: **20 merged, 12 closed unmerged**. Total **320**.
+- Existing integration PR: [#321](https://github.com/recruitosapp-collab/RecruitOS/pull/321), Open/Draft, base `development`, head `1eb109d5150f3d5182b5ac113d61f7963f6c01f7`, 431 commits, 202 changed files, mergeable=false. Branch ref and PR head match.
+
+### Candidate comparison
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live HEAD `1eb109d5150f3d5182b5ac113d61f7963f6c01f7`.
+- Main comparison: **432 ahead / 1 behind**, common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- Development comparison: **433 ahead / 48 behind**, common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- Candidate remains the coverage-leading provisional baseline, not a certified buildable/safe release. Comparison shows substantial app code, tests, SQL and workflow changes; Cloudflare production/preview workflow changes require separate security review.
+
+### Exact-head CI evidence
+- Pull-request workflow runs for `1eb109d5150f3d5182b5ac113d61f7963f6c01f7`: **0**.
+- Push workflow runs for `1eb109d5150f3d5182b5ac113d61f7963f6c01f7`: **0**.
+- Combined status contexts: **0**.
+- No fresh application build, test suite or lint was executed in this run. Candidate is **not build-certified**.
+
+### Migration inventory and source verification
+- Candidate `supabase/migrations` directory returned **41 SQL files**. Names are 14-digit timestamp-prefixed and lexically ascending; duplicate timestamp prefixes: **0**.
+- All 41 files were enumerated from the live candidate tree. Prior complete individual blob SHA verification is retained in the preceding audit record; this run independently re-enumerated the directory but did not re-fetch all 41 file bodies.
+- Current Backup/Restore migration blob: `2e6f692a29a40898e353e6806f6fb4fea2508118`, 19,282 bytes. Its `creditsDelta` validation remains malformed/unterminated (source excerpt: `, '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'       or jsonb_typeof(v_entry -> 'creditsDelta') is distinct from 'number'       or coalesce(v_entry ->> 'creditsDelta', '') !~ '^-?[0-9]+       or coalesce(v_entry ->> 'month', '') !~ '^[0-9]{4}-(0[1-9]|1[0-2])$'       or coalesce(v_entry ->> 'idempotencyKey', '') = ''       or pg_c`). Corrected alternative blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` is preserved under PR #318; recover only the corrected migration after disposable PostgreSQL validation, not the whole branch.
+- Owner Bootstrap forward-hardening #316 and Cashfree order-reference hardening #317 remain review-only and require ACL/search_path/security regression validation.
+- SQL dependency closure, parser validation, PostgreSQL 17 ordered replay, rollback/replay, RLS/FORCE RLS, effective grants, tenant isolation, idempotency/concurrency, and SECURITY DEFINER audit have **not** been certified. No migration was executed.
+
+### All-Branch Consolidation coordination
+- The latest available handoff's conservative traceable exception register is **155/329** full branch refs, leaving **174 not individually traceable**. This supersedes unsupported narrative cumulative counts such as 262/329; do not carry forward those totals without a reconstructed source register.
+- This run refreshed complete branch and PR inventory but did not complete new semantic comparisons of all 174 remaining refs. Existing exceptions and source branches remain preserved.
+
+### Decisions and safety
+- Keep PR #321 **Draft and unmerged**; no new integration PR created because #321 already serves as the single reviewable integration PR.
+- No tests/build/lint or PostgreSQL execution were run. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment/DNS/secrets/configuration change occurred.
+- Blockers: 48 development-only commits; zero exact-head CI/status evidence; Backup/Restore defect; no disposable PostgreSQL replay/rollback or security catalog tests; 174 branch refs not individually traceable in the conservative exception register; semantic recovery and deployment-workflow security review pending.
