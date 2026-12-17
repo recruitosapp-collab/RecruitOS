@@ -4228,3 +4228,14 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 - 74 alternative branches remain to compare; prior and current branch-path deltas still need semantic review to determine truly unique changes.
 - Review Cloudflare production-deploy workflow boundaries separately before any merge/release.
 - No merge, direct push to `main` or `development`, force-push, branch deletion, worktree/backup/history deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## PR census correction — 2026-12-17 22:26 IST
+- Re-enumerated open PRs using disjoint creation-date search partitions to avoid GitHub Search's 100-result cap: before Nov 15 = 0; Nov 15–21 = 1; Nov 22–24 = 2; Nov 25–26 = 77; Nov 27 = 76; Nov 28 = 56; Nov 29–30 = 53; Dec 1–17 = 23. Total **288 open PRs**.
+- Closed PR search returned **32**; current closed-state census remains 20 merged / 12 closed unmerged from the previously verified PR classification. Total PR census **320**.
+- Candidate PR #321 direct metadata: Open/Draft, base development, exact head `22023c879d411e63b32e1656012a364359baaa9d`, 412 commits, 202 changed files, mergeable=false.
+- The 8 commits from application snapshot `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe` to PR head change only `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md` and `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`; no application paths changed. Application snapshot exact-head checks remain 0 combined statuses, 0 pull_request runs, 0 push runs.
+- Candidate vs main: 412 ahead / 1 behind; vs development: 412 ahead / 48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- The previously completed 41/41 migration blob verification remains pinned to application snapshot `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe`; this run re-fetched the known defective Backup/Restore migration and confirmed blob `2e6f692a29a40898e353e6806f6fb4fea2508118`. No SQL parser or disposable database replay was run.
+- No semantic alternative branch reconciliation was newly completed; latest available All-Branch ledger remains 247/329 ancestry/path comparisons (82 remain), not semantic uniqueness certification.
+- Keep #321 Draft. No merges, target-branch direct pushes, force-pushes, branch deletion, deployment, DB writes, payment operations, DNS or secrets changes.
