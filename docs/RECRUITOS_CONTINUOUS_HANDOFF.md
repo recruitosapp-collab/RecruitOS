@@ -3590,3 +3590,26 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 - Existing critical recovery paths remain Draft: #318 preferred backup SQL correction (#315 preserved; same corrected migration file blob proven in prior source audit), #317 Cashfree provider-order fail-closed guard, #316 owner-bootstrap hardening. No recovery merge performed.
 - Blockers: 48 development-only commits; exact-head CI/test evidence absent; 41 migration files inventoried but ordered PostgreSQL replay/rollback and catalog validation absent; #316/#317/#318 validation; 162 alternative branches remain; workflow/deployment-boundary changes need review.
 - Safety: no merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase access/write, deployment, payment, DNS or secret changes.
+
+
+## Fresh baseline audit — 2026-12-17 12:24 IST
+
+- Repository inventory refreshed through terminal pagination: **330 unique branches** (100 + 100 + 100 + 30; page 5 empty). Candidate excluded leaves **329 alternatives**.
+- Pull-request inventory refreshed through REST pagination: **288 open** (100 + 100 + 88; next page empty) and **32 closed** (32; next page empty), **320 total**. This corrects the prior closed-state breakdown: the API's closed state does not itself distinguish merged from unmerged; the earlier 20 merged / 12 unmerged split is not re-derived in this run.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live branch HEAD and PR #321 head: `5f821cc638681deeea8a24c79d0cb3ee1d82163d`.
+- PR #321: Open/Draft, base `development`, 380 commits, 202 changed files, mergeable=false. Existing PR reused; no duplicate PR created.
+- Candidate vs `main`: **380 ahead / 1 behind**. Candidate vs `development`: **380 ahead / 48 behind**. Both comparisons share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; each reports 202 changed paths (35 SQL paths and 79 test/spec-named paths in the compare response).
+- Exact-head CI at `5f821cc638681deeea8a24c79d0cb3ee1d82163d`: combined status list **0**; push workflow runs **0**; pull_request workflow runs **0**. Fresh full tests/build/lint were not run. PostgreSQL 17 ordered replay and rollback not run.
+- Cumulative alternative comparison register: **175/329** (prior recorded 167 plus this run's 8); **154 remain**. This is ancestry/path comparison progress, not complete semantic uniqueness accounting.
+- This run compared eight previously unlisted branches (all share merge base `b714c7a...`):
+  - `codex/ai-credit-ledger-fail-closed-20261127`: 235 ahead / 380 behind; 132 paths, 19 SQL, 50 test/spec.
+  - `codex/ai-credit-ledger-month-validation-20261129-r1`: 411/380; 149 paths, 17 SQL, 57 test/spec.
+  - `codex/ai-credit-owner-approved-refunds`: 274/380; 64 paths, 5 SQL, 24 test/spec.
+  - `codex/ai-credit-purchased-admin-spend-order`: 269/380; 65 paths, 6 SQL, 23 test/spec.
+  - `codex/ai-credit-reservation-backup-quiescence`: 128/380; 116 paths, 15 SQL, 43 test/spec.
+  - `codex/ai-credit-reservation-lifecycle`: 165/380; 52 paths, 3 SQL, 18 test/spec.
+  - `codex/ai-credit-reservation-refresh-20261127`: 189/380; 126 paths, 17 SQL, 47 test/spec.
+  - `codex/ai-interview-evidence-summaries`: 144/380; 42 paths, 4 SQL, 13 test/spec.
+- Provisional exception grouping for this batch: **critical review** — ledger fail-closed, month validation, owner-approved refunds, purchased/admin spend ordering, reservation backup quiescence and reservation lifecycle; **useful** — reservation refresh and interview evidence summaries; **duplicate/superseded** — no exact patch/blob equivalence proven; **conflict/blocked** — six AI-credit/reservation branches overlap ledger/reservation migration and Worker paths and need dependency/order review; **irrelevant/obsolete** — none certified.
+- Migration Audit & Fix gates remain: choose and validate one backup correction (#318 preferred review path; #315 preserved), validate owner-bootstrap #316 and Cashfree order-reference #317, run disposable PostgreSQL 17 replay/rollback, RLS/ACL and SECURITY DEFINER catalog checks. No migration execution in this run.
+- No merges, direct pushes to main/development, force-pushes, branch deletions, Production/shared Supabase writes, deployments, payment, DNS or secrets changes.
