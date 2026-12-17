@@ -4159,3 +4159,24 @@ The eight AI-credit/backup branches compared in the 20:34 audit batch were alrea
 - Candidate exact-head CI/build/test/lint evidence is absent.
 - Backup/Restore SQL defect blocks migration execution; full dependency closure and database/security/replay checks remain unproven despite 41/41 blob fetches.
 - Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment operation, DNS or secrets/configuration change.
+
+
+## Scheduled baseline & migration audit — 2026-12-17 22:26 IST (fresh connected GitHub run)
+
+### Repository inventory and integration state
+- Branch REST search pages 1–4 returned 100 + 100 + 100 + 30 branches (330 total); page 5 returned 0, confirming terminal pagination. Candidate branch is `codex/recruitos-clean-consolidation-20261129`.
+- PR #321 was re-read directly: Open/Draft, target `development`, head SHA `22023c879d411e63b32e1656012a364359baaa9d`, 412 commits, 202 changed files, mergeable=false. Keep Draft; no duplicate integration PR.
+- Candidate vs `main`: 412 ahead / 1 behind; vs `development`: 412 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Exact PR-head CI evidence at `22023c879d411e63b32e1656012a364359baaa9d`: combined status contexts 0, pull_request workflow runs 0, push workflow runs 0. No fresh build, tests, or lint were executed. Candidate remains not build-certified.
+- Current PR search returned 100 open results (search cap) and 32 closed results. The most recent complete census in the prior verified handoff remains 320 total (288 open, 20 merged, 12 closed unmerged); this run did not independently re-enumerate all 288 open PRs.
+
+### SQL migration evidence
+- Prior exact application snapshot `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe` has a recorded 41-file migration inventory and 41/41 individual Git blob fetch matches; current PR HEAD contains documentation-only updates after the application snapshot per the recorded comparison history.
+- Re-fetched candidate Backup/Restore migration at the pinned application snapshot: blob SHA `2e6f692a29a40898e353e6806f6fb4fea2508118`, 19282 characters. Source inspection continues to flag the malformed unterminated creditsDelta regex and duplicated privilege/comment tail; corrected alternative remains blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` in PR #318.
+- Candidate Owner Bootstrap blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` retains the `SECURITY DEFINER` / `search_path = public, pg_temp` hardening concern; forward-hardening alternative `b2cbe911c3787515656910e16d7b215928f9a3dc` remains in PR #316.
+- No SQL parser, dependency-closure analysis, disposable PostgreSQL 17 replay, rollback/replay, RLS/grants/tenant-isolation, idempotency/concurrency, or SECURITY DEFINER catalog tests were executed in this run.
+
+### Coordination, exceptions, and blockers
+- Latest available All-Branch Consolidation ledger in the handoff remains 247/329 ancestry/path comparisons (82 remain); no newer completed ledger was retrieved. This is not semantic uniqueness certification. No new alternative branch was classified as semantically unique in this run.
+- 48 Development-only commits remain unreconciled. Existing selective recovery reviews #316/#317/#318 remain unmerged; preserve competing backup PR #315 as well.
+- Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, deployment, database write, payment operation, DNS or secrets/configuration change.
