@@ -1162,3 +1162,23 @@ Candidate application-source snapshot: `5a50d44485abc96d04578f5c7211f2e35004c63d
 These are ancestry/path deltas; ahead counts do not rank completeness. Seven critical-review branches and one useful/dependency-review branch were identified; two ancestry-stack conflict flags overlap those classifications. Exact duplicate/superseded: 0 proven. Irrelevant/obsolete: 0 certified. No semantic equivalence is claimed from file-path overlap alone.
 
 Cumulative comparison register: **199/329 (60.5%); 130 remain**. Do not treat this as complete unique-change accounting. No branch was merged, rebased, deleted or force-pushed. Recovery deferred pending exact candidate CI and disposable PostgreSQL/migration validation.
+
+
+## Fresh exception comparison batch — 2026-12-17 16:24 IST
+Application-source comparison snapshot: `5a50d44485abc96d04578f5c7211f2e35004c63d`. Eight exact branch refs absent from the prior ledger were compared:
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL | Test/spec paths | Merge base | Provisional review class |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/core-client-crm-relational-ledger` | 1161 | 577 | 148 | 34 | 36 | `49da3a27...` | Critical review; client CRM relational persistence |
+| `codex/core-collection-followup-event-log` | 965 | 577 | 118 | 26 | 28 | `49da3a27...` | Critical review; collection event audit |
+| `codex/core-collection-receipt-audit-lifecycle` | 941 | 577 | 113 | 26 | 26 | `49da3a27...` | Critical review; receipt/collection lifecycle |
+| `codex/core-interview-consent-conflict-guards` | 116 | 387 | 20 | 0 | 5 | `b714c7a...` | Critical review; interview consent/conflict guards |
+| `codex/core-interview-lifecycle-validation` | 874 | 577 | 105 | 26 | 23 | `49da3a27...` | Critical review; interview lifecycle and migration stack |
+| `codex/core-interview-relational-atomic` | 133 | 387 | 32 | 2 | 10 | `b714c7a...` | Useful/critical dependency review; relational interview persistence |
+| `codex/core-interview-scheduling-audit` | 104 | 387 | 20 | 0 | 5 | `b714c7a...` | Useful review; scheduling audit and lifecycle overlap |
+| `codex/core-issued-invoice-integrity-guard` | 1082 | 577 | 130 | 30 | 31 | `49da3a27...` | Critical review; issued-invoice integrity |
+
+- New batch: critical review 6; useful/dependency review 2; exact duplicate/superseded 0 proven; conflict/blocked 2 ancestry-family flags (overlap with review classes); irrelevant/obsolete 0 certified.
+- Cumulative comparison register: **207/329 (62.9%); 122 remain**. These are ancestry/path comparisons only, not proof of semantic uniqueness or completion. Ahead counts do not rank completeness. No patch equivalence was inferred from overlapping paths.
+- Dependency warning: the six `49da3a27...` ancestry paths contain overlapping CRM/collections/interview/invoice SQL stacks; the two `b714c7a...` interview branches are a separate family. Do not cherry-pick as one batch; reconcile migration order, ownership and Worker/UI dependencies first.
+- No branches merged, rebased, deleted or force-pushed. No recovery PR created because candidate exact-head CI and disposable PostgreSQL validation remain absent.
