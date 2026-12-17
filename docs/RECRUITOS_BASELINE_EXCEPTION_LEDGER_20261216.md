@@ -1490,3 +1490,7 @@ Already recorded and revalidated, not counted again: `codex/tenant-session-rpc-a
 - Exact-head CI/build/tests/lint absent; 41-migration inventory is source verification, not replay evidence.
 - PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation and webhook/payment idempotency remain uncertified.
 - PR #321 remains Open/Draft/unmerged. No merge, direct push to `main` or `development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+### Inventory pagination correction — 2026-12-18 01:26 IST
+The earlier statement that the current open-PR census was incomplete is superseded by finer non-overlapping creation-date partitions completed later in this same run. Open PR results: 17 (Nov 21–25) + 63 (Nov 26) + 76 (Nov 27) + 56 (Nov 28) + 39 (Nov 29) + 14 (Nov 30) + 16 (Dec 1–10) + 7 (Dec 11–18) = **288 open PRs**. July–October and Nov 1–20 returned zero. Closed search returned **20 merged + 12 closed-unmerged = 32**. Fresh total **320 PRs**. Branch inventory remains 330 total / 329 alternatives. Search partitions were non-overlapping; each individual result set remained below the 100-result cap.
