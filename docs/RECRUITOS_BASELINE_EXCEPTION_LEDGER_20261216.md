@@ -1589,3 +1589,62 @@ The preceding ledger's conservative register had 155/329 distinct fully qualifie
 - Webhook contract and event-status consistency must be reviewed alongside existing PR #317. Candidate-vs-#317 source note: candidate handler blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`; #317 handler blob `df4a1d8939b6ac6f2dc2fdce77721fe876aafd9f`; regression test blob `566e0fcf49b6e1fcd175b044139c7245ccd82edf`. Candidate accepts missing incoming `cf_order_id` when a stored provider order exists; #317 rejects it. Keep #317 Draft pending automated regression and payment-event idempotency checks.
 - Candidate backup migration remains defective per source audit; corrected byte-identical #315/#318 payload SHA is `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. #316 owner-bootstrap security migration also awaits disposable PostgreSQL ACL/search_path validation.
 - No SQL was executed and no recovery PR was created.
+
+
+## Scheduled baseline consolidation audit — 2026-12-18 04:24 IST (fresh connected GitHub run)
+
+### Authoritative baseline and inventory
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live branch HEAD and PR #321 head SHA at audit start: `430a9179a76a383766f8ba8b24b20ef62975fbe0`. Direct branch-ref/PR-head equality verified.
+- PR #321: Open, Draft, unmerged, base `development`, 436 commits, 202 changed files, mergeable=false. Keep this as the single reviewable baseline PR; no duplicate PR created.
+- Candidate vs `main`: 436 ahead / 1 behind; vs `development`: 436 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Branch inventory fully paginated: 100 + 100 + 100 + 30 = **330 unique branches**, next cursor empty; candidate excluded = **329 alternatives**.
+- Fresh non-overlapping open-PR date partitions: 17 (Nov 21–25), 63 (Nov 26), 76 (Nov 27), 56 (Nov 28), 39 (Nov 29), 14 (Nov 30), 16 (Dec 1–10), 7 (Dec 11–18) = **288 open PRs**. Closed search: **32**; prior closed-PR classification is 20 merged + 12 closed-unmerged. Total **320 PRs**.
+- Candidate remains the coverage-leading inspected integration baseline (202 changed paths; prior source inventory 41 migration files and 94 test/spec paths). This is not a stability/release certification; 48 development-only commits remain unreconciled.
+
+### Exact-head CI evidence
+At exact candidate/PR SHA `430a9179a76a383766f8ba8b24b20ef62975fbe0`:
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered migration replay/rollback: **not run**.
+- Zero status/workflow entries are absence of evidence, not a passing result. Candidate remains not CI/build-certified.
+
+### Eight newly traceable alternative-branch comparisons
+All compare against exact candidate SHA `430a9179a76a383766f8ba8b24b20ef62975fbe0`:
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL | Test/spec | Merge base | Provisional review |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/cloudflare-api-health-endpoint-20261127` | 2 | 436 | 2 | 0 | 1 | `b714c7a...` | Useful; Worker health endpoint and test |
+| `codex/concurrent-tenant-store-session-isolation-v2` | 4 | 436 | 4 | 0 | 2 | `b714c7a...` | Critical security review; session/tenant stores |
+| `codex/core-ats-crm-consolidation-20261127` | 147 | 436 | 131 | 27 | 44 | `b714c7a...` | Critical review; broad ATS/CRM + registry/migration stack |
+| `codex/core-replacement-guarantee-lifecycle` | 33 | 436 | 14 | 0 | 2 | `b714c7a...` | Useful; replacement-guarantee lifecycle |
+| `codex/core-reporting-regressions-20261130` | 8 | 241 | 6 | 0 | 3 | `cd1b014...` | Useful but blocked for ancestry reconciliation |
+| `codex/core-split-payment-allocations` | 959 | 626 | 116 | 26 | 27 | `49da3a27...` | Critical review; distinct payment allocation ancestry and workflow changes |
+| `codex/core-vendor-invoice-document-lock` | 309 | 436 | 59 | 6 | 25 | `b714c7a...` | Critical review; invoice-document locking and vendor payout dependencies |
+| `codex/core-vendor-payout-atomic-ledger` | 287 | 436 | 55 | 5 | 23 | `b714c7a...` | Critical review; atomic vendor payout ledger |
+
+The branch-list-to-ledger reconciliation found 160 previously recorded full branch refs that still exist among the 329 alternatives. These 8 new refs increase the conservative traceable register to **168/329 (51.1%)**, leaving **161 alternatives** not yet individually traceable. This is a conservative register count, not a claim that earlier unregistered mechanical comparisons never occurred. Do not reuse the unsupported 270/329 narrative total.
+
+### Exception triage for this batch (provisional; semantic uniqueness not yet proven)
+- **Critical review: 5** — tenant/session isolation; core ATS/CRM consolidation; split payment allocations; vendor invoice-document lock; vendor payout atomic ledger.
+- **Useful/dependency review: 3** — Cloudflare health endpoint; replacement-guarantee lifecycle; reporting regression tests.
+- **Duplicate/superseded proven: 0** — no exact patch/blob equivalence established in this batch.
+- **Conflict/blocked dependency flags: 3** — split-payment branch has a distinct `49da3a27...` ancestry and includes CI/Cloudflare production workflow paths that require security boundary review; reporting branch has distinct `cd1b014...` ancestry; vendor invoice-lock and payout-ledger branches overlap on shared vendor payout files/migrations and require patch-level reconciliation. Flags overlap review groups, not extra branches.
+- **Irrelevant/obsolete certified: 0**.
+- Ahead/behind and path counts are divergence evidence only. The 131-file ATS/CRM branch and 116-file split-payment branch are not confirmed as wholly unique missing features; compare patches/blob content and migration dependency closure before selective recovery.
+
+### Migration Audit & Fix coordination
+- ATS/CRM branch adds 27 SQL paths and 44 test/spec paths. Reconcile candidate registry, candidate/interview/placement/recruiter-incentive, agreement/client/requirement registry, AI-credit and tenant-session migrations; validate RLS/grants and SECURITY DEFINER search paths.
+- Split-payment branch adds 26 SQL paths and has distinct merge base `49da3a27...`; its diff also changes `.github/workflows/ci.yml` and `.github/workflows/cloudflare-production-deploy.yml`. Treat this as blocked until workflow permissions/targets and payment allocation idempotency/ledger constraints are reviewed. Do not run or merge its workflow changes.
+- Vendor invoice-document lock and vendor payout atomic-ledger branches overlap on `server/vendorPayout*`, invoice-lock code and migrations. Compare exact patch/blob changes and establish ordering/rollback in disposable PostgreSQL 17 before selective recovery.
+- Existing backup restore defect remains: candidate migration has malformed/unterminated `creditsDelta` validation and duplicated SQL tail; corrected payload SHA `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` is preserved by #318 and byte-identical in #315. Do not apply twice. #316 owner-bootstrap and #317 Cashfree provider-order hardening remain review-only.
+- No SQL was executed and no recovery PR was created because exact-head CI and disposable PostgreSQL evidence are absent.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint evidence absent.
+- PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation, payment allocation and vendor payout idempotency remain uncertified.
+- 161 alternative refs remain outside the conservative full-name register; all path deltas still require semantic patch-level accounting.
+- Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
