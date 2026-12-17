@@ -1554,3 +1554,38 @@ Already-recorded branch revalidation, not counted: `codex/cashfree-node-sandbox-
 - PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation, webhook/payment idempotency and refund reconciliation remain uncertified.
 - 174 alternative refs remain outside the conservative full-name traceable register; all path deltas still require semantic patch-level accounting.
 - Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled comparison batch — 2026-12-18 03:24 IST
+
+**Candidate:** `codex/recruitos-clean-consolidation-20261129` at exact SHA `58d32241d6e5d933411424becb74f6d388debd74`. Candidate-to-main: 434 ahead / 1 behind. Candidate-to-development: 434 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`. Each comparison below is against that exact candidate SHA.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL | Test/spec | Provisional classification |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/cashfree-refund-evidence-read-projection-20261201-r1` | 536 | 434 | 231 | 38 | 81 | Useful/dependency review |
+| `codex/cashfree-refund-initiation-20261201-r1` | 636 | 434 | 254 | 42 | 97 | Critical review |
+| `codex/cashfree-refund-terminal-source-guard-20261201-r1` | 699 | 434 | 263 | 45 | 101 | Critical review |
+| `codex/cashfree-refund-webhook-reconciliation-current-billing-20261201-r1` | 526 | 434 | 228 | 36 | 80 | Critical review |
+| `codex/cashfree-sandbox-guard-current-worker-20261129-r1` | 229 | 434 | 56 | 4 | 18 | Useful/dependency review |
+| `codex/cashfree-subscription-tax-snapshot-20261201-r1` | 572 | 434 | 239 | 38 | 87 | Useful/dependency review |
+| `codex/cashfree-webhook-contract-fix-20261128` | 299 | 434 | 141 | 15 | 53 | Critical review |
+| `codex/cashfree-webhook-event-status-consistency-20261129-r1` | 378 | 434 | 168 | 27 | 57 | Critical review |
+
+All eight share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Ahead/behind and path counts show divergence, not semantic uniqueness. Do not recover whole branches.
+
+### Category counts for this batch
+- Critical review: **5**.
+- Useful/dependency review: **3**.
+- Duplicate/superseded proven: **0**.
+- Conflict/blocked family flags: **2** (refund lifecycle/evidence/reconciliation overlap; webhook contract/event-status overlap). These overlap the review categories and are not extra branches.
+- Irrelevant/obsolete certified: **0**.
+- **Confirmed semantically unique missing changes: not yet established**; all eight remain patch/blob-level review candidates until file-level semantic comparison is complete.
+
+### Traceability correction
+The preceding ledger's conservative register had 155/329 distinct fully qualified alternative refs. This batch adds 8 previously unlisted refs, producing **163/329 (49.5%)** traceable branch-name records and **166 remaining**. This is an auditable register count, not a claim that only 163 branches have ever had a mechanical compare. Do not revive unsupported 270/329 or 262/329 narrative counts without a full branch-to-result source register.
+
+### Dependency and migration notes
+- Refund initiation, evidence projection, terminal-source guard and refund/webhook reconciliation must be reviewed as one dependency family. Their 36–45 SQL paths overlap; inspect migration ordering, refund state machine, provider event idempotency, ledger invariants, terminal-source constraints, authorization and rollback in disposable PostgreSQL 17.
+- Webhook contract and event-status consistency must be reviewed alongside existing PR #317. Candidate-vs-#317 source note: candidate handler blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`; #317 handler blob `df4a1d8939b6ac6f2dc2fdce77721fe876aafd9f`; regression test blob `566e0fcf49b6e1fcd175b044139c7245ccd82edf`. Candidate accepts missing incoming `cf_order_id` when a stored provider order exists; #317 rejects it. Keep #317 Draft pending automated regression and payment-event idempotency checks.
+- Candidate backup migration remains defective per source audit; corrected byte-identical #315/#318 payload SHA is `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. #316 owner-bootstrap security migration also awaits disposable PostgreSQL ACL/search_path validation.
+- No SQL was executed and no recovery PR was created.
