@@ -1084,3 +1084,23 @@ Preserve #315/#318 as competing fixes for the same backup SQL; #316 owner-bootst
 - **Irrelevant/obsolete:** none certified.
 
 Cumulative comparisons now **167/329**; **162 remain**. No branch was merged, rebased, deleted or force-pushed. No database/deployment/configuration action.
+
+
+## Fresh comparison batch — 2026-12-17 12:24 IST
+
+Candidate: `codex/recruitos-clean-consolidation-20261129` at `5f821cc638681deeea8a24c79d0cb3ee1d82163d`; merge base for all eight branches below: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Provisional classification |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/ai-credit-ledger-fail-closed-20261127` | 235 | 380 | 132 | 19 | 50 | Critical review |
+| `codex/ai-credit-ledger-month-validation-20261129-r1` | 411 | 380 | 149 | 17 | 57 | Critical review |
+| `codex/ai-credit-owner-approved-refunds` | 274 | 380 | 64 | 5 | 24 | Critical review |
+| `codex/ai-credit-purchased-admin-spend-order` | 269 | 380 | 65 | 6 | 23 | Critical review |
+| `codex/ai-credit-reservation-backup-quiescence` | 128 | 380 | 116 | 15 | 43 | Critical review |
+| `codex/ai-credit-reservation-lifecycle` | 165 | 380 | 52 | 3 | 18 | Critical review |
+| `codex/ai-credit-reservation-refresh-20261127` | 189 | 380 | 126 | 17 | 47 | Useful; dependency review |
+| `codex/ai-interview-evidence-summaries` | 144 | 380 | 42 | 4 | 13 | Useful |
+
+All eight compare results are diverged from the candidate and share the merge base above. Ahead counts are not a feature ranking. The six critical-review branches have overlapping AI-credit ledger/reservation migration and Worker paths; do not cherry-pick them as independent units. No exact patch-equivalence finding is asserted. The refresh and interview-evidence branches are useful candidates for later review. No branch was merged, rebased, deleted or force-pushed.
+
+Cumulative ancestry/path comparison register: **175/329 alternatives (53.2%); 154 remain**. This is not complete semantic uniqueness accounting.
