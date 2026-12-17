@@ -4283,7 +4283,7 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 - Fresh full tests/build/lint: **not run**. PostgreSQL 17 ordered replay and rollback: **not run**. Do not claim green CI or release readiness.
 - Existing candidate coverage inventory: 41 migration files and 94 test/spec-named paths; inventory does not establish execution correctness.
 
-### Eight new branch comparisons against candidate HEAD
+### Eight branch revalidations against candidate HEAD (all eight already existed in the prior exception register)
 | Branch / PR context | Head SHA | Ahead | Behind | Changed paths | SQL | Test/spec paths | Merge base |
 |---|---|---:|---:|---:|---:|---:|---|
 | `codex/migration-audit-evidence-20261215-run11` (#319) | `c9a8a30fb32f15bb4f72a1b4b4fa14725d795c5f` | 1 | 170 | 1 | 0 | 0 | `170be913...` |
@@ -4295,7 +4295,7 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 | `codex/requirements-safe-tat-deadline-20261202` (#311) | `839fdcc87f62576a886421ff5445f8e512f57d00` | 4 | 221 | 3 | 0 | 1 | `cd1b014...` |
 | `codex/client-inactive-status-edit-20261202` (#310) | `4633308cce36c3779c2094a149ebe9de3cdb34c2` | 4 | 221 | 3 | 0 | 1 | `cd1b014...` |
 
-- Cumulative ancestry/path comparison register: **263/329 (79.9%); 66 alternatives remain**. This adds eight branch refs to the previously recorded 255. It is not semantic unique-change certification.
+- Cumulative ancestry/path comparison register remains **255/329 (77.5%); 74 alternatives remain**. The eight refs in this run were already present in the prior ledger; this run revalidated their live SHAs and diffs and adds no new branch-count progress. It is not semantic unique-change certification.
 
 ### Run 13 exception triage (branch-level provisional)
 - **Critical review: 4** — backup/restore migration correction (#318); Cashfree provider-order matching and regression test (#317); owner-bootstrap SECURITY DEFINER search-path migration (#316); Cashfree refund raw-body signature stack (#312).
@@ -4323,3 +4323,9 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 - Exact ref checks: 0 combined statuses, 0 push runs, 0 pull_request runs. Handoff/ledger fetch-back blobs from the first write: `3b4a7541cdfbda415bc14c9e7fcd1a7e093516c7` and `4b770aea4259516f7e024d530335a35f1e732866` respectively.
 - The nine commits between application snapshot `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf` and `535f3242344f5548f835d365f90d16a51eb4c480` changed only the two audit docs. Thus application-source comparison remains anchored at `535f324...`; subsequent candidate branch head movement is documentation-only.
 - This addendum records the exact branch ref observed before this documentation correction; the final ledger commit SHA is the new branch tip after the correction writes. The PR remains Draft; no application source changed.
+
+
+### Run 13 accounting correction — 2026-12-17
+- A full-prefix audit of this exception ledger found that **all eight branch refs compared in run 13 were already present in earlier comparison tables**. Therefore the previous run-13 wording “8 new comparisons” and cumulative **263/329** was incorrect.
+- Correct cumulative ancestry/path register remains **255/329 (77.5%)**, with **74 alternatives remaining**. Run 13 performed fresh SHA/diff revalidation of eight existing exception entries and adds **zero** new branch-count progress.
+- The eight live comparisons and the migration blob reconciliation remain valid; do not double-count their exception categories. All semantic uniqueness work remains incomplete.
