@@ -1001,3 +1001,24 @@ Preserve #315/#318 as competing fixes for the same backup SQL; #316 owner-bootst
 - Provisional triage: Critical—backup restore correction candidates, durable billing/plan catalogue and invoice/refund registry, billing read projection, Cashfree order-reference hardening. Useful—none newly certified as safe without patch review. Duplicate/superseded—backup branches both touch the same migration, but exact patch equivalence has not been proven; do not label duplicate yet. Conflict/blocked—backup and Cashfree fixes have separate older merge base `170be913...`; billing registry/plan-catalogue and worker projection branches have two ancestry stacks (`b714c7a...` and `cd1b014...`); reconcile SQL source and dependencies before recovery. Handoff-only branch is documentation-only. Irrelevant/obsolete—0 certified.
 - Migration coordination: 41 candidate migration filenames remain the last inventory; no SQL executed. Backup correction must be chosen only after disposable PostgreSQL 17 ordered replay/rollback. #316 owner-bootstrap hardening and #317 Cashfree provider-order guard remain separate outstanding fixes. Billing migrations need manifest/applied-ledger reconciliation and dependency closure before any recovery.
 - Safety: no merge, direct push to main/development, force-push, branch deletion, DB access/write, deployment, payment, DNS or secret changes. Preserve original branches and PRs.
+
+
+## Automation run 11 — 2026-12-17 06:24 IST: source-level migration reconciliation
+
+### Backup restore source comparison (exact blob evidence)
+- Candidate migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` blob: `2e6f692a29a40898e353e6806f6fb4fea2508118`.
+- Both `codex/backup-restore-fix-current-integration-20261215` and `codex/backup-restore-migration-fix-20261213` resolve that same migration path to identical blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. This proves patch equivalence for the migration file itself (not for the full PRs).
+- The candidate contains an unterminated `creditsDelta` regex at the JSON ledger validation. The shared correction uses JSON numeric type, integral-value validation and pre-cast +/-1,000,000 numeric bounds; the corrected source is shorter and removes the duplicated SQL tail seen in candidate source.
+- Existing PRs #315 and #318 are both Open/Draft, target the candidate branch, and are not mergeable. #315 has 2 changed files; #318 has 3. Keep both open for history, but treat #318 as the preferred review path because it carries the same corrected SQL blob plus the fuller handoff/audit context. Do not merge either until disposable PostgreSQL 17 replay, rollback, ACL/RLS and backup/restore compensation tests pass. Do not create a third duplicate PR.
+
+### Cashfree provider-order source comparison
+- Candidate `worker-api/cashfreeBillingRoutes.js` blob: `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`.
+- `codex/cashfree-order-reference-hardening-20261215` route blob: `df4a1d8939b6ac6f2dc2fdce77721fe876aafd9f`; regression test blob: `566e0fcf49b6e1fcd175b044139c7245ccd82edf`.
+- Candidate rejects a mismatched incoming `cf_order_id` only when an incoming value exists; the hardening branch also rejects a missing incoming value whenever the stored intent has a provider-order reference. The regression test covers that missing-reference case.
+- Existing PR #317 is Open/Draft against the candidate, 3 changed files, mergeable=false. It is the existing review path; no duplicate recovery PR created. Automated CI and local Node/PostgreSQL tests remain unverified.
+
+### Triage refinement
+- Duplicate/superseded: #315 and #318 are duplicate for the corrected backup migration file (identical Git blob); keep both records/PRs intact, prefer #318 for review, and do not infer the remaining PR files are identical.
+- Critical: backup restore SQL correction and Cashfree missing provider-order fail-closed guard are confirmed absent from the candidate source and already represented by reviewable Draft PRs #318 and #317.
+- Conflict/blocked: both PRs have stale base snapshots and GitHub reports mergeable=false; source-level equivalence does not replace base refresh, PostgreSQL replay, tests or independent review.
+- No recovery merge was performed. No database, deployment, payment, DNS or secret operation was performed.
