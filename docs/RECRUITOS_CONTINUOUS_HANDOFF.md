@@ -3482,3 +3482,10 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 - The 8 comparisons were performed against the pre-documentation application snapshot `17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad`; the intervening audit commits modify only the two documentation files.
 - Branch count 330; alternative refs 329; comparison ledger 122/329 (207 remaining). Last complete PR census is 320 (288 open, 20 merged, 12 closed-unmerged); this run's search action did not provide a complete PR listing.
 - Exact-head workflow runs are re-queried after this correction; no application tests, build/lint, SQL execution or database validation were run in this audit-only update.
+
+
+### Run 11 candidate SHA pin clarification — 2026-12-17 06:24 IST
+- The prior note's `b6a247...` value was the immediately preceding documentation commit, not the final tip. Superseding it: the exact application-source snapshot used for this run's comparisons is `17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad`; subsequent commits on this candidate branch are audit-document-only. The current branch tip is the commit carrying this clarification, and PR #321 is re-fetched after the write to verify its head matches that tip.
+- Latest comparison at the prior exact source head: main 362 ahead/1 behind; development 362 ahead/48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. This run added 8 alternative branch comparisons, cumulative 122/329, 207 remaining.
+- Exact-head workflow evidence: 0 push runs and 0 pull_request runs. No full tests/build/lint or SQL replay/rollback performed.
+- Last complete PR census: 320 (288 open, 20 merged, 12 closed-unmerged); the current connected search did not return a complete PR listing, so do not present that census as freshly re-certified.
