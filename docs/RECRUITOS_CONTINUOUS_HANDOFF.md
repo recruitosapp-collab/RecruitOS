@@ -4315,3 +4315,11 @@ The GitHub compare API provided ancestry/path statistics. Recursive Git-tree blo
 - Exact-head CI evidence absent; tests/build/lint and database replay not run.
 - 66 alternative branches remain; prior and current path/blob differences still require semantic accounting.
 - Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+### Run 13 post-write live-ref correction
+- After the first run-13 audit writes, the live candidate branch and PR #321 HEAD were re-fetched as `6851c91d3a1e2f6f869eff7b8a8480f786f127df`; PR #321 remains Open/Draft -> `development`, 419 commits / 202 changed files, mergeable=false.
+- Recomputed comparisons at that exact ref: `main` **419 ahead / 1 behind**; `development` **419 ahead / 48 behind**; common merge base unchanged `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 paths.
+- Exact ref checks: 0 combined statuses, 0 push runs, 0 pull_request runs. Handoff/ledger fetch-back blobs from the first write: `3b4a7541cdfbda415bc14c9e7fcd1a7e093516c7` and `4b770aea4259516f7e024d530335a35f1e732866` respectively.
+- The nine commits between application snapshot `6e156a6fa44ba18fb9a9c25c5260f9e616b619cf` and `535f3242344f5548f835d365f90d16a51eb4c480` changed only the two audit docs. Thus application-source comparison remains anchored at `535f324...`; subsequent candidate branch head movement is documentation-only.
+- This addendum records the exact branch ref observed before this documentation correction; the final ledger commit SHA is the new branch tip after the correction writes. The PR remains Draft; no application source changed.
