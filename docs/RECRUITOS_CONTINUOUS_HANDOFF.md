@@ -3692,3 +3692,10 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - Candidate copy remains blob `2e6f692a29a40898e353e6806f6fb4fea2508118` and is defective: the `creditsDelta` regex literal is unterminated. The correction is a selective migration-file exception only; no branch merge or migration execution performed.
 - Candidate exact head remains `d4dd12379d6694c9f5a2b33fee150838720a4b56`; PR #321 remains Open/Draft, target `development`, mergeable=false. Candidate comparisons: main 385 ahead/1 behind; development 385 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
 - Current recursive tree enumerates 41 SQL files in 289 entries, not truncated. Individual migration blob re-fetch did not complete in this run; no 41/41 claim. Exact-head statuses/workflow runs remain zero.
+
+
+### Migration tree ordering reconciliation — 2026-12-17 13:35 IST
+- Re-read the recursive Git tree at candidate SHA `d4dd12379d6694c9f5a2b33fee150838720a4b56`: 289 entries, `truncated=false`, 41 files matching `supabase/migrations/14-digit-version_*.sql`.
+- The 41 migration filenames are lexicographically ordered from `20261118131529_recruitos_workspace_store.sql` through `20261130150000_recruitos_backup_restore_atomic.sql`; 41 version prefixes are unique, no duplicate version detected.
+- Important correction to the preceding note: individual content fetches for all 41 files were **not completed** in this run. Tree-level blob SHAs are present, but 41/41 fetch-back/content integrity is not certified here. This is separate from the 41-file tree enumeration and filename ordering checks.
+- Backup correction was directly re-fetched from the alternative branch and recorded in the exception ledger. No SQL execution, PostgreSQL replay, RLS/grant, tenant-isolation, idempotency or rollback test was run.
