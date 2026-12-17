@@ -3539,3 +3539,29 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - Candidate is coverage-leading but **not proven buildable or safe**: no exact-head CI, known malformed Backup/Restore SQL, 48 development-only commits, and no database replay/security certification. Keep PR #321 Draft; do not create a duplicate integration PR or merge.
 - Preserve 330 branches, all 320 PRs, worktrees, backups and audit files. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase/Development DB write, DNS/secret/payment change.
 - All-Branch Consolidation's latest recorded ledger in the prior handoff: 159/329 alternatives compared (170 remaining); no fresh execution of that separate automation was available in this run. Keep this count explicitly historical.
+
+
+## Automation run 11 — 2026-12-17 10:29 IST (final repository census and migration-tree refresh)
+
+### Full inventories
+- Branch REST search completed all pages: 100 + 100 + 100 + 30 + empty terminal page = **330 branches** (329 alternatives excluding the candidate).
+- Pull Request REST collection `/pulls?state=all&per_page=100&page=N` completed pages 100 + 100 + 100 + 20 = **320 PRs**: **288 open, 20 merged, 12 closed unmerged**. PR #321 is confirmed in the collection as Open/Draft, base `development`, head SHA `60c43d135b776620f75f22130be699a61f394d3c`.
+- Candidate recursive Git tree at exact PR head `60c43d135b776620f75f22130be699a61f394d3c`: **289 entries**, `truncated=false`, **41** timestamped `supabase/migrations/*.sql` paths; unique 14-digit version prefixes and ascending filename order. Full path/blob inventory is in the current run result; the pinned 2026-12-06 manifest document is historical, not proof of current 41 individual blob fetches.
+
+### Candidate and integration
+- Candidate: `codex/recruitos-clean-consolidation-20261129`, exact head **`60c43d135b776620f75f22130be699a61f394d3c`**. PR #321 is the existing sole review vehicle: Open/Draft, unmerged, mergeable=false, 378 commits, 202 changed files, base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Candidate vs main `c2c47cbd062e3427bb21c05bebce2554c35290d6`: **378 ahead / 1 behind**, 202 changed paths. Candidate vs development: **378 ahead / 48 behind**, 202 changed paths. Common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Exact candidate head: 0 push runs, 0 pull_request runs, 0 combined statuses. Main historical push workflows #48246463881 and #48246463918 succeeded; this does not certify candidate.
+- Keep PR #321 Draft. Candidate remains coverage-leading but is not build-certified or migration-safe.
+
+### SQL and selective exceptions
+- Candidate Backup/Restore migration `20261130150000_recruitos_backup_restore_atomic.sql` blob `2e6f692a29a40898e353e6806f6fb4fea2508118` contains an unterminated `creditsDelta` regex and duplicated tail. Corrected PR #318 source blob is `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; PR #318 is Open/Draft, unmerged. Source inspected, not executed.
+- Candidate owner-bootstrap migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` uses `SECURITY DEFINER` with `search_path = public, pg_temp`. PR #316 forward hardening migration blob `b2cbe911c3787515656910e16d7b215928f9a3dc` uses `pg_catalog, pg_temp`, revokes PUBLIC/anon/authenticated and grants service_role; PR #316 Open/Draft, unmerged. Source inspection only.
+- PR #317 Cashfree guard is Open/Draft, unmerged. Candidate-vs-Cashfree comparison: 3 commits ahead / 132 behind, merge base `170be91318aefc710859b38461ea705fb9a88795`, with route and regression-test paths changed.
+- Backup branch comparison: 4 ahead / 132 behind, 3 changed paths. Owner hardening: 6 ahead / 132 behind, 2 changed paths. Cashfree: 3 ahead / 132 behind, 3 changed paths. These are selective exception candidates; do not wholesale merge.
+
+### Tests and limitations
+- Actually run: complete branch pagination; complete PR REST pagination and status aggregation; exact candidate recursive tree enumeration and migration filename/version/order inspection; PR #321/#316/#317/#318 metadata fetch; candidate-vs-main/development comparisons; Backup/Owner/Cashfree branch comparisons; candidate exact-head workflow/status queries; main workflow history; source fetches for candidate and corrected Backup/Restore plus Owner Bootstrap hardening.
+- Not run: 41 separate current-head blob fetches (tree supplied 41 path/blob entries); SQL parser; disposable PostgreSQL 17 replay; rollback/replay; dependency closure; RLS/FORCE RLS/effective grant catalog checks; tenant isolation, idempotency/concurrency tests; candidate app test/build/lint.
+- All-Branch Consolidation automation IDs available in the prior handoff returned action-not-found/404 when queried. Its last recorded ledger is **159/329 compared, 170 remaining**; this is historical, no fresh cross-task run claimed.
+- No PR created/updated/merged/closed; no direct main/development push, force-push, branch deletion, deployment, database write, DNS/secret/payment change. Preserve all branches, PRs, backups and audit history.
