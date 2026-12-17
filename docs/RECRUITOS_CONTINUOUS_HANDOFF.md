@@ -3756,3 +3756,45 @@ Repository: `recruitosapp-collab/RecruitOS`.
 - 48 Development-only commits remain divergent.
 - 138 alternative branches remain in the parallel exception-accounting ledger.
 - Keep PR #321 Draft until the above gates are evidenced.
+
+
+## Scheduled baseline consolidation refresh — 2026-12-17 15:33 IST
+
+### Live repository inventory and candidate
+- Full branch REST pagination: 100 + 100 + 100 + 30 + empty terminal page = **330 branches**; candidate excluded leaves **329 alternatives**.
+- Full Pull Request REST pagination: 100 + 100 + 100 + 20 + empty terminal page = **320 PRs**: 288 open, 20 merged, 12 closed unmerged.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; live HEAD at refresh: `6666acfab3c9ac2278bd49821405639bd369ebd6`. The latest commit's parent is `5a50d44485abc96d04578f5c7211f2e35004c63d` and the commit diff is handoff-documentation-only; use the parent as the application-source comparison snapshot for this audit.
+- Compare application snapshot `5a50d44485abc96d04578f5c7211f2e35004c63d`: main **388 ahead / 1 behind**; development **388 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; **202 changed paths**, including 35 SQL paths and 79 test/spec-named paths in the compare response.
+- PR #321 is still Open/Draft, base `development`, head exactly `6666acfab3c9ac2278bd49821405639bd369ebd6`, 388 commits, 202 changed files, mergeable=false. Keep Draft. https://github.com/recruitosapp-collab/RecruitOS/pull/321
+
+### Exact-head validation
+- Candidate exact live HEAD `6666acfab3c9ac2278bd49821405639bd369ebd6`: combined status entries **0**; pull_request workflow runs **0**; push workflow runs **0**.
+- Package scripts verified from candidate: `npm test` = `node --test server/*.test.js worker.test.js worker-api/*.test.js`; `npm run lint` = `oxlint`; `npm run build` = `vite build`. These commands were **not executed** in this run. No current-head test/build/lint pass is claimed.
+- PostgreSQL 17 ordered migration replay/rollback, RLS/FORCE RLS, grants, tenant isolation and SECURITY DEFINER catalog validation remain unrun.
+
+### Eight additional alternative comparisons
+All eight were compared against application snapshot `5a50d44485abc96d04578f5c7211f2e35004c63d`; each was absent by exact branch name from the previous exception ledger. Seven share merge base `b714c7a...`; two use a separate `49da3a27...` ancestry cluster (atomic vendor-session revocation and registry search-path hardening).
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL | Test/spec paths | Provisional classification |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/atomic-vendor-partner-session-revocation-20261127` | 839 | 578 | 111 | 36 | 23 | Critical review; separate ancestry/security stack |
+| `codex/candidate-consent-ledger-worker-parity-20261128` | 496 | 388 | 241 | 53 | 93 | Critical review; consent and Worker parity |
+| `codex/cashfree-refund-raw-body-signature-tests-20261202-r1` | 757 | 388 | 263 | 45 | 101 | Critical review; webhook signature/payment integrity |
+| `codex/cashfree-webhook-hardening-current-data-migration-20261129-r1` | 396 | 388 | 180 | 28 | 59 | Critical review; webhook and migration hardening |
+| `codex/core-candidate-retention-owner-guard-20261127` | 147 | 388 | 37 | 4 | 11 | Critical review; candidate retention/ownership |
+| `codex/core-candidate-submission-pipeline-atomic` | 117 | 388 | 28 | 1 | 8 | Useful/critical dependency review; submission lifecycle |
+| `codex/core-registry-search-path-hardening-20261127` | 1300 | 578 | 174 | 42 | 46 | Critical review; separate ancestry/SQL security stack |
+| `codex/data-migration-security-hardening-20261128-r1` | 579 | 388 | 172 | 18 | 67 | Critical review; migration authorization/integrity |
+
+- New batch classification: critical review 7; useful/dependency review 1; exact duplicate/superseded 0 proven; conflict/blocked 2 distinct ancestry-stack flags (overlap with critical review); irrelevant/obsolete 0 certified.
+- Cumulative comparison register: **199/329 (60.5%); 130 remain**. This is ancestry/path accounting only, not semantic unique-change completion. Ahead counts are not a completeness ranking. No exact patch-equivalence claims were made.
+
+### PR and migration coordination
+- PR #321 is the existing reviewable baseline PR; no duplicate baseline PR was created.
+- Existing migration/security review paths remain: #318 preferred backup correction (#315 preserved); #317 Cashfree provider-order guard; #316 owner-bootstrap hardening. No merges or migration execution.
+- The eight new branches contain overlapping consent, Cashfree webhook/refund, candidate lifecycle, session-revocation and data-migration stacks. Do not cherry-pick as a batch. Reconcile dependency and migration order first; defer recovery until candidate CI and disposable PostgreSQL validation are working.
+
+### Safety and blockers
+- No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+- Blockers: 48 development-only commits; no exact-head CI runs/status contexts; tests/build/lint not executed; PostgreSQL replay/rollback and security catalog checks absent; #316/#317/#318 regression validation pending; 130 alternative branches remain to compare and semantic-account.
+- Keep PR #321 Draft and unmerged.
