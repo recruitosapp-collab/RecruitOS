@@ -3496,3 +3496,34 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 - Cashfree source comparison: candidate route blob `d6a09cfbf7a5b87110c98e72125e3aca8c0712ea`; hardening route blob `df4a1d8939b6ac6f2dc2fdce77721fe876aafd9f`; regression test blob `566e0fcf49b6e1fcd175b044139c7245ccd82edf`. The existing PR #317 adds rejection when stored providerOrderId exists but incoming cf_order_id is absent. Keep it Draft pending tests/review; do not create duplicate PR.
 - PR #315/#318/#317 are Open/Draft and target the candidate branch; all report mergeable=false. These existing PRs are the reviewable recovery paths. No recovery merged.
 - Candidate application snapshot used for comparisons remains `17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad`; audit documents only changed after that snapshot. Comparison progress 122/329, 207 outstanding; branch census 330. Last complete PR census 320 is not freshly re-certified by current search.
+
+
+## Automation run 13 — 2026-12-17 07:25 IST (fresh connected GitHub audit)
+
+- Repository: `recruitosapp-collab/RecruitOS` only. Default branch `main`; repository is public. Branch pagination completed: 100 + 100 + 100 + 30 + terminal empty page = **330 refs**. Excluding the candidate leaves **329 alternatives**.
+- PR inventory refreshed through REST `pulls?state=all` pages 1–4: **320 PRs** total, **288 open**, **20 merged**, **12 closed unmerged**. Page counts: 100 + 100 + 100 + 20.
+- PR #321 re-fetched: Open/Draft, base `development`, head branch `codex/recruitos-clean-consolidation-20261129`, exact head at audit start `2284b85117330e5669e141f0522f7c685b1851ea`, 368 commits, 202 changed files, mergeable=false. No merge performed.
+- Exact live PR-head comparisons: main **368 ahead / 1 behind**; development **368 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. This is the actual current PR head, not an older handoff pin.
+- Exact live-head CI evidence: combined status entries **0**; push workflow runs **0**; pull_request workflow runs **0**. No fresh full tests, build/lint, PostgreSQL replay, rollback, RLS/ACL catalog checks. No green CI claim.
+- New automated comparisons: 12 branches from the final branch-list page, all compared against exact source head `2284b85117330e5669e141f0522f7c685b1851ea`:
+
+| Branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/worker-backup-restore` | 109 | 368 | 38 | 2 | 12 | `b714c7a...` |
+| `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | 295 | 368 | 141 | 15 | 53 | `b714c7a...` |
+| `codex/worker-billing-lifecycle-integrated-20261128` | 413 | 368 | 231 | 47 | 83 | `b714c7a...` |
+| `codex/worker-billing-read-api` | 10 | 368 | 6 | 0 | 2 | `b714c7a...` |
+| `codex/worker-billing-route-registration-20261128-r1` | 356 | 368 | 142 | 16 | 53 | `b714c7a...` |
+| `codex/worker-billing-subscription-cashfree-current-20261129-r5` | 402 | 368 | 149 | 26 | 50 | `b714c7a...` |
+| `codex/worker-cashfree-sandbox-routes-20261129-r1` | 442 | 368 | 159 | 26 | 55 | `b714c7a...` |
+| `codex/worker-concurrent-tenant-context-regression` | 144 | 368 | 47 | 2 | 14 | `b714c7a...` |
+| `codex/worker-cross-tenant-store-session-tests` | 118 | 368 | 40 | 2 | 13 | `b714c7a...` |
+| `codex/worker-cutover-integration-main-20261128-r11` | 401 | 368 | 141 | 16 | 40 | `b714c7a...` |
+| `codex/worker-data-migration-current-foundation-20261129-r1` | 271 | 368 | 76 | 8 | 28 | `b714c7a...` |
+| `codex/worker-gemini-current-data-migration-20261129-r1` | 436 | 368 | 128 | 20 | 43 | `b714c7a...` |
+
+- Cumulative branch ancestry/path comparisons: **134/329 (40.7%)**; **195 alternatives remain**. Compare results measure ancestry and changed paths, not semantic unique features. The 12 new branches share merge base `b714c7...`; overlapping billing/Cashfree/tenant migration families need patch and dependency review before classification as unique or duplicate.
+- Provisional triage for this batch: Critical review—billing lifecycle/route registration/subscription and Cashfree sandbox paths; cross-tenant session/context regression; worker data-migration foundation; backup restore. Useful review—billing read API and Gemini migration integration pending feature/security review. Duplicate/superseded—no new exact patch equivalence certified. Conflict/blocked—large overlapping billing/Cashfree migration stacks; do not cherry-pick by ahead count. Irrelevant/obsolete—none certified.
+- Prior migration source findings remain: backup migration fix branches #315/#318 share corrected SQL blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` (file-level equivalence only; #318 preferred review context); candidate has malformed `creditsDelta` regex/duplicated tail. Cashfree PR #317 adds missing incoming `cf_order_id` rejection when a stored provider order exists. #316 owner-bootstrap SECURITY DEFINER hardening remains pending. All PRs remain Draft; no merge.
+- Next gates: run exact candidate-head CI/build/lint/tests; PostgreSQL 17 ordered replay/rollback of all 41 candidate migrations; RLS/FORCE RLS/grants/SECURITY DEFINER catalog checks; reconcile 48 development-only commits; continue comparisons for 195 alternatives and semantic exception accounting.
+- Safety: no merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase access/write, deployment, payment, DNS or secrets changes. Original branches, PRs and history preserved.
