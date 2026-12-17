@@ -4384,3 +4384,43 @@ Already recorded and revalidated, not counted again: `codex/tenant-session-rpc-a
 - PR search did not provide a complete fresh open-PR census; PR #321 is confirmed open/draft via search, but current head equality was not exposed as a dedicated PR field.
 - 67 alternatives remain for ancestry/path comparison; all prior deltas still require semantic patch-level accounting.
 - Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Fresh GitHub audit — 2026-12-18 00:26 IST
+
+### Live repository and PR inventory
+- Repository metadata confirms `recruitosapp-collab/RecruitOS`, default branch `main`, public, not archived; connected GitHub account has admin/push/pull/maintain permissions.
+- Branch inventory refreshed through REST pages (100/100/100/30); prior complete terminal-page count is 330 total (candidate + 329 alternatives).
+- Open PR REST pagination freshly retrieved: 100 + 100 + 88 = **288**. Closed PR pagination: **32**. Closed PR records classify as **20 merged / 12 closed-unmerged**. Total PR census **320**.
+- PR #321 freshly fetched: Open, Draft, target `development`, mergeable=false, 425 commits, 202 changed files; exact PR head `89d6d6469170d130183efc2a4064eecb472f1ee8`.
+- Candidate branch comparison at live ref: `main` **425 ahead / 1 behind**; `development` **425 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Keep PR #321 as the single review vehicle. Do not create a duplicate integration PR.
+
+### Exact-head CI and build evidence
+At exact current PR/candidate ref `89d6d6469170d130183efc2a4064eecb472f1ee8`:
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh application build, test suite and lint: **not run**.
+- These are absence-of-evidence results, not passing checks. Candidate is not build-certified.
+
+### Complete SQL migration inventory and source verification
+- Recursive Git tree at exact ref: **289 entries**, `truncated=false`.
+- `supabase/migrations/`: **41 SQL files**.
+- All **41 files individually fetched** at exact ref `89d6d6469170d130183efc2a4064eecb472f1ee8`; each fetched blob SHA matched its corresponding recursive-tree SHA (**41/41**, zero mismatches).
+- Migration version prefixes are unique (0 duplicates) and filenames are lexically ascending.
+- This verifies source bytes and naming/order only; no SQL parser, dependency closure, PostgreSQL execution, rollback/replay, RLS/ACL, tenant-isolation or concurrency test was run.
+- Candidate backup migration `20261130150000_recruitos_backup_restore_atomic.sql` SHA `2e6f692a29a40898e353e6806f6fb4fea2508118` contains an unterminated `creditsDelta` regex expression and repeated month validation / duplicated SQL tail. Treat candidate migration set as blocked for replay until corrected.
+- Corrected alternative fetched from `codex/backup-restore-fix-current-integration-20261215`: SHA `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes; one function definition, one revoke block and one grant block; malformed regex absent. Existing #318 remains review-only; no merge.
+- Owner Bootstrap candidate migration SHA `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` uses SECURITY DEFINER with `search_path = public, pg_temp`. Forward hardening alternative SHA `b2cbe911c3787515656910e16d7b215928f9a3dc` remains review-only (#316); dependency/ACL/replay checks pending.
+
+### Branch exceptions and coordination
+- Last retrieved All-Branch Consolidation ledger records **262/329** ancestry/path comparisons, **67 remaining**. This is not semantic unique-change completion. Do not count previously recorded branches again.
+- Existing high-priority exception families remain: migration-ledger reconciliation (distinct `cd1b014...` ancestry), DPDP privacy requests, transactional webhook inbox, normalized partner registry, tenant-prefix private-file isolation, payment/refund outbox, agreement detail outbox, Cashfree provider-order guard, owner-bootstrap hardening, AI-credit reservation/FIFO, and backup/restore correction.
+- No new exception branch was claimed as newly compared in this run; preserve prior refs and do not merge whole branches.
+
+### Current blockers and safety
+- **48 development-only commits** remain unreconciled.
+- No exact-head CI; no fresh build/tests/lint.
+- SQL source verified, but migration dependency closure, syntax certification, PostgreSQL 17 ordered replay, rollback/replay, RLS/FORCE RLS, effective grants, tenant isolation, idempotency/concurrency and SECURITY DEFINER/search_path catalog tests remain pending.
+- Review candidate CI/deployment workflow changes separately before integration.
+- Keep PR #321 **Draft and unmerged**. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
