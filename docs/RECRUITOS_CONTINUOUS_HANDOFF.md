@@ -3393,3 +3393,44 @@ All compared against candidate branch; all had common base `b714c7a...` except A
 - No merge, direct push to main/development, force-push, branch deletion, database access/write, migration execution, deployment, payment/DNS/secret change.
 - PR #321 conversation reports an automatic Cloudflare PR Preview for prior commit 5ac174e at 2026-12-16 22:05:31 UTC. This audit did not initiate it. To avoid retriggering preview, this update is confined to standalone no-PR branch codex/continuous-handoff-audit-20261217-run11; candidate/PR #321 was not updated.
 - Keep PR #321 Draft. Blockers: candidate exact-head CI absent, Backup/Restore syntax defect, Owner Bootstrap search_path hardening, 48 development-only commits, missing replay/rollback/catalog evidence and 215 unclassified alternatives.
+
+
+## Automation run 12 — 2026-12-17 06:27 IST (fresh repository refresh)
+
+### Repository inventory
+- Branch pagination refreshed: 100 + 100 + 100 + 30 + terminal empty page = **330 branches** (includes main). Pagination cursor exhausted.
+- PR #321 refreshed: Open, Draft, base `development`, mergeable=false. Actual GitHub PR head SHA is **`2284b85117330e5669e141f0522f7c685b1851ea`**. The PR description still contains older head references; do not treat those body SHAs as live refs.
+- Open PR search returned at most 100 records, so the previous complete census (**320 total: 288 open, 20 merged, 12 closed-unmerged**) remains the last complete census, not a newly certified full listing.
+
+### Candidate and comparisons
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact PR head **`2284b85117330e5669e141f0522f7c685b1851ea`**.
+- Main comparison: **368 ahead / 1 behind**; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Development comparison: **368 ahead / 48 behind**; same merge base and 202 changed paths.
+- Candidate-vs-main changed-file summary: 33 migration paths changed/added relative to main, 79 paths matching test/spec naming, and three workflow files changed: `.github/workflows/ci.yml`, `.github/workflows/cloudflare-production-deploy.yml`, and new `.github/workflows/recruitos-preview-deploy.yml`. Workflow/deployment-boundary review is mandatory before any PR update or integration.
+- Exact candidate head workflow runs: push **0**, pull_request **0**. No exact-head build/test/lint proof. Existing main successful workflow evidence is historical and not transferable to candidate.
+- PR #321 remains Draft/non-mergeable. No duplicate PR created.
+
+### Migration source verification and corrections
+- Prior pinned source manifest records 41 migrations, zero duplicate 14-digit versions, ascending fixed-width filename order, 41/41 blob matches at pinned commit `2c1660cfe0726cba198129cee6e5a4ffc46f3ed6`. Current candidate comparison reports 33 migration paths changed/added relative to main. This is inventory evidence, not current full-chain replay proof.
+- Candidate Backup/Restore file `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`, blob **`2e6f692a29a40898e353e6806f6fb4fea2508118`**, still contains an unterminated `creditsDelta` regex and is not parseable.
+- Corrected backup branch `codex/backup-restore-fix-current-integration-20261215` has live migration blob **`c456bdff95cd880f97f7af2ff04e99df6e2c1d46`**. Source-level checks on the fetched corrected file: numeric/integral/range validation present; broken regex absent; exactly one function definition, one revoke block, and one validation tail occurrence. This is not PostgreSQL execution proof.
+- Owner hardening exception is a distinct forward migration: `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`, blob **`b2cbe911c3787515656910e16d7b215928f9a3dc`**. Source review confirms `SECURITY DEFINER`, `search_path = pg_catalog, pg_temp`, revoke from public/anon/authenticated and grant to service_role. It has not been replayed.
+- Candidate's preceding owner bootstrap migration remains unchanged and uses `search_path = public, pg_temp`; the hardening is a separate new migration and must be included in dependency/order validation.
+
+### New exception comparisons against candidate
+- Owner Bootstrap hardening: **6 ahead / 122 behind**, merge base `170be91318aefc710859b38461ea705fb9a88795`; two changed paths (handoff plus new forward migration).
+- Cashfree provider-order guard: **3 ahead / 122 behind**, same merge base; three changed paths (handoff, route, regression test).
+- Backup correction: **4 ahead / 122 behind**, same merge base; three changed paths (handoff, audit note, corrected migration).
+- PR #315/#318 correction files are the same live blob; keep one recovery item, not two merges. Preserve all branches and PRs.
+- Existing coordinated exception ledger records **114/329 alternatives compared; 215 remain**. This run adds the three focused comparisons above; no claim of complete semantic reconciliation.
+
+### Tests actually run and not run
+- Ran GitHub branch pagination, PR #321 metadata refresh, compare-commits for main/development and three exception branches, exact-head push/pull_request workflow lookups, and source-level SQL text checks.
+- Workflow runs at candidate head: push 0; pull_request 0.
+- No local application tests, build, lint, SQL parser, PostgreSQL 17 replay, rollback/replay, dependency execution, RLS/grants/FORCE RLS catalog inspection, tenant-isolation or concurrency test was run.
+- No database was accessed or written.
+
+### Integration decision and safety
+- Keep PR #321 Draft. Candidate is coverage-leading but not build-certified; it is 48 commits behind development, exact-head CI is absent, SQL replay is unproven, and its diff changes production/preview workflow configuration.
+- Previous PR conversation records an automatic Cloudflare Preview deployment. This run initiated no deployment and made no candidate/PR-head push. Continue to avoid PR updates that may retrigger deployment until workflow boundaries are reviewed.
+- No PR create/merge/close, no direct push to main/development, no force-push, branch deletion, deployment, DNS/secret/payment change, or Production/shared-Supabase/Development/Preview database write.
