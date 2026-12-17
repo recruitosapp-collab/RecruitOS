@@ -3908,3 +3908,31 @@ All eight were compared against application snapshot `5a50d44485abc96d04578f5c72
 - #315/#318 backup correction selection/replay, #316 Owner Bootstrap and #317 Cashfree regression review remain open.
 - 106 alternative branches remain un-compared; existing comparisons still need semantic unique-change accounting.
 - No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, DNS/secrets/payment configuration change, or shared database mutation was performed.
+
+
+## Scheduled baseline audit — 2026-12-17 19:31 IST (fresh GitHub API run)
+
+### Live repository census
+- Repository metadata confirms default branch `main`, public, not archived; pushed_at `2026-12-17T12:58:37Z`.
+- Branch REST pagination: pages 1–4 returned 100, 100, 100, and 30 entries respectively: 330 branches.
+- Pull request REST pagination with state=all: pages 1–4 returned 100, 100, 100, and 20 entries: 320 PRs. Classification: 288 open, 32 closed. Earlier historical merged/unmerged split was not recomputed in this run.
+- Candidate migration directory endpoint returned 41 `.sql` entries. The directory listing supplies per-file blob SHAs and sizes; this run did not individually re-fetch all 41 blobs.
+
+### Candidate and integration review
+- Provisional coverage leader remains `codex/recruitos-clean-consolidation-20261129`, exact branch HEAD `064f6280f5a20a4f52cc1927c58b075b72115994`.
+- Main HEAD: `c2c47cbd062e3427bb21c05bebce2554c35290d6`; compare reports 399 ahead / 1 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Development HEAD: `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; compare reports 399 ahead / 48 behind; same merge base.
+- Compare returned 202 changed paths, including 33 migration paths and 79 test/spec-named paths. Three workflow files differ: CI workflow modified, Cloudflare production deploy workflow modified, preview deploy workflow added. These require workflow/security review before integration.
+- Exact candidate SHA workflow lookup: 0 pull_request runs, 0 push runs, and 0 combined status contexts. No build, test, or lint was run in this execution.
+- Existing PR #321 is Open, Draft, targets `development`, head `064f6280f5a20a4f52cc1927c58b075b72115994`, 399 commits, 202 changed files, `mergeable=false`. No duplicate PR created and no merge attempted.
+
+### Migration source findings
+- Current directory listing contains 41 timestamp-prefixed SQL migration filenames. Names are lexically ordered in the returned listing and version prefixes are distinct in that listing. This is not SQL dependency or execution certification.
+- Candidate Backup/Restore file `20261130150000_recruitos_backup_restore_atomic.sql`, blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, was fetched and contains an unterminated regex literal in the creditsDelta validation (the `!~ '^-?[0-9]+` expression lacks its closing quote); this blocks SQL execution.
+- Corrected alternative file from `codex/backup-restore-fix-current-integration-20261215` was fetched: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes. It uses `SECURITY DEFINER`, `search_path = pg_catalog, pg_temp`, revokes PUBLIC/anon/authenticated execution and grants execution to service_role. Source inspection only; no PostgreSQL parser/replay was run.
+
+### Coordination, exceptions, and blockers
+- The automation lookup surfaced this baseline-audit task but did not surface a separate active All-Branch Consolidation task in the current automation listing. The latest prior ledger embedded in this handoff records 223/329 comparisons (106 remaining); do not treat that as a fresh run count.
+- Preserve selective recovery: corrected Backup/Restore migration, Owner Bootstrap search_path hardening, and Cashfree route guard; do not merge their full source branches.
+- 48 Development-only commits remain unreconciled. Candidate exact-head CI absent. SQL dependency closure, parser validation, PostgreSQL 17 replay, rollback/replay, RLS/ACL, tenant isolation, idempotency/concurrency and SECURITY DEFINER review remain incomplete.
+- No branch or PR was deleted, force-pushed, merged, deployed, or directly pushed to main/development. No Production or shared Supabase writes; no DNS, secrets, or payment settings changed.
