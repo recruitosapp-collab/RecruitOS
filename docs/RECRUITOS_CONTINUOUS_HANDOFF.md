@@ -3664,3 +3664,45 @@ The 330-branch inventory and 320-PR pagination results, 175/329 comparison regis
 - Existing migration blockers remain: #318 preferred backup correction (#315 preserved; exact migration-file equivalence previously established only for that file); #317 Cashfree missing-order-reference guard; #316 owner-bootstrap hardening. PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, grants and SECURITY DEFINER checks remain unverified.
 - PR #321 contains a Cloudflare bot comment recording a Preview deployment for commit `d4dd123...` on 2026-12-17 07:57 UTC. This is an external Git-integration preview event, not an action executed by this audit. No deployment was initiated here; production/shared systems were not accessed.
 - No merge, direct push to `main`/`development`, force-push, branch deletion, database write, payment, DNS or secrets change.
+
+
+## Scheduled baseline and migration audit — 2026-12-17 14:27 IST
+
+Repository: `recruitosapp-collab/RecruitOS`.
+
+### Fresh inventory
+- Branch REST pagination: 100 + 100 + 100 + 30 + empty page = **330 branches**.
+- Pull-request REST pagination: 100 + 100 + 100 + 20 + empty page = **320 PRs** (288 open, 32 closed; closed PRs not reclassified as merged/unmerged in this run).
+- Candidate: `codex/recruitos-clean-consolidation-20261129`, live HEAD at inventory time `5a50d44485abc96d04578f5c7211f2e35004c63d`.
+- PR #321: Open, Draft, unmerged, mergeable=false; base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; PR metadata reports 387 commits and 202 changed files. Link: https://github.com/recruitosapp-collab/RecruitOS/pull/321.
+- Main comparison: 387 ahead / 1 behind; Development: 387 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths, including 33 migration paths in the main comparison.
+
+### Exact-head checks
+- Candidate commit status endpoint: `pending`, with zero status contexts.
+- Candidate Actions workflow-run query for exact SHA `5a50d44485abc96d04578f5c7211f2e35004c63d`: zero runs.
+- No candidate build, test, or lint was executed in this run. Do not certify the candidate as buildable.
+- Candidate package scripts are `npm test`, `npm run lint`, and `npm run build`; dependencies include Vite 8 and oxlint. No local execution was performed.
+
+### Current SQL migration tree
+- Candidate commit tree `e25c1f4f2b1489389ae79f135f88566a26a9685a`: recursive tree 289 entries, not truncated.
+- 41 SQL migration paths under `supabase/migrations/`; all have unique 14-digit version prefixes and are lexicographically ordered. Tree-level blob SHAs were enumerated. A complete individual fetch-back of all 41 SQL contents was not completed in this run; do not claim 41/41 content verification.
+- The candidate Backup/Restore migration blob remains `2e6f692a29a40898e353e6806f6fb4fea2508118`. Direct source fetch confirms the unterminated `creditsDelta` regex and duplicated SQL tail. SQL parser/PostgreSQL execution was not run.
+- Candidate Owner Bootstrap migration blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` contains one SECURITY DEFINER function with `search_path = public, pg_temp`; security review and catalog-level validation remain required.
+
+### Selective exceptions compared to exact candidate HEAD
+- Backup correction branch `codex/backup-restore-fix-current-integration-20261215`: 4 ahead / 141 behind; 3 changed paths. Its corrected migration blob is `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes; direct fetch shows the malformed regex absent and a single function/privilege tail. Recover the migration file only after PostgreSQL validation; preserve the source branch and PR #318.
+- Owner hardening branch `codex/owner-bootstrap-search-path-hardening-20261214`: 6 ahead / 141 behind; 2 changed paths, including forward migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql`. Preserve as a forward-migration exception; validate dependency order and grants before recovery.
+- No branch merge or migration execution was performed.
+
+### Parallel All-Branch Consolidation coordination
+- Latest completed ledger retrieved from task `RecruitOS Fast Baseline Consolidation`: 191/329 alternative branches compared; 138 remaining. Its eight newly recorded comparisons are already represented in this handoff; do not double-count them. This run independently rechecked the backup and owner exception comparisons above.
+
+### Deployment and safety
+- Candidate workflow diff shows Cloudflare production deployment is manual `workflow_dispatch`, gated to `main` with explicit confirmation; stable Preview deployment is also `workflow_dispatch` only. No deployment was triggered by this audit.
+- No PR was created, merged, closed, or retargeted. No direct push to main/development, force-push, branch deletion, database write, production/shared Supabase access, DNS, secrets, or payment setting change occurred.
+
+### Remaining blockers
+- Exact candidate CI/build/test/lint evidence absent.
+- PostgreSQL 17 ordered replay, dependency closure, syntax, idempotency, RLS/FORCE RLS, effective grants, tenant-isolation tests, SECURITY DEFINER/search_path review, and rollback/replay remain unverified.
+- 48 Development-only commits remain to reconcile; 138 alternative branches remain in the parallel exception-accounting ledger.
+- Keep PR #321 Draft and unmerged until these gates are evidenced.
