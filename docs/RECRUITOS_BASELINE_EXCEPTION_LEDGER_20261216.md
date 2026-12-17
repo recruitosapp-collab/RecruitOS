@@ -1104,3 +1104,21 @@ Candidate: `codex/recruitos-clean-consolidation-20261129` at `5f821cc638681deeea
 All eight compare results are diverged from the candidate and share the merge base above. Ahead counts are not a feature ranking. The six critical-review branches have overlapping AI-credit ledger/reservation migration and Worker paths; do not cherry-pick them as independent units. No exact patch-equivalence finding is asserted. The refresh and interview-evidence branches are useful candidates for later review. No branch was merged, rebased, deleted or force-pushed.
 
 Cumulative ancestry/path comparison register: **175/329 alternatives (53.2%); 154 remain**. This is not complete semantic uniqueness accounting.
+
+
+## Fresh comparison batch — 2026-12-17 13:25 IST
+
+Candidate exact HEAD: `4cd8c8957fd086c49d1f6c2366c2abc2fd1c68f7`; common base for main/development: `b714c7a6840ca05a1760b106e3437d2c2667beba`. Main 383 ahead/1 behind; development 383 ahead/48 behind; 202 changed paths.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base | Provisional grouping |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/core-candidate-consent-guard` | 854 | 573 | 103 | 26 | 22 | `49da3a27...` | Critical review; ancestry conflict |
+| `codex/core-candidate-consent-ledger-atomic` | 86 | 383 | 21 | 1 | 6 | `b714c7a...` | Critical review |
+| `codex/core-candidate-cv-retention-api-guard` | 43 | 383 | 16 | 0 | 3 | `b714c7a...` | Critical review |
+| `codex/core-candidate-document-ledger` | 225 | 383 | 47 | 7 | 14 | `b714c7a...` | Critical review |
+| `codex/core-candidate-profile-relational-ledger` | 141 | 383 | 37 | 4 | 11 | `b714c7a...` | Useful |
+| `codex/core-candidate-registry-owner-filters-20261127` | 183 | 383 | 43 | 6 | 14 | `b714c7a...` | Critical review |
+| `codex/core-candidate-registry-paginated-read` | 175 | 383 | 43 | 6 | 14 | `b714c7a...` | Useful |
+| `codex/core-candidate-registry-relational` | 1355 | 573 | 180 | 43 | 49 | `49da3a27...` | Critical review; ancestry conflict |
+
+No exact patch equivalence or obsolete classification is asserted. These are path/ancestry deltas, not semantic uniqueness certificates. Cumulative comparisons **183/329 (55.6%); 146 remain**. No branch was merged, rebased, deleted or force-pushed.
