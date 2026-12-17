@@ -1022,3 +1022,15 @@ Preserve #315/#318 as competing fixes for the same backup SQL; #316 owner-bootst
 - Critical: backup restore SQL correction and Cashfree missing provider-order fail-closed guard are confirmed absent from the candidate source and already represented by reviewable Draft PRs #318 and #317.
 - Conflict/blocked: both PRs have stale base snapshots and GitHub reports mergeable=false; source-level equivalence does not replace base refresh, PostgreSQL replay, tests or independent review.
 - No recovery merge was performed. No database, deployment, payment, DNS or secret operation was performed.
+
+
+## Run 13 — 2026-12-17 07:25 IST
+
+- Fresh complete inventory: 330 branches (329 alternatives excluding candidate); 320 PRs (288 open, 20 merged, 12 closed unmerged).
+- Exact candidate/PR #321 head at comparison: `2284b85117330e5669e141f0522f7c685b1851ea`. Candidate vs main: 368 ahead/1 behind; vs development: 368 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. PR remains Open/Draft and mergeable=false.
+- Exact-head CI: 0 combined statuses, 0 push runs, 0 pull_request runs. No new tests/build/lint or SQL execution.
+- New comparisons (12), all against the exact candidate SHA: worker-backup-restore (109 ahead, 38 paths, 2 SQL, 12 tests); worker-billing-lifecycle-cashfree-sandbox (295, 141, 15, 53); worker-billing-lifecycle-integrated (413, 231, 47, 83); worker-billing-read-api (10, 6, 0, 2); worker-billing-route-registration (356, 142, 16, 53); worker-billing-subscription-cashfree (402, 149, 26, 50); worker-cashfree-sandbox-routes (442, 159, 26, 55); worker-concurrent-tenant-context-regression (144, 47, 2, 14); worker-cross-tenant-store-session-tests (118, 40, 2, 13); worker-cutover-integration-main (401, 141, 16, 40); worker-data-migration-current-foundation (271, 76, 8, 28); worker-gemini-current-data-migration (436, 128, 20, 43). All 12 use merge base `b714c7a...`.
+- Cumulative comparisons 134/329 (40.7%); 195 remain. Changed-path counts do not establish semantic uniqueness. Critical review: billing lifecycle/Cashfree, tenant context/session regression, data migration and backup restore. Useful review: read API/Gemini integration. No new exact duplicate proof; no obsolete branch certified.
+- Existing migration-source evidence retained: #315/#318 identical corrected backup SQL blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` (file-level only); #318 preferred review context. Candidate backup SQL defect remains. #317 missing Cashfree order-reference guard and #316 owner-bootstrap security remain separate Draft recovery paths.
+- Blockers: exact-head CI absent; PostgreSQL 17 replay/rollback and RLS/ACL/SECURITY DEFINER checks absent; 48 development-only commits unreconciled; 195 alternative branches un-compared.
+- No merge, direct target push, force-push, deletion, database access/write, deployment, payment, DNS or secrets changes.
