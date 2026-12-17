@@ -1379,3 +1379,10 @@ Cumulative comparison register: **263/329 (79.9%), 66 remaining**; ancestry/path
 - #316 migration blob: `b2cbe911c3787515656910e16d7b215928f9a3dc`. No SQL execution or recovery performed.
 
 48 development-only commits, exact-head CI, tests/build/lint, PostgreSQL replay/rollback and semantic review of 66 remaining alternatives are blockers. No merge, protected-branch direct push, force-push, deletion, deployment, Production/shared Supabase write, payment, DNS or secrets change.
+
+
+### Run 13 post-write ref verification
+- Re-fetch after the initial documentation writes found candidate/PR #321 HEAD `6851c91d3a1e2f6f869eff7b8a8480f786f127df`, 419 commits / 202 changed files, Open/Draft, base development, mergeable=false.
+- At that ref: main 419 ahead / 1 behind; development 419 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Exact-head CI: 0 combined statuses, 0 push runs, 0 pull_request runs. Tests/build/lint and PostgreSQL replay/rollback not run.
+- The candidate source snapshot remains `535f3242344f5548f835d365f90d16a51eb4c480`; the nine commits since `6e156a6...` touch only handoff and exception-ledger documents. This addendum is documentation-only; final ledger commit is the new branch tip.
