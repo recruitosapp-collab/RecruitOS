@@ -1237,3 +1237,22 @@ Provisional categories: critical review 6 (payment allocation, placement guarant
 These compare responses establish divergence and changed-path inventory only. Semantic uniqueness, patch equivalence and whether each change is absent from the candidate still require targeted diff/content review. Do not cherry-pick whole branches. No recovery PR created because exact candidate CI and disposable PostgreSQL migration/security validation are absent.
 
 Cumulative alternative comparison register: **223/329 (67.8%); 106 remaining**. Exact candidate checks: 0 combined statuses, 0 pull_request workflow runs, 0 push workflow runs; no fresh tests/build/lint. Candidate vs main 397/1; vs development 397/48; common base `b714c7a...`.
+
+
+## Scheduled comparison batch — 2026-12-17 19:33 IST
+Candidate exact head: 5af40b4eb3892460bb63f1835afc617af27b3e99 (PR #321, target development). Main 400 ahead/1 behind; development 400 ahead/48 behind; common base b714c7a...
+
+| Branch | Ahead | Behind | Paths | SQL | Tests |
+|---|---:|---:|---:|---:|---:|
+| admin-integrations-ui | 623 | 400 | 266 | 53 | 91 |
+| agency-onboarding-invitations | 135 | 400 | 45 | 3 | 13 |
+| agreement-registry-worker-read-api | 368 | 400 | 212 | 47 | 79 |
+| agreement-ui-export-worker | 400 | 400 | 221 | 49 | 83 |
+| ai-billing-current-worker-integration | 398 | 400 | 151 | 21 | 59 |
+| ai-billing-owner-role-lock | 364 | 400 | 120 | 22 | 42 |
+| ai-consent-ui-idempotency | 497 | 400 | 167 | 18 | 66 |
+| ai-credit-adjustment-ui-contract | 459 | 400 | 155 | 17 | 60 |
+
+Provisional triage: critical review 2; useful/dependency review 3; conflict/blocked 3; exact duplicates proven 0; irrelevant/obsolete certified 0. Conflict flags overlap triage and are not additional branches.
+
+Cumulative ancestry/path comparisons: **231/329 (70.2%); 98 remain**. Not semantic accounting completion. Exact candidate checks: 0 combined statuses, 0 push runs, 0 pull_request runs; no fresh tests/build/lint. PostgreSQL replay/rollback and RLS/ACL/SECURITY DEFINER checks pending. No recovery PR or merge.
