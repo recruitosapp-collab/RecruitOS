@@ -4514,3 +4514,63 @@ At exact current PR/candidate ref `89d6d6469170d130183efc2a4064eecb472f1ee8`:
 
 ### Inventory pagination correction — 2026-12-18 01:26 IST
 The earlier statement that the current open-PR census was incomplete is superseded by finer non-overlapping creation-date partitions completed later in this same run. Open PR results: 17 (Nov 21–25) + 63 (Nov 26) + 76 (Nov 27) + 56 (Nov 28) + 39 (Nov 29) + 14 (Nov 30) + 16 (Dec 1–10) + 7 (Dec 11–18) = **288 open PRs**. July–October and Nov 1–20 returned zero. Closed search returned **20 merged + 12 closed-unmerged = 32**. Fresh total **320 PRs**. Branch inventory remains 330 total / 329 alternatives. Search partitions were non-overlapping; each individual result set remained below the 100-result cap.
+
+
+## Scheduled baseline audit — 2026-12-18 02:25 IST (fresh GitHub connector run)
+
+### Authoritative baseline and inventory
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact branch HEAD and PR #321 head SHA: `1eb109d5150f3d5182b5ac113d61f7963f6c01f7`. Direct compare of the PR head SHA to the candidate branch ref is identical (0 ahead / 0 behind).
+- PR #321: Open, Draft, unmerged, base `development`, 431 commits, 202 changed files, mergeable=false. Keep the existing PR; no duplicate PR created.
+- Candidate vs `main`: 431 ahead / 1 behind; vs `development`: 431 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Branch inventory fully paginated: 100 + 100 + 100 + 30 = **330 unique branches**, including candidate, so **329 alternatives**.
+- Fresh non-overlapping PR search partitions: 17 (Nov 21–25), 63 (Nov 26), 76 (Nov 27), 56 (Nov 28), 39 (Nov 29), 14 (Nov 30), 16 (Dec 1–10), 7 (Dec 11–18) = **288 open PRs**. Closed search: **32**; last complete classification is 20 merged + 12 closed-unmerged. Total **320 PRs**.
+
+### Exact-head CI evidence
+At exact candidate/PR SHA `1eb109d5150f3d5182b5ac113d61f7963f6c01f7`:
+- Combined status entries: **0**.
+- Push workflow runs: **0**.
+- Pull-request workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered migration replay and rollback: **not run**.
+- Zero status/workflow entries are absence of evidence, not passing CI.
+
+### Seven new branch comparisons (exact candidate SHA)
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/candidate-registry-pipeline-integration-20261127` | 222 | 431 | 154 | 35 | 54 | `b714c7a...` |
+| `codex/cashfree-ai-credit-topups-20261128-r1` | 426 | 431 | 149 | 18 | 57 | `b714c7a...` |
+| `codex/cashfree-contract-fix-on-worker-route-chain-20261128` | 361 | 431 | 142 | 16 | 53 | `b714c7a...` |
+| `codex/cashfree-payment-evidence-read-20261201-r1` | 578 | 431 | 245 | 39 | 91 | `b714c7a...` |
+| `codex/cashfree-payment-verification-fail-closed` | 9 | 431 | 6 | 0 | 2 | `b714c7a...` |
+| `codex/cashfree-refund-billing-ui-20261201-r1` | 647 | 431 | 257 | 42 | 99 | `b714c7a...` |
+| `codex/cashfree-refund-evidence-read-20261201-r1` | 539 | 431 | 234 | 37 | 85 | `b714c7a...` |
+
+Already-recorded branch revalidation, not counted: `codex/cashfree-node-sandbox-only-20261129-r1` (3 ahead / 431 behind; 3 paths; 0 SQL; 1 test/spec). All eight compared refs share merge base `b714c7a...`.
+
+### Exception triage for this batch (provisional, not semantic equivalence proof)
+- **Critical review: 6** — candidate-registry pipeline integration; Cashfree AI-credit top-ups; Cashfree Worker route-contract fix; payment-evidence read; fail-closed payment verification; refund billing UI and evidence-read integration (the last two overlap and must be reviewed together).
+- **Useful/dependency review: 1** — Cashfree Node sandbox-only guard.
+- **Duplicate/superseded proven: 0** — no exact patch/blob equivalence established in this batch.
+- **Conflict/blocked dependency flags: 3** — payment evidence/top-up/refund ledger overlap; Cashfree route-contract/payment-verification overlap; candidate-registry pipeline versus prior ATS/registry integration stack. Flags overlap review categories and are not extra branches.
+- **Irrelevant/obsolete certified: 0**.
+
+### Comparison-count accounting correction
+- The prior handoff/ledger stated **270/329** comparisons. A fresh full-branch-list versus exception-ledger name audit found only **148 distinct fully qualified `codex/...` refs** traceably present in the ledger text; 7 previously unlisted alternative branch refs were added above. To avoid carrying forward an unsupported cumulative count, the conservative traceable branch-name register is corrected to **155/329 (47.1%)**, with **174 alternatives not yet individually traceable by full branch ref** in the ledger. This is a documentation/accounting correction, not a claim that earlier tool comparisons did not happen; earlier runs may have compared branches without recording every full ref. Continue from the traceable register and do not reuse the unsupported 270 count unless a branch-by-branch source register is reconstructed.
+- The other 177 branches (including non-`codex/` refs and candidate exclusion) are not counted as completed comparisons merely because their names appear elsewhere in narrative text.
+
+### Migration Audit & Fix coordination
+- The candidate source inventory previously verified 41/41 migration blobs against the recursive Git tree, with unique ordered timestamp prefixes. This proves source-byte consistency only, not SQL validity or replay success.
+- The candidate backup-restore migration remains a known blocker: the source verification record identifies a malformed/unterminated `creditsDelta` regex and duplicated SQL tail in the candidate migration. Corrected alternative blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` is preserved in #318; #315 carries the byte-identical migration payload. Do not apply twice; both PRs remain review-only.
+- Candidate owner-bootstrap hardening #316 and Cashfree order-reference hardening #317 remain unvalidated by disposable PostgreSQL/regression tests.
+- New Cashfree payment/top-up/refund branches add overlapping SQL and Worker paths (16–42 SQL paths per branch). Reconcile migration ordering, payment idempotency, webhook signature/raw-body validation, owner/tenant authorization, refund terminal-source rules and rollback in disposable PostgreSQL 17 before any selective recovery.
+- Candidate-registry pipeline adds 35 SQL paths and 54 test/spec paths; reconcile against the already-recorded consent/ATS registry work before recovery.
+- No migration was executed and no recovery PR was created because exact-head CI and disposable database evidence remain absent.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint absent; candidate is not build-certified.
+- PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation, webhook/payment idempotency and refund reconciliation remain uncertified.
+- 174 alternative refs remain outside the conservative full-name traceable register; all path deltas still require semantic patch-level accounting.
+- Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
