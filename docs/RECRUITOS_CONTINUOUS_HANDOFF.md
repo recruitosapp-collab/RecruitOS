@@ -3362,3 +3362,34 @@ All compared against candidate branch; all had common base `b714c7a...` except A
 ### Safety
 - No PR created/merged/closed, no main/development ref changed, no force-push, no branch deletion, no database access/write, no deployment action, no payment/DNS/secret changes.
 - Created only standalone documentation branch `codex/continuous-handoff-audit-20261217-run11` from exact candidate head `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4`; updated only `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`. The branch has no PR, to avoid retriggering Cloudflare preview automation. Production, shared Supabase, Development and Preview databases were not accessed.
+
+
+## Automation run 11 — 2026-12-17 05:30 IST (fresh GitHub recheck)
+
+### Repository inventory
+- Branch pagination: 100 + 100 + 100 + 30 + terminal empty page = **330 branches**. Candidate excluded, leaving 329 alternatives.
+- PR #321's current body records a complete census of **320 PRs**: 288 open, 20 merged, 12 closed unmerged. No PR was created/closed/merged in this run.
+
+### Candidate, ancestry and exact-head CI
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; current PR #321 head `17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad`.
+- Application comparison snapshot: `6a3ffdfc860895560c1efe0c6bbb571bb2f09a2b`; later PR-head commits are documented as handoff/exception-ledger only.
+- Main comparison: **362 ahead / 1 behind**, 202 changed paths; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Development comparison: **362 ahead / 48 behind**, 202 changed paths; same merge base.
+- Exact PR head push runs **0** and pull_request runs **0**. No exact-head build/test/lint proof. PR #321 remains Open/Draft, targets development, mergeable=false.
+
+### Migration and SQL source evidence
+- Current PR body reports 289 tree entries, 41 timestamped SQL migration files, 94 test/spec-named paths. This is inventory, not SQL execution proof.
+- Pinned migration manifest file blob `c3172031b2977e26dadb99b0c08ee438e9da8089` verifies an older 2026-12-06 tree: 41/41 path/blob matches, zero duplicate timestamp prefixes, no unlisted files, tree not truncated. It does not certify current-head replay or semantics.
+- Re-fetched candidate Backup/Restore migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118`; creditsDelta regex at lines 166-167 is unterminated. SQL parse blocked.
+- Re-fetched owner-bootstrap migration blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`; SECURITY DEFINER uses search_path = public, pg_temp, requiring hardening review.
+- Re-fetched corrected backup migration from both codex/backup-restore-migration-fix-20261213 and codex/backup-restore-fix-current-integration-20261215: identical live blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes. PR #315 description cites a different SHA (2b3f1588...); live file/blob is authoritative. One correction family only.
+- No PostgreSQL 17 replay, dependency execution, rollback/replay, RLS/grants/FORCE RLS catalog audit, tenant isolation, idempotency/concurrency or local application test/build/lint was run.
+
+### Exceptions and coordination
+- PR #321 body reports All-Branch ledger progress **114/329 alternatives compared; 215 remain**. This run did not perform those semantic comparisons. Preserve AI credits/FIFO/entitlements, billing/refunds, backup/restore, bank-statement ledger, Cashfree dual-control/raw-byte/reconciliation, candidate intake/consent/registry/retention, data migration/attachments, tenant/session security, ATS/CRM, collections, agency/agreement/interview/offer/placement and vendor/accounting as provisional exception families.
+- Distinct ancestry clusters 49da3a27... and cd1b014... remain dependency-review boundaries; 48 development-only commits remain unresolved. No branch declared obsolete.
+
+### Safety and integration decision
+- No merge, direct push to main/development, force-push, branch deletion, database access/write, migration execution, deployment, payment/DNS/secret change.
+- PR #321 conversation reports an automatic Cloudflare PR Preview for prior commit 5ac174e at 2026-12-16 22:05:31 UTC. This audit did not initiate it. To avoid retriggering preview, this update is confined to standalone no-PR branch codex/continuous-handoff-audit-20261217-run11; candidate/PR #321 was not updated.
+- Keep PR #321 Draft. Blockers: candidate exact-head CI absent, Backup/Restore syntax defect, Owner Bootstrap search_path hardening, 48 development-only commits, missing replay/rollback/catalog evidence and 215 unclassified alternatives.
