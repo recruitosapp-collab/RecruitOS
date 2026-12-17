@@ -3571,3 +3571,49 @@ At `55f1fc30353904ac55c5afecc6ffc1204e1ff149`:
 - Read the latest completed result of the parallel RecruitOS Fast Baseline Consolidation task. It reports eight additional branch comparisons and cumulative **159/329 alternatives compared, 170 remaining**, with exception ledger updates covering Worker/Gemini/data-migration/AI-reservation families. This is the parallel task's recorded progress; this audit did not repeat those eight comparisons.
 - That task independently pins the same exact PR #321 head `60c43d135b776620f75f22130be699a61f394d3c`, application snapshot `72ff8a9d92a9927c4bfe631a613132f0b91af915`, main 378/1 and development 378/48 comparisons, and zero exact-head CI/status evidence. The candidate and blockers are consistent across both workstreams.
 - The other automation's previous ID lookup via `get` returned action-not-found, but task discovery/peek succeeded and its latest completed result was read. No automation settings were changed.
+
+
+## Automation audit — 2026-12-17 11:24 IST (Run 11 fresh repository refresh)
+
+### Full repository inventories
+- Repository metadata refreshed: public repository `recruitosapp-collab/RecruitOS`, default branch `main`; connected GitHub account reports admin/maintain/push permission.
+- Branch search pagination completed: pages 100 + 100 + 100 + 30, followed by empty terminal cursor = **330 branches** (329 alternatives excluding the integration candidate).
+- Pull-request REST collection completed with `state=all&per_page=100`: page sizes 100 + 100 + 100 + 20 = **320 PRs**. Aggregated state: **288 open, 32 closed; 20 of the closed PRs are merged and 12 are closed unmerged**. PR #321 independently fetched as Open, Draft, unmerged, mergeable=false.
+- Candidate recursive tree at exact PR head `60c43d135b776620f75f22130be699a61f394d3c`: 289 entries, `truncated=false`, **41** timestamped SQL migration files. All 41 files were individually fetched by path/ref in six batches and each returned content blob SHA exactly matched its recursive tree blob SHA (**41/41 matches, 0 errors, 0 mismatches**). The 14-digit prefixes are unique (41/41) and filenames are ascending.
+
+### Candidate and integration decision
+- Candidate: `codex/recruitos-clean-consolidation-20261129`, exact live PR head **`60c43d135b776620f75f22130be699a61f394d3c`**.
+- Main comparison: **378 ahead / 1 behind**, 202 changed paths; main SHA `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Development comparison: **378 ahead / 48 behind**, 202 changed paths; development SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- PR #321: https://github.com/recruitosapp-collab/RecruitOS/pull/321 — Open/Draft, target `development`, head SHA above, 378 commits, 202 changed files, mergeable=false. It remains the only integration review vehicle; no duplicate PR was created.
+- Exact candidate head checks: combined statuses **0**, push workflow runs **0**, pull_request workflow runs **0**. No fresh candidate app test/build/lint was run. Main's historical successful CI is not candidate evidence.
+- Candidate changes CI and Cloudflare production/preview workflow files. Previous PR conversation contains an automatic Preview deployment record; no deployment was run in this audit. Do not update PR head until deployment-trigger boundary is reviewed.
+
+### Migration source integrity and SQL blockers
+- Recursive tree inventory and **41 individual file fetches** at exact candidate SHA: every fetched blob SHA matches its tree entry. This proves current source identity/inventory, not syntax or execution.
+- Candidate migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` exact blob **`2e6f692a29a40898e353e6806f6fb4fea2508118`** still contains an unterminated `creditsDelta` regex string: `!~ '^-?[0-9]+` without a closing quote/anchor. It is not valid SQL as written. The file also has a second, duplicated function tail after the first REVOKE/GRANT/COMMENT block.
+- Actual file fetch from both PR #315 branch `codex/backup-restore-migration-fix-20261213` and PR #318 branch `codex/backup-restore-fix-current-integration-20261215` returned the same corrected blob **`c456bdff95cd880f97f7af2ff04e99df6e2c1d46`**. Both fetched corrected file bodies match at the Git blob level. PR #315's description still advertises old blob `2b3f1588a9d1abd4596018736aa0f07f6c0a10a9`; this is stale metadata and must not be treated as the live file SHA. Do not merge both branches; they are one correction family for this migration.
+- PR #315 current head `d4209575fae356381735ca8705055ed15c067765`: RecruitOS CI run **49489289914** and Quality checks **49489283736**, both completed success.
+- PR #318 current head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: Quality checks **49548882565** and RecruitOS CI **49548882199**, both completed success.
+- Candidate owner bootstrap migration `20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` uses SECURITY DEFINER and `search_path = public, pg_temp`. PR #316's forward-hardening migration `20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql` blob `b2cbe911c3787515656910e16d7b215928f9a3dc` uses `search_path = pg_catalog, pg_temp`, revokes execution from PUBLIC/anon/authenticated and grants service_role.
+- PR #316 exact head `2e59266fdf3e9401da533189f8d564923d86ed2e`: RecruitOS CI **49272730924** and Quality checks **49272730933**, both completed success.
+- PR #317 exact head `802131ffeef1b4e88aad2e7763c0416046bc2616`: Quality checks **49505350522** and RecruitOS CI **49505350498**, both completed success.
+- These PR workflows demonstrate application CI for their PR heads only. They do **not** prove PostgreSQL migration replay, rollback, catalog ACL/RLS, tenant isolation, concurrency, idempotency, attachment compensation or runtime correctness.
+
+### Selective exceptions and coordination
+- Preserve selective recovery families: #315/#318 one Backup/Restore correction family (same live migration blob); #316 owner-bootstrap forward hardening; #317 Cashfree provider-order guard; AI reservations/FIFO/entitlements; Billing/invoice/refund; data migration/attachments; candidate consent/registry/retention; ATS/CRM/submission; bank-statement and payment ledgers; agency/agreement/interview/placement; vendor/accounting; tenant/session security.
+- Parallel All-Branch Consolidation task latest completed result was fetched this run: **159/329 alternatives compared; 170 remaining**. Its latest result recorded eight additional Worker/Gemini/data-migration/AI-reservation comparisons. This is the parallel task's completed ledger, not 170 new comparisons by this audit. No branch is declared obsolete; sampled path/ancestry comparison is not full semantic reconciliation.
+
+### Tests and actions actually performed
+- Completed full branch pagination (330) and full PR REST pagination (320) with status aggregation.
+- Refreshed repository metadata; fetched PR #321, #315, #316, #317, #318 metadata.
+- Compared candidate against main and development; fetched exact candidate combined status, push workflow runs and pull_request workflow runs.
+- Fetched exact recursive Git tree and individually fetched all 41 SQL files in six batches; **41/41 Git blob SHA matches**; checked unique timestamp prefixes and lexical filename order.
+- Fetched candidate malformed Backup/Restore SQL, corrected #315 and #318 source files, Owner Bootstrap hardening migration, pinned migration manifest and existing exception ledger.
+- Queried exact PR-head workflow runs for #315/#316/#317/#318; all listed CI/Quality runs completed success.
+- Not run: local Node tests, app build/lint, SQL parser, disposable PostgreSQL 17 migration replay, rollback/replay, dependency-closure validation, RLS/FORCE RLS/effective-grant catalog checks, tenant-isolation or concurrency/idempotency tests.
+
+### Safety and decision
+- Keep PR #321 Draft. Candidate is coverage-leading but **not build-certified** (zero exact-head checks), and its backup SQL migration is syntactically malformed. 48 development-only commits remain outside the candidate comparison; deployment workflow changes need boundary review.
+- No PR created/updated/merged/closed; no branch/ref update, force-push or deletion; no deployment; no Production/shared Supabase/Development database write; no DNS, secret or payment-setting change. Preserve all source branches, PRs, backups and audit history.
