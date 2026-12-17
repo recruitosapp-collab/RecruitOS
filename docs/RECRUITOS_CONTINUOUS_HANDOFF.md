@@ -4611,3 +4611,54 @@ Already-recorded branch revalidation, not counted: `codex/cashfree-node-sandbox-
 - Keep PR #321 **Draft and unmerged**; no new integration PR created because #321 already serves as the single reviewable integration PR.
 - No tests/build/lint or PostgreSQL execution were run. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment/DNS/secrets/configuration change occurred.
 - Blockers: 48 development-only commits; zero exact-head CI/status evidence; Backup/Restore defect; no disposable PostgreSQL replay/rollback or security catalog tests; 174 branch refs not individually traceable in the conservative exception register; semantic recovery and deployment-workflow security review pending.
+
+
+## Scheduled baseline consolidation audit — 2026-12-18 03:24 IST
+
+### Fresh repository inventory and baseline
+- Repository: `recruitosapp-collab/RecruitOS` only. Branch REST pagination returned 100 + 100 + 100 + 30 = **330 branches**; terminal cursor request returned **0** additional branches. Candidate excluded: **329 alternatives**.
+- Fresh broad PR search is capped at 100 results; the existing handoff's non-overlapping creation-date census remains the latest complete count: **288 open + 32 closed = 320 PRs** (20 merged, 12 closed-unmerged in the recorded closed census). A fresh search for open PRs created on 2026-12-18 returned 0.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live branch HEAD and PR #321 head: `58d32241d6e5d933411424becb74f6d388debd74`. PR head vs branch ref comparison: **identical, 0 ahead / 0 behind**.
+- PR #321: Open/Draft, base `development`, 434 commits, 202 changed files, mergeable=false. Keep as the single reviewable baseline PR; no duplicate PR.
+- Candidate vs `main`: **434 ahead / 1 behind**; vs `development`: **434 ahead / 48 behind**. Both compare to common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, with **202 changed paths**.
+- Candidate remains the coverage-leading inspected integration baseline, but is not certified as stable/release-ready: 48 development-only commits remain unreconciled; migration and application validation are incomplete.
+
+### Exact-head CI and test evidence at `58d32241d6e5d933411424becb74f6d388debd74`
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered migration replay/rollback: **not run**.
+- Zero status/workflow entries are absence of evidence, not a passing result. Candidate is not CI/build-certified.
+
+### Eight new alternative-branch comparisons
+All eight were absent as full backtick-qualified refs from the previous exception ledger register. All compare from candidate SHA `58d32241d6e5d933411424becb74f6d388debd74` and share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Triage |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/cashfree-refund-evidence-read-projection-20261201-r1` | 536 | 434 | 231 | 38 | 81 | Refund evidence projection; dependency review |
+| `codex/cashfree-refund-initiation-20261201-r1` | 636 | 434 | 254 | 42 | 97 | Critical refund initiation review |
+| `codex/cashfree-refund-terminal-source-guard-20261201-r1` | 699 | 434 | 263 | 45 | 101 | Critical terminal-source guard review |
+| `codex/cashfree-refund-webhook-reconciliation-current-billing-20261201-r1` | 526 | 434 | 228 | 36 | 80 | Critical refund/webhook reconciliation review |
+| `codex/cashfree-sandbox-guard-current-worker-20261129-r1` | 229 | 434 | 56 | 4 | 18 | Useful sandbox isolation review |
+| `codex/cashfree-subscription-tax-snapshot-20261201-r1` | 572 | 434 | 239 | 38 | 87 | Useful subscription/tax dependency review |
+| `codex/cashfree-webhook-contract-fix-20261128` | 299 | 434 | 141 | 15 | 53 | Critical webhook contract review |
+| `codex/cashfree-webhook-event-status-consistency-20261129-r1` | 378 | 434 | 168 | 27 | 57 | Critical webhook event-state review |
+
+- These are ancestry/path deltas, not yet proof that every changed path is a semantically unique feature absent from the candidate. Do not label all 8 as confirmed unique, and do not recover whole branches. Patch/blob-level semantic accounting remains required.
+- Conservative full-name branch register: previous **155/329** plus these **8 new refs = 163/329 (49.5%)** traceably recorded. **166 alternatives** remain unaccounted by full branch ref in the exception ledger. This is register coverage, not proof that only 163 branches have ever been mechanically compared.
+- Provisional triage: critical review **5** (refund initiation, terminal-source guard, refund/webhook reconciliation, webhook contract, webhook event-status consistency); useful/dependency review **3** (refund evidence projection, sandbox guard, subscription tax snapshot); exact duplicates proven **0**; conflict/blocked family flags **2** (refund initiation/evidence/terminal-source/reconciliation overlap; webhook contract/event-status overlap); irrelevant/obsolete certified **0**. Conflict flags overlap the review groups, not additional branches.
+
+### Migration Audit & Fix coordination
+- Cashfree refund branches contribute 36–45 SQL paths each and overlapping Worker/payment/webhook changes. Reconcile refund state transitions, terminal-source restrictions, provider event identity, raw-body signature verification, idempotency, actor/tenant authorization and ledger constraints before selective recovery.
+- The separate Cashfree webhook contract and event-status branches also have 15 and 27 SQL paths respectively; review together with existing #317 provider-order hardening. Existing source evidence says candidate accepts an omitted incoming `cf_order_id` when a stored provider order exists; #317 adds a fail-closed regression. Keep #317 Draft pending exact test and payment-event idempotency validation.
+- Existing backup migration blocker remains: candidate source contains malformed/unterminated `creditsDelta` validation and duplicated SQL tail; corrected migration blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` is preserved in #318 and the matching payload in #315 is byte-identical. Do not apply twice. No PostgreSQL replay/rollback was run.
+- Existing #316 owner-bootstrap hardening remains pending PostgreSQL ACL/search_path and regression validation. #319/#320 retain audit evidence only.
+- No migration was executed and no recovery PR was created; exact-head CI and disposable PostgreSQL 17 evidence are absent.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint evidence absent.
+- PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation, Cashfree webhook/payment idempotency and refund reconciliation remain uncertified.
+- 166 alternative branch refs remain outside the conservative full-name register; semantic patch accounting is incomplete.
+- PR #321 remains Open/Draft/unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
