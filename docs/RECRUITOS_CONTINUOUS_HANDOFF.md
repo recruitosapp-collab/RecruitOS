@@ -4062,3 +4062,41 @@ At `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe`:
 - Backup/Restore migration is malformed in candidate; corrected source is available in #318 but not integrated.
 - All 41 files are source-hash verified, but SQL dependency closure, syntax execution, RLS/ACL/tenant-isolation, idempotency/concurrency and rollback/replay remain unproven.
 - Keep PR #321 Draft. No merge, direct push to `main`/`development`, force-push, branch deletion, deployment, Production/shared Supabase write, payment operation, DNS or secrets/configuration change.
+
+
+## Scheduled baseline audit — 2026-12-17 20:35 IST (fresh connected GitHub run)
+
+### Authoritative live candidate and PR
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact branch HEAD after handoff update: `cf4c51f404bc2fc91ccd731823c8f8ebd9ac3876`.
+- PR #321 exact head was refreshed after the documentation update and matches the branch; Open/Draft, base `development`, 405 commits, 202 changed files, `mergeable=false`.
+- Candidate vs Main: **405 ahead / 1 behind**, 202 changed paths. Main HEAD `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Candidate vs Development: **405 ahead / 48 behind**, 202 changed paths. Development HEAD `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`.
+- Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Keep PR #321 Draft; no duplicate integration PR created.
+
+### Full migration source fetch and integrity
+- Recursive tree at application commit `733a57aa8913a5e2c3e6d3f117350bdb0a875bfe`: 289 entries, not truncated; 41 SQL migration blobs.
+- All 41 individual SQL files were fetched in five batches. Each returned blob SHA matched the tree blob SHA (41/41); no fetch mismatch observed.
+- Filename version prefixes are 41 distinct 14-digit values, duplicates 0, lexical order passes.
+- Candidate Backup/Restore migration blob `2e6f692a29a40898e353e6806f6fb4fea2508118` is defective: unterminated regex literal in creditsDelta validation. Corrected alternative blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` remains selective recovery candidate (#318; preserve #315).
+- Owner Bootstrap candidate blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a` uses SECURITY DEFINER with `search_path = public, pg_temp`; forward-hardening blob `b2cbe911c3787515656910e16d7b215928f9a3dc` remains under review (#316).
+- No SQL parser, PostgreSQL 17 replay, rollback, RLS/ACL, tenant-isolation, idempotency/concurrency or SECURITY DEFINER catalog validation was executed.
+
+### Exact-head CI
+- At latest documentation-updated HEAD `cf4c51f404bc2fc91ccd731823c8f8ebd9ac3876`: push workflow runs 0; pull_request runs 0; combined statuses 0.
+- No fresh build, tests or lint executed. Historical Main workflow successes are not candidate evidence.
+
+### New exception comparison batch
+- Eight previously unrecorded AI-credit/backup branches were compared against the exact candidate head. All were diverged from common base `b714c7a...`; detailed ahead/behind, changed paths, SQL path and test/spec path counts are in `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`.
+- The branches overlap in AI-credit backup, reservations and FIFO migration/test stacks. Treat as one dependency family; recover only individually reviewed unique changes, not whole branches.
+- Cumulative ancestry/path comparison register: 247/329 (75.1%), 82 remaining, assuming all eight refs were new to the ledger. This is not semantic uniqueness certification.
+
+### Inventory and coordination
+- Fresh REST pagination: 330 branches (100+100+100+30; terminal empty page); 320 PRs (100+100+100+20), status totals 288 open, 20 merged, 12 closed unmerged.
+- Latest retrieved result from separate enabled RecruitOS Fast Baseline Consolidation task: 239/329 (72.6%), 90 remaining. The eight new comparisons above were performed by this audit; don't attribute them to that task.
+
+### Blockers and safety
+- 48 Development-only commits remain unreconciled.
+- Candidate exact-head CI/build/test/lint absent.
+- Backup/Restore SQL syntax defect blocks migration execution; dependency closure and all database/security/replay checks remain unproven despite 41/41 source SHA integrity.
+- Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment operation, DNS or secrets/configuration change.
