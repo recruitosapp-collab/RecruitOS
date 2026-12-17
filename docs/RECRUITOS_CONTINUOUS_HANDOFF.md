@@ -3442,3 +3442,35 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 - Run 12 fresh counts: 330 branches (329 alternatives after excluding candidate), 320 PRs (288 open, 20 merged, 12 closed-unmerged); 114/329 alternatives have recorded ancestry/path comparisons, 215 remain.
 - Candidate comparison snapshot: main 358 ahead/1 behind; development 358 ahead/48 behind; common base `b714c7a...`; 202 changed paths. Exact snapshot CI: 0 push runs, 0 pull_request runs, 0 combined statuses.
 - No application source changes, tests, build/lint, SQL execution, database writes, deployment or branch deletion. The latest documentation-only branch tip is not claimed to have fresh CI unless independently queried.
+
+
+## Automation run 11 — 2026-12-17 06:24 IST (fresh connected-GitHub verification)
+
+- Fresh branch pagination: 330 refs (100 + 100 + 100 + 30; terminal page empty). Candidate excluded leaves 329 alternative refs under the ledger's counting convention.
+- PR #321 re-fetched from GitHub: Open/Draft, base `development`, head branch `codex/recruitos-clean-consolidation-20261129`, exact head `17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad`, 362 commits, 202 changed files, mergeable=false. PR search action did not return a complete PR listing (it returned one issue and zero closed PRs), so the previous complete 320-PR census (288 open, 20 merged, 12 closed-unmerged) is retained as last-known, not newly re-certified.
+- Exact head comparisons refreshed: main 362 ahead / 1 behind; development 362 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. GitHub Compare reports 202 changed paths against main; development comparison is the same ancestry relationship. The PR diff includes workflow/deployment configuration changes and requires explicit security/deployment-boundary review; no deployment was run.
+- Exact-head CI: push workflow runs 0; pull_request workflow runs 0. No fresh tests, build/lint, SQL replay, rollback, RLS/ACL catalog checks.
+
+### New eight branch comparisons (against exact candidate head 17c6f2b9e1536b16dfde1f0a6f3b4dcaf58457ad)
+| Branch | Ahead | Behind | Changed paths | SQL/migration paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 116 | 3 | 1 | 0 | `170be91318aefc710859b38461ea705fb9a88795` |
+| `codex/backup-restore-migration-fix-20261213` | 40 | 116 | 2 | 1 | 0 | `170be91318aefc710859b38461ea705fb9a88795` |
+| `codex/billing-durable-read-plan-catalogue-current-data-migration-20261201-r1` | 412 | 362 | 195 | 33 | 64 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/billing-durable-read-projection-20261130-r1` | 45 | 167 | 8 | 1 | 3 | `cd1b014badfa050fdf91e8ed2acec613d41e069b` |
+| `codex/billing-invoice-refund-registry-current-data-migration-20261201-r1` | 401 | 362 | 190 | 32 | 62 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/billing-invoice-refund-registry-worker-20261201-r1` | 80 | 167 | 33 | 7 | 13 | `cd1b014badfa050fdf91e8ed2acec613d41e069b` |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 116 | 3 | 0 | 1 | `170be91318aefc710859b38461ea705fb9a88795` |
+| `codex/continuous-handoff-audit-20261217-run11` | 2 | 8 | 1 | 0 | 0 | `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4` |
+
+- Cumulative ancestry/path comparisons: **122/329 alternatives (37.1%)**; **207 remain**. This is not semantic unique-change completion.
+- Provisional triage: Critical—backup restore correction candidates, durable billing/plan catalogue and invoice/refund registry, billing read projection, Cashfree order-reference hardening. Useful—none newly certified as safe without patch review. Duplicate/superseded—backup branches both touch the same migration, but exact patch equivalence has not been proven; do not label duplicate yet. Conflict/blocked—backup and Cashfree fixes have separate older merge base `170be913...`; billing registry/plan-catalogue and worker projection branches have two ancestry stacks (`b714c7a...` and `cd1b014...`); reconcile SQL source and dependencies before recovery. Handoff-only branch is documentation-only. Irrelevant/obsolete—0 certified.
+- Migration coordination: 41 candidate migration filenames remain the last inventory; no SQL executed. Backup correction must be chosen only after disposable PostgreSQL 17 ordered replay/rollback. #316 owner-bootstrap hardening and #317 Cashfree provider-order guard remain separate outstanding fixes. Billing migrations need manifest/applied-ledger reconciliation and dependency closure before any recovery.
+- Safety: no merge, direct push to main/development, force-push, branch deletion, DB access/write, deployment, payment, DNS or secret changes. Preserve original branches and PRs.
+
+
+### Current integration status
+- Baseline PR #321 remains Open/Draft at head `af38bb7eca10d47914713b5654e38eb37ad55e9a` after this documentation-only update; PR metadata must be refreshed to this exact SHA.
+- Branch census: 330; last complete PR census: 320 (fresh PR search endpoint did not return a complete list this run).
+- Alternative comparison ledger: 122/329 recorded, 207 remain.
+- No tests/build/lint/SQL execution performed in this audit-only pass; exact-head workflow evidence must be queried again after the documentation commit.
