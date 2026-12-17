@@ -3527,3 +3527,9 @@ All compared against candidate branch ref at exact head `6a3ffdfc860895560c1efe0
 - Prior migration source findings remain: backup migration fix branches #315/#318 share corrected SQL blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` (file-level equivalence only; #318 preferred review context); candidate has malformed `creditsDelta` regex/duplicated tail. Cashfree PR #317 adds missing incoming `cf_order_id` rejection when a stored provider order exists. #316 owner-bootstrap SECURITY DEFINER hardening remains pending. All PRs remain Draft; no merge.
 - Next gates: run exact candidate-head CI/build/lint/tests; PostgreSQL 17 ordered replay/rollback of all 41 candidate migrations; RLS/FORCE RLS/grants/SECURITY DEFINER catalog checks; reconcile 48 development-only commits; continue comparisons for 195 alternatives and semantic exception accounting.
 - Safety: no merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase access/write, deployment, payment, DNS or secrets changes. Original branches, PRs and history preserved.
+
+
+### Run 13 final PR-head pin
+- After the Run 13 handoff and exception-ledger commits, the candidate branch/PR #321 head was verified as `f35940ccc420a2454aee3b0c1b822d19e294ec36`. The only changes since application comparison snapshot `2284b85117330e5669e141f0522f7c685b1851ea` are the two audit-document updates.
+- Re-fetched PR #321: Open/Draft, target `development`, mergeable=false. Exact final-head comparisons: main 370 ahead/1 behind; development 370 ahead/48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Exact final-head CI recheck: 0 combined statuses, 0 push workflow runs, 0 pull_request workflow runs. No tests/build/lint or SQL execution were run.
