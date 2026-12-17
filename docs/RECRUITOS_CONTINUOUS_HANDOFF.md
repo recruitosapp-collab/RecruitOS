@@ -3977,3 +3977,45 @@ Cumulative ancestry/path comparison register: **231/329 (70.2%); 98 alternatives
 - Exact-head CI/build/test/lint and PostgreSQL replay/rollback plus RLS/ACL/SECURITY DEFINER checks remain pending.
 - 98 alternatives remain for ancestry/path comparison; all compared branches still require semantic unique-change accounting.
 - Keep PR #321 Draft. No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment, DNS, secrets, or configuration change.
+
+## Scheduled baseline audit — 2026-12-17 20:31 IST (fresh connected GitHub run)
+
+### Live inventory and candidate
+- Branch API pagination: 100 + 100 + 100 + 30; page 5 empty = **330 branches**, 329 alternatives excluding candidate.
+- PR REST pagination: open 100 + 100 + 88 = **288 open**; closed 32 + 0 = **32 closed**; **320 total PRs**.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; live branch SHA and PR #321 head SHA both verified as `4ea6ea9694dfd7748892a88c0957a4ad310d45f3`.
+- PR #321: Open / Draft, targets `development`, 402 commits, 202 changed files, mergeable=false. Existing review PR retained; no duplicate created.
+- Candidate vs main: **402 ahead / 1 behind**, 202 changed paths; vs development: **402 ahead / 48 behind**, 202 changed paths. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate migration/test inventory carried forward: 41 SQL migration files and 94 test/spec paths. Current compare path classification: 35 SQL paths and 79 test/spec-named paths. Inventory is not execution or quality certification.
+
+### Eight new branch comparisons against exact candidate SHA
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/worker-concurrent-tenant-context-regression` | 144 | 402 | 47 | 0 | 14 | `b714c7a...` |
+| `codex/worker-cross-tenant-store-session-tests` | 118 | 402 | 40 | 0 | 13 | `b714c7a...` |
+| `codex/worker-cutover-integration-main-20261128-r11` | 401 | 402 | 141 | 0 | 40 | `b714c7a...` |
+| `codex/worker-data-migration-current-foundation-20261129-r1` | 271 | 402 | 76 | 0 | 28 | `b714c7a...` |
+| `codex/worker-gemini-current-data-migration-20261129-r1` | 436 | 402 | 128 | 0 | 43 | `b714c7a...` |
+| `codex/worker-gemini-current-platform-data-migration-20261129-r4` | 393 | 402 | 142 | 0 | 47 | `b714c7a...` |
+| `codex/worker-gemini-current-public-api-stack-20261129-r1` | 335 | 402 | 109 | 0 | 37 | `b714c7a...` |
+| `codex/worker-gemini-model-discovery-20261128-r12` | 474 | 402 | 158 | 0 | 61 | `b714c7a...` |
+
+All eight compare responses were `diverged`; no compare response was truncated. The compare endpoint reported zero SQL-suffixed paths in this batch; do not infer there are no migration-related code changes from that extension filter alone.
+
+### Provisional exception triage for this batch
+- Critical review: **5** — concurrent tenant-context regression, cross-tenant store/session isolation tests, cutover integration, current data-migration foundation, Gemini current data migration/platform migration.
+- Useful/dependency review: **3** — Gemini public API stack and model discovery plus platform stack integration review.
+- Exact duplicate/superseded proven: **0**.
+- Conflict/blocked: **3 overlapping review families** (tenant isolation, cutover/data migration, Gemini API/model stack); these overlap the above triage and are not additional branches.
+- Irrelevant/obsolete certified: **0**.
+- Cumulative ancestry/path comparison register: **239/329 (72.6%); 90 alternatives remain**. This is not semantic unique-change accounting and does not prove consolidation.
+
+### Exact candidate validation and blockers
+- Exact SHA `4ea6ea9694dfd7748892a88c0957a4ad310d45f3`: combined status contexts **0**; push workflow runs **0**; pull_request workflow runs **0**. No fresh tests, build, or lint were executed in this run.
+- No PostgreSQL 17 ordered migration replay, rollback/replay, RLS/ACL, SECURITY DEFINER, tenant isolation E2E, or concurrency validation was executed.
+- Development still has **48 commits not in candidate**; keep PR #321 Draft and do not merge.
+- Existing critical migration/security PRs #315/#318 (overlapping backup correction; prefer #318 for review, preserve #315), #316 owner-bootstrap and #317 Cashfree remain unmerged pending disposable database and exact-head validation. No recovery PR created in this batch.
+- Preserve the prior candidate assessment: broadest inspected integration candidate, but not yet proven stable/release-ready. 90 alternative branches still need comparison and all compared branches still need semantic unique-change accounting.
+
+### Safety
+No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, migration execution, payment operation, DNS or secrets/configuration change. Original branches, PRs and history remain intact.
