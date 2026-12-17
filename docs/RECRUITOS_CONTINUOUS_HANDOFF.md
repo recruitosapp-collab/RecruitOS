@@ -3861,3 +3861,50 @@ All eight were compared against application snapshot `5a50d44485abc96d04578f5c72
 - Migration coordination: keep #318 preferred backup correction and #315 preserved alternative; #316 owner-bootstrap and #317 Cashfree provider-order guards remain Open/Draft and unmerged. Live PR checks: #315 Open/Draft, #316 Open/Draft, #317 Open/Draft, #318 Open/Draft; each targets the candidate branch and reports mergeable=false. No migrations executed. Ordered PostgreSQL 17 replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER checks, payment allocation/idempotency and offer/placement/incentive ledger invariants remain unverified.
 - Blockers: 48 development-only commits; no exact-head workflow runs/status contexts; fresh tests/build/lint not run; PostgreSQL replay/rollback and security catalog checks pending; #315–#318 review/validation pending; 106 alternatives remain to compare and semantically account; Cloudflare deployment workflow boundary review remains required.
 - Keep PR #321 **Open/Draft and unmerged**. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled audit refresh — 2026-12-17 18:26 IST
+
+### Repository inventory (fresh GitHub REST pagination)
+- Branches: **330**. Pages returned 100 + 100 + 100 + 30; a terminal cursor request returned no further branches. Candidate excluded: 329 alternatives.
+- Pull requests: **320** from four REST pages (100 + 100 + 100 + 20). Classification derived from the complete page payloads: **288 open, 20 merged, 12 closed without merge**. This supersedes the earlier search endpoint's 100-open-result cap.
+- Repository default branch: `main`; repository is active and connected account has admin/push/pull permissions.
+
+### Candidate and integration PR
+- Candidate: `codex/recruitos-clean-consolidation-20261129`.
+- Exact current branch/PR #321 HEAD before this handoff-only update: `14db92d0861f90c51fcdef58667694f5130134da`.
+- Its parent is `e1f17e25b40a1433073a8c69a9f1d8d1da5bf17e`; application-source snapshot remains `e358d82e39b3a5bb4680ff769948417a9df88cee`. The intervening commits are audit-documentation-only.
+- Main comparison: **398 ahead / 1 behind**. Development comparison: **398 ahead / 48 behind**. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`. Changed paths: **202**; 33 migration paths appear in the comparison diff and 79 paths have test/spec-like names.
+- PR #321: Open, Draft, base `development`, 398 commits, 202 changed files, `mergeable=false`. Preserve Draft; do not create a duplicate integration PR.
+- Exact current HEAD `14db92d...`: **0** pull_request workflow runs, **0** push workflow runs, **0** combined status contexts. No fresh application tests, build or lint run. Zero runs is not a passing CI result.
+
+### Migration inventory and source findings
+- Exact current HEAD Git tree: **289 entries**, `truncated=false`; **41** SQL migration files under `supabase/migrations/`.
+- Filename version prefixes: 41 unique; duplicate versions: **0**; lexical filename ordering: ascending.
+- This run enumerated the complete tree and fetched the two critical Backup/Restore source variants and Owner Bootstrap migration. It did not individually refetch all 41 file contents; do not describe this run as a fresh 41/41 blob re-fetch.
+- Candidate Backup/Restore migration `20261130150000_recruitos_backup_restore_atomic.sql`: blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, 19,282 bytes. The malformed unterminated `creditsDelta` regex is present.
+- Corrected alternative on `codex/backup-restore-fix-current-integration-20261215`: same path blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes. Source fetched; no PostgreSQL parser/replay was run. PR #318 remains Open/Draft and unmerged; #315 remains preserved as a competing correction.
+- Candidate Owner Bootstrap migration blob: `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`; source sets `search_path = public, pg_temp`. Forward-hardening alternative PR #316 remains Open/Draft and unmerged.
+- No SQL dependency closure, syntax certification, RLS/FORCE RLS/effective grants, tenant-isolation, idempotency/concurrency, SECURITY DEFINER catalog, rollback or replay test was executed. No database was connected.
+
+### Exception comparison refresh and coordination
+- Rechecked the eight branches already recorded in the 18:24 comparison batch against the current candidate HEAD. This is a head-refresh, not eight new branch discoveries; cumulative alternative register remains **223/329**, with **106** not yet compared.
+- Refreshed deltas (alternative ahead / behind; changed paths; SQL paths; test/spec paths):
+  - `codex/core-offer-document-completion-guard`: 912 / 588; 111; 21; 25; merge base `49da3a27...`.
+  - `codex/core-offer-document-lifecycle`: 75 / 398; 21; 0; 6; merge base `b714c7a...`.
+  - `codex/core-payment-allocation-atomic-ledger`: 1069 / 588; 130; 23; 31; merge base `49da3a27...`.
+  - `codex/core-placement-guarantee-relational-atomic`: 172 / 398; 38; 3; 14; merge base `b714c7a...`.
+  - `codex/core-placement-lifecycle-validation`: 835 / 588; 101; 21; 21; merge base `49da3a27...`.
+  - `codex/core-recruiter-incentive-ledger-atomic`: 228 / 398; 47; 4; 19; merge base `b714c7a...`.
+  - `codex/core-recruiter-incentive-validation`: 818 / 588; 99; 21; 20; merge base `49da3a27...`.
+  - `codex/core-requirement-registry-relational-ledger`: 1279 / 588; 170; 26; 45; merge base `49da3a27...`.
+- These are ancestry/path deltas only; semantic uniqueness is not proven. Keep the `49da3a27...` and `b714c7a...` ancestry families separate pending dependency and migration-order review.
+- The parallel **RecruitOS Fast Baseline Consolidation** task's latest completed result was independently read. It also records 223/329 comparisons, the same current candidate HEAD, and the same eight-branch batch. No duplicate comparison count was added.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint evidence absent.
+- 41-migration database replay, rollback/replay, dependency, RLS/ACL, tenant isolation, idempotency and SECURITY DEFINER/search_path certification remain outstanding.
+- #315/#318 backup correction selection/replay, #316 Owner Bootstrap and #317 Cashfree regression review remain open.
+- 106 alternative branches remain un-compared; existing comparisons still need semantic unique-change accounting.
+- No merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, DNS/secrets/payment configuration change, or shared database mutation was performed.
