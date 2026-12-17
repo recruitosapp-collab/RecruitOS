@@ -1256,3 +1256,21 @@ Candidate exact head: 5af40b4eb3892460bb63f1835afc617af27b3e99 (PR #321, target 
 Provisional triage: critical review 2; useful/dependency review 3; conflict/blocked 3; exact duplicates proven 0; irrelevant/obsolete certified 0. Conflict flags overlap triage and are not additional branches.
 
 Cumulative ancestry/path comparisons: **231/329 (70.2%); 98 remain**. Not semantic accounting completion. Exact candidate checks: 0 combined statuses, 0 push runs, 0 pull_request runs; no fresh tests/build/lint. PostgreSQL replay/rollback and RLS/ACL/SECURITY DEFINER checks pending. No recovery PR or merge.
+
+## Scheduled comparison batch — 2026-12-17 20:31 IST
+Candidate: `codex/recruitos-clean-consolidation-20261129`, exact branch and PR #321 HEAD `4ea6ea9694dfd7748892a88c0957a4ad310d45f3`. PR #321 remains Open/Draft against development, 402 commits / 202 changed files, mergeable=false. Candidate comparison: main 402/1 and development 402/48; common merge base `b714c7a...`.
+
+| Alternative | Ahead | Behind | Paths | SQL | Test/spec | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| worker-concurrent-tenant-context-regression | 144 | 402 | 47 | 0 | 14 | b714c7a... |
+| worker-cross-tenant-store-session-tests | 118 | 402 | 40 | 0 | 13 | b714c7a... |
+| worker-cutover-integration-main-20261128-r11 | 401 | 402 | 141 | 0 | 40 | b714c7a... |
+| worker-data-migration-current-foundation-20261129-r1 | 271 | 402 | 76 | 0 | 28 | b714c7a... |
+| worker-gemini-current-data-migration-20261129-r1 | 436 | 402 | 128 | 0 | 43 | b714c7a... |
+| worker-gemini-current-platform-data-migration-20261129-r4 | 393 | 402 | 142 | 0 | 47 | b714c7a... |
+| worker-gemini-current-public-api-stack-20261129-r1 | 335 | 402 | 109 | 0 | 37 | b714c7a... |
+| worker-gemini-model-discovery-20261128-r12 | 474 | 402 | 158 | 0 | 61 | b714c7a... |
+
+All eight are divergent. Triage: critical review 5 (tenant-context, cross-tenant session isolation, cutover integration, data migration foundation, Gemini migration/platform); useful/dependency review 3 (Gemini public API/model discovery/platform integration); duplicate/superseded proven 0; conflict/blocked 3 overlapping dependency families; irrelevant/obsolete certified 0. These are review classifications, not final semantic uniqueness proof. SQL filename filter returned zero paths in this batch; do not infer absence of migration-related code from that alone.
+
+Cumulative comparison register: **239/329 (72.6%), 90 remaining**. Exact candidate status contexts 0; push runs 0; pull_request runs 0; no fresh tests/build/lint. PostgreSQL 17 replay/rollback, RLS/ACL, SECURITY DEFINER and tenant-isolation E2E remain pending. Development remains 48 commits ahead of candidate; PR #321 stays Draft. No recovery PR or merge.
