@@ -2085,3 +2085,30 @@ All eight returned complete file metadata (no too-large flag). Six share merge b
 - Validate Worker route/method/auth parity with negative cross-tenant tests.
 - Resolve 48 development-only commits; run exact-head CI/build/test/lint; run disposable PostgreSQL 17 replay/rollback and security catalog checks; review existing #315/#318 backup, #316 owner-bootstrap and #317 Cashfree patches.
 - Keep PR #321 Draft and unmerged. No direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+---
+
+## Automation run 11 — new exact-head exception batch (2026-12-18 22:27 IST)
+
+Candidate baseline at comparison time: `6f5d23c5f78ccbe7e0bd8e5476b969c6bb858364` (`codex/recruitos-clean-consolidation-20261129`). The following eight alternatives were self-head-pinned and compared against that exact candidate. Compare API returned complete file lists; none was marked too-large.
+
+| Branch | Exact branch SHA | Ahead | Changed paths | SQL | Test/spec | Merge base |
+|---|---|---:|---:|---:|---:|---|
+| `codex/backup-restore-fix-current-integration-20261215` | `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85` | 4 | 3 | 1 | 0 | `170be91318aefc710859b38461ea705fb9a88795` |
+| `codex/backup-restore-migration-fix-20261213` | `d4209575fae356381735ca8705055ed15c067765` | 40 | 2 | 1 | 0 | `170be913...` |
+| `codex/billing-postgres-verification-bootstrap-20261202-r1` | `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d` | 1 | 1 | 0 | 0 | `b714c7a6840ca05a1760b106e3437d2c2667beba` |
+| `codex/candidate-registry-ats-reconciliation-20261127` | `16c69e8c676b9e328c776aa005f489b1272d97c4` | 228 | 168 | 37 | 60 | `b714c7a...` |
+| `codex/cashfree-order-reference-hardening-20261215` | `802131ffeef1b4e88aad2e7763c0416046bc2616` | 3 | 3 | 0 | 1 | `170be913...` |
+| `codex/cloudflare-route-parity-data-inventory-20261127` | `96ae3925b655a86c0202a6b16492080f35c10c74` | 125 | 112 | 12 | 41 | `b714c7a...` |
+| `codex/continuous-handoff-audit-20261217-run11` | `067b4c61d7178ce9e5844ba08b8df79a88bd3d4d` | 18 | 2 | 0 | 0 | `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4` |
+| `codex/migration-audit-evidence-20261215-run11` | `c9a8a30fb32f15bb4f72a1b4b4fa14725d795c5f` | 1 | 1 | 0 | 0 | `170be913...` |
+
+### Provisional exception triage — run 11
+- **Critical review (4):** backup restore current integration; backup migration correction; candidate registry ATS reconciliation; Cloudflare Worker route parity/tenant inventory.
+- **Useful/dependency review (4):** billing PostgreSQL verification bootstrap; Cashfree order-reference hardening; continuous-handoff audit; migration-audit evidence.
+- **Duplicate/superseded proven (0):** none asserted without patch-level comparison.
+- **Conflict/blocked flags (4):** backup branch ancestry/dependency overlap; broad candidate-registry divergent change set; Worker route/security and deployment-boundary checks; Cashfree payment-path sandbox-only gate.
+- **Irrelevant/obsolete certified (0):** none asserted.
+
+Counts are review flags, not proof that each branch contains a semantically unique feature; one branch can carry both useful and blocked dependencies. No recovery PR created. Required next evidence: exact patch comparison against candidate paths, migration ordering/replay/rollback in disposable PostgreSQL 17, and tenant/RLS/grants/SECURITY DEFINER validation. Never use Production/shared Supabase for this work.
