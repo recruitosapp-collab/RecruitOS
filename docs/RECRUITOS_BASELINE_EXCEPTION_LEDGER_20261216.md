@@ -1948,3 +1948,19 @@ The ledger contains 202 distinct branch-name references before this batch; these
 
 ### Exact candidate validation
 At candidate SHA `a6ab13073371de620c2181ffc1419d720c7d466b`: combined statuses **0**; pull_request workflow runs **0**; push workflow runs **0**. Fresh tests/build/lint and PostgreSQL 17 replay/rollback not run. No SQL or shared/production database operation performed.
+
+
+## Scheduled refresh 2026-12-18 17:24 IST — eight branch comparisons against PR #321 HEAD fc717be4e8fee54b25b740049c32af2aefd26600
+
+| Branch | Ahead | Behind | Merge base | Paths | SQL | Test/spec paths | Provisional review |
+|---|---:|---:|---|---:|---:|---:|---|
+| codex/core-candidate-consent-guard | 854 | 651 | 49da3a27... | 103 | 26 | 22 | Critical; ancestry conflict |
+| codex/core-candidate-consent-ledger-atomic | 86 | 461 | b714c7a... | 21 | 1 | 6 | Useful |
+| codex/core-candidate-cv-retention-api-guard | 43 | 461 | b714c7a... | 16 | 0 | 3 | Useful |
+| codex/core-candidate-document-ledger | 225 | 461 | b714c7a... | 47 | 7 | 14 | Critical |
+| codex/core-candidate-profile-relational-ledger | 141 | 461 | b714c7a... | 37 | 4 | 11 | Critical |
+| codex/core-client-crm-relational-ledger | 1,161 | 651 | 49da3a27... | 148 | 34 | 36 | Critical; ancestry conflict |
+| codex/core-collection-followup-event-log | 965 | 651 | 49da3a27... | 118 | 26 | 28 | Useful; ancestry conflict |
+| codex/worker-preview-tenant-isolation-guard | 117 | 461 | b714c7a... | 40 | 2 | 12 | Critical |
+
+Batch review counts: critical 5; useful 3; duplicate/superseded proven 0; conflict/blocked flags 3; irrelevant/obsolete certified 0. Counts are provisional and may overlap; path overlap is not proof of semantic equivalence. No recovery PR created pending patch-level and migration dependency review. Exact-head statuses: 0; pull_request runs: 0; push runs: 0; tests/build/lint and PostgreSQL 17 replay/rollback not run.
