@@ -5622,3 +5622,11 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Exact-head CI, tests/build/lint, disposable PostgreSQL 17 replay/rollback, and RLS/grants/SECURITY DEFINER/cross-tenant validation remain absent.
 - Preserve #315/#318 backup corrections, #316 owner-bootstrap and #317 Cashfree reviews; no blind recovery.
 - No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+### Run 13 post-check correction and final pin
+- The dedicated run-13 ledger's SQL-path counts were rechecked from compare-file metadata and corrected to **28, 5, 30, 54, 39, 41, 0, 31** in table order. Ledger blob after correction: `57230cf21111526cdce28c140536731823140556`.
+- Rechecked PR search using eight non-overlapping creation-date partitions: **17 + 63 + 76 + 56 + 39 + 14 + 16 + 7 = 288 open**; closed search returned **32**; current total **320**.
+- After the two documentation commits, candidate branch and PR #321 were re-fetched and matched at exact final SHA **`9e0e32ec8e5e49ae58e8dad222d4218ca92ff0f1`**. PR #321 remains Open/Draft/unmerged, base `development`, 483 commits, 203 changed files, mergeable=false. The two additional documentation paths explain the increase from 202 to 203 changed files (handoff plus the new run-13 exception batch; the older batch record was also corrected).
+- Exact final SHA checks: combined status entries **0**, pull_request workflow runs **0**, push workflow runs **0**. No fresh tests/build/lint or PostgreSQL 17 replay/rollback was run.
+- No source-code recovery or merge was made. Keep PR #321 Draft and unmerged; all Production/shared Supabase, deployment, secret, DNS and payment safeguards remain unchanged.
