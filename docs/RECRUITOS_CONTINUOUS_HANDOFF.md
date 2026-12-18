@@ -1,4 +1,4 @@
-> **Current authoritative status — 2026-12-18 01:26 IST:** Candidate `codex/recruitos-clean-consolidation-20261129` at `80c44fa966772f138b71c3bda4faff89021ad711`; PR #321 Open/Draft to `development`; 330 branches / 329 alternatives; 270/329 ancestry/path comparisons; 427 ahead/1 behind `main`, 427 ahead/48 behind `development`; exact-head statuses and workflow runs 0; tests/build/lint and PostgreSQL replay not run. Older baseline metadata below is retained as historical context; use this current override and the latest dated run section for operational decisions.
+> **Current authoritative status — 2026-12-18 06:27 IST:** Candidate `codex/recruitos-clean-consolidation-20261129` at exact live PR #321 HEAD `7005711f2fa5d8f1cd3e1e704b5d1b428d1c381a`; PR #321 Open/Draft/unmerged to `development`; 330 branches / 329 alternatives; 190/329 full-name traceable alternative comparisons (139 remain unregistered); 441 ahead/1 behind `main`, 441 ahead/48 behind `development`; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Exact-head combined statuses 0; pull_request runs 0; push runs 0; tests/build/lint and PostgreSQL replay/rollback not run. Last complete PR census: 320 (288 open, 20 merged, 12 closed unmerged); current broad open search capped at 100, so 288 is not newly re-certified. See latest dated run section below. Older status lines are historical only.
 
 # RecruitOS Continuous Handoff
 
@@ -4803,3 +4803,73 @@ Each branch was compared by GitHub's compare API against exact candidate SHA `d8
 - 48 development-only commits remain unreconciled.
 - 141 alternative branch refs remain outside the conservative full-name register; semantic patch/blob accounting is still required for all compared branches.
 - No merge, direct push to `main`/`development`, force-push, branch deletion, worktree/backup/history deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled baseline audit — 2026-12-18 06:27 IST (fresh connected GitHub run)
+
+### Candidate and inventory
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live PR #321 HEAD: `7005711f2fa5d8f1cd3e1e704b5d1b428d1c381a`. PR #321 is Open, Draft, unmerged, targets `development`, 441 commits, 202 changed files, mergeable=false. Keep Draft.
+- Candidate vs `main`: 441 ahead / 1 behind; vs `development`: 441 ahead / 48 behind. Both comparisons share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`, 202 changed paths.
+- Full branch pagination: 100 + 100 + 100 + 30 = 330 unique branches; 329 alternatives. The final page cursor is terminal after 30 results. A cross-check of current ledger names against the actual branch pages found 170 previously named refs still present; 20 additional refs were compared and added, yielding **190/329 traceable alternatives**, with 139 not yet individually traceable in the ledger. This is a conservative full-name register count, not semantic consolidation completion.
+- PR search: latest broad open query returned 100 (capped); non-overlapping recent partitions returned 16 (Dec 1–10) and 7 (Dec 11–18); closed query returned 32. The last complete open census of 288 remains the reference count; do not call the capped 100 a fresh complete count. Historical total remains 320 (288 open, 20 merged, 12 closed unmerged).
+
+### Exact-head CI
+At exact candidate/PR SHA `7005711f2fa5d8f1cd3e1e704b5d1b428d1c381a`:
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered migration replay/rollback: **not run**.
+- Zero statuses/runs are absence of evidence, not a pass.
+
+### Twenty newly compared alternatives
+All compared against exact candidate SHA `7005711f2fa5d8f1cd3e1e704b5d1b428d1c381a`:
+
+| Branch | Ahead | Behind | Paths | SQL | Test/spec | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/membership-disable-durable-session-revocation-20261127` | 837 | 631 | 105 | 33 | 21 | `49da3a27...` |
+| `codex/node-ai-credit-reservations-atomic-data-migration-base-20261129-r1` | 369 | 441 | 118 | 17 | 40 | `b714c7a...` |
+| `codex/node-ai-credit-reservations-current-billing-registry-20261201-r1` | 458 | 441 | 213 | 34 | 74 | `b714c7a...` |
+| `codex/node-ai-credit-reservations-current-migration-stack-20261129-r1` | 330 | 441 | 107 | 15 | 37 | `b714c7a...` |
+| `codex/node-ai-credit-reservations-current-worker-20261129-r1` | 226 | 441 | 53 | 4 | 17 | `b714c7a...` |
+| `codex/node-ai-credit-reservations-versioned-current-data-migration-20261201-r1` | 454 | 441 | 208 | 34 | 71 | `b714c7a...` |
+| `codex/node-cloud-ai-credit-reservations-20261129-r1` | 509 | 441 | 170 | 18 | 67 | `b714c7a...` |
+| `codex/normalized-invoice-followup-ledger-20261129` | 1054 | 441 | 300 | 118 | 78 | `b714c7a...` |
+| `codex/normalized-partner-ownership-20261129` | 1134 | 441 | 300 | 115 | 80 | `b714c7a...` |
+| `codex/open-api-webhooks-worker-foundation-20261128` | 610 | 441 | 262 | 53 | 90 | `b714c7a...` |
+| `codex/partner-registry-worker-read-api-20261127` | 261 | 441 | 183 | 41 | 64 | `b714c7a...` |
+| `codex/placement-registry-read-api-20261127` | 261 | 441 | 183 | 41 | 64 | `b714c7a...` |
+| `codex/platform-admin-atomic-controls-rpc-20261128-r11` | 386 | 441 | 217 | 45 | 75 | `b714c7a...` |
+| `codex/platform-admin-cross-tenant-route-denials` | 110 | 441 | 38 | 2 | 12 | `b714c7a...` |
+| `codex/platform-admin-plan-catalogue-20261201-r1` | 62 | 246 | 19 | 3 | 7 | `cd1b014...` |
+| `codex/platform-admin-plan-catalogue-current-data-migration-20261201-r2` | 428 | 441 | 206 | 34 | 70 | `b714c7a...` |
+| `codex/platform-admin-readonly-details-and-authorization-20261127` | 367 | 441 | 214 | 44 | 74 | `b714c7a...` |
+| `codex/platform-foundation-production-env-marker-20261202` | 113 | 246 | 30 | 3 | 11 | `cd1b014...` |
+| `codex/platform-foundation-storage-security-postflight-20261201` | 101 | 246 | 28 | 3 | 11 | `cd1b014...` |
+| `codex/preserve-staged-files-on-document-rollback-failure-20261127` | 157 | 441 | 108 | 11 | 40 | `b714c7a...` |
+
+Ahead/behind and path counts are divergence evidence, not proof that every path represents a unique feature absent from candidate.
+
+### Provisional exception triage for this batch
+- Critical review: **8** — durable session revocation; AI-credit reservation/migration variants (three current billing/worker stacks); normalized invoice-followup ledger; normalized partner ownership; partner-registry Worker read; platform-admin cross-tenant route denials.
+- Useful/dependency review: **6** — Open API/webhooks Worker foundation; placement registry read API; platform-admin atomic controls; plan catalogue; platform-admin readonly details/authorization; preserve staged files on document rollback failure.
+- Duplicate/superseded proven: **1** — partner-registry and placement-registry read branches have identical compare metrics (261 ahead/441 behind, 183 paths, 41 SQL, 64 tests); this is a duplicate-review candidate only, not exact patch equivalence proof.
+- Conflict/blocked flags: **4** — distinct ancestry `49da3a27...` for durable session revocation; distinct `cd1b014...` platform-foundation/plan-catalogue cluster; overlapping AI-credit reservation variants; normalized invoice/partner ownership migrations overlap with finance/vendor/payment ledgers. Flags overlap categories and are not extra branches.
+- Irrelevant/obsolete certified: **0**.
+- Semantic uniqueness for these path deltas remains unproven pending patch/blob comparison and dependency closure; no whole branch recovery.
+
+### Migration Audit & Fix coordination
+- AI-credit reservation variants carry 4–34 SQL paths per branch; compare the current billing registry, current migration stack, worker, and versioned-data-migration variants as one dependency family. Validate reservation uniqueness, FIFO settlement, stale-hold reconciliation, ledger idempotency, tenant ownership and rollback in disposable PostgreSQL 17.
+- Normalized invoice-followup (118 SQL paths) and normalized partner ownership (115 SQL paths) overlap invoice/payment/vendor accounting. Require migration manifest/order and RLS/grants/SECURITY DEFINER review before selective recovery.
+- Partner-registry Worker read and placement-registry read have identical high-level compare metrics but must be patch-compared before calling them duplicates.
+- Durable session revocation branch has separate `49da3a27...` ancestry and 33 SQL paths; reconcile against tenant membership/session migrations before any recovery.
+- Platform foundation branches have separate `cd1b014...` ancestry. Production environment marker and storage postflight are useful safeguards but must not change production config/deploy behavior.
+- Existing backup migration defect remains; corrected blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46` is shared by #315/#318. #316 owner-bootstrap and #317 Cashfree provider-order validation remain review-only.
+- No SQL was executed; no recovery PR was created because exact-head CI and disposable PostgreSQL evidence remain absent.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint absent; PostgreSQL 17 replay/rollback, RLS/FORCE RLS, grants, SECURITY DEFINER search-path, tenant/session, billing and invoice/vendor idempotency remain uncertified.
+- 139 alternative branch refs remain outside the conservative full-name register; all path deltas still require semantic accounting.
+- PR #321 remains Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration changes.
