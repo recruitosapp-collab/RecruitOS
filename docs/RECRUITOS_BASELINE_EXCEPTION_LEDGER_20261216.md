@@ -1982,3 +1982,27 @@ Compared eight additional alternatives against live candidate `codex/recruitos-c
 | `codex/candidate-registry-ats-reconciliation-20261127` | 228 | 463 | `b714c7a...` | 168 | 37 | 60 |
 
 Provisional review flags: critical 5; useful 2; duplicate/superseded proven 0; conflict/blocked flags 4; irrelevant/obsolete certified 0. These are not proof of unique implementation; no recovery PR created. Candidate exact-head CI: 0 combined status entries, 0 pull_request runs, 0 push runs; tests/build/lint and PostgreSQL 17 replay/rollback not run. Branch inventory 330 (329 alternatives). PR #321 is directly verified Open/Draft; current complete PR census unavailable in this run. PR issue body contains stale SHA; exact PR head not returned by issue-fetch endpoint. Keep PR Draft; do not claim branch/PR head synchronization.
+
+
+## 2026-12-18 19:26 IST — eight branch re-comparisons (all already registered)
+
+Candidate branch `codex/recruitos-clean-consolidation-20261129`, exact current HEAD `e49376c52b765ff8c5fa76cc2d5264ae23c86099`. Candidate/main: 465 ahead/1 behind; candidate/development: 465 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+
+| Branch | Head SHA | Ahead | Behind | Paths | SQL | Test/spec | New name? |
+|---|---|---:|---:|---:|---:|---:|---|
+| `codex/admin-integrations-ui-20261128` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` | 623 | 465 | 266 | 53 | 91 | No |
+| `codex/agency-onboarding-invitations` | `033c6aa6422ebf4ddfab1a76c170001c6bd461a2` | 135 | 465 | 45 | 3 | 13 | No |
+| `codex/agreement-registry-worker-read-api-20261128` | `ae32fc4eb18e2bf8390e603803046e48d8a68a3d` | 368 | 465 | 212 | 47 | 79 | No |
+| `codex/agreement-ui-export-worker-20261128` | `305bcf1b879ec9119c9bd766458d62f6afcdc718` | 400 | 465 | 221 | 49 | 83 | No |
+| `codex/ai-billing-current-worker-integration-20261129-r1` | `3362f3519ca22391e8756e45183de40f0e8210f8` | 398 | 465 | 151 | 21 | 59 | No |
+| `codex/ai-billing-owner-role-lock-20261129-r1` | `3d9adf876a0e938cb9caf6564570cf7d5b3e958d` | 364 | 465 | 120 | 22 | 42 | No |
+| `codex/ai-consent-ui-idempotency-20261128-r1` | `e48a342ccee5c31dfabe1921f93a0799569ae955` | 497 | 465 | 167 | 18 | 66 | No |
+| `codex/ai-credit-adjustment-ui-contract-20261128-r1` | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` | 459 | 465 | 155 | 17 | 60 | No |
+
+All eight share merge base `b714c7a...`; no Compare API too-large flag. All eight names were already in both existing documents; **0 new branch references**. Revalidation only.
+
+Provisional triage: critical review **4** (agreement registry read API, agreement UI/export worker, AI billing worker integration, consent UI idempotency); useful/dependency review **4** (admin integrations UI, agency onboarding invitations, AI billing owner-role lock, AI credit-adjustment UI contract); duplicate/superseded proven **0**; conflict/blocked flags **3** (Cloudflare production workflow boundary, agreement registry/export overlap, AI billing/consent migration/API overlap); irrelevant/obsolete certified **0**. Categories are review flags, may overlap, and do not prove semantic uniqueness. No recovery PR created pending patch and migration dependency review.
+
+Inventory refresh: 330 unique branches (100+100+100+30; terminal page 0), 329 alternatives. Open PR date partitions total **288** (0 + 0 + 17 + 63 + 76 + 56 + 39 + 14 + 16 + 7); closed PRs **32**; total **320**. Merged/closed-unmerged split not re-derived. PR #321 appears in open search, but the connected issue-search result contains stale body SHA and no live `head.sha`; do not claim synchronization.
+
+Exact candidate SHA checks: combined statuses **0**, pull_request workflow runs **0**, push workflow runs **0**. Fresh tests/build/lint and PostgreSQL 17 replay/rollback not run. No shared Supabase or production operation. No merge/deploy/configuration changes.
