@@ -1,3 +1,22 @@
+## Automation run 11 — eight new alternative comparisons (2026-12-18 20:24 IST)
+
+Candidate at comparison time: `a9fbd0d4ede1b27f78fe0a895dee7ff5efbb0347` on `codex/recruitos-clean-consolidation-20261129`; candidate vs main 467/1, vs development 467/48; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. PR #321 Open/Draft, base development, same head SHA, 467 commits, 202 files, mergeable=false.
+
+| Alternative branch | Head SHA | Ahead | Behind | Merge base | Paths | SQL | Test/spec | New reference |
+|---|---|---:|---:|---|---:|---:|---:|---|
+| `codex/data-migration-xlsx-xml-boundaries-20261129-r9` | see branch ref | 767 | 467 | `b714c7a...` | 284 | 57 | 99 | Yes |
+| `codex/data-portability-worker-import-export-20261128-r1` | see branch ref | 623 | 467 | `b714c7a...` | 266 | 53 | 91 | Yes |
+| `codex/document-save-encryption-preflight-20261201` | see branch ref | 25 | 272 | `cd1b014...` | 5 | 0 | 2 | Yes |
+| `codex/dpdp-authenticated-privacy-api` | see branch ref | 45 | 467 | `b714c7a...` | 14 | 1 | 4 | Yes |
+| `codex/dpdp-privacy-request-management-ui` | see branch ref | 48 | 467 | `b714c7a...` | 19 | 1 | 5 | Yes |
+| `codex/dpdp-privacy-request-persistence` | see branch ref | 29 | 467 | `b714c7a...` | 10 | 1 | 3 | Yes |
+| `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127` | see branch ref | 205 | 467 | `b714c7a...` | 119 | 11 | 44 | Yes |
+| `codex/finance-register-ui-server-pagination-20261128` | see branch ref | 336 | 467 | `b714c7a...` | 204 | 45 | 75 | Yes |
+
+All eight comparisons returned complete file metadata (`too_large=false/null`). Triage flags: critical 5; useful 3; duplicate/superseded proven 0; conflict/blocked 3; irrelevant/obsolete certified 0. Critical: XLSX XML bounds, document encryption preflight, authenticated DPDP API, DPDP persistence, worker route/tenant parity. Useful: data portability import/export, DPDP management UI, finance register pagination. Conflict flags: XLSX/import-export overlap; DPDP API/persistence/UI schema-route overlap; finance SQL plus deployment-workflow boundary. Categories may overlap and are review flags, not proven unique-change counts. No recovery PR created pending patch-level and migration dependency review.
+
+---
+
 # RecruitOS baseline exception ledger — 2026-12-16
 
 Repository: `recruitosapp-collab/RecruitOS`
