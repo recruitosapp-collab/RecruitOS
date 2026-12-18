@@ -5321,3 +5321,46 @@ Prioritize disposable PostgreSQL 17 replay/rollback and manifest reconciliation 
 - Current open-PR full census was not re-enumerated by this run's available PR listing action. PR #321 is independently verified; do not repeat the historical 320/288/20/12 census as a fresh result.
 - Candidate remains coverage-leading among previously inspected alternatives, not proven globally superior across all 329. Migration manifest/applied-ledger reconciliation, RLS/grants/SECURITY DEFINER review, development divergence, exact-head CI and remaining branch semantic accounting remain blockers.
 - Safety: no merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, secret/DNS/payment configuration change. Original branches, PRs and history preserved.
+
+
+## Scheduled automation refresh — 2026-12-18 18:26 IST (run 11)
+
+### Fresh live baseline and ancestry
+- Repository: `recruitosapp-collab/RecruitOS`.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`.
+- Live candidate SHA obtained from GitHub self-compare: `05a5ee9f6b935677e4fc8e09353adab94a819360`. Self-compare returned identical/0 ahead/0 behind and this SHA as base/merge-base commit. This supersedes stale SHAs in prior narrative entries.
+- Candidate vs main: **463 ahead / 1 behind**; vs development: **463 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Compare API returned 202 changed paths (not a complete semantic equivalence proof).
+- Candidate remains the previously inspected coverage-leading baseline, but global superiority over all 329 alternatives is not established. Development's 48 unique commits remain unreconciled.
+
+### Fresh inventory
+- Branch cursor pagination: 100 + 100 + 100 + 30 + terminal empty = **330 branches**, including main/development; **329 alternatives**.
+- PR #321 fetched directly: open, Draft, updated 2026-12-18T11:56:34Z; body still contains stale candidate SHA `89559b8b...` and historical metrics. The issue fetch does not expose current PR head SHA, so branch/PR HEAD equality was not independently established in this run. Keep #321 Draft.
+- Repository PR search returned only one issue result and is not a valid complete PR census. Current total/open/merged/closed PR counts are **not freshly verified**.
+
+### Eight new comparisons against the live candidate branch
+| Alternative | Ahead | Behind | Merge base | Returned paths | SQL paths | Test/spec paths |
+|---|---:|---:|---|---:|---:|---:|
+| `codex/atomic-team-store-audit-20261128-r11` | 468 | 463 | `b714c7a...` | 233 | 46 | 81 |
+| `codex/atomic-settings-store-audit-20261128-r11` | 528 | 463 | `b714c7a...` | 241 | 47 | 84 |
+| `codex/atomic-workspace-store-audit-20261128-r11` | 535 | 463 | `b714c7a...` | 246 | 49 | 85 |
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 217 | `170be913...` | 3 | 1 | 0 |
+| `codex/billing-postgres-verification-bootstrap-20261202-r1` | 1 | 463 | `b714c7a...` | 1 | 0 | 0 |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 217 | `170be913...` | 3 | 0 | 1 |
+| `codex/concurrent-tenant-store-session-isolation-v2` | 4 | 463 | `b714c7a...` | 4 | 0 | 2 |
+| `codex/candidate-registry-ats-reconciliation-20261127` | 228 | 463 | `b714c7a...` | 168 | 37 | 60 |
+
+### Provisional exception triage for this batch
+- Critical review: **5** — atomic team/settings/workspace store audit migrations; backup restore correction; concurrent tenant/session isolation; candidate registry ATS reconciliation.
+- Useful/dependency review: **2** — billing PostgreSQL verification bootstrap; Cashfree provider-order hardening.
+- Duplicate/superseded proven: **0**.
+- Conflict/blocked flags: **4** — three large overlapping atomic-store migration stacks; separate `170be913...` backup/Cashfree ancestry; do not merge across ancestry without patch review.
+- Irrelevant/obsolete certified: **0**.
+- Counts are review flags, may overlap, and are not semantic uniqueness determinations. No recovery PR created because migration ordering and patch equivalence were not proven.
+
+### Exact-head CI and validation
+- Exact candidate SHA `05a5ee9f...`: combined status entries **0**; pull_request workflow runs **0**; push workflow runs **0**.
+- Fresh tests/build/lint: **not run**. PostgreSQL 17 replay/rollback and RLS/ACL/SECURITY DEFINER checks: **not run**. Empty statuses/runs are not a passing result.
+
+### Blockers and safety
+- 48 development-only commits; no exact-head CI/test evidence; disposable PostgreSQL 17 replay/rollback and migration manifest reconciliation pending; tenant isolation and atomic-store RLS/grants/search_path review pending; backup/Cashfree patch reconciliation pending; branch-by-branch semantic accounting incomplete.
+- No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase access/write, deployment, secrets/DNS/payment changes. Original branches, PRs and history preserved.
