@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { scheduledInterviewsInPeriod } from './interviewMetrics'
+import { selectableCollectionInvoices } from './collectionEligibility'
 import { InlineDocumentActions } from './Documents'
 import InvoiceAdjustments from './InvoiceAdjustments'
 import { invoiceAdjustedTotal } from './invoiceTotals'
@@ -549,7 +550,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
   const config = configs[activePage]
   const tabDocumentTypes = { Agreements: 'Client Agreement', Candidates: 'Candidate CV', Placements: 'Placement Offer Letter', Invoices: 'Invoice', Vendors: 'Vendor Agreement' }[activePage]
   const rows = workspaceData[activePage] || EMPTY_ROWS
-  const availableCollectionInvoices = (workspaceData.Invoices || []).filter((invoice) => ['Sent', 'Partially Paid', 'Overdue'].includes(invoice.status))
+  const availableCollectionInvoices = selectableCollectionInvoices(workspaceData.Invoices, editing)
   const recruiters = workspaceData.Recruiters || EMPTY_ROWS
   const codePrefixes = { Agreements: 'AGR', Placements: 'PLC', Collections: 'COL', Recruiters: 'RCR', Vendors: 'VND' }
   const filtered = useMemo(() => {
