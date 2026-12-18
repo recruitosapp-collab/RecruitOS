@@ -2112,3 +2112,30 @@ Candidate baseline at comparison time: `6f5d23c5f78ccbe7e0bd8e5476b969c6bb858364
 - **Irrelevant/obsolete certified (0):** none asserted.
 
 Counts are review flags, not proof that each branch contains a semantically unique feature; one branch can carry both useful and blocked dependencies. No recovery PR created. Required next evidence: exact patch comparison against candidate paths, migration ordering/replay/rollback in disposable PostgreSQL 17, and tenant/RLS/grants/SECURITY DEFINER validation. Never use Production/shared Supabase for this work.
+
+
+---
+
+## Automation run 12 — exact-head exception batch (2026-12-18 23:28 IST)
+
+Candidate comparison baseline: `76883e0d5550c5208733cbfe1f78907ba3a9f619` (`codex/recruitos-clean-consolidation-20261129`). Each branch below was compared against that exact SHA and separately self-compared to pin its current branch HEAD. Compare responses were not marked too-large.
+
+| Branch | Exact branch SHA | Ahead | Changed paths | SQL | Test/spec | Merge base |
+|---|---|---:|---:|---:|---:|---|
+| `codex/backup-restore-fix-current-integration-20261215` | `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85` | 4 | 3 | 1 | 0 | `170be913...` |
+| `codex/backup-restore-migration-fix-20261213` | `d4209575fae356381735ca8705055ed15c067765` | 40 | 2 | 1 | 0 | `170be913...` |
+| `codex/billing-postgres-verification-bootstrap-20261202-r1` | `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d` | 1 | 1 | 0 | 0 | `b714c7a...` |
+| `codex/candidate-registry-ats-reconciliation-20261127` | `16c69e8c676b9e328c776aa005f489b1272d97c4` | 228 | 168 | 37 | 60 | `b714c7a...` |
+| `codex/cashfree-order-reference-hardening-20261215` | `802131ffeef1b4e88aad2e7763c0416046bc2616` | 3 | 3 | 0 | 1 | `170be913...` |
+| `codex/cloudflare-route-parity-data-inventory-20261127` | `96ae3925b655a86c0202a6b16492080f35c10c74` | 125 | 112 | 12 | 41 | `b714c7a...` |
+| `codex/concurrent-tenant-store-session-isolation-v2` | `5c68e5d2648691f6b48a042a047e1d37b40bb943` | 4 | 4 | 0 | 2 | `b714c7a...` |
+| `codex/continuous-handoff-audit-20261217-run11` | `067b4c61d7178ce9e5844ba08b8df79a88bd3d4d` | 18 | 2 | 0 | 0 | `5ac174ea...` |
+
+### Provisional triage — run 12
+- **Critical review (4):** backup restore migration correction/current integration pair; candidate registry ATS reconciliation; Cloudflare route/tenant parity; concurrent tenant/session isolation.
+- **Useful/dependency review (4):** billing PostgreSQL verification workflow; Cashfree order-reference hardening; documentation audit branch; migration evidence/support.
+- **Duplicate/superseded proven (0):** none; path overlap and shared ancestry alone are insufficient proof.
+- **Conflict/blocked flags (4):** alternate backup ancestry; registry/Cloudflare SQL dependency overlap; Cashfree payment path sandbox-only; production deploy workflow boundary.
+- **Irrelevant/obsolete certified (0):** none.
+
+Counts are review flags, not semantic unique implementation counts; a branch can be in more than one review bucket. No recovery PR created. Required evidence: patch-level comparison, migration ordering and disposable PostgreSQL 17 replay/rollback, RLS/grants/SECURITY DEFINER review, and cross-tenant negative tests. Keep #315/#318, #316 and #317 intact and unmerged.
