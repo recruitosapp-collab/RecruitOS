@@ -5582,3 +5582,43 @@ Batch review flags (not semantic unique-change counts; buckets can overlap): cri
 - Eight alternative branch comparisons revalidated and their exact heads/path/SQL/test counts recorded in `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`. All eight branch names were already registered; no new branch references or cumulative completion percentage claimed. Batch flags: critical 4, useful 4, duplicate proven 0, conflict/blocked 3, irrelevant/obsolete certified 0.
 - Blockers: 48 development-only commits; missing exact-head CI and test/build/lint evidence; missing disposable PostgreSQL 17 replay/rollback/security evidence; migration and tenant/event-ledger dependency reconciliation; #315/#318, #316 and #317 remain separate review gates; all 329 alternatives are not yet semantically accounted for.
 - Keep PR #321 Draft and unmerged. No merge, direct target-branch push, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+---
+
+## Scheduled automation run 13 — 2026-12-19 02:24 IST
+
+### Fresh repository inventory and candidate
+- Branches were re-paginated to terminal cursor: **330 total** (329 alternatives).
+- PR search/pagination evidence in this run: **288 open + 32 closed = 320 total**. The closed set's 20 merged / 12 closed-unmerged split is historical, not re-derived here.
+- PR #321 was fetched directly: **Open / Draft / unmerged**, base `development`, head branch `codex/recruitos-clean-consolidation-20261129`, exact live head SHA **`f5803f1a8f4046902c8a4e5bfdfc0fbc73132496`**, 481 commits, 202 changed files, mergeable=false.
+- Candidate vs `main`: **481 ahead / 1 behind**; vs `development`: **481 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths; neither compare response marked too-large.
+- Candidate remains the broadest previously inspected integration candidate, not a globally certified superior/stable baseline: 48 development-only commits remain; 329 alternatives are not semantically accounted for; exact-head CI is absent.
+
+### Exact-head validation
+- SHA `f5803f1a8f4046902c8a4e5bfdfc0fbc73132496`: combined status entries **0**; `pull_request` workflow runs **0**; `push` workflow runs **0**.
+- Fresh full tests/build/lint: **not run**. Disposable PostgreSQL 17 ordered replay/rollback and RLS/ACL/SECURITY DEFINER checks: **not run**. Zero status/workflow entries are absence of evidence, not a pass.
+
+### Eight newly registered alternative comparisons
+Each branch was compared against exact candidate SHA `f5803f1a...`; its current HEAD was independently fetched. Full SHA, merge base, path counts and review triage are recorded in `docs/RECRUITOS_EXCEPTION_BATCH_20261219_RUN13.md`.
+- `codex/harden-ai-cv-document-extraction` — 817 ahead / 671 behind; 100 paths; merge base `49da3a27...`.
+- `codex/harden-placement-incentive-rpc-search-path-20261127` — 238 / 481; 48 paths; merge base `b714c7a...`.
+- `codex/harden-tenant-membership-sync-search-path-20261127` — 830 / 671; 100 paths; merge base `49da3a27...`.
+- `codex/integrations-data-migration-foundation-20261128-r1` — 684 / 481; 278 paths; merge base `b714c7a...`.
+- `codex/interview-registry-read-api-20261127` — 230 / 481; 177 paths; merge base `b714c7a...`.
+- `codex/interview-registry-ui-worker-pagination-20261128` — 280 / 481; 186 paths; merge base `b714c7a...`.
+- `codex/interview-requirement-lifecycle-20261201` — 3 / 286; 3 paths; merge base `cd1b014...`.
+- `codex/invoice-registry-preflight` — 1113 / 671; 139 paths; merge base `49da3a27...`.
+- Provisional batch review flags (not proven semantic unique-change counts; buckets may overlap): **critical 5; useful 3; duplicate/superseded proven 0; conflict/blocked 4; irrelevant/obsolete certified 0**. Eight branch names were absent from the previous text-based ledger scan; **93 alternative names remain absent**. This is name traceability, not completed semantic accounting.
+- No recovery PR created pending patch-level equivalence, migration dependency ordering, disposable PostgreSQL replay/rollback and tenant/security regression evidence.
+
+### PR and documentation
+- PR #321 remains Draft and unmerged: https://github.com/recruitosapp-collab/RecruitOS/pull/321.
+- New traceable batch record: `docs/RECRUITOS_EXCEPTION_BATCH_20261219_RUN13.md`.
+- This handoff update is being committed on the candidate branch only. Re-fetch PR #321 after the documentation commit to pin the new final branch/PR SHA; the application comparison snapshot above remains unchanged by documentation-only commits.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI, tests/build/lint, disposable PostgreSQL 17 replay/rollback, and RLS/grants/SECURITY DEFINER/cross-tenant validation remain absent.
+- Preserve #315/#318 backup corrections, #316 owner-bootstrap and #317 Cashfree reviews; no blind recovery.
+- No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
