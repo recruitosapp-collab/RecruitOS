@@ -2139,3 +2139,40 @@ Candidate comparison baseline: `76883e0d5550c5208733cbfe1f78907ba3a9f619` (`code
 - **Irrelevant/obsolete certified (0):** none.
 
 Counts are review flags, not semantic unique implementation counts; a branch can be in more than one review bucket. No recovery PR created. Required evidence: patch-level comparison, migration ordering and disposable PostgreSQL 17 replay/rollback, RLS/grants/SECURITY DEFINER review, and cross-tenant negative tests. Keep #315/#318, #316 and #317 intact and unmerged.
+
+
+## Scheduled automation run — 2026-12-19 00:24 IST
+
+### Live repository inventory and candidate verification
+- Repository default branch: `main`; branch pagination: 100 + 100 + 100 + 30 = **330 unique branches**, including 329 alternatives.
+- Pull requests: REST pagination returned **288 open** (100 + 100 + 88) and **32 closed**; closed set contains **20 merged** and **12 closed-unmerged**, total **320**.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; PR #321 exact live head SHA: `26d873480b60d2e972c2981589df6c1dca5ce024` (direct REST PR detail). PR #321 is Open, Draft, unmerged, targets `development`, 477 commits, 202 changed files, mergeable=false. Branch name matches PR head; PR head SHA is the authoritative candidate SHA for this run.
+- Candidate vs main: **477 ahead / 1 behind**; vs development: **477 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths; neither compare response marked too-large.
+- Candidate remains the broadest previously inspected integration candidate, but global superiority/stability is not certified: 48 development-only commits remain, alternative semantic accounting is incomplete, and exact-head CI is absent.
+
+### Exact-head validation
+- Candidate SHA `26d873480b60d2e972c2981589df6c1dca5ce024`: combined status entries **0**; pull_request workflow runs **0**; push workflow runs **0**.
+- Fresh full tests/build/lint: **not run**. PostgreSQL 17 disposable ordered replay/rollback and RLS/ACL/SECURITY DEFINER checks: **not run**. Zero checks/runs are absence of evidence, not a pass.
+
+### Eight fresh branch comparisons against the exact candidate SHA
+All eight comparisons returned complete file metadata and no too-large flag. All share merge base `b714c7a...`.
+
+| Branch | Ahead | Changed paths | SQL paths | Test/spec paths | Review |
+|---|---:|---:|---:|---:|---|
+| `codex/admin-integrations-ui-20261128` | 623 | 266 | 53 | 91 | Useful/dependency; broad UI overlap |
+| `codex/agency-onboarding-invitations` | 135 | 45 | 3 | 13 | Useful; onboarding integration |
+| `codex/agreement-registry-worker-read-api-20261128` | 368 | 212 | 47 | 79 | Critical review; agreement registry/API migrations |
+| `codex/agreement-ui-export-worker-20261128` | 400 | 221 | 49 | 83 | Critical review; export/registry dependency overlap |
+| `codex/ai-billing-current-worker-integration-20261129-r1` | 398 | 151 | 21 | 59 | Critical review; billing lifecycle integration |
+| `codex/ai-billing-owner-role-lock-20261129-r1` | 364 | 120 | 22 | 42 | Useful/security dependency review |
+| `codex/ai-consent-ui-idempotency-20261128-r1` | 497 | 167 | 18 | 66 | Critical review; consent idempotency |
+| `codex/ai-credit-adjustment-ui-contract-20261128-r1` | 459 | 155 | 17 | 60 | Useful/dependency; credit adjustment contract |
+
+Batch review flags (not semantic unique-change counts; buckets can overlap): critical **4**, useful **4**, duplicate/superseded proven **0**, conflict/blocked **3**, irrelevant/obsolete certified **0**. Conflicts: agreement registry/export migration overlap; AI billing/consent API and migration dependencies; Cloudflare production workflow boundary. No recovery PR created pending patch-equivalence, dependency-order and disposable migration/test evidence.
+
+### Remaining blockers and safety
+- 48 development-only commits require reconciliation.
+- Exact-head CI, tests, build and lint are absent; disposable PostgreSQL 17 replay/rollback and RLS/ACL/SECURITY DEFINER validation remain pending.
+- Review existing #315/#318 backup corrections, #316 owner-bootstrap and #317 Cashfree changes without merging prematurely.
+- This run performed 8 of 329 alternative comparisons; **321 alternatives remain** for automated comparison and semantic exception accounting. Previous runs' records remain in the exception ledger; no cumulative completion percentage is asserted.
+- Keep PR #321 Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
