@@ -1964,3 +1964,21 @@ At candidate SHA `a6ab13073371de620c2181ffc1419d720c7d466b`: combined statuses *
 | codex/worker-preview-tenant-isolation-guard | 117 | 461 | b714c7a... | 40 | 2 | 12 | Critical |
 
 Batch review counts: critical 5; useful 3; duplicate/superseded proven 0; conflict/blocked flags 3; irrelevant/obsolete certified 0. Counts are provisional and may overlap; path overlap is not proof of semantic equivalence. No recovery PR created pending patch-level and migration dependency review. Exact-head statuses: 0; pull_request runs: 0; push runs: 0; tests/build/lint and PostgreSQL 17 replay/rollback not run.
+
+
+## 2026-12-18 18:26 IST — scheduled run 11
+
+Compared eight additional alternatives against live candidate `codex/recruitos-clean-consolidation-20261129` at SHA `05a5ee9f6b935677e4fc8e09353adab94a819360` (verified by self-compare). Candidate ancestry: main 463 ahead/1 behind; development 463 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 returned changed paths.
+
+| Branch | Ahead | Behind | Merge base | Paths | SQL | Test/spec |
+|---|---:|---:|---|---:|---:|---:|
+| `codex/atomic-team-store-audit-20261128-r11` | 468 | 463 | `b714c7a...` | 233 | 46 | 81 |
+| `codex/atomic-settings-store-audit-20261128-r11` | 528 | 463 | `b714c7a...` | 241 | 47 | 84 |
+| `codex/atomic-workspace-store-audit-20261128-r11` | 535 | 463 | `b714c7a...` | 246 | 49 | 85 |
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 217 | `170be913...` | 3 | 1 | 0 |
+| `codex/billing-postgres-verification-bootstrap-20261202-r1` | 1 | 463 | `b714c7a...` | 1 | 0 | 0 |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 217 | `170be913...` | 3 | 0 | 1 |
+| `codex/concurrent-tenant-store-session-isolation-v2` | 4 | 463 | `b714c7a...` | 4 | 0 | 2 |
+| `codex/candidate-registry-ats-reconciliation-20261127` | 228 | 463 | `b714c7a...` | 168 | 37 | 60 |
+
+Provisional review flags: critical 5; useful 2; duplicate/superseded proven 0; conflict/blocked flags 4; irrelevant/obsolete certified 0. These are not proof of unique implementation; no recovery PR created. Candidate exact-head CI: 0 combined status entries, 0 pull_request runs, 0 push runs; tests/build/lint and PostgreSQL 17 replay/rollback not run. Branch inventory 330 (329 alternatives). PR #321 is directly verified Open/Draft; current complete PR census unavailable in this run. PR issue body contains stale SHA; exact PR head not returned by issue-fetch endpoint. Keep PR Draft; do not claim branch/PR head synchronization.
