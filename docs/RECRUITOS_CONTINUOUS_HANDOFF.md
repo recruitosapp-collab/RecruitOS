@@ -4928,3 +4928,61 @@ Four payout/credit-note branches share separate 49da3a27 ancestry. Four data-mig
 - Previous authoritative conservative register: 190/329. Eight branch refs above were absent from the prior full-name register and are now added: 198/329 (60.2%); 131 alternatives remain unregistered individually. This is branch-name traceability, not semantic consolidation completion.
 - Blockers: 48 development-only commits; exact-head CI/build/test/lint absent; PostgreSQL 17 ordered replay/rollback and RLS/grant/SECURITY DEFINER checks absent; #315/#318 backup correction selection and #316/#317 security regressions pending; finance and data-migration ancestry/dependency families unresolved; 131 alternative refs remain to compare and semantically account.
 - Keep PR #321 Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+## Scheduled baseline audit — 2026-12-18 08:26 IST (fresh connected GitHub run)
+
+### Authoritative candidate and inventory
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact live branch HEAD: `f0b7cb8321a1292fe5f4bff169fdc70b436db7f8`.
+- PR #321: Open, Draft, unmerged; base `development`; exact PR head equals branch HEAD; 445 commits, 202 changed files, mergeable=false. Keep as the single reviewable baseline PR.
+- Candidate vs `main`: 445 ahead / 1 behind; vs `development`: 445 ahead / 48 behind. Common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Branch inventory freshly paginated: 100 + 100 + 100 + 30 = **330 unique branches**, terminal cursor empty; 329 alternatives excluding candidate.
+- Open PR census freshly re-run in non-overlapping date partitions: 17 (Nov 21–25), 63 (Nov 26), 76 (Nov 27), 56 (Nov 28), 39 (Nov 29), 14 (Nov 30), 16 (Dec 1–10), 7 (Dec 11–18) = **288 open**. Closed PR search: **32**. Total 320. Historical closed split 20 merged / 12 closed unmerged was not independently re-derived in this run.
+- Candidate remains the coverage-leading inspected baseline: 202 changed paths; prior source inventory 41 timestamped SQL migrations and 94 test/spec paths. Candidate superiority is relative coverage/ancestry evidence, not release stability certification. Candidate is 445 commits ahead of main and development; development still has 48 commits absent from candidate.
+
+### Exact-head validation
+At exact branch/PR SHA `f0b7cb8321a1292fe5f4bff169fdc70b436db7f8`:
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered replay/rollback and RLS/ACL/SECURITY DEFINER checks: **not run**.
+- Zero status/workflow entries are absence of evidence, not successful CI. Candidate is not CI/build-certified.
+
+### Eight newly traceable alternative branch comparisons
+Each comparison is against exact candidate SHA `f0b7cb8321a1292fe5f4bff169fdc70b436db7f8`:
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/data-migration-attachment-preview-authorization-20261128-r1` | 701 | 445 | 280 | 55 | 97 | `b714c7a...` |
+| `codex/data-migration-chunk-context-aad-20261128-r1` | 687 | 445 | 280 | 55 | 97 | `b714c7a...` |
+| `codex/data-migration-client-owner-mapping-20261129-r13` | 217 | 445 | 70 | 8 | 26 | `b714c7a...` |
+| `codex/data-migration-csv-parser-strict-20261128-r6` | 744 | 445 | 284 | 57 | 99 | `b714c7a...` |
+| `codex/data-migration-csv-spreadsheet-formula-guard-20261129-r1` | 381 | 445 | 168 | 27 | 57 | `b714c7a...` |
+| `codex/data-migration-current-platform-owner-attachments-20261129-r3` | 364 | 445 | 124 | 17 | 40 | `b714c7a...` |
+| `codex/data-migration-database-manifest-guard-20261128-r5` | 739 | 445 | 284 | 57 | 99 | `b714c7a...` |
+| `codex/data-migration-durable-attachment-resume-20261129-r1` | 366 | 445 | 112 | 16 | 37 | `b714c7a...` |
+
+All eight share merge base `b714c7a...`. The attachment-preview and chunk-context variants share 280 paths / 55 SQL / 97 test paths; CSV-parser and database-manifest variants share 284 / 57 / 99. These are overlapping candidate families, not proven duplicates. Ahead/behind and path counts alone do not establish semantic uniqueness.
+
+### Exception triage for this batch (provisional; patch-level semantic uniqueness pending)
+- Critical review: **5** — attachment preview authorization; chunk-context AAD; strict CSV parser; spreadsheet formula guard; database migration manifest guard.
+- Useful/dependency review: **3** — client-owner mapping; current platform-owner attachments; durable attachment resume.
+- Duplicate/superseded proven: **0** — similar path/count profiles are not exact patch/blob equivalence.
+- Conflict/blocked family flags: **3** — attachment preview vs chunk-context AAD; CSV parser vs database manifest guard; owner mapping/current-owner attachment/resume transaction dependencies. Flags overlap review categories and are not extra branches.
+- Irrelevant/obsolete certified: **0**.
+- New branch refs absent from the prior register: 8. Previous conservative traceable register 198/329; now **206/329 (62.6%)**, leaving **123 alternatives** not yet individually registered. This is traceable branch-name coverage, not semantic consolidation completion.
+
+### Migration Audit & Fix coordination
+- Attachment-preview authorization and chunk-context AAD require tenant-bound object authorization, authenticated encryption AAD binding, key/version compatibility, no cross-tenant path traversal, and backward-compatible restore tests.
+- Strict CSV parsing and spreadsheet-formula protection require parser limits, delimiter/encoding edge cases, formula-prefix neutralization, upload size/decompression limits and regression tests. Database-manifest guard must validate expected migration identities/checksums and fail closed without silently skipping applied migrations.
+- Client-owner mapping, current platform-owner attachments and durable resume require owner/member authorization, object ownership checks, retry/idempotency and partial-resume consistency. Reconcile the shared 8/17/16 SQL-path families in disposable PostgreSQL 17 before recovery.
+- These branches include `.github/workflows/cloudflare-production-deploy.yml` in their changed paths; do not recover workflow edits without a separate permissions/target review. No workflow/deployment change was made.
+- Existing backup correction (#315/#318), owner-bootstrap (#316) and Cashfree order guard (#317) remain pending disposable replay/security regression validation. No SQL was executed and no recovery PR was created.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint evidence absent; PostgreSQL 17 replay/rollback, RLS/grants/FORCE RLS and SECURITY DEFINER checks absent.
+- #315/#318 backup correction selection and #316/#317 security regression validation pending.
+- 123 alternative branch refs remain outside the conservative individually traceable register; all deltas still require semantic accounting.
+- Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
