@@ -4986,3 +4986,63 @@ All eight share merge base `b714c7a...`. The attachment-preview and chunk-contex
 - #315/#318 backup correction selection and #316/#317 security regression validation pending.
 - 123 alternative branch refs remain outside the conservative individually traceable register; all deltas still require semantic accounting.
 - Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled baseline audit — 2026-12-18 09:29 IST (fresh connected GitHub run)
+
+### Live candidate and inventory
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact live branch HEAD: `505128205a70996472cd155771b6003ae74538cc`.
+- PR #321: Open/Draft/unmerged, base `development`, head branch matches candidate and exact head SHA matches `505128205a70996472cd155771b6003ae74538cc`; 447 commits, 202 changed files, mergeable=false. Keep as the single reviewable baseline PR.
+- Candidate vs `main`: 447 ahead / 1 behind; vs `development`: 447 ahead / 48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths (35 SQL paths and 79 test/spec-named paths in compare response).
+- Fresh REST branch pagination: 100 + 100 + 100 + 30 = 330 unique branches; candidate excluded leaves 329 alternatives.
+- Last complete PR census: 320 total (288 open, 32 closed); historical closed split 20 merged / 12 closed-unmerged. Current open-PR search for 2026-12-18 returned 0 newly created open PRs; no new complete all-state census was established this run.
+
+### Exact-head evidence
+At exact candidate/PR HEAD `505128205a70996472cd155771b6003ae74538cc`:
+- Combined status entries: 0.
+- Pull-request workflow runs: 0.
+- Push workflow runs: 0.
+- Fresh full tests/build/lint: not run.
+- PostgreSQL 17 ordered migration replay/rollback and RLS/ACL/SECURITY DEFINER checks: not run.
+- Zero checks/runs mean no current evidence, not passing CI. Candidate remains not CI/build-certified.
+
+### Eight newly registered branch comparisons
+Each was compared against candidate SHA `505128205a70996472cd155771b6003ae74538cc`:
+
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/data-migration-export-snapshot-consistency-20261129-r1` | 376 | 447 | 168 | 27 | 57 | `b714c7a...` |
+| `codex/data-migration-export-snapshot-current-main-20261129-r1` | 391 | 447 | 142 | 18 | 43 | `b714c7a...` |
+| `codex/data-migration-import-submission-conflicts-20261129-r1` | 318 | 447 | 100 | 13 | 34 | `b714c7a...` |
+| `codex/data-migration-jobs-foundation-20261128-r1` | 553 | 447 | 170 | 18 | 66 | `b714c7a...` |
+| `codex/data-migration-owner-attachments-current-main-20261129-r1` | 388 | 447 | 142 | 18 | 43 | `b714c7a...` |
+| `codex/data-migration-owner-attachments-main-r1-20261129` | 368 | 447 | 130 | 17 | 41 | `b714c7a...` |
+| `codex/data-migration-preserve-business-owner-links-20261129-r12` | 797 | 447 | 284 | 57 | 99 | `b714c7a...` |
+| `codex/data-migration-preview-tenant-e2e-20261129-r1` | 223 | 447 | 70 | 8 | 26 | `b714c7a...` |
+
+All eight share the same merge base. All eight change `.github/workflows/cloudflare-production-deploy.yml`; do not recover workflow changes without a separate permission/target boundary review. Path counts and ahead/behind counts do not establish semantic uniqueness.
+
+### Exception triage (provisional; semantic patch uniqueness pending)
+- Critical review: 4 — export snapshot consistency; import/submission conflict handling; migration-jobs foundation; preserve-business-owner links.
+- Useful/dependency review: 4 — current-main export snapshot; current-main owner attachments; alternate owner-attachments main variant; preview tenant E2E.
+- Duplicate/superseded proven: 0 — overlapping export/owner-attachment variants are not exact patch/blob-equivalence proof.
+- Conflict/blocked flags: 3 — export snapshot variants; owner-attachment variants; all eight branches modify the Cloudflare production deploy workflow and require separate workflow-boundary review.
+- Irrelevant/obsolete certified: 0.
+- The eight branch names were absent from the current ledger and are now added. Prior authoritative traceable register 206/329; now 214/329 (65.0%), leaving 115 alternatives not yet individually registered. This is branch-name traceability, not semantic consolidation completion.
+
+### Migration Audit & Fix coordination
+- Export snapshot consistency/current-main variants: reconcile snapshot quiescence, export cursor/watermark, tenant-scoped object ownership, partial export retries and restore compatibility; 27 vs 18 SQL paths.
+- Import/submission conflicts: validate candidate/requirement/submission ownership, idempotent conflict handling, duplicate prevention and rollback; 13 SQL paths.
+- Migration-jobs foundation: review job state transitions, lease/claim idempotency, retry safety, tenant scoping and applied-migration manifest compatibility; 18 SQL paths.
+- Owner-attachment variants: reconcile active owner/member authorization, object metadata ownership, encrypted attachment AAD and tenant path isolation; 17–18 SQL paths.
+- Preserve-business-owner-links is a large 57-SQL/99-test-path change; treat as a dependency family, not a cherry-pick candidate until migration ordering and business-owner relation constraints are mapped.
+- All eight change the production deployment workflow. No workflow edits, SQL execution or recovery PR were made.
+- Existing backup correction #315/#318, owner-bootstrap #316 and Cashfree provider-order guard #317 remain pending disposable PostgreSQL/security regression validation.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint evidence absent; PostgreSQL 17 replay/rollback, RLS/grants/FORCE RLS and SECURITY DEFINER validation absent.
+- #315/#318 backup correction selection and #316/#317 security regression validation pending.
+- 115 alternative branch refs remain outside the conservative individually traceable register; all deltas still need semantic accounting.
+- Keep PR #321 Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
