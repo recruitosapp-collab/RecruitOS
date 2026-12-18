@@ -1666,3 +1666,58 @@ No SQL, recovery PR, merge, protected-branch write, deployment, Production/share
 ## Scheduled comparison batch — 2026-12-18 06:27 IST
 
 Candidate `codex/recruitos-clean-consolidation-20261129` exact HEAD `7005711f2fa5d8f1cd3e1e704b5d1b428d1c381a`; main 441 ahead/1 behind; development 441 ahead/48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Twenty branch comparisons, exact metrics, provisional triage, migration notes and blockers are recorded in the Continuous Handoff dated 06:27 IST. The full-name traceable register is now 190/329, leaving 139 unregistered; this is not semantic consolidation completion. PR #321 remains Open/Draft/unmerged and its head equals the candidate SHA. Exact-head combined statuses 0, pull_request runs 0, push runs 0; tests/build/lint and PostgreSQL replay/rollback not run. No migration execution, recovery PR, merge, deployment, Production/shared Supabase write, or configuration change.
+
+## Scheduled baseline consolidation — 2026-12-18 07:24 IST (fresh connected GitHub run)
+
+### Candidate and inventory
+- Repository: recruitosapp-collab/RecruitOS only.
+- Candidate: codex/recruitos-clean-consolidation-20261129; exact live branch HEAD and PR #321 HEAD verified as 87890f7e693e226eb4dc67565d4db33a414bd446.
+- PR #321: Open, Draft, unmerged; base development; 443 commits; 202 changed files; mergeable=false. Keep the existing PR as the single reviewable baseline; no duplicate PR created.
+- Candidate vs main: 443 ahead / 1 behind. Candidate vs development: 443 ahead / 48 behind. Common merge base: b714c7a6840ca05a1760b106e3437d2c2667beba; 202 changed paths.
+- Fresh branch pagination: 100 + 100 + 100 + 30 = 330 branches; terminal page reached; 329 alternatives after excluding candidate.
+- Fresh non-overlapping open PR partitions: 17, 63, 76, 56, 39, 14, 16, 7 = 288 open PRs. Closed census remains 32; prior full classification 20 merged + 12 closed unmerged; total 320.
+- Candidate remains the coverage-leading inspected integration baseline: 202 changed paths; prior source inventory 41 migration SQL files and 94 test/spec paths. This is not a stability/release certification.
+
+### Exact-head CI evidence
+At exact candidate/PR HEAD 87890f7e693e226eb4dc67565d4db33a414bd446:
+- Combined status entries: 0.
+- Pull-request workflow runs: 0.
+- Push workflow runs: 0.
+- Fresh full tests/build/lint: not run.
+- PostgreSQL 17 ordered migration replay/rollback: not run.
+- Zero status/workflow entries mean no current evidence, not passing CI. Candidate is not CI/build-certified.
+
+### Eight newly compared alternatives
+| Alternative branch | Ahead | Behind | Changed paths | SQL paths | Test/spec paths | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| codex/core-vendor-payout-ledger-reconciliation | 931 | 633 | 114 | 26 | 26 | 49da3a27... |
+| codex/core-vendor-payout-payment-ledger | 1005 | 633 | 120 | 26 | 29 | 49da3a27... |
+| codex/core-vendor-payout-tax-reconciliation | 983 | 633 | 119 | 26 | 28 | 49da3a27... |
+| codex/credit-note-net-gross-tax-reconciliation | 1097 | 633 | 133 | 30 | 31 | 49da3a27... |
+| codex/data-migration-active-owner-membership-guard-20261129-r1 | 321 | 443 | 100 | 13 | 34 | b714c7a... |
+| codex/data-migration-ambiguous-commit-recovery-20261128-r2 | 703 | 443 | 280 | 55 | 97 | b714c7a... |
+| codex/data-migration-atomic-attachments-current-api-20261129-r1 | 341 | 443 | 106 | 15 | 37 | b714c7a... |
+| codex/data-migration-atomic-owner-rpc-guard-20261129-r1 | 346 | 443 | 108 | 15 | 35 | b714c7a... |
+
+Four payout/credit-note branches share separate 49da3a27 ancestry. Four data-migration branches share b714c7a. Ahead/behind and path counts show divergence, not semantic uniqueness.
+
+### Exception triage (provisional)
+- Critical review: 6 — vendor payout reconciliation/payment ledger/tax reconciliation (one coupled finance family); credit-note net/gross/tax reconciliation; active owner/membership guard; ambiguous commit recovery.
+- Useful/dependency review: 2 — atomic attachments/current API; atomic owner-RPC guard.
+- Duplicate/superseded proven: 0 — no exact patch/blob equivalence established.
+- Conflict/blocked flags: 3 — separate payout/credit-note ancestry; overlapping payout/payment/tax/credit-note accounting invariants; ambiguous-commit recovery overlaps data migration and attachment/current API transaction boundaries. Flags overlap review categories, not extra branches.
+- Irrelevant/obsolete certified: 0.
+- Semantic uniqueness must be established by patch/blob and dependency comparison before recovery.
+
+### Migration Audit & Fix coordination
+- Vendor payout family has 26 SQL paths per branch across payout reconciliation, payment ledger and tax reconciliation; credit-note branch has 30 SQL paths. Reconcile migration order, gross/net/tax arithmetic, payout allocation idempotency, invoice/credit-note linkage, tenant ownership, RLS/grants, rollback and replay in disposable PostgreSQL 17.
+- Vendor finance family has separate 49da3a27 ancestry; do not cherry-pick into the main integration family until its base and dependency closure are reconciled.
+- Data-migration active-owner guard has 13 SQL and 34 test/spec paths. Verify effective membership/owner checks and fail-closed behavior across RPC/Worker routes.
+- Ambiguous commit recovery has 55 SQL and 97 test/spec paths; review transaction outcome detection, idempotency keys, retry safety, partial commit recovery and attachment consistency before selective recovery.
+- Attachment/current API and owner-RPC guards have 15 SQL paths each; reconcile with ambiguous-commit recovery and current candidate API contracts.
+- No SQL was executed; no recovery PR was created because exact-head CI and disposable PostgreSQL evidence remain absent.
+
+### Traceable progress and blockers
+- Previous authoritative conservative register: 190/329. Eight branch refs above were absent from the prior full-name register and are now added: 198/329 (60.2%); 131 alternatives remain unregistered individually. This is branch-name traceability, not semantic consolidation completion.
+- Blockers: 48 development-only commits; exact-head CI/build/test/lint absent; PostgreSQL 17 ordered replay/rollback and RLS/grant/SECURITY DEFINER checks absent; #315/#318 backup correction selection and #316/#317 security regressions pending; finance and data-migration ancestry/dependency families unresolved; 131 alternative refs remain to compare and semantically account.
+- Keep PR #321 Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
