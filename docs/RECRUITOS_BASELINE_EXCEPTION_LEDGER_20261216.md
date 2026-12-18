@@ -1648,3 +1648,16 @@ The branch-list-to-ledger reconciliation found 160 previously recorded full bran
 - PostgreSQL 17 ordered replay/rollback, RLS/FORCE RLS, effective grants, SECURITY DEFINER search-path, tenant isolation, payment allocation and vendor payout idempotency remain uncertified.
 - 161 alternative refs remain outside the conservative full-name register; all path deltas still require semantic patch-level accounting.
 - Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## 2026-12-18 05:30 IST — run 11 comparison batch
+
+Candidate exact head / PR #321 head: `d8110196cecd86c6e1c701368e1de97567e4342b`. Candidate is 439 ahead / 1 behind `main`, 439 ahead / 48 behind `development`; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`. PR #321 remains Open/Draft/unmerged, target development, 439 commits, 202 changed files, mergeable=false.
+
+Twenty branch comparisons and exact ahead/behind/path/SQL/test counts are recorded in `RECRUITOS_CONTINUOUS_HANDOFF.md` under the run 11 section. All twenty share the common base. Provisional triage: 7 critical review, 5 useful/dependency review, 4 overlapping conflict flags; 0 exact duplicates proven; 0 obsolete certified. No whole branch is certified as semantically unique based only on path counts.
+
+Traceable branch register: 168 prior + 20 newly named branches = **188/329 (57.1%)**; 141 alternative refs remain unregistered. This is branch-name traceability, not full semantic accounting. Do not repeat the unsupported 270/329 figure.
+
+Exact candidate-head CI: 0 combined statuses, 0 pull_request runs, 0 push runs; tests/build/lint and PostgreSQL 17 replay/rollback not run. Known blockers: 48 development-only commits; backup migration defect (#318 corrected payload identical to #315); #316 owner-bootstrap and #317 Cashfree hardening pending; agreement registry SQL and AI-credit reservation/FIFO/refund/backup migration variants require disposable PostgreSQL 17 ordering/rollback review.
+
+No SQL, recovery PR, merge, protected-branch write, deployment, Production/shared Supabase write, payment, DNS or secrets/configuration change.
