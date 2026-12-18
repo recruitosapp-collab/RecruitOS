@@ -2176,3 +2176,39 @@ Batch review flags (not semantic unique-change counts; buckets can overlap): cri
 - Review existing #315/#318 backup corrections, #316 owner-bootstrap and #317 Cashfree changes without merging prematurely.
 - This run performed 8 of 329 alternative comparisons; **321 alternatives remain** for automated comparison and semantic exception accounting. Previous runs' records remain in the exception ledger; no cumulative completion percentage is asserted.
 - Keep PR #321 Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled automation run — 2026-12-19 01:27 IST
+
+### Live inventory and candidate
+- Branch search pagination: 100 + 100 + 100 + 30 + terminal empty cursor = **330 unique branches** (329 alternatives).
+- Open PR search partitioned by creation date: 17 + 63 + 76 + 56 + 39 + 14 + 16 + 7 = **288 open PRs**. Closed PR search returned **32**, of which **20 merged** and **12 closed-unmerged**. Total **320 PRs**.
+- PR #321 direct detail: Open / Draft / unmerged; base `development`; head `codex/recruitos-clean-consolidation-20261129`; exact head SHA **`96ad7575d5317469660bc385564c4dd1ffff2418`**; 479 commits; 202 changed files; mergeable=false.
+- Exact-SHA compare: main **479 ahead / 1 behind**; development **479 ahead / 48 behind**; common merge base **`b714c7a6840ca05a1760b106e3437d2c2667beba`**; 202 changed paths; no too-large flag. Candidate remains the broadest inspected integration baseline, but 48 development-only commits, absent CI and incomplete semantic branch accounting prevent a stability/global-superiority certification.
+
+### Exact-head CI evidence
+- SHA `96ad7575d5317469660bc385564c4dd1ffff2418`: combined status entries **0**; pull_request workflow runs **0**; push workflow runs **0**.
+- Fresh tests/build/lint: **not run**. PostgreSQL 17 disposable ordered replay/rollback and RLS/ACL/SECURITY DEFINER checks: **not run**. Zero statuses/runs are absence of evidence, not a pass.
+
+### Eight alternative comparisons revalidated
+All eight branches below were compared against exact candidate SHA `96ad7575...`; every response had complete file metadata and no too-large flag. All comparison records were already present in the exception ledger, so no duplicate branch references or new cumulative coverage claim were added.
+
+| Alternative | Exact HEAD | Ahead | Behind | Merge base | Paths | SQL | Test/spec |
+|---|---|---:|---:|---|---:|---:|---:|
+| `codex/core-candidate-retention-owner-guard-20261127` | `fcbe44ab0f534cfbf9817248e7fbc14514533733` | 147 | 479 | `b714c7a...` | 37 | 4 | 11 |
+| `codex/core-candidate-submission-pipeline-atomic` | `d9790a4498eb432fe2d5ee9afe79087b951c9a74` | 117 | 479 | `b714c7a...` | 28 | 1 | 8 |
+| `codex/core-client-crm-relational-ledger` | `892cf6071e4c0838011989a331ab89ef4440db09` | 1161 | 669 | `49da3a2...` | 148 | 34 | 36 |
+| `codex/core-collection-followup-event-log` | `a185fb524a269069722872a907101216ce3ae5b4` | 965 | 669 | `49da3a2...` | 118 | 26 | 28 |
+| `codex/core-collection-receipt-audit-lifecycle` | `c3c542f7acf62590fd0d40a2a3680f24db228d28` | 941 | 669 | `49da3a2...` | 113 | 26 | 26 |
+| `codex/core-interview-consent-conflict-guards` | `ffff3d6811cf79553517086edf09c14747df758e` | 116 | 479 | `b714c7a...` | 20 | 0 | 5 |
+| `codex/core-interview-lifecycle-validation` | `59324b0716ef40333b34385c1eaf8861f406cef6` | 874 | 669 | `49da3a2...` | 105 | 26 | 23 |
+| `codex/core-interview-relational-atomic` | `6a97a5cf30f2686e234b281a6b03db2addbac88c` | 133 | 479 | `b714c7a...` | 32 | 2 | 10 |
+
+Batch review flags (not proven semantic unique-change totals; categories can overlap): critical **4** (CRM, collection follow-up/receipt lifecycle, interview lifecycle); useful **4** (retention guard, submission pipeline, interview consent conflict guards, interview relational atomic); duplicate/superseded proven **0**; conflict/blocked **3** (separate `49da3a...` ancestry for CRM/collections/interview lifecycle; overlapping relational SQL/event-ledger dependencies; consent and interview lifecycle contract alignment); irrelevant/obsolete certified **0**. No recovery PR created: first reconcile SQL dependency order, tenant ownership/RLS and event/idempotency semantics, then run disposable PostgreSQL 17 replay/rollback and cross-tenant negative tests.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/test/build/lint and disposable PostgreSQL 17 replay/rollback/security catalog evidence are absent.
+- Preserve #315/#318 backup correction, #316 owner-bootstrap and #317 Cashfree reviews; no blind recovery.
+- Eight branch comparisons were revalidated; these eight names were already registered. Remaining semantic accounting is incomplete; no cumulative percentage asserted.
+- PR #321 remains Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
