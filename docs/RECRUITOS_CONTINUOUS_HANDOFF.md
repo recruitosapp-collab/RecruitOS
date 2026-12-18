@@ -1,3 +1,5 @@
+> **Current authoritative status — 2026-12-18 14:26 IST:** Candidate `codex/recruitos-clean-consolidation-20261129`, exact live branch/PR #321 HEAD `89559b8b7901874a873a239091902a7d91f596c3`; application comparison snapshot `ff8501ce3d0fa42df5a32497ceb59d7912b14f95`; PR #321 Open/Draft/unmerged to `development`. Fresh branch pagination: 330 unique branches (329 alternatives). Candidate vs main 456 ahead/1 behind; vs development 456 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Open PR search capped at 100; closed search returned 32, so the previous 288-open census is not newly certified. Eight comparisons executed; four new branch names registered. This run: critical 3, useful 1, duplicate proven 0, conflict/blocked 2, obsolete certified 0. Exact-head combined statuses 0, pull_request runs 0, push runs 0; tests/build/lint and PostgreSQL replay/rollback not run. See dated run below; cumulative branch-comparison percentage is intentionally not claimed until conflicting historical ledger counts are reconciled.
+
 > **Current authoritative status — 2026-12-18 06:27 IST:** Candidate `codex/recruitos-clean-consolidation-20261129` at exact live PR #321 HEAD `7005711f2fa5d8f1cd3e1e704b5d1b428d1c381a`; PR #321 Open/Draft/unmerged to `development`; 330 branches / 329 alternatives; 190/329 full-name traceable alternative comparisons (139 remain unregistered); 441 ahead/1 behind `main`, 441 ahead/48 behind `development`; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Exact-head combined statuses 0; pull_request runs 0; push runs 0; tests/build/lint and PostgreSQL replay/rollback not run. Last complete PR census: 320 (288 open, 20 merged, 12 closed unmerged); current broad open search capped at 100, so 288 is not newly re-certified. See latest dated run section below. Older status lines are historical only.
 
 # RecruitOS Continuous Handoff
@@ -5207,3 +5209,67 @@ All eight share merge base `b714c7a...`. Every compared branch's changed-file li
 - Existing #315/#318 backup migration choice, #316 owner-bootstrap and #317 Cashfree security regression validation remain pending.
 - 108 alternative branch refs remain outside the conservative individually traceable register; all branch deltas still require semantic accounting.
 - Preserve PR #321 as Draft. No direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration changes.
+
+
+## 2026-12-18 14:26 IST — scheduled baseline refresh
+
+### Live candidate and target comparisons
+- Repository: `recruitosapp-collab/RecruitOS`; candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact current branch HEAD verified as `89559b8b7901874a873a239091902a7d91f596c3` from the GitHub compare response's base commit. PR #321 search record identifies the same SHA as its current head. Application-source comparison snapshot: `ff8501ce3d0fa42df5a32497ceb59d7912b14f95`; subsequent commits are audit-document updates.
+- Candidate vs `main`: **456 ahead / 1 behind**, 202 changed paths.
+- Candidate vs `development`: **456 ahead / 48 behind**, 202 changed paths.
+- Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Candidate remains the coverage-leading inspected baseline, not a release-certified baseline. Development divergence and all semantic exceptions remain open.
+- PR #321: Open / Draft / unmerged; target `development`; `mergeable=false`. Keep Draft.
+
+### Fresh inventory and PR limitation
+- Branch pages fetched: 100 + 100 + 100 + 30; page 5 returned zero. **330 unique branches**, including `main` and `development`; 329 alternatives.
+- Open PR search returned its 100-result cap. Closed PR search returned 32. The historical census of 320 total / 288 open / 20 merged / 12 closed-unmerged was not independently re-certified in this run; do not present the open count as freshly complete.
+
+### Eight branch comparisons executed
+All compared against candidate branch `codex/recruitos-clean-consolidation-20261129`; all eight share merge base `b714c7a...` unless noted:
+| Branch | Ahead | Behind | Changed paths | Review disposition |
+|---|---:|---:|---:|---|
+| `codex/worker-backup-restore` | 109 | 456 | 38 | Existing ledger entry; backup/billing/legacy-proxy review; do not merge as a bundle |
+| `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | 295 | 456 | 141 | Existing; critical payment/migration family; production workflow path requires separate review |
+| `codex/worker-billing-lifecycle-integrated-20261128` | 413 | 456 | 231 | Existing; broad integrated stack; not a cherry-pick candidate |
+| `codex/worker-billing-read-api` | 10 | 456 | 6 | Existing; useful isolated read-route family |
+| `codex/worker-billing-route-registration-20261128-r1` | 356 | 456 | 142 | Existing; overlaps broad billing stack; workflow boundary review |
+| `codex/worker-billing-subscription-cashfree-current-20261129-r5` | 402 | 456 | 149 | Existing; Cashfree/data-migration dependency stack; workflow boundary review |
+| `codex/worker-cashfree-sandbox-routes-20261129-r1` | 442 | 456 | 159 | Existing; overlaps Cashfree/data-migration stack; workflow boundary review |
+| `codex/worker-concurrent-tenant-context-regression` | 144 | 456 | 47 | Existing; tenant/session isolation regression family |
+
+Four additional branch comparisons:
+| Branch | Ahead | Behind | Changed paths | Review disposition |
+|---|---:|---:|---:|---|
+| `codex/worker-cross-tenant-store-session-tests` | 118 | 456 | 40 | Newly registered; critical tenant-isolation regression evidence |
+| `codex/worker-cutover-integration-main-20261128-r11` | 401 | 456 | 141 | Newly registered; useful integration evidence, production workflows blocked pending review |
+| `codex/worker-data-migration-current-foundation-20261129-r1` | 271 | 456 | 76 | Newly registered; critical migration dependency family |
+| `codex/worker-gemini-current-data-migration-20261129-r1` | 436 | 456 | 128 | Newly registered; critical AI/data-migration integration family |
+
+The other four in the second batch were already named in the exception ledger and were revalidated, not counted as new references. Compare API file lists are capped at 300 changed files; none of these individual responses reported more than 231 files. This is ancestry/path evidence, not semantic patch equivalence.
+
+### This-run exception additions (provisional)
+- Critical review: **3** (cross-tenant/session regression, data-migration foundation, Gemini/data-migration integration).
+- Useful/dependency review: **1** (cutover integration inventory).
+- Duplicate/superseded proven: **0**.
+- Conflict/blocked flags: **2** (production deployment workflow boundary and overlapping migration/worker stacks).
+- Irrelevant/obsolete certified: **0**.
+- Four new branch names registered this run. A single cumulative repository-wide comparison count is not claimed because the earlier committed ledger's coverage section conflicts with prior chat-reported totals; reconcile the ledger history before publishing a cumulative percentage.
+
+### Exact-head CI evidence
+At exact live branch/PR HEAD `89559b8b7901874a873a239091902a7d91f596c3`:
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh tests/build/lint: **not run**.
+- PostgreSQL 17 ordered replay/rollback: **not run**.
+- No passing CI claim is justified.
+
+### Migration Audit & Fix coordination
+Prioritize disposable PostgreSQL 17 replay/rollback and manifest reconciliation for the data-migration branches; verify SECURITY DEFINER search_path, RLS/grants, tenant ownership and session revocation. Preserve #315/#318 backup-fix competition and #316/#317 owner/Cashfree review dependencies. No SQL was executed and no Production/shared Supabase was accessed or changed.
+
+### Safety and next gates
+- No merge, direct push to `main`/`development`, force-push, branch deletion, deployment, secret/DNS/payment change, or Production/shared Supabase write.
+- Preserve all source branches, PRs, worktrees and backups.
+- Next: review #318/#316/#317 dependencies; run disposable migration replay/rollback; obtain exact-head CI; reconcile the 48 development-only commits; continue semantic branch exception accounting.
