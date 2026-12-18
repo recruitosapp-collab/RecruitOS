@@ -1,3 +1,8 @@
+### Exact branch SHA follow-up — 2026-12-18 20:24 IST
+The eight alternative branch heads were independently self-compared and pinned in the exception ledger; see the exact SHA list at the top of that ledger. This avoids relying on branch names alone. The comparison metrics above were against candidate application snapshot `a9fbd0d...`.
+
+---
+
 ## Automation run 11 — fresh connected-GitHub audit (2026-12-18 20:24 IST)
 
 - Repository: `recruitosapp-collab/RecruitOS`; branch inventory freshly paginated to terminal empty page: **330 unique branches**, including candidate and **329 alternatives**.
