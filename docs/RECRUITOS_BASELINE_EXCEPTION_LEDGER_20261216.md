@@ -1917,3 +1917,34 @@ Comparison target: candidate branch `codex/recruitos-clean-consolidation-2026112
 Four new branch names were added; four previously recorded branches were re-compared. This ledger's earlier coverage section records 0/328 branch-to-candidate comparisons, while prior conversational summaries claimed larger cumulative totals. Do not manufacture a cumulative percentage: rebuild the full unique-name comparison register from source evidence before claiming total coverage. Fresh repository inventory: 330 branches (329 alternatives). Open PR search returned 100 (cap); closed search returned 32. The earlier 320-PR / 288-open census is historical, not newly fully verified.
 
 Exact candidate-head CI (89559b8b7901874a873a239091902a7d91f596c3): combined statuses 0; pull_request runs 0; push runs 0. Fresh tests/build/lint not run. PostgreSQL 17 replay/rollback not run. No SQL or Production/shared Supabase operation performed.
+
+
+## Fresh automated comparison batch — 2026-12-18 16:24 IST
+
+Candidate comparison SHA: `a6ab13073371de620c2181ffc1419d720c7d466b` (exact live branch/PR #321 head at comparison time).
+
+| Alternative branch | Head SHA | Ahead | Behind | Merge base | Files | SQL | Test/spec paths | Provisional disposition |
+|---|---|---:|---:|---|---:|---:|---:|---|
+| `codex/core-vendor-payout-ledger-reconciliation` | `685e32441cc609c267450e8f35038c37517bf0bf` | 931 | 649 | `49da3a27...` | 114 | 26 | 26 | Critical review: vendor payout ledger/reconciliation |
+| `codex/core-vendor-payout-payment-ledger` | `c21d77f75d83cc49e9af78c1d74c854ba3977338` | 1005 | 649 | `49da3a27...` | 120 | 26 | 29 | Critical review: payout payment ledger/lifecycle |
+| `codex/core-vendor-payout-tax-reconciliation` | `7e7d4644e9b083fbb63daeee70180a2c01ee7c02` | 983 | 649 | `49da3a27...` | 119 | 26 | 28 | Critical review: payout tax reconciliation |
+| `codex/credit-note-net-gross-tax-reconciliation` | `4807ea352b4b7018756528ba9abea6c12b012607` | 1097 | 649 | `49da3a27...` | 133 | 30 | 31 | Critical review: credit-note net/gross tax handling |
+| `codex/data-migration-active-owner-membership-guard-20261129-r1` | `f16b97ef00e7bf86a439a9fe250135f53283a107` | 321 | 459 | `b714c7a...` | 100 | 13 | 34 | Critical review: migration active-owner guard |
+| `codex/data-migration-ambiguous-commit-recovery-20261128-r2` | `8f54d40522c63dd8499e62f79c35c4a73b502363` | 703 | 459 | `b714c7a...` | 280 | 55 | 97 | Critical review: ambiguous-commit recovery/idempotency |
+| `codex/data-migration-atomic-attachments-current-api-20261129-r1` | `9a806dec566eb693dff11d428727f3ac73b4fa10` | 341 | 459 | `b714c7a...` | 106 | 15 | 37 | Useful/dependency review: attachment manifest/API; shared migrations |
+| `codex/data-migration-atomic-owner-rpc-guard-20261129-r1` | `8b37c5ff499786c5163936ee9c3fdce3932bf0d1` | 346 | 459 | `b714c7a...` | 108 | 15 | 35 | Useful/dependency review: owner RPC guard; overlapping owner migrations |
+
+### Batch classification
+- Critical review: **5** (four finance/tax/credit-note branch families plus active-owner and ambiguous-commit migration safety; review counts are branch-level, not independent feature counts).
+- Useful/dependency review: **3** (the remaining attachment and owner-RPC integration branches; one of the finance branches is a closely related payout-ledger variant and should be reconciled as a family before recovery).
+- Duplicate/superseded proven: **0**. Similar file lists and common ancestry do not prove patch equivalence.
+- Conflict/blocked flags: **3** — separate `49da3a27...` ancestry family; overlapping vendor payout/payment/tax/credit-note ledger schema; overlapping data-migration owner/attachment/recovery migrations. All eight branches also include `.github/workflows/cloudflare-production-deploy.yml` changes requiring separate workflow review.
+- Irrelevant/obsolete certified: **0**.
+
+No recovery PR was created in this batch. The branches are far ahead and divergent; first reconcile migration ordering, constraints, idempotency, tax arithmetic, provider/payment semantics and deployment workflow diffs. Preserve all source branches and existing PRs.
+
+### Coverage accounting correction
+The ledger contains 202 distinct branch-name references before this batch; these are not all proven completed semantic comparisons. Add these eight exact comparison records, but do not convert the name count into a cumulative completion percentage. After this append, 210 distinct branch names are represented in the ledger text; 121 of the 329 alternative names are not represented. Rebuild a canonical one-row-per-branch status register (compared / pending / duplicate-of-evidence / blocked) before reporting a percentage.
+
+### Exact candidate validation
+At candidate SHA `a6ab13073371de620c2181ffc1419d720c7d466b`: combined statuses **0**; pull_request workflow runs **0**; push workflow runs **0**. Fresh tests/build/lint and PostgreSQL 17 replay/rollback not run. No SQL or shared/production database operation performed.
