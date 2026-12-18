@@ -5487,3 +5487,27 @@ All eight returned complete file metadata (no too-large flag). Six share merge b
 - Validate Worker route/method/auth parity with negative cross-tenant tests.
 - Resolve 48 development-only commits; run exact-head CI/build/test/lint; run disposable PostgreSQL 17 replay/rollback and security catalog checks; review existing #315/#318 backup, #316 owner-bootstrap and #317 Cashfree patches.
 - Keep PR #321 Draft and unmerged. No direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+---
+
+## Automation run 11 — connected GitHub refresh (2026-12-18 22:27 IST)
+
+- Repository scope: `recruitosapp-collab/RecruitOS` only. Branch inventory freshly paginated: 100 + 100 + 100 + 30 = **330 branches**, including candidate and **329 alternatives**.
+- Full PR inventory freshly paginated: 100 + 100 + 100 + 20 = **320 PRs**: **288 open, 32 closed**, of which **20 merged and 12 closed-unmerged**.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; live branch HEAD: `6f5d23c5f78ccbe7e0bd8e5476b969c6bb858364`. PR #321 was fetched directly: Open/Draft/unmerged, base `development`, exact head SHA matches candidate, 473 commits, 202 changed files, mergeable=false. Keep it Draft.
+- Exact ancestry comparison, with candidate as base: candidate is **473 ahead / 1 behind main**; **473 ahead / 48 behind development**. Both comparisons share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. The compare API returned 1 changed path against main and 17 against development when viewed from candidate to target; development has 48 commits not in candidate. Candidate remains the inspected broad baseline, not proven globally superior across all alternatives.
+- Exact candidate combined commit status: `pending`, total_count **0**. Actions workflow-runs query for exact SHA `6f5d23c...`: **0 runs**. No fresh tests, build, lint, PostgreSQL 17 replay or rollback executed. Do not interpret zero statuses/runs as passing CI.
+- Eight fresh branch comparisons against candidate (all returned full metadata; too_large not set):
+  - `codex/backup-restore-fix-current-integration-20261215` @ `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`: 4 commits ahead, 3 changed paths, 1 SQL; merge base `170be91318aefc710859b38461ea705fb9a88795`.
+  - `codex/backup-restore-migration-fix-20261213` @ `d4209575fae356381735ca8705055ed15c067765`: 40 ahead, 2 paths, 1 SQL; same alternate merge base `170be913...`.
+  - `codex/billing-postgres-verification-bootstrap-20261202-r1` @ `c18cbf3e16a6cc2264f60f89c87aeb458ead3b5d`: 1 ahead, 1 path, no SQL; merge base `b714c7a...`.
+  - `codex/candidate-registry-ats-reconciliation-20261127` @ `16c69e8c676b9e328c776aa005f489b1272d97c4`: 228 ahead, 168 paths, 37 SQL, 60 test/spec; merge base `b714c7a...`.
+  - `codex/cashfree-order-reference-hardening-20261215` @ `802131ffeef1b4e88aad2e7763c0416046bc2616`: 3 ahead, 3 paths, 1 test/spec; merge base `170be913...`.
+  - `codex/cloudflare-route-parity-data-inventory-20261127` @ `96ae3925b655a86c0202a6b16492080f35c10c74`: 125 ahead, 112 paths, 12 SQL, 41 test/spec; merge base `b714c7a...`.
+  - `codex/continuous-handoff-audit-20261217-run11` @ `067b4c61d7178ce9e5844ba08b8df79a88bd3d4d`: 18 ahead, 2 paths; merge base `5ac174ea81d0e1420f6c5d444bdaa41bb90e4ac4`.
+  - `codex/migration-audit-evidence-20261215-run11` @ `c9a8a30fb32f15bb4f72a1b4b4fa14725d795c5f`: 1 ahead, 1 path; merge base `170be913...`.
+- Provisional run-level review flags (not verified semantic unique-change counts; categories can overlap): **critical 4; useful 4; duplicate/superseded proven 0; conflict/blocked 4; irrelevant/obsolete certified 0**. Critical review: backup restore current integration, backup migration correction, candidate registry reconciliation, Worker route/tenant parity. Useful review: billing PostgreSQL verifier, Cashfree order-reference hardening, continuous-handoff audit, migration-audit evidence. Conflict/blocked: two backup branches share alternate ancestry; candidate-registry has a broad divergent change set; Worker route/tenant inventory requires security and deployment-boundary review; Cashfree/payment paths require sandbox-only review. No recovery PR created because patch-level equivalence, dependency order and test evidence are not yet established.
+- Migration Audit & Fix coordination: reconcile the two backup branches against #315/#318 and the candidate's ordered 41-file migration source manifest; verify the billing PostgreSQL verifier in disposable PostgreSQL 17 only; inspect candidate registry and Worker route changes for RLS, grants, SECURITY DEFINER search_path, tenant ownership and rollback. Existing #315/#318, #316 owner-bootstrap and #317 Cashfree remain separate review gates. No Production/shared Supabase access or writes.
+- Cumulative historical branch-comparison count is intentionally not asserted: older ledger totals conflict and name registration is not semantic accounting. The eight references above are exact-head pinned; **321 alternative branches still require automated comparison in a complete pass** unless covered by a future validated comparison manifest.
+- Safety: no merge, direct push to main/development, force-push, branch deletion, deployment, Production/shared Supabase write, payment, DNS or secrets/configuration change. Original branches, PRs, worktrees, backups and history remain intact.
