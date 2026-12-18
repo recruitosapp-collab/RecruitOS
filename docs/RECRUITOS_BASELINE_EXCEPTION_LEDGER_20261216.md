@@ -1779,3 +1779,25 @@ All eight share merge base `b714c7a...`. The attachment-preview and chunk-contex
 - #315/#318 backup correction selection and #316/#317 security regression validation pending.
 - 123 alternative branch refs remain outside the conservative individually traceable register; all deltas still require semantic accounting.
 - Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## 2026-12-18 09:29 IST — export/import/owner migration comparison batch
+
+Candidate exact branch/PR HEAD: `505128205a70996472cd155771b6003ae74538cc`; PR #321 remains Open/Draft/unmerged, base development, 447 commits, 202 changed files, mergeable=false. Candidate vs main 447 ahead/1 behind; vs development 447 ahead/48 behind; common base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Fresh branch inventory 330 (329 alternatives). Last complete PR census 320 (288 open, 32 closed); current created-on-2026-12-18 open PR search returned zero.
+
+| Alternative branch | Ahead | Behind | Paths | SQL | Test/spec | Merge base | Provisional class |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/data-migration-export-snapshot-consistency-20261129-r1` | 376 | 447 | 168 | 27 | 57 | `b714c7a...` | Critical review |
+| `codex/data-migration-export-snapshot-current-main-20261129-r1` | 391 | 447 | 142 | 18 | 43 | `b714c7a...` | Useful/conflict family |
+| `codex/data-migration-import-submission-conflicts-20261129-r1` | 318 | 447 | 100 | 13 | 34 | `b714c7a...` | Critical review |
+| `codex/data-migration-jobs-foundation-20261128-r1` | 553 | 447 | 170 | 18 | 66 | `b714c7a...` | Critical review |
+| `codex/data-migration-owner-attachments-current-main-20261129-r1` | 388 | 447 | 142 | 18 | 43 | `b714c7a...` | Useful/conflict family |
+| `codex/data-migration-owner-attachments-main-r1-20261129` | 368 | 447 | 130 | 17 | 41 | `b714c7a...` | Useful/conflict family |
+| `codex/data-migration-preserve-business-owner-links-20261129-r12` | 797 | 447 | 284 | 57 | 99 | `b714c7a...` | Critical review |
+| `codex/data-migration-preview-tenant-e2e-20261129-r1` | 223 | 447 | 70 | 8 | 26 | `b714c7a...` | Useful |
+
+All eight share b714c7a ancestry and all change `.github/workflows/cloudflare-production-deploy.yml`. Three blocked/conflict families: export snapshot variants; owner-attachment variants; production deployment workflow boundary. Exact duplicates proven: 0. Irrelevant/obsolete certified: 0. Counts are provisional review triage; path overlap is not semantic duplicate proof.
+
+Migration review: export snapshot consistency needs watermark/quiescence/retry/restore checks; import/submission conflict handling needs idempotency and duplicate prevention; migration-jobs foundation needs lease/retry/tenant-state validation; owner attachments and business-owner links need authorization, encrypted AAD and tenant-path checks. The 57-SQL/99-test business-owner branch requires migration ordering/dependency mapping. No SQL or workflow executed, no recovery PR.
+
+Traceable branch register: prior 206/329 + 8 new = 214/329 (65.0%); 115 remain individually unregistered. This is not semantic consolidation completion. Exact candidate-head CI: 0 combined statuses, 0 pull_request runs, 0 push runs; tests/build/lint and PostgreSQL 17 replay/rollback not run. Blockers also include 48 development-only commits and pending #315/#318, #316, #317 validation. No merge, protected-branch write, force-push, deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
