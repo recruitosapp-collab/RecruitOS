@@ -1,3 +1,13 @@
+### Exact alternative branch HEADs — verified by self-compare
+- `codex/data-migration-xlsx-xml-boundaries-20261129-r9`: `dea0ba8c8fb8dabc21c0a14a34bbfdd03ba6b5a5`
+- `codex/data-portability-worker-import-export-20261128-r1`: `0bf5fd032aee55a3eaf4040517f8115931f2a1ba`
+- `codex/document-save-encryption-preflight-20261201`: `f4251d08f052973859932290a54e75359cd9a436`
+- `codex/dpdp-authenticated-privacy-api`: `5b86dffd55a27d283287a367d67204c9b4ebeace`
+- `codex/dpdp-privacy-request-management-ui`: `f22cda0d998fcaa72cacd7c7dae2c6fdf01bc2bb`
+- `codex/dpdp-privacy-request-persistence`: `ec8a7d44f9627ac505a37d9c7f9beeee8f64c5ef`
+- `codex/exhaustive-worker-route-parity-and-tenant-inventory-20261127`: `46c80bc5bc8f57094828d7510904557478f1ae2f`
+- `codex/finance-register-ui-server-pagination-20261128`: `8e43d43a263a126e4c80e5abb2db9bbc037a3486`
+
 ## Automation run 11 — eight new alternative comparisons (2026-12-18 20:24 IST)
 
 Candidate at comparison time: `a9fbd0d4ede1b27f78fe0a895dee7ff5efbb0347` on `codex/recruitos-clean-consolidation-20261129`; candidate vs main 467/1, vs development 467/48; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. PR #321 Open/Draft, base development, same head SHA, 467 commits, 202 files, mergeable=false.
