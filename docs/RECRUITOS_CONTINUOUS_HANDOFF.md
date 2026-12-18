@@ -5571,3 +5571,14 @@ Batch review flags (not semantic unique-change counts; buckets can overlap): cri
 - Review existing #315/#318 backup corrections, #316 owner-bootstrap and #317 Cashfree changes without merging prematurely.
 - This run performed 8 of 329 alternative comparisons; **321 alternatives remain** for automated comparison and semantic exception accounting. Previous runs' records remain in the exception ledger; no cumulative completion percentage is asserted.
 - Keep PR #321 Draft and unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## Scheduled automation run — 2026-12-19 01:27 IST
+
+- Fresh inventory: **330 branches** (329 alternatives); **288 open PRs + 32 closed PRs = 320 total** (20 merged, 12 closed-unmerged), using full branch pagination and eight non-overlapping open-PR date partitions.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; direct PR #321 detail reports exact head **`96ad7575d5317469660bc385564c4dd1ffff2418`**, base `development`, Open/Draft/unmerged, 479 commits, 202 changed files, mergeable=false. PR link: https://github.com/recruitosapp-collab/RecruitOS/pull/321.
+- Exact-SHA comparison: main **479 ahead / 1 behind**; development **479 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Exact-head checks: **0** combined statuses, **0** pull_request runs, **0** push runs. Fresh tests/build/lint not run; disposable PostgreSQL 17 replay/rollback and RLS/ACL/SECURITY DEFINER checks not run.
+- Eight alternative branch comparisons revalidated and their exact heads/path/SQL/test counts recorded in `docs/RECRUITOS_BASELINE_EXCEPTION_LEDGER_20261216.md`. All eight branch names were already registered; no new branch references or cumulative completion percentage claimed. Batch flags: critical 4, useful 4, duplicate proven 0, conflict/blocked 3, irrelevant/obsolete certified 0.
+- Blockers: 48 development-only commits; missing exact-head CI and test/build/lint evidence; missing disposable PostgreSQL 17 replay/rollback/security evidence; migration and tenant/event-ledger dependency reconciliation; #315/#318, #316 and #317 remain separate review gates; all 329 alternatives are not yet semantically accounted for.
+- Keep PR #321 Draft and unmerged. No merge, direct target-branch push, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
