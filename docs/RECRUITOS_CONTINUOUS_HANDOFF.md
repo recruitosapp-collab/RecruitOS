@@ -5050,3 +5050,60 @@ All eight share the same merge base. All eight change `.github/workflows/cloudfl
 
 ### PR inventory pagination correction — 2026-12-18 09:29 IST
 Fresh REST `GET /pulls?state=all` pagination completed: pages 100 + 100 + 100 + 20 = **320 unique PRs**; 288 open, 32 closed, of which 20 are merged and 12 closed-unmerged. PR #321 is Open/Draft, unmerged, base development; its exact head follows the candidate branch. This supersedes any wording in earlier run notes that described the 320-PR census as historical only.
+
+
+## Scheduled baseline audit — 2026-12-18 10:25 IST (connected GitHub refresh)
+
+### Candidate and PR
+- Repository scope: `recruitosapp-collab/RecruitOS` only.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact current PR #321 head (therefore candidate branch tip): `101a903625e757ef593b52f610b958328ebed184`.
+- PR #321 is Open, Draft, unmerged; base `development`; 450 commits; 202 changed files; `mergeable=false`. Keep the existing single baseline PR Draft. No duplicate PR created.
+- Candidate vs `main`: 450 ahead / 1 behind. Candidate vs `development`: 450 ahead / 48 behind. Both comparisons report common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. The PR diff includes production and preview workflow changes; those require separate workflow-boundary review.
+- Branch inventory: four cursor pages returned 100 + 100 + 100 + 30 = **330 unique branch names**, terminal cursor empty; 329 alternatives excluding candidate.
+- Open PR date partitions freshly queried: Nov 26 63, Nov 27 76, Nov 28 56, Nov 29 39, Nov 30 14, Dec 1–18 23; prior Nov 21–25 partition 17. Sum **288 open PRs**. Closed PR total 32 remains the last verified closed census; current run did not independently enumerate closed pages. Historical split 20 merged / 12 closed unmerged is not re-certified.
+
+### Exact-head validation
+At exact head `101a903625e757ef593b52f610b958328ebed184`:
+- Combined status entries: **0**.
+- Push workflow runs: **0**.
+- Pull-request workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered migration replay/rollback, RLS/grants/FORCE RLS and SECURITY DEFINER checks: **not run**.
+- Zero status/workflow entries are absence of CI evidence, not passing CI. Candidate is not build/test-certified.
+
+### Ten fresh branch comparisons
+Compared each branch against exact candidate head `101a903625e757ef593b52f610b958328ebed184`:
+| Branch | Ahead | Behind | Changed paths | SQL | Test/spec | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/backup-restore-fix-current-integration-20261215` | 4 | 204 | 3 | 1 | 0 | `170be913...` |
+| `codex/backup-restore-migration-fix-20261213` | 40 | 204 | 2 | 1 | 0 | `170be913...` |
+| `codex/cashfree-order-reference-hardening-20261215` | 3 | 204 | 3 | 0 | 1 | `170be913...` |
+| `codex/cashfree-refund-raw-body-signature-tests-20261202-r1` | 757 | 450 | 263 | 45 | 101 | `b714c7a...` |
+| `codex/client-inactive-status-edit-20261202` | 4 | 255 | 3 | 0 | 1 | `cd1b014...` |
+| `codex/collections-issued-invoice-guard-20261201` | 6 | 255 | 5 | 0 | 2 | `cd1b014...` |
+| `codex/cloudflare-only-backend-migration-20261127` | 1 | 450 | 1 | 0 | 0 | `b714c7a...` |
+| `codex/cloudflare-route-parity-data-inventory-20261127` | 125 | 450 | 112 | 12 | 41 | `b714c7a...` |
+| `codex/concurrent-tenant-store-session-isolation-v2` | 4 | 450 | 4 | 0 | 2 | `b714c7a...` |
+| `codex/continuous-handoff-audit-20261217-run11` | 18 | 96 | 2 | 0 | 0 | `5ac174ea...` |
+
+These are additional current comparisons, not automatically added to the cumulative unique branch-name register until reconciled against its existing full-name entries. Ancestry clusters are distinct: backup/Cashfree guard (`170be913...`), client/collections (`cd1b014...`), main integration (`b714c7a...`), and audit-only (`5ac174ea...`). Do not cherry-pick across these histories blindly.
+
+### Provisional exception triage for this batch
+- Critical review: backup-restore migration fix (two competing branches; reconcile exact SQL blob and choose one correction only), Cashfree provider-order hardening, raw-body webhook signature verification, concurrent tenant-store/session isolation.
+- Useful/dependency review: client inactive-status handling, issued-invoice collection guard, Cloudflare route-parity inventory, Cloudflare-only backend marker.
+- Duplicate/superseded proven: **0**. Backup branches target related correction scope, but current compare data alone does not prove full branch or patch equivalence.
+- Conflict/blocked flags: separate `170be913...` backup/Cashfree ancestry; `cd1b014...` client/collections ancestry; Cloudflare production workflow boundary and route-parity dependencies. Flags overlap the review categories, not extra branches.
+- Irrelevant/obsolete certified: **0**.
+
+### Migration Audit & Fix coordination
+- Backup fixes: compare the exact SQL blob in both branches with the known corrected backup migration already preserved in #315/#318. Do not apply duplicate copies; require disposable PostgreSQL 17 replay, rollback/replay and backup compensation tests. No SQL executed.
+- Cashfree: verify stored provider-order reference cannot be bypassed by missing/mismatched incoming order ID; test raw request-body signature verification, timestamp/replay handling and idempotency. Keep review-only until regression tests pass.
+- Cloudflare route parity and Cloudflare-only marker: compare route inventory against candidate Worker dispatch, verify no Render fallback assumptions, and review production workflow permissions/branch filters separately. No workflow run/deployment performed.
+- Tenant-store/session isolation: verify membership revocation, durable session invalidation and tenant-scoped store access with negative cross-tenant tests.
+- No recovery PR created: exact-head CI and disposable database evidence remain absent; changes are not yet safe to cherry-pick.
+
+### Traceability and blockers
+- The prior handoff's conservative full-name register is **214/329**. These ten fresh comparisons are recorded here; cumulative register count is not increased until full-name overlap is checked against the existing ledger. Do not claim all 329 are semantically accounted.
+- Blockers: 48 development-only commits; exact-head CI/build/test/lint evidence absent; PostgreSQL 17 replay/rollback and security catalog checks absent; #315/#318 backup selection, #316 owner-bootstrap and #317 Cashfree regression review pending; 115 alternatives were outside the previous traceable register; current ten comparisons need branch-name overlap reconciliation; workflow-boundary review required.
+- Safety: no merge, no direct push to `main`/`development`, no force-push, no branch deletion, no Production/shared Supabase write, no deployment, payment, DNS or secrets/configuration change. Original branches, PRs, backups and history preserved.
