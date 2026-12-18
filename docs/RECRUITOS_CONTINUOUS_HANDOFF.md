@@ -5300,3 +5300,24 @@ Prioritize disposable PostgreSQL 17 replay/rollback and manifest reconciliation 
 - Migration Audit & Fix gates: inspect vendor payment/tax/credit-note ledger constraints and idempotency; ordered disposable PostgreSQL 17 replay/rollback for data-migration owner/attachment/ambiguous-commit migrations; RLS/grants/SECURITY DEFINER search_path and tenant-ownership checks. No SQL executed and no Production/shared Supabase accessed.
 - Keep PR #321 Draft and unmerged. Blockers: 48 development-only commits; no exact-head CI; migration replay/rollback and security evidence; independent `49da3a27...` ancestry; production workflow boundary review; remaining branch semantic accounting.
 - No merge, direct push to main/development, force-push, branch deletion, deployment, secret/DNS/payment change, or Production/shared Supabase write.
+
+
+## Scheduled baseline refresh — 2026-12-18 17:24 IST
+
+- Fresh connected-GitHub branch pagination: first page 100; remaining pages 100 + 100 + 30 + terminal empty = **330 unique branches**; candidate excluded leaves **329 alternatives**. The branch-search connector's cursor pages were traversed to terminal empty. (The returned page sequence was checked for the expected 330 names.)
+- PR #321 fetched directly: **Open / Draft / unmerged**, base `development`, head `codex/recruitos-clean-consolidation-20261129`, exact HEAD `fc717be4e8fee54b25b740049c32af2aefd26600`, **461 commits**, **202 changed files**, mergeable=false. No second baseline PR created.
+- Candidate ancestry compare: `main` → candidate **461 ahead / 1 behind**; `development` → candidate **461 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; compare endpoint reports **202 changed paths**. The 48 development-only commits remain unreconciled.
+- Eight fresh branch comparisons against exact PR HEAD `fc717be4...`: 
+  - `codex/core-candidate-consent-guard`: 854 ahead / 651 behind; merge base `49da3a27bcbf6578707fc375585223d3f5024480`; 103 returned paths (26 SQL, 22 test/spec-named).
+  - `codex/core-candidate-consent-ledger-atomic`: 86 / 461; base `b714c7a...`; 21 paths (1 SQL, 6 test/spec-named).
+  - `codex/core-candidate-cv-retention-api-guard`: 43 / 461; base `b714c7a...`; 16 paths (0 SQL, 3 test/spec-named).
+  - `codex/core-candidate-document-ledger`: 225 / 461; base `b714c7a...`; 47 paths (7 SQL, 14 test/spec-named).
+  - `codex/core-candidate-profile-relational-ledger`: 141 / 461; base `b714c7a...`; 37 paths (4 SQL, 11 test/spec-named).
+  - `codex/core-client-crm-relational-ledger`: 1,161 / 651; base `49da3a27...`; 148 paths (34 SQL, 36 test/spec-named).
+  - `codex/core-collection-followup-event-log`: 965 / 651; base `49da3a27...`; 118 paths (26 SQL, 28 test/spec-named).
+  - `codex/worker-preview-tenant-isolation-guard`: 117 / 461; base `b714c7a...`; 40 paths (2 SQL, 12 test/spec-named).
+- Review classification for this batch is provisional until patch-level semantic review: critical review **5** (consent, document, profile, CRM and tenant-isolation/security families); useful review **3** (consent-ledger atomic, CV-retention API guard, collection follow-up event log); duplicate/superseded proven **0**; conflict/blocked ancestry flags **3** (the independent `49da3a27...` family and overlapping SQL/tenant/CRM changes); irrelevant/obsolete certified **0**. Counts can overlap where conflict flags describe a branch already in a review class. No recovery PR created: compare metadata/path counts alone do not establish patch equivalence or migration ordering.
+- Exact PR-head combined status: **0 status entries**; exact-head `pull_request` workflow runs **0**; exact-head `push` workflow runs **0**. No passing CI is established. Fresh tests/build/lint and disposable PostgreSQL 17 replay/rollback were not run.
+- Current open-PR full census was not re-enumerated by this run's available PR listing action. PR #321 is independently verified; do not repeat the historical 320/288/20/12 census as a fresh result.
+- Candidate remains coverage-leading among previously inspected alternatives, not proven globally superior across all 329. Migration manifest/applied-ledger reconciliation, RLS/grants/SECURITY DEFINER review, development divergence, exact-head CI and remaining branch semantic accounting remain blockers.
+- Safety: no merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, secret/DNS/payment configuration change. Original branches, PRs and history preserved.
