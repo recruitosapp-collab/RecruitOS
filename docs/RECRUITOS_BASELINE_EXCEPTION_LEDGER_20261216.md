@@ -1806,3 +1806,25 @@ Traceable branch register: prior 206/329 + 8 new = 214/329 (65.0%); 115 remain i
 ## 2026-12-18 10:25 IST — fresh ten-branch comparison batch
 
 The authoritative run evidence and complete per-branch ahead/behind/path/SQL/test counts are recorded in `RECRUITOS_CONTINUOUS_HANDOFF.md` under the 10:25 IST section. This batch contains four ancestry families (`170be913...`, `cd1b014...`, `b714c7a...`, `5ac174ea...`), so changes are not safe to cherry-pick as one stack. Provisional triage: critical review — backup correction, Cashfree order-reference hardening, raw-body webhook signature verification, tenant-store/session isolation; useful/dependency review — client inactive status, issued-invoice collection guard, Cloudflare route parity, Cloudflare-only marker; exact duplicates proven 0; conflict/blocked ancestry/workflow families 3; irrelevant/obsolete certified 0. No recovery PR or migration execution. Existing backup #315/#318, owner-bootstrap #316 and Cashfree #317 remain review-only pending disposable PostgreSQL/security tests. The branch-name register remains 214/329 pending overlap reconciliation; do not inflate it by counting revalidations as new refs.
+
+
+## 2026-12-18 12:24 IST — scheduled fresh baseline/exception run — eight-branch comparison batch
+
+Candidate exact SHA `ab007c1bd71ea77e3beeab6047c49c4d6aeba386`; PR #321 Open/Draft/unmerged targeting development. Inventory: 330 branches (329 alternatives); 320 PRs (288 open, 20 merged, 12 closed unmerged). Candidate/main 452 ahead/1 behind; candidate/development 452 ahead/48 behind; common merge base `b714c7a...`.
+
+| Branch | Head SHA | Ahead | Behind | Paths returned | SQL | Test/spec | Merge base |
+|---|---|---:|---:|---:|---:|---:|---|
+| `codex/normalized-partner-registry-webhooks-20261129` | `0c2c001e266622a1fe7a2154212384fdcc09a529` | 1098 | 452 | 300 (cap) | 116 | 80 | `b714c7a...` |
+| `codex/payment-ledger-webhook-outbox-20261129` | `45cc2672a1474297b9abee794d78e32bd7e3c9bc` | 988 | 452 | 300 (cap) | 114 | 81 | `b714c7a...` |
+| `codex/platform-foundation-migration-ledger-reconcile-20261130` | `9bbf862c2a8376b296d95825da678373c7799494` | 15 | 257 | 18 | 3 | 6 | `cd1b014...` |
+| `codex/preview-shared-db-write-guard-20261202-r1` | `18cce8a8449691bb5e17ce5436ea025ac7a91e8a` | 749 | 452 | 265 | 45 | 102 | `b714c7a...` |
+| `codex/public-api-active-owner-membership-guard-20261129-r1` | `c43184799fe72d68c608f150d3cbf4f0e7ea4c69` | 327 | 452 | 101 | 14 | 34 | `b714c7a...` |
+| `codex/data-migration-root-attachment-authorization-20261129-r14` | `5ffe5547c49b5a0a6fc532219d62fad0df9fd2e3` | 220 | 452 | 70 | 8 | 26 | `b714c7a...` |
+| `codex/data-migration-security-hardening-20261128-r1` | `f8e2c845ea62b10044f96679ef08dd8d7063db42` | 579 | 452 | 172 | 18 | 67 | `b714c7a...` |
+| `codex/data-migration-source-manifest-idempotency-20261128-r4` | `3da056aecdc3e2729139970743168b94d48e4960` | 728 | 452 | 282 | 56 | 98 | `b714c7a...` |
+
+Provisional triage: critical review 5 (preview DB write guard, active-owner membership, root attachment authorization, data-migration security, source-manifest idempotency); useful/dependency review 3 (partner registry/webhooks, payment-ledger outbox, platform-foundation ledger); exact duplicates proven 0; conflict/blocked flags 3 (separate cd1b014 ancestry, overlapping finance/webhook contracts, production/preview workflow boundary); irrelevant/obsolete certified 0. Four names are new to the prior register: 218/329 traceable, 111 unregistered. These are triage categories, not semantic uniqueness claims.
+
+Migration review: no shared Supabase access; inspect owner/member and attachment authorization, RLS/grants, SECURITY DEFINER search_path and migration manifest identity/checksum; disposable PostgreSQL 17 replay/rollback only after source/dependency review. Separate platform-foundation ancestry before recovery. No SQL execution, recovery PR, workflow modification, merge or production/configuration write.
+
+Exact candidate-head CI: 0 combined status entries, 0 pull_request runs, 0 push runs; fresh tests/build/lint and PostgreSQL replay/rollback not run. Keep PR #321 Draft. 48 development-only commits remain; all remaining alternatives require semantic accounting.
