@@ -5437,3 +5437,53 @@ All eight names were already present in both handoff and exception ledger; this 
 - Fresh full tests/build/lint: **not run**. Disposable PostgreSQL 17 ordered migration replay/rollback and RLS/ACL/SECURITY DEFINER catalog checks: **not run**.
 - Blockers: 48 development-only commits; exact-head CI/test/build/lint absent; migration replay/rollback and security-catalog evidence absent; prior backup #315/#318, owner-bootstrap #316 and Cashfree #317 validation pending; semantic accounting of all 329 alternatives incomplete; PR #321 live head SHA not returned by the connected issue-search payload.
 - No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase access/write, deployment, payment, DNS or secrets/configuration changes.
+
+
+## 2026-12-18 21:25 IST — fresh scheduled baseline refresh and eight new branch comparisons
+
+### Live candidate and PR verification
+- Repository: `recruitosapp-collab/RecruitOS`; default branch `main`; repository is public and connected account has admin/push permission. No target-branch write was made.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`; exact live PR #321 head SHA: `1e99e30f8bcc7078e6dfc6d4bebce0b3ec66c7e1` (obtained from PR-detail metadata, not copied from prior prose).
+- PR #321: https://github.com/recruitosapp-collab/RecruitOS/pull/321 — Open, Draft, unmerged; base `development`; head branch matches candidate; 471 commits; 202 changed files; mergeable=false.
+- Compare API from candidate SHA to main: main is 1 commit ahead of candidate, candidate is 471 ahead; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths. Candidate vs development: development is 48 commits ahead of candidate, candidate is 471 ahead; same merge base; 202 changed paths. (Compare API was queried with candidate as base, so ahead/behind is interpreted in that direction.)
+- Candidate selection remains provisional: broad integrated application surface (202 paths), extensive SQL/test-named path coverage in the historical ledger, and one existing reviewable PR. Global superiority/stability is not proven because exact-head CI is absent, 48 development-only commits remain, and 329 alternatives are not semantically accounted for.
+
+### Fresh inventory
+- Branch pages: 100 + 100 + 100 + 30 + terminal 0 = **330 unique branches**, including **329 alternatives**.
+- Open PRs were re-enumerated using non-overlapping created-date partitions: 0 + 17 + 63 + 76 + 56 + 39 + 14 + 16 + 7 = **288 open PRs**.
+- Closed PR search: **32**. Total current PR inventory: **320**. The merged vs closed-unmerged split was not separately re-derived in this run.
+
+### Exact-head validation
+- Candidate SHA `1e99e30f8bcc7078e6dfc6d4bebce0b3ec66c7e1`: combined status entries **0**; push workflow runs **0**; pull_request workflow runs **0**.
+- Fresh full tests/build/lint: **not run**. PostgreSQL 17 disposable ordered replay/rollback, RLS/ACL and SECURITY DEFINER catalog checks: **not run**. Zero checks/runs are absence of evidence, not a pass.
+
+### Eight new alternative comparisons against exact candidate SHA
+| Branch | Ahead | Behind | Merge base | Paths | SQL paths | Test/spec paths | Review bucket |
+|---|---:|---:|---|---:|---:|---:|---|
+| `codex/encrypted-tenant-backup-export-20261127` | 216 | 471 | `b714c7a...` | 123 | 12 | 46 | Critical review: encrypted tenant backup/export safety |
+| `codex/finance-registry-worker-read-api-20261127` | 331 | 471 | `b714c7a...` | 202 | 45 | 74 | Useful/dependency review: finance registry read API |
+| `codex/fix-ai-assistant-jsx-build-blocker` | 810 | 661 | `49da3a27...` | 98 | 28 | 19 | Useful/blocked review: build blocker on divergent ancestry |
+| `codex/fix-ai-credit-month-validation` | 137 | 471 | `b714c7a...` | 46 | 3 | 15 | Critical review: AI credit month validation |
+| `codex/fix-platform-admin-controls-migration-sql-20261128` | 423 | 471 | `b714c7a...` | 219 | 45 | 76 | Critical review: platform-admin migration SQL |
+| `codex/fix-requirement-registry-sql-delimiters-20261127` | 1291 | 661 | `49da3a27...` | 170 | 40 | 45 | Critical review: requirement-registry SQL correctness |
+| `codex/fix-worker-route-parity-test-20261127` | 206 | 471 | `b714c7a...` | 119 | 11 | 44 | Critical review: Worker route parity regression coverage |
+| `codex/gemini-api-integration-20261127` | 6 | 471 | `b714c7a...` | 5 | 0 | 1 | Useful/dependency review: Gemini integration |
+
+All eight returned complete file metadata (no too-large flag). Six share merge base `b714c7a...`; two use `49da3a27...` and are ancestry-divergent. Path counts are not proof of semantic uniqueness.
+
+### Provisional exception triage for this batch
+- Critical review: **5** — encrypted tenant backup/export; AI credit month validation; platform-admin migration SQL; requirement-registry SQL delimiters; Worker route parity tests.
+- Useful/dependency review: **3** — finance registry read API; JSX build blocker; Gemini API integration.
+- Duplicate/superseded proven: **0**. Similar path overlap or ancestry does not prove equivalent implementation.
+- Conflict/blocked flags: **3** — two ancestry families; overlapping platform-admin/requirement/finance SQL migration families; build/Worker/Gemini route integration dependencies. Flags may overlap review buckets.
+- Irrelevant/obsolete certified: **0**.
+- These eight names were absent from the existing ledger text and are newly registered. The current branch search inventory had **103 names absent from the prior ledger**, so **95 alternative names remain unregistered by name** after this batch. This is traceability, not completed semantic comparison of every branch.
+- No recovery PR created: patch-level unique-diff review and migration dependency ordering have not been established. Preserve every original branch and PR.
+
+### Migration Audit & Fix coordination / blockers
+- Review backup encryption/export key handling and tenant scoping without touching Production/shared Supabase.
+- Validate AI credit month boundaries, ledger idempotency and refund/adjustment invariants.
+- Review platform-admin and requirement-registry SQL delimiters, function search_path, grants/RLS and migration ordering.
+- Validate Worker route/method/auth parity with negative cross-tenant tests.
+- Resolve 48 development-only commits; run exact-head CI/build/test/lint; run disposable PostgreSQL 17 replay/rollback and security catalog checks; review existing #315/#318 backup, #316 owner-bootstrap and #317 Cashfree patches.
+- Keep PR #321 Draft and unmerged. No direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
