@@ -4739,3 +4739,67 @@ The branch-list-to-ledger reconciliation found 160 previously recorded full bran
 - Blockers: no exact-head CI; malformed Backup/Restore migration; Owner Bootstrap security validation; 48 commits unique to/divergent on `development`; 166 alternative branches not yet individually traceable in the parallel register; deployment workflow changes in the candidate diff require separate boundary review.
 - Safety: no PR created or merged; no branch deleted or force-pushed; no direct push to `main` or `development`; no migration applied to Production, shared Supabase or Development; no deployment, DNS, secret, payment or environment-setting changes. Preserve all branches, PRs, backups, worktrees and audit artifacts.
 - Decision: keep PR #321 Draft and unmerged. Do not create a duplicate integration PR. Candidate remains provisional until exact-head CI/build/tests and complete disposable PostgreSQL migration/security gates pass.
+
+
+## Fresh baseline audit — 2026-12-18 05:30 IST (scheduled run 11)
+
+### Live candidate and inventory
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; PR #321 head SHA: `d8110196cecd86c6e1c701368e1de97567e4342b` (fetched directly from PR metadata). The previous audit HEAD `815f22bfe6b02b572bc90bbc41048349677866bc` is its direct parent; compare reports 1 commit ahead / 0 behind, and the only changed path is this handoff document.
+- PR #321: Open, Draft, unmerged, target `development`, 439 commits, 202 changed files, mergeable=false. Keep existing PR; do not create a duplicate.
+- Candidate vs `main`: 439 ahead / 1 behind; vs `development`: 439 ahead / 48 behind. Both share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+- Branch inventory fully paginated this run: 100 + 100 + 100 + 30 = **330 unique branches**, terminal page empty; **329 alternatives**.
+- Latest complete PR census remains the previous non-overlapping census: 288 open + 32 closed = 320 total. This run fetched PR #321 live (Open/Draft). The connector's generic issue-search endpoint did not return a complete PR enumeration, so the 320 total is retained as last complete census, not claimed as a fresh full PR census.
+
+### Exact-head CI evidence
+At PR #321 head `d8110196cecd86c6e1c701368e1de97567e4342b`:
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered replay/rollback: **not run**.
+- Zero checks/runs means no evidence, not passing CI.
+
+### Twenty new alternative branch comparisons
+Each branch was compared by GitHub's compare API against exact candidate SHA `d8110196cecd86c6e1c701368e1de97567e4342b`. All twenty share merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+| Branch | Ahead | Behind | Changed paths | SQL | Test/spec |
+|---|---:|---:|---:|---:|---:|
+| `codex/admin-integrations-ui-20261128` | 623 | 439 | 266 | 53 | 91 |
+| `codex/agency-onboarding-invitations` | 135 | 439 | 45 | 3 | 13 |
+| `codex/agreement-registry-worker-read-api-20261128` | 368 | 439 | 212 | 47 | 79 |
+| `codex/agreement-ui-export-worker-20261128` | 400 | 439 | 221 | 49 | 83 |
+| `codex/ai-billing-current-worker-integration-20261129-r1` | 398 | 439 | 151 | 21 | 59 |
+| `codex/ai-billing-owner-role-lock-20261129-r1` | 364 | 439 | 120 | 22 | 42 |
+| `codex/ai-consent-ui-idempotency-20261128-r1` | 497 | 439 | 167 | 18 | 66 |
+| `codex/ai-credit-adjustment-ui-contract-20261128-r1` | 459 | 439 | 155 | 17 | 60 |
+| `codex/ai-credit-backup-export-completeness` | 175 | 439 | 54 | 5 | 17 |
+| `codex/ai-credit-backup-payload-preflight-20261127` | 212 | 439 | 131 | 19 | 49 |
+| `codex/ai-credit-backup-snapshot-export` | 186 | 439 | 56 | 6 | 18 |
+| `codex/ai-credit-db-reservations-2026-11-27-v2` | 117 | 439 | 107 | 13 | 39 |
+| `codex/ai-credit-db-reservations-2026-11-27-v3` | 126 | 439 | 109 | 13 | 40 |
+| `codex/ai-credit-db-reservations-2026-11-27` | 103 | 439 | 96 | 9 | 34 |
+| `codex/ai-credit-fifo-admin-adjustments-20261128-r1` | 409 | 439 | 147 | 17 | 56 |
+| `codex/ai-credit-ledger-fail-closed-20261127` | 235 | 439 | 132 | 19 | 50 |
+| `codex/ai-credit-ledger-month-validation-20261129-r1` | 411 | 439 | 149 | 17 | 57 |
+| `codex/ai-credit-owner-approved-refunds` | 274 | 439 | 64 | 5 | 24 |
+| `codex/ai-credit-purchased-admin-spend-order` | 269 | 439 | 65 | 6 | 23 |
+| `codex/ai-credit-reservation-backup-quiescence` | 128 | 439 | 116 | 15 | 43 |
+
+### Triage (provisional; path deltas are not proof of unique semantics)
+- Critical review: **7** — agreement registry/Worker read and export; AI billing owner-role lock; AI consent idempotency; AI-credit adjustment contract; reservation/ledger fail-closed and month validation; FIFO admin adjustments/refund owner approval.
+- Useful/dependency review: **5** — agency onboarding; AI billing integration; backup export completeness/preflight/snapshot; purchased-admin spend ordering.
+- Conflict/blocked dependency flags: **4** — agreement read/export share registry migrations; three reservation branches are variants with overlapping SQL; FIFO/refund/owner adjustment overlap; backup export/preflight/quiescence share snapshot/restore invariants.
+- Duplicate/superseded proven: **0**; irrelevant/obsolete certified: **0**. No exact patch/blob equivalence or semantic supersession was established from the compare summary alone.
+- The earlier conservative branch-name register was 168/329. Adding these 20 previously unlisted full branch refs yields **188/329 (57.1%) traceable**; **141 alternatives remain** outside the register. This is traceable register coverage, not semantic consolidation completion. Earlier unsupported 270/329 must not be revived.
+
+### Migration Audit & Fix coordination
+- Agreement read/export branches add 47/49 SQL paths; compare their migration sets against each other and the candidate registry before any recovery.
+- AI-credit reservation variants add 9–19 SQL paths each. Reconcile unique timestamp prefixes, FIFO/hold/reservation state transitions, owner-only adjustments/refunds, backup quiescence and restore atomicity in disposable PostgreSQL 17.
+- Existing known blockers remain: candidate backup-restore migration defect; corrected byte-identical payload is preserved in #315/#318 (apply only once); owner-bootstrap hardening #316 and Cashfree order-reference hardening #317 remain unvalidated.
+- No SQL was executed; no recovery PR created. Exact-head tests and disposable DB replay/rollback are absent.
+
+### Safety and blockers
+- 48 development-only commits remain unreconciled.
+- 141 alternative branch refs remain outside the conservative full-name register; semantic patch/blob accounting is still required for all compared branches.
+- No merge, direct push to `main`/`development`, force-push, branch deletion, worktree/backup/history deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
