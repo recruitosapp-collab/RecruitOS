@@ -1886,3 +1886,34 @@ All eight share merge base `b714c7a...`. Every compared branch's changed-file li
 - Existing #315/#318 backup migration choice, #316 owner-bootstrap and #317 Cashfree security regression validation remain pending.
 - 108 alternative branch refs remain outside the conservative individually traceable register; all branch deltas still require semantic accounting.
 - Preserve PR #321 as Draft. No direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration changes.
+
+
+## 2026-12-18 14:26 IST — worker/billing/migration branch comparison batch
+
+Comparison target: candidate branch `codex/recruitos-clean-consolidation-20261129`, exact live HEAD `89559b8b7901874a873a239091902a7d91f596c3`; application-source snapshot `ff8501ce3d0fa42df5a32497ceb59d7912b14f95`. Common merge base for the eight compared branches: `b714c7a6840ca05a1760b106e3437d2c2667beba`.
+
+| Branch | Ahead | Behind | Changed paths | New in ledger? |
+|---|---:|---:|---:|---|
+| `codex/worker-backup-restore` | 109 | 456 | 38 | No |
+| `codex/worker-billing-lifecycle-cashfree-sandbox-20261127` | 295 | 456 | 141 | No |
+| `codex/worker-billing-lifecycle-integrated-20261128` | 413 | 456 | 231 | No |
+| `codex/worker-billing-read-api` | 10 | 456 | 6 | No |
+| `codex/worker-billing-route-registration-20261128-r1` | 356 | 456 | 142 | No |
+| `codex/worker-billing-subscription-cashfree-current-20261129-r5` | 402 | 456 | 149 | No |
+| `codex/worker-cashfree-sandbox-routes-20261129-r1` | 442 | 456 | 159 | No |
+| `codex/worker-concurrent-tenant-context-regression` | 144 | 456 | 47 | No |
+| `codex/worker-cross-tenant-store-session-tests` | 118 | 456 | 40 | Yes |
+| `codex/worker-cutover-integration-main-20261128-r11` | 401 | 456 | 141 | Yes |
+| `codex/worker-data-migration-current-foundation-20261129-r1` | 271 | 456 | 76 | Yes |
+| `codex/worker-gemini-current-data-migration-20261129-r1` | 436 | 456 | 128 | Yes |
+
+### Provisional exception classification for newly registered changes
+- Critical review (3): cross-tenant/session test family; current data-migration foundation; Gemini/data-migration integration. Require code-level patch review, tenant negative tests, manifest identity and disposable PostgreSQL 17 ordered replay/rollback before recovery.
+- Useful/dependency review (1): cutover integration inventory; do not treat deployment workflow changes as application-only.
+- Duplicate/superseded proven (0): same ancestry or overlapping path names are not proof of equivalent patches.
+- Conflict/blocked (2): production deployment workflow changes; overlapping worker/billing/migration stacks with dependency-sensitive SQL and route registration.
+- Irrelevant/obsolete certified (0).
+
+Four new branch names were added; four previously recorded branches were re-compared. This ledger's earlier coverage section records 0/328 branch-to-candidate comparisons, while prior conversational summaries claimed larger cumulative totals. Do not manufacture a cumulative percentage: rebuild the full unique-name comparison register from source evidence before claiming total coverage. Fresh repository inventory: 330 branches (329 alternatives). Open PR search returned 100 (cap); closed search returned 32. The earlier 320-PR / 288-open census is historical, not newly fully verified.
+
+Exact candidate-head CI (89559b8b7901874a873a239091902a7d91f596c3): combined statuses 0; pull_request runs 0; push runs 0. Fresh tests/build/lint not run. PostgreSQL 17 replay/rollback not run. No SQL or Production/shared Supabase operation performed.
