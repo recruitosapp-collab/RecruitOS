@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { scheduledInterviewsInPeriod } from './interviewMetrics'
 import { nextRecordCode } from './recordIds'
+import { selectableInterviewRequirements } from './requirementStages'
 
 const blankInterview = {
   candidate: '',
@@ -76,7 +77,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
     event.preventDefault()
     const candidate = candidates.find((person) => String(person.id) === String(form.candidateId)) || candidates.find((person) => person.name === form.candidate)
     const previous = editing || {}
-    const changes = ['date', 'time', 'interviewer', 'type', 'status', 'feedback', 'outcome', 'followUpDate'].filter((key) => String(previous[key] || '') !== String(form[key] || ''))
+    const changes = ['requirementId', 'date', 'time', 'interviewer', 'type', 'status', 'feedback', 'outcome', 'followUpDate'].filter((key) => String(previous[key] || '') !== String(form[key] || ''))
     const history = [...(previous.history || []), ...(editing && changes.length ? [{ at: new Date().toISOString(), by: '', changes, from: Object.fromEntries(changes.map((key) => [key, previous[key] || ''])), to: Object.fromEntries(changes.map((key) => [key, form[key] || ''])) }] : !editing ? [{ at: new Date().toISOString(), changes: ['created'], to: { date: form.date, time: form.time, status: form.status } }] : [])]
     const record = { ...form, candidate: candidate?.name || form.candidate, candidateId: candidate?.id || form.candidateId, candidateCode: candidate?.recordCode || form.candidateCode, history }
     if (editing) {
@@ -167,7 +168,7 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
               <div className="crm-form-grid">
                 <label>Interview ID<input readOnly value={form.recordCode || editing?.recordCode || ''} /></label>
                 <label>Candidate<select required name="candidateId" value={form.candidateId || candidates.find((person) => person.name === form.candidate)?.id || ''} onChange={updateField}><option value="">Select a candidate</option>{candidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.recordCode || `ID ${person.id}`} · {person.email || person.phone || 'No contact'}</option>)}</select></label>
-                <label>Requirement<select name="requirementId" value={form.requirementId || ''} onChange={updateField}><option value="">Select role (optional)</option>{requirements.filter((item) => item.status === 'Active' || String(item.id) === String(form.requirementId)).map((item) => <option key={item.id} value={item.id}>{item.recordCode || `REQ-${item.id}`} · {item.role} · {item.client || 'Client not set'}</option>)}</select></label>
+                <label>Requirement<select name="requirementId" value={form.requirementId || ''} onChange={updateField}><option value="">Select role (optional)</option>{selectableInterviewRequirements(requirements, form.requirementId).map((item) => <option key={item.id} value={item.id}>{item.recordCode || `REQ-${item.id}`} · {item.role} · {item.client || 'Client not set'}</option>)}</select></label>
                 <label>Position<input required name="role" value={form.role} onChange={updateField} /></label>
                 <label>Client<input name="client" value={form.client} onChange={updateField} placeholder="Client company" /></label>
                 <label>Interviewer<input name="interviewer" value={form.interviewer} onChange={updateField} placeholder="Interviewer name" /></label>
