@@ -5364,3 +5364,47 @@ Prioritize disposable PostgreSQL 17 replay/rollback and manifest reconciliation 
 ### Blockers and safety
 - 48 development-only commits; no exact-head CI/test evidence; disposable PostgreSQL 17 replay/rollback and migration manifest reconciliation pending; tenant isolation and atomic-store RLS/grants/search_path review pending; backup/Cashfree patch reconciliation pending; branch-by-branch semantic accounting incomplete.
 - No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase access/write, deployment, secrets/DNS/payment changes. Original branches, PRs and history preserved.
+
+
+## 2026-12-18 19:26 IST — scheduled fresh inventory and eight re-comparisons
+
+### Candidate and ancestry
+- Repository scope: `recruitosapp-collab/RecruitOS` only.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact live candidate HEAD fetched from GitHub: `e49376c52b765ff8c5fa76cc2d5264ae23c86099` (commit title: docs: append eight baseline exception comparisons run 11).
+- Candidate vs `main`: **465 ahead / 1 behind**; vs `development`: **465 ahead / 48 behind**; common merge base for both: `b714c7a6840ca05a1760b106e3437d2c2667beba`; **202 changed paths** in each compare response.
+- Candidate remains the coverage-leading inspected integration baseline, not yet proven globally superior across all alternatives. The 48 development-only commits remain unreconciled.
+
+### Fresh inventory
+- Branch search pages: 100 + 100 + 100 + 30; terminal cursor returned 0; **330 unique branches**, including main/development and candidate; **329 alternatives**.
+- Open PR search was split into non-overlapping creation-date partitions to avoid the 100-result cap: pre-Nov 15 = 0; Nov 15–20 = 0; Nov 21–25 = 17; Nov 26 = 63; Nov 27 = 76; Nov 28 = 56; Nov 29 = 39; Nov 30 = 14; Dec 1–10 = 16; Dec 11–18 = 7. **288 open PRs** total.
+- Closed PR search returned **32**. Total PR inventory: **320**. Merged versus closed-unmerged split was not re-derived in this run.
+- PR #321 appears in the fresh open-PR search. It remains the existing baseline PR; the issue/PR search payload exposes stale body SHA `89559b8b...` and did not expose a current head SHA. Do not claim PR-head synchronization until a PR-detail response with `head.sha` is available. Preserve Draft/unmerged state.
+
+### Eight automated comparisons against the exact candidate branch ref
+| Alternative branch | Exact head | Ahead | Behind | Merge base | Paths | SQL paths | Test/spec paths | Previously registered? |
+|---|---|---:|---:|---|---:|---:|---:|---|
+| `codex/admin-integrations-ui-20261128` | `0bf5fd032aee55a3eaf4040517f8115931f2a1ba` | 623 | 465 | `b714c7a...` | 266 | 53 | 91 | Yes |
+| `codex/agency-onboarding-invitations` | `033c6aa6422ebf4ddfab1a76c170001c6bd461a2` | 135 | 465 | `b714c7a...` | 45 | 3 | 13 | Yes |
+| `codex/agreement-registry-worker-read-api-20261128` | `ae32fc4eb18e2bf8390e603803046e48d8a68a3d` | 368 | 465 | `b714c7a...` | 212 | 47 | 79 | Yes |
+| `codex/agreement-ui-export-worker-20261128` | `305bcf1b879ec9119c9bd766458d62f6afcdc718` | 400 | 465 | `b714c7a...` | 221 | 49 | 83 | Yes |
+| `codex/ai-billing-current-worker-integration-20261129-r1` | `3362f3519ca22391e8756e45183de40f0e8210f8` | 398 | 465 | `b714c7a...` | 151 | 21 | 59 | Yes |
+| `codex/ai-billing-owner-role-lock-20261129-r1` | `3d9adf876a0e938cb9caf6564570cf7d5b3e958d` | 364 | 465 | `b714c7a...` | 120 | 22 | 42 | Yes |
+| `codex/ai-consent-ui-idempotency-20261128-r1` | `e48a342ccee5c31dfabe1921f93a0799569ae955` | 497 | 465 | `b714c7a...` | 167 | 18 | 66 | Yes |
+| `codex/ai-credit-adjustment-ui-contract-20261128-r1` | `1a9073b26dcd8dff6f25b5140d53398a2bced9ec` | 459 | 465 | `b714c7a...` | 155 | 17 | 60 | Yes |
+
+All eight names were already present in both handoff and exception ledger; this run therefore adds **0 new distinct branch references**. The 8 comparisons are revalidation, not new branch-coverage credit. Compare API returned full file arrays for these eight (no too-large flag); path counts are not proof of semantic uniqueness.
+
+### Provisional triage for this batch
+- Critical review: **4** — agreement registry read API; agreement UI/export worker; AI billing worker integration; consent UI idempotency. Review API authorization, agreement state/export consistency, credit reservation/settlement invariants, and consent idempotency before considering recovery.
+- Useful/dependency review: **4** — admin integrations UI; agency onboarding invitations; AI billing owner-role lock; AI credit-adjustment UI contract. Validate permissions, tenant boundaries, owner role semantics and credit ledger contract compatibility.
+- Duplicate/superseded proven: **0**. Similar ancestry/path overlap is not patch equivalence.
+- Conflict/blocked flags: **3** — shared `.github/workflows/cloudflare-production-deploy.yml` workflow boundary; overlapping agreement registry/export schema and routes; overlapping AI billing/consent migrations and API contracts. These flags may overlap the review groups.
+- Irrelevant/obsolete certified: **0**.
+- No recovery PR created: patch-level unique-diff equivalence, migration ordering, and exact tests were not established. Keep original branches and PRs intact.
+
+### Exact candidate validation and blockers
+- At candidate SHA `e49376c52b765ff8c5fa76cc2d5264ae23c86099`: combined status entries **0**; pull_request workflow runs **0**; push workflow runs **0**. These zero results mean no current evidence, not passing CI.
+- Fresh full tests/build/lint: **not run**. Disposable PostgreSQL 17 ordered migration replay/rollback and RLS/ACL/SECURITY DEFINER catalog checks: **not run**.
+- Blockers: 48 development-only commits; exact-head CI/test/build/lint absent; migration replay/rollback and security-catalog evidence absent; prior backup #315/#318, owner-bootstrap #316 and Cashfree #317 validation pending; semantic accounting of all 329 alternatives incomplete; PR #321 live head SHA not returned by the connected issue-search payload.
+- No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase access/write, deployment, payment, DNS or secrets/configuration changes.
