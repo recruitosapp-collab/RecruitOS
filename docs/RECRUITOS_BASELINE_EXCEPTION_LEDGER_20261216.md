@@ -1661,3 +1661,8 @@ Traceable branch register: 168 prior + 20 newly named branches = **188/329 (57.1
 Exact candidate-head CI: 0 combined statuses, 0 pull_request runs, 0 push runs; tests/build/lint and PostgreSQL 17 replay/rollback not run. Known blockers: 48 development-only commits; backup migration defect (#318 corrected payload identical to #315); #316 owner-bootstrap and #317 Cashfree hardening pending; agreement registry SQL and AI-credit reservation/FIFO/refund/backup migration variants require disposable PostgreSQL 17 ordering/rollback review.
 
 No SQL, recovery PR, merge, protected-branch write, deployment, Production/shared Supabase write, payment, DNS or secrets/configuration change.
+
+
+## Scheduled comparison batch — 2026-12-18 06:27 IST
+
+Candidate `codex/recruitos-clean-consolidation-20261129` exact HEAD `7005711f2fa5d8f1cd3e1e704b5d1b428d1c381a`; main 441 ahead/1 behind; development 441 ahead/48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. Twenty branch comparisons, exact metrics, provisional triage, migration notes and blockers are recorded in the Continuous Handoff dated 06:27 IST. The full-name traceable register is now 190/329, leaving 139 unregistered; this is not semantic consolidation completion. PR #321 remains Open/Draft/unmerged and its head equals the candidate SHA. Exact-head combined statuses 0, pull_request runs 0, push runs 0; tests/build/lint and PostgreSQL replay/rollback not run. No migration execution, recovery PR, merge, deployment, Production/shared Supabase write, or configuration change.
