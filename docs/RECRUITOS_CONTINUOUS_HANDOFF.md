@@ -5107,3 +5107,45 @@ These are additional current comparisons, not automatically added to the cumulat
 - The prior handoff's conservative full-name register is **214/329**. These ten fresh comparisons are recorded here; cumulative register count is not increased until full-name overlap is checked against the existing ledger. Do not claim all 329 are semantically accounted.
 - Blockers: 48 development-only commits; exact-head CI/build/test/lint evidence absent; PostgreSQL 17 replay/rollback and security catalog checks absent; #315/#318 backup selection, #316 owner-bootstrap and #317 Cashfree regression review pending; 115 alternatives were outside the previous traceable register; current ten comparisons need branch-name overlap reconciliation; workflow-boundary review required.
 - Safety: no merge, no direct push to `main`/`development`, no force-push, no branch deletion, no Production/shared Supabase write, no deployment, payment, DNS or secrets/configuration change. Original branches, PRs, backups and history preserved.
+
+
+## 2026-12-18 12:24 IST — scheduled fresh baseline/exception run
+
+### Authoritative repository inventory
+- Repository: `recruitosapp-collab/RecruitOS` only. Branch REST pagination: 100 + 100 + 100 + 30 = **330 unique branches**; 329 alternatives. PR REST pagination: 100 + 100 + 100 + 20 = **320 unique PRs**: 288 open, 20 merged, 12 closed unmerged.
+- Candidate: `codex/recruitos-clean-consolidation-20261129`; exact live branch and PR #321 HEAD: `ab007c1bd71ea77e3beeab6047c49c4d6aeba386`.
+- PR #321 Open/Draft/unmerged, base `development`, 452 commits, 202 changed files, mergeable=false. Keep as sole baseline PR.
+- Candidate vs main: 452 ahead/1 behind; vs development: 452 ahead/48 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+
+### Exact-head CI
+At `ab007c1bd71ea77e3beeab6047c49c4d6aeba386`: combined status entries 0; pull_request runs 0; push runs 0. Fresh full tests/build/lint and PostgreSQL 17 replay/rollback not run. Zero checks is absence of evidence, not a pass.
+
+### Eight additional automated comparisons
+All against exact candidate SHA above. GitHub compare API returns at most 300 changed-file entries for large comparisons; 300 is a metadata cap, not a complete diff count.
+
+| Branch | Ahead | Behind | Paths returned | SQL | Test/spec | Merge base |
+|---|---:|---:|---:|---:|---:|---|
+| `codex/normalized-partner-registry-webhooks-20261129` | 1098 | 452 | 300 (cap) | 116 | 80 | `b714c7a...` |
+| `codex/payment-ledger-webhook-outbox-20261129` | 988 | 452 | 300 (cap) | 114 | 81 | `b714c7a...` |
+| `codex/platform-foundation-migration-ledger-reconcile-20261130` | 15 | 257 | 18 | 3 | 6 | `cd1b014...` |
+| `codex/preview-shared-db-write-guard-20261202-r1` | 749 | 452 | 265 | 45 | 102 | `b714c7a...` |
+| `codex/public-api-active-owner-membership-guard-20261129-r1` | 327 | 452 | 101 | 14 | 34 | `b714c7a...` |
+| `codex/data-migration-root-attachment-authorization-20261129-r14` | 220 | 452 | 70 | 8 | 26 | `b714c7a...` |
+| `codex/data-migration-security-hardening-20261128-r1` | 579 | 452 | 172 | 18 | 67 | `b714c7a...` |
+| `codex/data-migration-source-manifest-idempotency-20261128-r4` | 728 | 452 | 282 | 56 | 98 | `b714c7a...` |
+
+### Provisional exception triage
+- Critical review: **5** — preview shared-database write guard; active-owner membership guard; root attachment authorization; data-migration security hardening; source-manifest idempotency.
+- Useful/dependency review: **3** — normalized partner registry/webhooks; payment-ledger webhook outbox; platform-foundation migration-ledger reconciliation.
+- Duplicate/superseded proven: **0**; conflict/blocked flags: **3** (separate cd1b014 ancestry; overlapping finance/webhook contracts; production/preview workflow boundary); irrelevant/obsolete certified: **0**.
+- Four branch names were new to the prior register: **218/329** individually traceable; **111** not yet registered. This is not semantic consolidation completion.
+
+### Migration Audit & Fix coordination
+- Preview shared-DB write guard: validate preview fail-closed behavior and tenant binding without accessing shared/production Supabase.
+- Active-owner and root-attachment guards: compare RPC/Worker authorization, revoked-membership handling, tenant/object ownership, RLS/grants and cross-tenant negative tests.
+- Security hardening and source-manifest idempotency: inspect grants, FORCE RLS, SECURITY DEFINER search_path, migration checksums, ordered replay/rollback in disposable PostgreSQL 17 only.
+- Platform-foundation ledger has separate cd1b014 ancestry and preview workflow changes; reconcile dependency closure before recovery.
+- No SQL executed, recovery PR created, or workflow/deployment change made.
+
+### Blockers and safety
+48 development-only commits remain unreconciled. Exact-head CI/build/test/lint, disposable PostgreSQL 17 replay/rollback and RLS/ACL/SECURITY DEFINER evidence remain absent. 111 branch refs remain unregistered and all deltas need semantic accounting. Keep PR #321 Draft/unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
