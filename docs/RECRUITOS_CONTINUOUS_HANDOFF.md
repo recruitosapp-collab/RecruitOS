@@ -5273,3 +5273,16 @@ Prioritize disposable PostgreSQL 17 replay/rollback and manifest reconciliation 
 - No merge, direct push to `main`/`development`, force-push, branch deletion, deployment, secret/DNS/payment change, or Production/shared Supabase write.
 - Preserve all source branches, PRs, worktrees and backups.
 - Next: review #318/#316/#317 dependencies; run disposable migration replay/rollback; obtain exact-head CI; reconcile the 48 development-only commits; continue semantic branch exception accounting.
+
+
+## Automation refresh — 2026-12-18 15:33 IST
+
+- Repository verified through connected GitHub account; default branch is `main`; account has admin/maintain/push permissions. No target branch was modified.
+- Branch search pagination returned 100 + 100 + 100 + 30 + 0 = **330 branch names**. The candidate branch is one of these; **329 alternatives** remain.
+- PR #321 freshly fetched: **Open / Draft / unmerged**, base `development`, head branch `codex/recruitos-clean-consolidation-20261129`, exact HEAD `6db18411bdc80cb65d30086880f5ab3bf22d58db`, 458 commits, 202 changed files, mergeable=false.
+- Exact PR-head comparison: `main` → candidate **458 ahead / 1 behind**; `development` → candidate **458 ahead / 48 behind**; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; compare endpoint reports 202 changed paths for each.
+- Exact-head combined status response: **0 status entries**. No successful CI is established by an empty status list. Fresh full tests/build/lint and PostgreSQL replay/rollback were not run in this refresh.
+- Broad open-PR search returned **100 results (search cap)**. This does not freshly certify the historical 288-open/320-total census; PR #321 itself was independently fetched. Do not report the historical total as a fresh complete inventory.
+- Branch comparisons for all 329 alternatives were not completed in this refresh; no new semantic exception counts are asserted. Previous ledger percentages remain provisional until the full-name register and historical count conflicts are reconciled.
+- Candidate remains coverage-leading among the previously inspected branches, not proven globally superior across all 329 alternatives. The 48 development-only commits, exact-head CI, disposable PostgreSQL 17 migration replay/rollback, RLS/ACL/SECURITY DEFINER review, and remaining branch semantic accounting are blockers.
+- Keep PR #321 Draft and unmerged. No merge, direct push to `main`/`development`, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS, or secret/configuration change.
