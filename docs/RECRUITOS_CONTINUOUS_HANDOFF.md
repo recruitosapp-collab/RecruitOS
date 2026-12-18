@@ -5149,3 +5149,61 @@ All against exact candidate SHA above. GitHub compare API returns at most 300 ch
 
 ### Blockers and safety
 48 development-only commits remain unreconciled. Exact-head CI/build/test/lint, disposable PostgreSQL 17 replay/rollback and RLS/ACL/SECURITY DEFINER evidence remain absent. 111 branch refs remain unregistered and all deltas need semantic accounting. Keep PR #321 Draft/unmerged. No merge, direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration change.
+
+
+## 2026-12-18 13:25 IST — scheduled baseline refresh and eight-branch comparison batch
+
+### Authoritative candidate and inventory
+- Repository scope: `recruitosapp-collab/RecruitOS` only.
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact branch HEAD and PR #321 HEAD before this run's documentation-only commits: `ff8501ce3d0fa42df5a32497ceb59d7912b14f95`.
+- PR #321: Open, Draft, unmerged; base `development`; 454 commits; 202 changed files; mergeable=false. Retain this single reviewable baseline PR.
+- Candidate vs `main`: 454 ahead / 1 behind. Candidate vs `development`: 454 ahead / 48 behind. Common merge base: `b714c7a6840ca05a1760b106e3437d2c2667beba`; 202 changed paths.
+- Branch inventory freshly paginated: 100 + 100 + 100 + 30 = **330 unique branches**; terminal cursor returned zero additional branches; 329 alternatives excluding candidate.
+- Open PRs freshly rechecked in eight non-overlapping created-date partitions: 17 + 63 + 76 + 56 + 39 + 14 + 16 + 7 = **288 open**. Closed PR search: **32**, split freshly rechecked as **20 merged + 12 closed unmerged**. Total unique PR census: **320**. A separate unpartitioned open search returned 100 due result cap; date partitions remove that truncation.
+
+### Exact-head CI evidence
+At candidate SHA `ff8501ce3d0fa42df5a32497ceb59d7912b14f95`:
+- Combined status entries: **0**.
+- Pull-request workflow runs: **0**.
+- Push workflow runs: **0**.
+- Fresh full tests/build/lint: **not run**.
+- PostgreSQL 17 ordered replay/rollback and RLS/ACL/SECURITY DEFINER catalog checks: **not run**.
+- Zero statuses/runs are absence of evidence, not a passing result. Keep PR #321 Draft.
+
+### Eight automated comparisons against the exact candidate SHA
+| Alternative branch | Ahead | Behind | Changed paths returned | SQL paths | Test/spec paths | Merge base | New to register? |
+|---|---:|---:|---:|---:|---:|---|---|
+| `codex/data-migration-public-api-integration-20261129-r1` | 316 | 454 | 100 | 13 | 34 | `b714c7a...` | Yes |
+| `codex/data-migration-reconcile-current-worker-20261129-r1` | 254 | 454 | 77 | 8 | 28 | `b714c7a...` | Yes |
+| `codex/data-migration-serialized-reconcile-20261128-r3` | 711 | 454 | 282 | 56 | 98 | `b714c7a...` | Yes |
+| `codex/data-migration-source-row-errors-20261129-r11` | 786 | 454 | 284 | 57 | 99 | `b714c7a...` | Yes |
+| `codex/data-migration-submission-portability-20261129-r10` | 777 | 454 | 284 | 57 | 99 | `b714c7a...` | Yes |
+| `codex/data-migration-tabular-bounds-20261128-r7` | 750 | 454 | 284 | 57 | 99 | `b714c7a...` | Yes |
+| `codex/data-migration-xlsx-bounded-decompression-20261128-r1` | 686 | 454 | 278 | 54 | 96 | `b714c7a...` | No — already registered |
+| `codex/data-migration-xlsx-row-integrity-20261128-r8` | 761 | 454 | 284 | 57 | 99 | `b714c7a...` | Yes |
+
+All eight share merge base `b714c7a...`. Every compared branch's changed-file list includes `.github/workflows/cloudflare-production-deploy.yml`; workflow/deployment edits remain blocked from recovery pending separate permissions, branch-filter and target review. Path counts are Compare API returned paths, not proof of semantic uniqueness.
+
+### Exception triage for this batch (provisional)
+- Critical review: **5** — serialized reconciliation; source-row error preservation; submission portability; tabular bounds; XLSX row integrity. Validate transaction ordering, idempotency, source-row provenance, bounded parsing/decompression, and tenant-safe import/export behavior.
+- Useful/dependency review: **2** — Public API integration; current Worker reconciliation. Check route parity, active-owner authorization and API compatibility.
+- Revalidated/previously registered: **1** — XLSX bounded decompression; no new register credit.
+- Duplicate/superseded proven: **0**. Shared merge base and similar path counts do not prove duplicate implementation.
+- Conflict/blocked flags: **2** — overlapping serialized reconcile/import/export migration families; production workflow changes in all eight branches. Flags overlap review categories, not extra branches.
+- Irrelevant/obsolete certified: **0**.
+- Previous authoritative traceable register: 214/329. Seven branch refs were absent from both existing handoff and exception ledger and are added in this run: **221/329 (67.2%)**, with **108** alternatives not yet individually registered. This remains branch-name traceability, not complete semantic accounting.
+
+### Migration Audit & Fix coordination
+- Reconcile the 56–57 SQL-path branches as a dependency family before selecting any patch. Verify source manifest ordering/checksum, serialized transaction outcome detection, retry idempotency, partial-commit recovery, and rollback in disposable PostgreSQL 17.
+- Source-row errors and submission portability: preserve original CSV/XLSX rows, deterministic error mapping, duplicate-submission guards, tenant/owner linkage, and import retry semantics.
+- Tabular bounds/XLSX row integrity: enforce file/row/cell/decompression limits, XML boundary checks, malformed archive rejection and regression tests.
+- Public API/current Worker branches: compare route/method/auth parity and active membership enforcement; do not import production workflow changes.
+- No SQL executed, no shared/Production Supabase accessed, no workflow changed, no recovery PR created, and no merge/deployment performed.
+
+### Blockers and safety
+- 48 development-only commits remain unreconciled.
+- Exact-head CI/build/test/lint and disposable PostgreSQL 17 replay/rollback/security-catalog evidence remain absent.
+- Existing #315/#318 backup migration choice, #316 owner-bootstrap and #317 Cashfree security regression validation remain pending.
+- 108 alternative branch refs remain outside the conservative individually traceable register; all branch deltas still require semantic accounting.
+- Preserve PR #321 as Draft. No direct push to main/development, force-push, branch deletion, Production/shared Supabase write, deployment, payment, DNS or secrets/configuration changes.
