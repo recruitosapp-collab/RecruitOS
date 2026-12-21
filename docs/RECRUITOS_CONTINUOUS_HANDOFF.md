@@ -5670,3 +5670,13 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 ### Safety
 - No PR merged or closed; no branch deleted or force-pushed; no deployment, payment, DNS, secret, Production/shared Supabase or Preview database action.
 - PR #321 remains Draft/unmerged. PR #318 and #316 remain preserved Draft review paths. PR #322 is a minimal Draft recovery proposal only.
+
+
+### Fast-track automation recheck — 2026-12-22 05:27 IST
+
+- Re-fetched branch refs. Candidate codex/recruitos-clean-consolidation-20261129 is at c84339ace3402adf202c6087270147efe83433c0; development remains at ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6.
+- Recovery branch codex/backup-restore-minimal-recovery-20261221 is at 96ba7f7948c713359ccde9e13d7bf8d983e6452c. PR #322 is still Open/Draft/unmerged, targets development, and is reported mergeable=true with 2 changed files (prior handoff described one migration file; current PR diff includes documentation additions, so do not describe it as migration-only at this head).
+- Exact-head PR workflow lookup for 96ba7f7948c713359ccde9e13d7bf8d983e6452c: Quality checks run 50919413369 and RecruitOS CI run 50919413097, both completed/success. These do not establish PostgreSQL migration parse/replay or runtime isolation.
+- No migration replay, DB regression tests, application tests/build/lint were run in this execution. No disposable PostgreSQL 17 service was established. Existing out-of-order migration-ledger question remains a merge/replay blocker.
+- Attempted to inspect Cloudflare Worker API spec for the stable Preview through the connected Cloudflare tool; the connector requested interactive user input and could not proceed in this non-interactive run. Public web access to https://recruitos-platform-preview.recruitos-app.workers.dev/, /api/edge-health, and /api/health was also unavailable. Therefore the Preview URL remains the previously configured candidate, but its live health/current deployed commit was not verified in this run.
+- No PR merge/close/retarget, branch deletion/force-push, deploy, shared database write, payment action, DNS or secret change occurred.
