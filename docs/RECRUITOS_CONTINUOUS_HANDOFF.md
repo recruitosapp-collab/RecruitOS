@@ -2636,3 +2636,21 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Runtime blocker unchanged: this execution environment has no disposable PostgreSQL 17 server/client or container runtime. No SQL execution or focused DB tests were run. Keep PR #322 Draft despite green Node/quality workflows.
 - Migration-order hold remains: development contains later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`; verify the applied migration ledger and out-of-order policy before any merge/replay. Do not run this migration against shared/production/Preview.
 - No PR merged/closed, no branch deleted/force-pushed, no deploy, no payment action, no DNS/secrets change, and no shared database write.
+
+### Fast-track automation run 11 — 2026-12-22 00:27 IST
+
+#### PR state and exact recovery verification
+Re-fetched PR #322, #318, #316 and #317 metadata. See exact live results from this run; PR #322 head is evaluated against current metadata, not historical handoff values.
+Recovery migration blob: c456bdff95cd880f97f7af2ff04e99df6e2c1d46. Candidate migration blob: 2e6f692a29a40898e353e6806f6fb4fea2508118. Exact file equality: false. Recovery lines: 268; candidate lines: 365.
+Recovery function/REVOKE/GRANT/COMMENT counts: {"function":1,"revoke":1,"grant":1,"comment":1}. Candidate counts: {"function":1,"revoke":2,"grant":2,"comment":2}.
+Source inspection: JSON creditsDelta is validated as a number, integral, and within +/-1,000,000 before integer cast; it maps to SQL credits_delta. Recovery file has one function definition and one privilege/comment tail. Source inspection is not runtime proof.
+Exact-head Actions lookup for PR #322 head 44b8ee3019c11b6380a1c9db34c7ad617d22d019: RecruitOS CI run 50863099759 success; Quality checks run 50863099760 success. Push-event query returned no runs. These checks do not execute SQL migration replay.
+
+#### Tests and runtime
+Package scripts: {"dev":"vite","api":"node server/index.js","build":"vite build","test":"node --test server/*.test.js worker.test.js worker-api/*.test.js","lint":"oxlint","preview":"vite preview"}. Tests executed in this run: none.
+No disposable PostgreSQL 17 server/client or container was provisioned or used. No SQL parse/replay, rollback, RLS/ACL, tenant isolation or idempotency test is claimed.
+Safe local-only user sequence: supabase start; supabase db reset --local; supabase db lint --local. Before replaying the timestamped migration, inspect local migration history and confirm out-of-order policy. Never use shared/Preview/Production credentials. Then test duplicate/conflicting ledger rows, audit rollback, owner revocation, cross-tenant access and effective function EXECUTE grants.
+
+#### Scope and safety
+No branch/PR inventory sweep. No PR merge/close/retarget, branch deletion/force-push, deployment, shared database write, payment action, DNS change or secrets change.
+PR #322 remains review-only. Green Node/quality CI is not PostgreSQL certification. PR #316 owner setup remains a security dependency requiring effective ACL/tenant tests; PR #317 Cashfree guard is not a direct dependency of this migration.
