@@ -5630,3 +5630,43 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - After the two documentation commits, candidate branch and PR #321 were re-fetched and matched at exact final SHA **`9e0e32ec8e5e49ae58e8dad222d4218ca92ff0f1`**. PR #321 remains Open/Draft/unmerged, base `development`, 483 commits, 203 changed files, mergeable=false. The two additional documentation paths explain the increase from 202 to 203 changed files (handoff plus the new run-13 exception batch; the older batch record was also corrected).
 - Exact final SHA checks: combined status entries **0**, pull_request workflow runs **0**, push workflow runs **0**. No fresh tests/build/lint or PostgreSQL 17 replay/rollback was run.
 - No source-code recovery or merge was made. Keep PR #321 Draft and unmerged; all Production/shared Supabase, deployment, secret, DNS and payment safeguards remain unchanged.
+
+
+---
+
+## Fast-track migration recovery — 2026-12-21
+
+### Live baseline and PR state
+- Candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- PR #321 was fetched directly: Open/Draft/unmerged, target `development`, exact current head `c8254af8634fe34a867393383bf9254e0aef5239`, base SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`, 485 commits, 203 changed files, mergeable=false.
+- Exact candidate-head pull_request workflow lookup returned no runs in this audit. Do not treat absence as success.
+
+### Backup/Restore correction source verification
+- Candidate migration `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql` remains defective: blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`; unterminated `creditsDelta` regex and duplicated SQL tail are present.
+- PR #318 remains Open/Draft/unmerged, base candidate branch, head `codex/backup-restore-fix-current-integration-20261215` at `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`. Corrected migration blob: `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes.
+- Full corrected-source checks: one function definition, one REVOKE block, one EXECUTE GRANT, one COMMENT; malformed regex absent; numeric JSON integrality and +/-1,000,000 bounds precede integer cast; `SECURITY DEFINER` fixed `search_path = pg_catalog, pg_temp`; active owner membership is rechecked; workspace/document/role/settings compare-and-swap remains; AI ledger insert is idempotent on (tenant_id, idempotency_key) and compares all persisted fields on conflict.
+- Existing correction commit `69066bf7b02c930044ee79ba822b42f88b189fc8` has two completed successful GitHub Actions runs: RecruitOS CI `49515949383` and Quality checks `49515949588`. These are Node/test/build/lint checks for that exact correction commit, not PostgreSQL SQL parse/replay evidence.
+
+### Minimal development-targeted recovery PR
+- Created branch `codex/backup-restore-minimal-recovery-20261221` from `development`.
+- Added only the corrected migration (no application/payment code, no unrelated migration or test files).
+- Recovery commit: `7c490c72775a3e54b25497b4e212677e811497f1`; resulting migration blob matches source `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`.
+- Created PR #322: https://github.com/recruitosapp-collab/RecruitOS/pull/322 — Open/Draft/unmerged, target `development`, one commit, one changed file. Keep Draft.
+- At handoff update time, PR #322 Actions were still running/queued: Quality checks run `50851673230` queued; RecruitOS CI run `50851673406` in_progress. No result is claimed.
+
+### Dependency and ordering findings
+- Development has prerequisite migration files for agencies/workspace_stores (`20261118131529`), AI credit ledger (`20261120150000`), and workspace_memberships (`20261120170000`). Their individual source blobs were fetched.
+- The target migration file is absent from `development` (GitHub Contents API 404 before recovery).
+- Development already contains later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`. The recovered migration retains historical version `20261130150000`; verify applied migration ledger and repository policy for inserting an older missing version before merge or execution. Do not infer safe replay from file presence alone.
+- PR #316 owner-bootstrap hardening was inspected as a direct security dependency: migration blob `b2cbe911c3787515656910e16d7b215928f9a3dc`, fixed `search_path = pg_catalog, pg_temp`, JSON boolean checks, and service_role-only EXECUTE intent. PR #316 remains Draft; PostgreSQL 17 replay, ACL/RLS, rollback and caller-compatibility checks are not run.
+- PR #317 Cashfree order guard is not a direct dependency of this backup migration; no Cashfree/payment action or unrelated recovery was performed.
+
+### Runtime and tests
+- This execution environment has no `psql`, `postgres`, `docker`, `podman`, or `pg_isready` executable. No disposable PostgreSQL 17 runtime is available here.
+- No SQL parser, PostgreSQL 17 ordered replay, rollback, RLS/FORCE RLS, effective ACL, SECURITY DEFINER privilege, cross-tenant, ledger idempotency/conflict, or attachment-compensation tests were run.
+- PR #322 CI was queued/in progress at this record; recheck its exact commit before relying on it.
+- Minimal local user-run path (from a disposable checkout, never shared Supabase): start PostgreSQL 17 in an isolated container; create a throwaway database; apply the full ordered migration set with `psql -v ON_ERROR_STOP=1`; run the backup-restore SQL regression fixture; verify function ACL/search_path and RLS catalogs; test transaction rollback and repeated identical/conflicting ledger keys; destroy the container and volume. Do not use production/Preview credentials. Exact commands should be prepared only after the full migration manifest and a compatible disposable test fixture are pinned.
+
+### Safety
+- No PR merged or closed; no branch deleted or force-pushed; no deployment, payment, DNS, secret, Production/shared Supabase or Preview database action.
+- PR #321 remains Draft/unmerged. PR #318 and #316 remain preserved Draft review paths. PR #322 is a minimal Draft recovery proposal only.
