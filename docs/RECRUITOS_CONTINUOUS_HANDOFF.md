@@ -2662,3 +2662,19 @@ PR #322 remains review-only. Green Node/quality CI is not PostgreSQL certificati
 - PR #316 exact owner hardening migration blob `b2cbe911c3787515656910e16d7b215928f9a3dc`; candidate predecessor blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`. Hardened function is SECURITY DEFINER, uses `search_path = pg_catalog, pg_temp`, schema-qualified public objects, one REVOKE and one service_role GRANT; predecessor uses `search_path = public, pg_temp`. This is source inspection only; effective ACL, role membership, tenant and caller compatibility tests remain unrun.
 - PR #317 patch inspection confirms `worker-api/cashfreeBillingRoutes.js` now rejects a missing incoming `cf_order_id` when the persisted intent has a provider-order reference; a focused test asserts HTTP 409 and no `applyPaymentEvent`. This is adjacent payment security, not a direct dependency of backup restore; no payment execution or test run performed.
 - No test, build or lint command executed in this automation run. No disposable PostgreSQL/container runtime was provisioned. PR #322 remains Draft and mergeable=false. Existing migration-order/out-of-order ledger blocker remains.
+
+
+### Fast-track automation run 12 — 2026-12-22 01:25 IST
+
+#### Fresh PR #322 head CI and migration-source recheck
+- Queried pull_request workflow runs for exact PR #322 recorded head `7c091039527183354b5e40966f1df47ffc411442`. GitHub returned two completed successful runs: Quality checks run `50874958139` (run number 1655) and RecruitOS CI run `50874958121` (run number 1056). These are exact-head workflow results, unlike earlier runs on the prior head.
+- Re-fetched corrected migration from `codex/backup-restore-minimal-recovery-20261221`: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes, 268 lines. Source counts: one function definition, one REVOKE, one service_role EXECUTE GRANT and one COMMENT. `search_path = pg_catalog, pg_temp`.
+- Corrected payload validation at lines 165–168 checks JSON number type, numeric integrality using `trunc`, and lower/upper bounds of +/-1,000,000 before casting to integer at line 184. JSON `creditsDelta` maps to SQL `credits_delta`; `idempotencyKey` maps to `idempotency_key`. This is source-level inspection, not PostgreSQL execution.
+- Rechecked candidate defective migration: blob remains `2e6f692a29a40898e35396e6806f6fb4fea2508118`; malformed unterminated regex and duplicate trailing SQL remain in candidate source. Recovery migration has no duplicate privilege/comment tail.
+- PR #322 remains Draft/open/unmerged per latest metadata in handoff; prior latest recorded head is `7c091039527183354b5e40966f1df47ffc411442`, and mergeable=false. No merge or draft-state change performed.
+- PR search reconfirmed #322 is open and Draft. No broad branch/PR inventory performed.
+
+#### Runtime and remaining validation
+- No disposable PostgreSQL 17 instance was available or used in this run. SQL replay, rollback, idempotency, effective ACL/RLS, tenant-isolation and owner-revocation tests remain NOT RUN.
+- Exact-head CI success does not establish SQL validity or database behavior. Migration ordering/out-of-order ledger policy remains a hold point because development contains later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`.
+- No test/build/lint command was run locally. No migration applied to any database, no deployment/payment/DNS/secrets changes, no branch deletion/force-push, and no PR merge/close.
