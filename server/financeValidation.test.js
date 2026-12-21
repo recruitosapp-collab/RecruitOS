@@ -41,3 +41,32 @@ test('permits partial receipts but rejects collection overpayment', () => {
   assert.equal(validateFinanceWorkspace(workspace([base], partial), previous), '')
   assert.match(validateFinanceWorkspace(workspace([base], overpaid), previous), /Receipts exceed/)
 })
+
+
+test('rejects new collection receipts for draft and other non-issued invoices', () => {
+  for (const status of ['Draft', 'Pending Approval', 'Approved', 'Paid', 'Credited']) {
+    const base = invoice({ status })
+    const previous = workspace([base], [])
+    const receipt = [{ id: 'receipt-new', invoiceId: base.id, invoice: base.invoice, received: 100 }]
+    assert.match(validateFinanceWorkspace(workspace([base], receipt), previous), /Only issued invoices/)
+  }
+})
+
+test('accepts collection receipts only for issued invoice statuses', () => {
+  for (const status of ['Sent', 'Partially Paid', 'Overdue']) {
+    const base = invoice({ status })
+    const previous = workspace([base], [])
+    const receipt = [{ id: 'receipt-new', invoiceId: base.id, invoice: base.invoice, received: 100 }]
+    assert.equal(validateFinanceWorkspace(workspace([base], receipt), previous), '')
+  }
+})
+
+test('allows editing an existing receipt after its invoice becomes Paid but rejects a new receipt', () => {
+  const base = invoice({ status: 'Paid' })
+  const existing = { id: 'receipt-existing', invoiceId: base.id, invoice: base.invoice, received: 500, paymentReference: 'old-reference' }
+  const previous = workspace([base], [existing])
+  const edited = { ...existing, paymentReference: 'corrected-reference' }
+  assert.equal(validateFinanceWorkspace(workspace([base], [edited]), previous), '')
+  const added = { id: 'receipt-new', invoiceId: base.id, invoice: base.invoice, received: 100 }
+  assert.match(validateFinanceWorkspace(workspace([base], [existing, added]), previous), /Only issued invoices/)
+})
