@@ -2690,3 +2690,10 @@ PR #322 remains review-only. Green Node/quality CI is not PostgreSQL certificati
 - Minimal user-run local-only sequence once Docker + Supabase CLI are installed: `supabase start`; `supabase status`; inspect `supabase migration list --local` and repository out-of-order policy; only after confirming the local migration history, run `supabase db reset --local` and `supabase db lint --local`; then run focused SQL assertions for duplicate/conflicting ledger rows, audit rollback, owner revocation, cross-tenant access and effective function EXECUTE grants. Do not point CLI at linked/shared/Preview/Production projects.
 - PR #316 Owner Bootstrap and PR #317 Cashfree remain separate review tracks; neither is a direct dependency copied into PR #322. PR #321 remains separate Draft baseline; no broad inventory or alternative-branch sweep performed.
 - No tests/build/lint command run locally in this run; exact PR #322 CI runs above are the only fresh automated test evidence. No merge, force-push, branch deletion, deployment, payment action, DNS/secret change or shared/Production database write.
+
+
+### Fast-track run 13 post-commit PR state correction — 2026-12-22 02:27 IST
+
+- After the run-13 handoff update, PR #322 HEAD advanced to `19aed06809d48d3ebbf239fd670dcbd78c71fb86` (6 commits, 2 files). A fresh PR metadata read reports Open/Draft/unmerged and `mergeable=false`. This supersedes the transient `mergeable=true` observation at prior head `9419a273191e035967bef20bc7c808f6f9051827`; do not treat GitHub mergeability as stable across commits or as a substitute for the explicit SQL hold points.
+- Exact pull_request workflow query for `19aed06809d48d3ebbf239fd670dcbd78c71fb86` returned no runs at query time. The two successful runs `50885729417` and `50885729524` apply to prior head `9419a273191e035967bef20bc7c808f6f9051827`, not this newer documentation commit. No tests/build/lint were run on the new commit.
+- The present handoff commit will itself advance PR #322 HEAD; its resulting SHA and checks must be re-read on the next run. PR remains Draft; no merge attempted.
