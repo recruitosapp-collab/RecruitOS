@@ -2814,3 +2814,23 @@ PR #322 remains review-only. Green Node/quality CI is not PostgreSQL certificati
 #### Safety and next action
 - No PR merged/closed/retargeted, no branch deleted/force-pushed, no deployment, no DNS/secrets/payment-setting changes, no live payment, and no shared/Production database access/write. All source branches and audit artifacts preserved.
 - Keep PR #322 Draft despite exact-head CI green. Next work must supply a disposable PostgreSQL 17 run and migration-order evidence; only then decide whether the PR is merge-ready. No claim of SQL/runtime validation is made.
+
+
+### Fast-track automation run — 2026-12-22 10:24 IST
+
+#### Fresh repository verification
+- PR #318 freshly fetched: Open/Draft/unmerged, base `codex/recruitos-clean-consolidation-20261129` at `170be91318aefc710859b38461ea705fb9a88795`, head `codex/backup-restore-fix-current-integration-20261215` at `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`. Its exact patch again confirms the malformed unterminated `creditsDelta` regex is replaced by JSON numeric-type, integrality and +/-1,000,000 pre-cast checks and the duplicated SQL tail is removed.
+- PR #322 freshly fetched: Open/Draft/unmerged, base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`, head `codex/backup-restore-minimal-recovery-20261221` at `3e16776e50c8e4e73f3d011bcd5ac249ff1337a4`, 12 commits, 2 changed files, GitHub currently reports mergeable=true. The changed paths remain the corrected migration and this handoff document. No merge or branch mutation.
+- PR #322 exact-head pull_request workflows for `3e16776e50c8e4e73f3d011bcd5ac249ff1337a4`: RecruitOS CI run `50967270658` and Quality checks run `50967270749`, both completed/success. These are exact-head Node/test/build/lint workflows; they do not run PostgreSQL migration replay.
+- Corrected migration blob remains `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; candidate source remains defective blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`. Prior exact source review confirms corrected file has one function, one REVOKE, one service_role EXECUTE GRANT, one COMMENT; no malformed regex or duplicate trailing SQL. JSON `creditsDelta` is type/integrality/range-validated before integer cast and mapped to `credits_delta`; `idempotencyKey` maps to `idempotency_key`. No test file is included in PR #322.
+
+#### PostgreSQL 17 / migration ledger investigation
+- Connected Supabase project inventory reports `RecruitOS-Development` project `pwgmfghqmujgvofjmyqf` as ACTIVE_HEALTHY on PostgreSQL 17.12.0.002. This is an existing shared Development project, not a disposable database; no writes or migrations were attempted.
+- Read-only `list_migrations` and SELECT from `supabase_migrations.schema_migrations` both timed out with connection-terminated errors. Applied migration ledger is therefore NOT verified. Do not infer whether `20261130150000` is applied or missing.
+- Current Supabase documentation says a migration whose timestamp is older than the latest applied migration still runs with a warning. Thus timestamp order alone is not proof that the migration will be skipped or an absolute blocker. The actual applied ledger, dependencies and replay behavior still need an isolated disposable PostgreSQL 17 validation. Documentation: https://supabase.com/docs/guides/deployment/branching/working-with-branches
+- No disposable PG17 environment was provisioned; no SQL parse/replay, rollback, idempotency, effective ACL/RLS/FORCE RLS, tenant isolation, owner revocation or attachment-compensation tests ran. Existing shared Development was not used for tests.
+
+#### Disposition and next action
+- Keep PR #322 Draft and unmerged despite GitHub mergeable=true and exact-head CI green. Next requirement is a disposable PostgreSQL 17 database plus verified local migration history, then ordered replay and focused failure/rollback/security assertions. Avoid shared Development, Stable Preview and Production for test writes.
+- PR #316 Owner Bootstrap and PR #317 Cashfree remain separate; neither is a direct SQL dependency added to PR #322. No payment action.
+- No local test/build/lint commands were run; only exact-head GitHub workflows above are test evidence. No deployment, shared DB write, branch deletion, force push, PR close/retarget, payment, DNS or secret change. Preserve all source branches, PRs, worktrees, backups and audit files.
