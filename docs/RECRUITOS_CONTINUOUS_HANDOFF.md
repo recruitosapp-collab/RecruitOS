@@ -2792,3 +2792,25 @@ PR #322 remains review-only. Green Node/quality CI is not PostgreSQL certificati
 #### Scope
 - PR #318, #316 and #317 remain separate Draft tracks; no dependency was copied or changed in this run. No tests/build/lint were run locally. Exact PR #322 CI runs above are the only fresh automated checks.
 - No merge, branch deletion, force push, deploy, DNS/secrets/payment setting change, live payment action or shared/Production database write. Source branches, PRs, worktrees, backups and audit files preserved.
+
+
+### Fast-track automation run — 2026-12-22 09:24 IST
+
+#### Fresh PR state and exact-head CI
+- Re-fetched PR #322 directly: Open, Draft, unmerged, base `development`, head `codex/backup-restore-minimal-recovery-20261221`, exact HEAD `c80d714bb28d614cbbeadab3836934ad1e11621d`, mergeable=true. Changed files remain exactly `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` and `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`. No merge or PR state change.
+- Exact `pull_request` workflow lookup for #322 HEAD `c80d714bb28d614cbbeadab3836934ad1e11621d`: RecruitOS CI run [50950376243](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/50950376243), completed/success; Quality checks run [50950376046](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/50950376046), completed/success. These are exact-current-head Node/build/quality workflow results, not PostgreSQL migration replay evidence.
+- Corrected migration re-fetched at PR #322 branch: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. It has one function definition, one REVOKE, one service_role EXECUTE GRANT and one COMMENT; `search_path = pg_catalog, pg_temp`; JSON `creditsDelta` type, integrality and +/-1,000,000 bounds are checked before integer cast and map to `credits_delta`. Source-level check only.
+- PR #322 still contains no focused test file; only migration + handoff doc. No tests/build/lint were executed locally in this run. The two exact-head GitHub workflows above passed.
+
+#### Direct dependency checks
+- PR #316 exact HEAD `2e59266fdf3e9401da533189f8d564923d86ed2e`, Open/Draft/unmerged, base candidate consolidation branch. Exact-head RecruitOS CI run [49272730924](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49272730924) and Quality checks [49272730933](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49272730933) both completed/success. This does not establish PostgreSQL ACL/RLS or caller compatibility.
+- PR #317 exact HEAD `802131ffeef1b4e88aad2e7763c0416046bc2616`, Open/Draft/unmerged, base candidate consolidation branch. Exact-head Quality checks [49505350522](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49505350522) and RecruitOS CI [49505350498](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49505350498) both completed/success. Its missing `cf_order_id` guard/test is payment-webhook hardening, not a direct SQL migration dependency; no payment action performed.
+
+#### PostgreSQL runtime gate
+- Rechecked the active container runtime: Node v22.16.0 and npm 10.9.2 are present; `psql`, `postgres`, `pg_ctl`, `docker`, `podman`, and `supabase` executables are absent. No PostgreSQL 17 endpoint/container was available. No SQL parser, replay, rollback, ledger idempotency, effective ACL/RLS, owner revocation or cross-tenant test was run.
+- Migration ordering remains a hard hold: recovered migration version `20261130150000` precedes Development migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`. Before merge, establish the applied-version ledger and Supabase out-of-order policy in a disposable DB; do not infer safety from source order or CI.
+- Minimal isolated local sequence once Docker + Supabase CLI are available: `supabase start`; `supabase status`; `supabase migration list --local`; inspect ledger/order; only if the DB is confirmed disposable, `supabase db reset --local`; `supabase db lint --local`; then focused SQL assertions for failed-restore rollback, exact duplicate/conflicting ledger idempotency, owner revocation, function EXECUTE grants, RLS/FORCE RLS and cross-tenant access. Never use shared Preview/Development/Production credentials.
+
+#### Safety and next action
+- No PR merged/closed/retargeted, no branch deleted/force-pushed, no deployment, no DNS/secrets/payment-setting changes, no live payment, and no shared/Production database access/write. All source branches and audit artifacts preserved.
+- Keep PR #322 Draft despite exact-head CI green. Next work must supply a disposable PostgreSQL 17 run and migration-order evidence; only then decide whether the PR is merge-ready. No claim of SQL/runtime validation is made.
