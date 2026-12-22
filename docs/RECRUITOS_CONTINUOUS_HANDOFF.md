@@ -2774,3 +2774,21 @@ PR #322 remains review-only. Green Node/quality CI is not PostgreSQL certificati
 - The out-of-order version hold remains unresolved: Development has later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`, while the recovered file has version `20261130150000`. Before merge/replay, inspect the disposable database's applied migration ledger and Supabase migration policy. Do not assume inserting an older missing version is safe.
 - Safe local-only starting commands, only in a disposable checkout with no linked project credentials: `supabase start`; `supabase status`; `supabase migration list --local`. Review the local migration history and ordering first. Do not run `supabase db reset --local` until that review confirms the reset is safe for the disposable local database. Then run the full ordered replay and targeted assertions. Never use Production, shared Supabase or Preview.
 - No merge, PR close/retarget, branch deletion, force push, deployment, DNS/secret/payment setting change, live payment action or shared database write occurred. Preserve all source branches and PRs.
+
+
+### Fast-track automation run 15 — 2026-12-22 07:33 IST
+
+#### Fresh exact PR #322 state
+- Re-fetched PR #322: Open, Draft, unmerged, target `development`; current head branch `codex/backup-restore-minimal-recovery-20261221`, exact HEAD `da3fba49b8a89861308223d9fca3985c5b494620`; base `development`; changed paths remain only this handoff document and `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`. No merge or branch/ref mutation.
+- Exact pull_request workflow lookup for HEAD `da3fba49b8a89861308223d9fca3985c5b494620`: RecruitOS CI run `50940196019` completed/success; Quality checks run `50940196054` completed/success. These are current-head results, but do not constitute PostgreSQL migration replay or security/tenant DB validation.
+- Re-fetched migration at exact HEAD: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes. Source remains the corrected recovery migration; no migration content was changed in this run.
+- Cloudflare's PR bot comment reports deployment status `Deployed` for commit `da3fba4`, preview worker URL `https://c5da2a89-recruitos.recruitos-app.workers.dev`, while its deployment state also says `Preview URL unavailable`. A browser open attempt against that URL was inaccessible in this run. Therefore this is a reported preview deployment, NOT a verified usable/live test URL. No deployment was triggered by this run.
+
+#### Database runtime recheck
+- Rechecked this execution runtime: `psql`, `postgres`, `pg_ctl`, `pg_isready`, `docker`, `podman`, and `supabase` are absent; Python modules `pglast`, `sqlglot`, `psycopg`, and `psycopg2` are absent. No disposable PostgreSQL 17 runtime or SQL parser is available. No database was contacted; SQL parse/replay, rollback, idempotency, effective ACL/RLS, owner revocation and tenant-isolation tests remain NOT RUN.
+- Migration-order hold remains: recovered migration version `20261130150000` predates Development's later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`. Applied-version ledger and out-of-order policy must be verified on an isolated disposable DB before merge or execution.
+- Minimal safe user-run sequence once local Docker + Supabase CLI + PostgreSQL 17 are available: in a disposable checkout with no linked/shared credentials run `supabase start`; `supabase status`; `supabase migration list --local`. Inspect migration history and ordering before reset. Only after confirming the local DB is disposable and reset is safe, run `supabase db reset --local` and `supabase db lint --local`; then execute targeted assertions for rollback atomicity, duplicate/conflicting idempotency keys, owner revocation, effective function EXECUTE grants, RLS/FORCE RLS and cross-tenant reads/writes. Never use Production, shared Supabase or Preview credentials.
+
+#### Scope
+- PR #318, #316 and #317 remain separate Draft tracks; no dependency was copied or changed in this run. No tests/build/lint were run locally. Exact PR #322 CI runs above are the only fresh automated checks.
+- No merge, branch deletion, force push, deploy, DNS/secrets/payment setting change, live payment action or shared/Production database write. Source branches, PRs, worktrees, backups and audit files preserved.
