@@ -2622,3 +2622,215 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Cloud RPC duplicate/conflicting replay and audit side-effect behavior still need executable tests against a disposable local Supabase/Postgres environment. The migration itself was not executed.
 - No Worker inspection refresh was available in this run; previously recorded stable Preview/Production Supabase sharing and disabled write-route evidence remains the safety baseline. No DB/Worker/DNS mutation, payment/refund, secrets access, paid resource or Actions rerun.
 - Next: add a controllable Cloud RPC test seam and API tests; then reconcile exact current Cashfree PR #306/#308/#312 provenance; complete unfiltered branch pagination and reliable PR inventory before cleanup. Keep Stable Preview write routes disabled until genuine DB and tenant isolation are proven.
+
+
+### Fast-track follow-up — 2026-12-21 23:24 IST
+
+#### PR #322 live recheck
+- Fetched PR #322 directly. State: Open, Draft=true, merged=false, base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; head branch `codex/backup-restore-minimal-recovery-20261221` at exact SHA `7c490c72775a3e54b25497b4e212677e811497f1`; mergeable=true; one commit and one changed file.
+- Fetched PR #322 file list: exactly one added path, `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`; its blob SHA is `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 267 additions, 0 deletions. No test file or unrelated code is in this PR.
+- Fetched the recovery-branch migration and candidate migration separately. Recovery blob matches corrected source `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; candidate blob remains defective `2e6f692a29a40898e35396e6806f6fb4fea2508118`.
+- Source comparison confirms corrected SQL has one function definition, one REVOKE, one service_role EXECUTE GRANT and one COMMENT; no duplicated trailing SQL tail; the unterminated regex is absent. The corrected payload mapping reads JSON `creditsDelta`, validates JSON number/integrality and +/-1,000,000 bounds before integer cast, then writes `credits_delta`; other fields map to entry_type, bucket, month, task, idempotency_key, reference_id, reason, actor_id, created_at and expires_at. Conflict replay compares the stored values. Source review only; this is not PostgreSQL execution evidence.
+- PR #322 exact-head Actions recheck: RecruitOS CI run `50851673406` completed success; Quality checks run `50851673230` completed success. These are CI results for recovery commit `7c490c72775a3e54b25497b4e212677e811497f1`; they do not establish PostgreSQL 17 migration parse/replay, rollback, catalog ACL/RLS or tenant isolation.
+- PR #318 remains Open/Draft and unchanged. PR #316 remains Open/Draft; its description records fixed `search_path = pg_catalog, pg_temp`, schema-qualified tables and service_role-only EXECUTE intent, while PostgreSQL/ACL/RLS/caller compatibility tests remain unrun. PR #317 remains Open/Draft; its Cashfree provider-order guard is not a direct SQL dependency of this migration and was not recovered or exercised.
+- Runtime blocker unchanged: this execution environment has no disposable PostgreSQL 17 server/client or container runtime. No SQL execution or focused DB tests were run. Keep PR #322 Draft despite green Node/quality workflows.
+- Migration-order hold remains: development contains later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`; verify the applied migration ledger and out-of-order policy before any merge/replay. Do not run this migration against shared/production/Preview.
+- No PR merged/closed, no branch deleted/force-pushed, no deploy, no payment action, no DNS/secrets change, and no shared database write.
+
+### Fast-track automation run 11 — 2026-12-22 00:27 IST
+
+#### PR state and exact recovery verification
+Re-fetched PR #322, #318, #316 and #317 metadata. See exact live results from this run; PR #322 head is evaluated against current metadata, not historical handoff values.
+Recovery migration blob: c456bdff95cd880f97f7af2ff04e99df6e2c1d46. Candidate migration blob: 2e6f692a29a40898e353e6806f6fb4fea2508118. Exact file equality: false. Recovery lines: 268; candidate lines: 365.
+Recovery function/REVOKE/GRANT/COMMENT counts: {"function":1,"revoke":1,"grant":1,"comment":1}. Candidate counts: {"function":1,"revoke":2,"grant":2,"comment":2}.
+Source inspection: JSON creditsDelta is validated as a number, integral, and within +/-1,000,000 before integer cast; it maps to SQL credits_delta. Recovery file has one function definition and one privilege/comment tail. Source inspection is not runtime proof.
+Exact-head Actions lookup for PR #322 head 44b8ee3019c11b6380a1c9db34c7ad617d22d019: RecruitOS CI run 50863099759 success; Quality checks run 50863099760 success. Push-event query returned no runs. These checks do not execute SQL migration replay.
+
+#### Tests and runtime
+Package scripts: {"dev":"vite","api":"node server/index.js","build":"vite build","test":"node --test server/*.test.js worker.test.js worker-api/*.test.js","lint":"oxlint","preview":"vite preview"}. Tests executed in this run: none.
+No disposable PostgreSQL 17 server/client or container was provisioned or used. No SQL parse/replay, rollback, RLS/ACL, tenant isolation or idempotency test is claimed.
+Safe local-only user sequence: supabase start; supabase db reset --local; supabase db lint --local. Before replaying the timestamped migration, inspect local migration history and confirm out-of-order policy. Never use shared/Preview/Production credentials. Then test duplicate/conflicting ledger rows, audit rollback, owner revocation, cross-tenant access and effective function EXECUTE grants.
+
+#### Scope and safety
+No branch/PR inventory sweep. No PR merge/close/retarget, branch deletion/force-push, deployment, shared database write, payment action, DNS change or secrets change.
+PR #322 remains review-only. Green Node/quality CI is not PostgreSQL certification. PR #316 owner setup remains a security dependency requiring effective ACL/tenant tests; PR #317 Cashfree guard is not a direct dependency of this migration.
+### Fast-track automation run 11 supplemental review — 2026-12-22 00:30 IST
+
+- PR #322 current exact metadata after handoff commit: head `7c091039527183354b5e40966f1df47ffc411442`, base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`, Open, Draft, unmerged, `mergeable=false`, 3 commits, 2 files. No merge attempted.
+- PR #322 workflow query for the latest head commit returned no pull_request runs. The previously verified CI and Quality runs are on prior head `44b8ee3019c11b6380a1c9db34c7ad617d22d019` (run 50863099759 and 50863099760, both success). Do not attribute those results to the new documentation commit.
+- Candidate migration blob remains defective `2e6f692a29a40898e35396e6806f6fb4fea2508118`; recovered PR #322 blob is corrected `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. Counts: candidate has 1 function, 2 REVOKE, 2 GRANT, 2 COMMENT blocks and 365 lines; recovery has 1 function, 1 REVOKE, 1 GRANT, 1 COMMENT and 268 lines.
+- PR #316 exact owner hardening migration blob `b2cbe911c3787515656910e16d7b215928f9a3dc`; candidate predecessor blob `2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`. Hardened function is SECURITY DEFINER, uses `search_path = pg_catalog, pg_temp`, schema-qualified public objects, one REVOKE and one service_role GRANT; predecessor uses `search_path = public, pg_temp`. This is source inspection only; effective ACL, role membership, tenant and caller compatibility tests remain unrun.
+- PR #317 patch inspection confirms `worker-api/cashfreeBillingRoutes.js` now rejects a missing incoming `cf_order_id` when the persisted intent has a provider-order reference; a focused test asserts HTTP 409 and no `applyPaymentEvent`. This is adjacent payment security, not a direct dependency of backup restore; no payment execution or test run performed.
+- No test, build or lint command executed in this automation run. No disposable PostgreSQL/container runtime was provisioned. PR #322 remains Draft and mergeable=false. Existing migration-order/out-of-order ledger blocker remains.
+
+
+### Fast-track automation run 12 — 2026-12-22 01:25 IST
+
+#### Fresh PR #322 head CI and migration-source recheck
+- Queried pull_request workflow runs for exact PR #322 recorded head `7c091039527183354b5e40966f1df47ffc411442`. GitHub returned two completed successful runs: Quality checks run `50874958139` (run number 1655) and RecruitOS CI run `50874958121` (run number 1056). These are exact-head workflow results, unlike earlier runs on the prior head.
+- Re-fetched corrected migration from `codex/backup-restore-minimal-recovery-20261221`: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes, 268 lines. Source counts: one function definition, one REVOKE, one service_role EXECUTE GRANT and one COMMENT. `search_path = pg_catalog, pg_temp`.
+- Corrected payload validation at lines 165–168 checks JSON number type, numeric integrality using `trunc`, and lower/upper bounds of +/-1,000,000 before casting to integer at line 184. JSON `creditsDelta` maps to SQL `credits_delta`; `idempotencyKey` maps to `idempotency_key`. This is source-level inspection, not PostgreSQL execution.
+- Rechecked candidate defective migration: blob remains `2e6f692a29a40898e35396e6806f6fb4fea2508118`; malformed unterminated regex and duplicate trailing SQL remain in candidate source. Recovery migration has no duplicate privilege/comment tail.
+- PR #322 remains Draft/open/unmerged per latest metadata in handoff; prior latest recorded head is `7c091039527183354b5e40966f1df47ffc411442`, and mergeable=false. No merge or draft-state change performed.
+- PR search reconfirmed #322 is open and Draft. No broad branch/PR inventory performed.
+
+#### Runtime and remaining validation
+- No disposable PostgreSQL 17 instance was available or used in this run. SQL replay, rollback, idempotency, effective ACL/RLS, tenant-isolation and owner-revocation tests remain NOT RUN.
+- Exact-head CI success does not establish SQL validity or database behavior. Migration ordering/out-of-order ledger policy remains a hold point because development contains later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`.
+- No test/build/lint command was run locally. No migration applied to any database, no deployment/payment/DNS/secrets changes, no branch deletion/force-push, and no PR merge/close.
+
+
+### Fast-track automation run 13 — 2026-12-22 02:24 IST
+
+- Fresh PR #322 metadata: Open, Draft, unmerged, target `development`, exact HEAD `9419a273191e035967bef20bc7c808f6f9051827`, 5 commits, 2 changed files, `mergeable=true` at query time. This supersedes the previous `mergeable=false` observation at older head `7c091039527183354b5e40966f1df47ffc411442`. No merge attempted.
+- Exact-head pull_request Actions query for `9419a273191e035967bef20bc7c808f6f9051827`: RecruitOS CI run `50885729417` completed/success; Quality checks run `50885729524` completed/success. These are exact current-head results. PR #322 changed paths are only `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` and `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`.
+- Re-fetched original candidate migration: blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`, 365 lines; corrected recovery migration: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 268 lines. Candidate still contains unterminated `creditsDelta` regex and duplicate trailing SQL tail. Corrected file has one function, one REVOKE, one service_role EXECUTE GRANT, one COMMENT, fixed `search_path = pg_catalog, pg_temp`, numeric type/integrality/range checks before integer cast, and `creditsDelta` to `credits_delta` / `idempotencyKey` to `idempotency_key` mapping. Tail inspection confirms a single final privilege/comment block and no repeated SQL tail; the earlier broad pattern match for a month-validation line was a false positive because that line is part of the function body.
+- Current PR #322 body still holds merge pending migration-ledger/out-of-order policy, complete dependency replay and PostgreSQL security/rollback tests. `mergeable=true` is GitHub's current mergeability calculation only; it does not waive these explicit review hold points.
+- Runtime check in the available local shell: `psql`, `postgres`, `pg_isready`, `docker`, `podman`, and `supabase` executables absent; Python modules `pglast`, `sqlglot`, `psycopg`, and `psycopg2` absent. No disposable PostgreSQL 17 instance available. SQL parse/replay, rollback, idempotency, effective ACL/RLS/FORCE RLS, tenant isolation and owner-revocation tests NOT RUN. No database was contacted.
+- Minimal user-run local-only sequence once Docker + Supabase CLI are installed: `supabase start`; `supabase status`; inspect `supabase migration list --local` and repository out-of-order policy; only after confirming the local migration history, run `supabase db reset --local` and `supabase db lint --local`; then run focused SQL assertions for duplicate/conflicting ledger rows, audit rollback, owner revocation, cross-tenant access and effective function EXECUTE grants. Do not point CLI at linked/shared/Preview/Production projects.
+- PR #316 Owner Bootstrap and PR #317 Cashfree remain separate review tracks; neither is a direct dependency copied into PR #322. PR #321 remains separate Draft baseline; no broad inventory or alternative-branch sweep performed.
+- No tests/build/lint command run locally in this run; exact PR #322 CI runs above are the only fresh automated test evidence. No merge, force-push, branch deletion, deployment, payment action, DNS/secret change or shared/Production database write.
+
+
+### Fast-track run 13 post-commit PR state correction — 2026-12-22 02:27 IST
+
+- After the run-13 handoff update, PR #322 HEAD advanced to `19aed06809d48d3ebbf239fd670dcbd78c71fb86` (6 commits, 2 files). A fresh PR metadata read reports Open/Draft/unmerged and `mergeable=false`. This supersedes the transient `mergeable=true` observation at prior head `9419a273191e035967bef20bc7c808f6f9051827`; do not treat GitHub mergeability as stable across commits or as a substitute for the explicit SQL hold points.
+- Exact pull_request workflow query for `19aed06809d48d3ebbf239fd670dcbd78c71fb86` returned no runs at query time. The two successful runs `50885729417` and `50885729524` apply to prior head `9419a273191e035967bef20bc7c808f6f9051827`, not this newer documentation commit. No tests/build/lint were run on the new commit.
+- The present handoff commit will itself advance PR #322 HEAD; its resulting SHA and checks must be re-read on the next run. PR remains Draft; no merge attempted.
+
+
+### Fast-track automation run 14 — 2026-12-22 03:33 IST
+
+#### Fresh connected GitHub state
+- PR #322 fetched live: Open, Draft, unmerged, target `development`; base SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; head branch `codex/backup-restore-minimal-recovery-20261221`; exact HEAD `4bcf1523e8d44598f67c8f22dbfe918229f90b91`; 7 commits; 2 changed files; GitHub reported `mergeable=true` at this read. This is metadata mergeability only; SQL hold points remain. No merge attempted.
+- PR #318 remains Open/Draft/unmerged, base candidate branch `codex/recruitos-clean-consolidation-20261129`, head `codex/backup-restore-fix-current-integration-20261215` at `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`, 4 commits, 3 files, mergeable=false. Its fetched patch confirms the migration fix changes the unterminated regex into JSON-number/integrality/range checks and removes the duplicate SQL tail; it also adds audit documentation. PR #318 was not merged or modified.
+- PR #316 remains Open/Draft/unmerged at `2e59266fdf3e9401da533189f8d564923d86ed2e`, 6 commits / 2 files, mergeable=false. PR description confirms `search_path = pg_catalog, pg_temp`, schema-qualified application tables, strict JSON boolean checks, PUBLIC/anon/authenticated EXECUTE revocation and service_role-only grant. Effective ACL/RLS, owner revocation and caller-compatibility DB tests remain unrun.
+- PR #317 remains Open/Draft/unmerged at `802131ffeef1b4e88aad2e7763c0416046bc2616`, 3 commits / 3 files, mergeable=false. Its scope requires incoming `cf_order_id` when a persisted provider-order reference exists and rejects before payment application. It is not a direct dependency of Backup/Restore and was not copied or executed.
+- PR #321 remains Open/Draft/unmerged to development at exact current head `c84339ace3402adf202c6087270147efe83433c0`, 486 commits / 203 changed files, mergeable=false. This supersedes historical SHA `7005711...` in older run prompts; no baseline merge or branch reconciliation performed.
+
+#### Corrected migration exact source and patch review
+- Candidate file fetched from `codex/recruitos-clean-consolidation-20261129`: blob `2e6f692a29a40898e353e6806f6fb4fea2508118`, 19,282 bytes / 365 lines. It retains the unterminated `creditsDelta` regex and duplicate trailing SQL/privilege/comment block (one function, two REVOKE, two GRANT, two COMMENT occurrences).
+- Recovery file fetched from `codex/backup-restore-minimal-recovery-20261221`: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes / 268 lines. It has one function, one REVOKE, one service_role EXECUTE GRANT and one COMMENT. The bad regex and duplicate tail are absent.
+- PR #318 patch was fetched and reviewed: it replaces the broken regex with JSON numeric-type, numeric integrality (`trunc`) and +/-1,000,000 pre-cast bounds, and deletes the duplicated tail. PR #322 patch currently contains only the corrected migration plus `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`; no test file is present. Therefore the recovery is migration-only plus documentation, not migration-plus-focused-tests.
+- Source inspection confirms JSON `creditsDelta` is validated before cast and mapped to SQL `credits_delta`; JSON `idempotencyKey` maps to `idempotency_key`. Ledger conflict handling compares stored payload fields; workspace store update and restore audit append occur in the same function transaction. These are source observations, not executed restore-invariant tests.
+
+#### Exact-head CI evidence
+- Queried PR #322 pull_request workflow runs for exact HEAD `4bcf1523e8d44598f67c8f22dbfe918229f90b91`: Quality checks run `50897085271` completed/success; RecruitOS CI run `50897085637` completed/success.
+- Fetched job steps for both exact-head runs. Quality checks job `checks`: locked dependency install, tests, production build and lint all completed/success. RecruitOS CI job `verify`: `npm ci`, `npm test`, `npm run build`, `npm run lint` all completed/success. These are the automated test/build/lint evidence for this exact PR head. They do not parse or execute the SQL migration against PostgreSQL.
+- Repository scripts from `package.json`: test = `node --test server/*.test.js worker.test.js worker-api/*.test.js`; build = `vite build`; lint = `oxlint`. No local command was executed in this run.
+
+#### Database blocker and disposition
+- No disposable PostgreSQL 17 runtime was provisioned or used; no SQL parser, ordered replay, rollback, idempotency, ACL/RLS/FORCE RLS, tenant-isolation, owner-revocation or attachment-compensation test was run. No database was contacted.
+- Migration-ledger/out-of-order policy remains a hold point because Development contains later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`; confirm local migration history and policy before replay/merge.
+- Safe local-only command sequence when Docker and Supabase CLI are available: `supabase start`; `supabase status`; `supabase migration list --local`; inspect the repo's out-of-order policy; only after confirming local migration history run `supabase db reset --local`; then `supabase db lint --local`. Follow with disposable-DB assertions for duplicate/conflicting ledger rows, transaction/audit rollback, active-owner revocation, cross-tenant access, effective function EXECUTE grants and attachment compensation. Do not link or target shared, Preview or Production projects.
+- PR #322 remains Draft despite GitHub `mergeable=true`; no ready-for-review transition or merge. No PR merged/closed/retargeted, no source branch deleted/force-pushed, no deployment, no payment action, no DNS/secrets change and no Production/shared Supabase write.
+
+
+### Fast-track automation run 15 — 2026-12-22 04:24 IST
+
+#### Current PR and exact-head CI
+- Fresh PR #322 metadata: Open, Draft, unmerged, base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; head branch `codex/backup-restore-minimal-recovery-20261221`; exact HEAD `00848e8f484ae3ff18b481045786aec668bae4b3`; 8 commits, 2 changed files; GitHub reports `mergeable=true` at this read. This is GitHub mergeability metadata only; mandatory database validation hold points remain. No merge or draft-state change.
+- Exact `pull_request` workflow lookup for HEAD `00848e8f484ae3ff18b481045786aec668bae4b3` returned two completed successful runs: RecruitOS CI `50910127598` and Quality checks `50910127584`.
+- Fetched job steps for both runs. RecruitOS CI job `verify` completed checkout, setup-node, `npm ci`, `npm test`, `npm run build`, and `npm run lint` successfully. Quality job `checks` completed locked dependency installation, tests, production build, and lint successfully. These are exact-head CI results; they do not execute the SQL migration against PostgreSQL.
+- PR #322 remains limited to two changed files: the corrected historical migration and this handoff document. No focused SQL test file is included.
+
+#### Critical migration and direct-dependency review
+- Re-fetched candidate migration from `codex/recruitos-clean-consolidation-20261129`: blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`, 19,282 bytes / 365 lines.
+- Re-fetched recovery migration from `codex/backup-restore-minimal-recovery-20261221`: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes / 268 lines.
+- Candidate remains defective (unterminated `creditsDelta` regex and duplicated trailing privilege/comment SQL). Recovery source has one function definition, one REVOKE, one service_role EXECUTE GRANT and one COMMENT; the unterminated regex and duplicate tail are absent. Corrected payload validation checks JSON numeric type, integral value and +/-1,000,000 bounds before integer cast; JSON `creditsDelta` maps to SQL `credits_delta`, and `idempotencyKey` maps to `idempotency_key`. Source-level observations only.
+- PR #318 remains Open/Draft/unmerged, head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`, base candidate branch; its description confirms regex replacement, duplicate-tail removal and preservation of restore invariants. It was not modified.
+- PR #316 remains Open/Draft/unmerged at `2e59266fdf3e9401da533189f8d564923d86ed2e`; its owner-bootstrap hardening uses `search_path = pg_catalog, pg_temp`, schema-qualified objects and service_role-only EXECUTE intent. Effective ACL, owner-revocation, tenant and caller-compatibility DB tests remain unrun.
+- PR #317 remains Open/Draft/unmerged at `802131ffeef1b4e88aad2e7763c0416046bc2616`; it guards missing incoming Cashfree `cf_order_id` against a persisted provider-order reference. It is not a direct dependency of Backup/Restore; no payment action or code recovery was performed.
+
+#### Database validation and safety
+- No disposable PostgreSQL 17 database was provisioned or contacted in this run. Ordered migration replay, SQL parse, rollback, idempotency, effective ACL/RLS/FORCE RLS, tenant isolation, owner revocation and attachment-compensation tests remain NOT RUN.
+- The migration-ledger/out-of-order hold remains: Development includes later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`; confirm the local applied-version ledger and repository out-of-order policy before any replay or merge.
+- Safe local-only command sequence when Docker and Supabase CLI are available: `supabase start`; `supabase status`; `supabase migration list --local`; inspect the repository's migration out-of-order policy; only after confirming local migration history run `supabase db reset --local`; then `supabase db lint --local`. Follow with disposable-DB assertions for duplicate/conflicting ledger rows, transaction/audit rollback, active-owner revocation, cross-tenant access, effective function EXECUTE grants and attachment compensation. Never target linked/shared/Preview/Production projects.
+- No local test/build/lint commands were run; the only test/build/lint evidence in this run is the two exact-head successful GitHub Actions workflows above.
+- No PR merged/closed/retargeted, no branch deleted or force-pushed, no deployment, no live payment action, no DNS/secrets change and no Production/shared database write. Source branches, PRs and audit files preserved.
+
+
+---
+
+## Fast-track verification — 2026-12-22 06:30 IST
+
+### Exact current PR and migration refs
+- PR #322 remains Open/Draft/unmerged, base `development`, head `codex/backup-restore-minimal-recovery-20261221`, exact head before this documentation-only update `96ba7f7948c713359ccde9e13d7bf8d983e6452c`, 2 changed files, mergeable=true. Changed paths are only this handoff document and `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`.
+- PR #318 remains Open/Draft/unmerged, base candidate, head `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`.
+- Re-fetched candidate's defective migration: blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`, 19,282 bytes / 365 lines. Re-fetched PR #318 corrected migration and PR #322 recovered migration: both blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes / 268 lines. Development still does not contain this migration (Contents API 404).
+- Corrected-source checks: one function definition; one REVOKE, one EXECUTE GRANT, one COMMENT; malformed unterminated regex absent; JSON number type, integral numeric and +/-1,000,000 bounds checked before integer cast; fixed `SECURITY DEFINER SET search_path = pg_catalog, pg_temp`. Restore body retains tenant/active-owner revalidation, expected-vs-current store compare-and-swap, ledger idempotency by tenant/idempotency key with persisted-field equality on conflict, and atomic store/audit writes. The corrected source has no repeated SQL tail after the final privilege/comment block.
+- The migration is recovered byte-for-byte from PR #318 into PR #322; no application code or unrelated migration was added. PR #322's second changed file is this handoff document.
+
+### Exact-head CI
+- PR #322 head `96ba7f7948c713359ccde9e13d7bf8d983e6452c`: RecruitOS CI run [50919413097](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/50919413097) and Quality checks run [50919413369](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/50919413369) are both completed/success.
+- These successful workflows are exact-head Node test/build/lint checks. They do NOT prove PostgreSQL parsing, ordered migration replay, rollback, effective ACL/RLS, or runtime tenant isolation.
+
+### Direct dependency/security spot checks
+- PR #316 remains Draft/unmerged. Its actual forward migration `supabase/migrations/20261214130000_recruitos_owner_bootstrap_search_path_hardening.sql` (blob `b2cbe911c3787515656910e16d7b215928f9a3dc`) has `search_path = pg_catalog, pg_temp`, strict JSON boolean checks, and revokes PUBLIC/anon/authenticated while granting EXECUTE to service_role. Exact PR head `2e59266fdf3e9401da533189f8d564923d86ed2e` has successful RecruitOS CI and Quality checks runs `49272730924` and `49272730933`. No DB replay or caller compatibility tests were run.
+- PR #317 remains Draft/unmerged. Its Cashfree webhook guard now rejects a missing or mismatched incoming `cf_order_id` whenever the persisted order has a provider-order reference; a regression test for the missing-reference case is included. Exact PR head `802131ffeef1b4e88aad2e7763c0416046bc2616` has successful RecruitOS CI and Quality checks runs `49505350522` and `49505350498`. It is not a direct dependency of this backup migration; no payment action was performed.
+
+### Database gate and safety
+- No disposable PostgreSQL 17 runtime was available or provisioned in this run. No SQL parser/replay, transaction rollback, migration-ledger ordering, effective ACL/RLS/FORCE RLS, tenant isolation, owner revocation, ledger conflict/idempotency or attachment-compensation test was executed.
+- The out-of-order version hold remains unresolved: Development has later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`, while the recovered file has version `20261130150000`. Before merge/replay, inspect the disposable database's applied migration ledger and Supabase migration policy. Do not assume inserting an older missing version is safe.
+- Safe local-only starting commands, only in a disposable checkout with no linked project credentials: `supabase start`; `supabase status`; `supabase migration list --local`. Review the local migration history and ordering first. Do not run `supabase db reset --local` until that review confirms the reset is safe for the disposable local database. Then run the full ordered replay and targeted assertions. Never use Production, shared Supabase or Preview.
+- No merge, PR close/retarget, branch deletion, force push, deployment, DNS/secret/payment setting change, live payment action or shared database write occurred. Preserve all source branches and PRs.
+
+
+### Fast-track automation run 15 — 2026-12-22 07:33 IST
+
+#### Fresh exact PR #322 state
+- Re-fetched PR #322: Open, Draft, unmerged, target `development`; current head branch `codex/backup-restore-minimal-recovery-20261221`, exact HEAD `da3fba49b8a89861308223d9fca3985c5b494620`; base `development`; changed paths remain only this handoff document and `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`. No merge or branch/ref mutation.
+- Exact pull_request workflow lookup for HEAD `da3fba49b8a89861308223d9fca3985c5b494620`: RecruitOS CI run `50940196019` completed/success; Quality checks run `50940196054` completed/success. These are current-head results, but do not constitute PostgreSQL migration replay or security/tenant DB validation.
+- Re-fetched migration at exact HEAD: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`, 13,715 bytes. Source remains the corrected recovery migration; no migration content was changed in this run.
+- Cloudflare's PR bot comment reports deployment status `Deployed` for commit `da3fba4`, preview worker URL `https://c5da2a89-recruitos.recruitos-app.workers.dev`, while its deployment state also says `Preview URL unavailable`. A browser open attempt against that URL was inaccessible in this run. Therefore this is a reported preview deployment, NOT a verified usable/live test URL. No deployment was triggered by this run.
+
+#### Database runtime recheck
+- Rechecked this execution runtime: `psql`, `postgres`, `pg_ctl`, `pg_isready`, `docker`, `podman`, and `supabase` are absent; Python modules `pglast`, `sqlglot`, `psycopg`, and `psycopg2` are absent. No disposable PostgreSQL 17 runtime or SQL parser is available. No database was contacted; SQL parse/replay, rollback, idempotency, effective ACL/RLS, owner revocation and tenant-isolation tests remain NOT RUN.
+- Migration-order hold remains: recovered migration version `20261130150000` predates Development's later migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`. Applied-version ledger and out-of-order policy must be verified on an isolated disposable DB before merge or execution.
+- Minimal safe user-run sequence once local Docker + Supabase CLI + PostgreSQL 17 are available: in a disposable checkout with no linked/shared credentials run `supabase start`; `supabase status`; `supabase migration list --local`. Inspect migration history and ordering before reset. Only after confirming the local DB is disposable and reset is safe, run `supabase db reset --local` and `supabase db lint --local`; then execute targeted assertions for rollback atomicity, duplicate/conflicting idempotency keys, owner revocation, effective function EXECUTE grants, RLS/FORCE RLS and cross-tenant reads/writes. Never use Production, shared Supabase or Preview credentials.
+
+#### Scope
+- PR #318, #316 and #317 remain separate Draft tracks; no dependency was copied or changed in this run. No tests/build/lint were run locally. Exact PR #322 CI runs above are the only fresh automated checks.
+- No merge, branch deletion, force push, deploy, DNS/secrets/payment setting change, live payment action or shared/Production database write. Source branches, PRs, worktrees, backups and audit files preserved.
+
+
+### Fast-track automation run — 2026-12-22 09:24 IST
+
+#### Fresh PR state and exact-head CI
+- Re-fetched PR #322 directly: Open, Draft, unmerged, base `development`, head `codex/backup-restore-minimal-recovery-20261221`, exact HEAD `c80d714bb28d614cbbeadab3836934ad1e11621d`, mergeable=true. Changed files remain exactly `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` and `supabase/migrations/20261130150000_recruitos_backup_restore_atomic.sql`. No merge or PR state change.
+- Exact `pull_request` workflow lookup for #322 HEAD `c80d714bb28d614cbbeadab3836934ad1e11621d`: RecruitOS CI run [50950376243](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/50950376243), completed/success; Quality checks run [50950376046](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/50950376046), completed/success. These are exact-current-head Node/build/quality workflow results, not PostgreSQL migration replay evidence.
+- Corrected migration re-fetched at PR #322 branch: blob `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`. It has one function definition, one REVOKE, one service_role EXECUTE GRANT and one COMMENT; `search_path = pg_catalog, pg_temp`; JSON `creditsDelta` type, integrality and +/-1,000,000 bounds are checked before integer cast and map to `credits_delta`. Source-level check only.
+- PR #322 still contains no focused test file; only migration + handoff doc. No tests/build/lint were executed locally in this run. The two exact-head GitHub workflows above passed.
+
+#### Direct dependency checks
+- PR #316 exact HEAD `2e59266fdf3e9401da533189f8d564923d86ed2e`, Open/Draft/unmerged, base candidate consolidation branch. Exact-head RecruitOS CI run [49272730924](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49272730924) and Quality checks [49272730933](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49272730933) both completed/success. This does not establish PostgreSQL ACL/RLS or caller compatibility.
+- PR #317 exact HEAD `802131ffeef1b4e88aad2e7763c0416046bc2616`, Open/Draft/unmerged, base candidate consolidation branch. Exact-head Quality checks [49505350522](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49505350522) and RecruitOS CI [49505350498](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/49505350498) both completed/success. Its missing `cf_order_id` guard/test is payment-webhook hardening, not a direct SQL migration dependency; no payment action performed.
+
+#### PostgreSQL runtime gate
+- Rechecked the active container runtime: Node v22.16.0 and npm 10.9.2 are present; `psql`, `postgres`, `pg_ctl`, `docker`, `podman`, and `supabase` executables are absent. No PostgreSQL 17 endpoint/container was available. No SQL parser, replay, rollback, ledger idempotency, effective ACL/RLS, owner revocation or cross-tenant test was run.
+- Migration ordering remains a hard hold: recovered migration version `20261130150000` precedes Development migration `20261210030000_ai_credit_adjustment_idempotency_conflict.sql`. Before merge, establish the applied-version ledger and Supabase out-of-order policy in a disposable DB; do not infer safety from source order or CI.
+- Minimal isolated local sequence once Docker + Supabase CLI are available: `supabase start`; `supabase status`; `supabase migration list --local`; inspect ledger/order; only if the DB is confirmed disposable, `supabase db reset --local`; `supabase db lint --local`; then focused SQL assertions for failed-restore rollback, exact duplicate/conflicting ledger idempotency, owner revocation, function EXECUTE grants, RLS/FORCE RLS and cross-tenant access. Never use shared Preview/Development/Production credentials.
+
+#### Safety and next action
+- No PR merged/closed/retargeted, no branch deleted/force-pushed, no deployment, no DNS/secrets/payment-setting changes, no live payment, and no shared/Production database access/write. All source branches and audit artifacts preserved.
+- Keep PR #322 Draft despite exact-head CI green. Next work must supply a disposable PostgreSQL 17 run and migration-order evidence; only then decide whether the PR is merge-ready. No claim of SQL/runtime validation is made.
+
+
+### Fast-track automation run — 2026-12-22 10:24 IST
+
+#### Fresh repository verification
+- PR #318 freshly fetched: Open/Draft/unmerged, base `codex/recruitos-clean-consolidation-20261129` at `170be91318aefc710859b38461ea705fb9a88795`, head `codex/backup-restore-fix-current-integration-20261215` at `21096fdac3a962c78ba9ab4ce4e6be846a8fbc85`. Its exact patch again confirms the malformed unterminated `creditsDelta` regex is replaced by JSON numeric-type, integrality and +/-1,000,000 pre-cast checks and the duplicated SQL tail is removed.
+- PR #322 freshly fetched: Open/Draft/unmerged, base `development` at `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`, head `codex/backup-restore-minimal-recovery-20261221` at `3e16776e50c8e4e73f3d011bcd5ac249ff1337a4`, 12 commits, 2 changed files, GitHub currently reports mergeable=true. The changed paths remain the corrected migration and this handoff document. No merge or branch mutation.
+- PR #322 exact-head pull_request workflows for `3e16776e50c8e4e73f3d011bcd5ac249ff1337a4`: RecruitOS CI run `50967270658` and Quality checks run `50967270749`, both completed/success. These are exact-head Node/test/build/lint workflows; they do not run PostgreSQL migration replay.
+- Corrected migration blob remains `c456bdff95cd880f97f7af2ff04e99df6e2c1d46`; candidate source remains defective blob `2e6f692a29a40898e35396e6806f6fb4fea2508118`. Prior exact source review confirms corrected file has one function, one REVOKE, one service_role EXECUTE GRANT, one COMMENT; no malformed regex or duplicate trailing SQL. JSON `creditsDelta` is type/integrality/range-validated before integer cast and mapped to `credits_delta`; `idempotencyKey` maps to `idempotency_key`. No test file is included in PR #322.
+
+#### PostgreSQL 17 / migration ledger investigation
+- Connected Supabase project inventory reports `RecruitOS-Development` project `pwgmfghqmujgvofjmyqf` as ACTIVE_HEALTHY on PostgreSQL 17.12.0.002. This is an existing shared Development project, not a disposable database; no writes or migrations were attempted.
+- Read-only `list_migrations` and SELECT from `supabase_migrations.schema_migrations` both timed out with connection-terminated errors. Applied migration ledger is therefore NOT verified. Do not infer whether `20261130150000` is applied or missing.
+- Current Supabase documentation says a migration whose timestamp is older than the latest applied migration still runs with a warning. Thus timestamp order alone is not proof that the migration will be skipped or an absolute blocker. The actual applied ledger, dependencies and replay behavior still need an isolated disposable PostgreSQL 17 validation. Documentation: https://supabase.com/docs/guides/deployment/branching/working-with-branches
+- No disposable PG17 environment was provisioned; no SQL parse/replay, rollback, idempotency, effective ACL/RLS/FORCE RLS, tenant isolation, owner revocation or attachment-compensation tests ran. Existing shared Development was not used for tests.
+
+#### Disposition and next action
+- Keep PR #322 Draft and unmerged despite GitHub mergeable=true and exact-head CI green. Next requirement is a disposable PostgreSQL 17 database plus verified local migration history, then ordered replay and focused failure/rollback/security assertions. Avoid shared Development, Stable Preview and Production for test writes.
+- PR #316 Owner Bootstrap and PR #317 Cashfree remain separate; neither is a direct SQL dependency added to PR #322. No payment action.
+- No local test/build/lint commands were run; only exact-head GitHub workflows above are test evidence. No deployment, shared DB write, branch deletion, force push, PR close/retarget, payment, DNS or secret change. Preserve all source branches, PRs, worktrees, backups and audit files.
