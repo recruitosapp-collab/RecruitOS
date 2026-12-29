@@ -5680,3 +5680,41 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - No migration replay, DB regression tests, application tests/build/lint were run in this execution. No disposable PostgreSQL 17 service was established. Existing out-of-order migration-ledger question remains a merge/replay blocker.
 - Attempted to inspect Cloudflare Worker API spec for the stable Preview through the connected Cloudflare tool; the connector requested interactive user input and could not proceed in this non-interactive run. Public web access to https://recruitos-platform-preview.recruitos-app.workers.dev/, /api/edge-health, and /api/health was also unavailable. Therefore the Preview URL remains the previously configured candidate, but its live health/current deployed commit was not verified in this run.
 - No PR merge/close/retarget, branch deletion/force-push, deploy, shared database write, payment action, DNS or secret change occurred.
+
+
+---
+
+## Product integration run — 2026-12-30 (connected state refresh)
+
+### Scope and baseline
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Canonical candidate branch: `codex/recruitos-clean-consolidation-20261129`.
+- Direct PR #321 metadata confirms the current candidate head is `d22d0d8a9da3418b63d4e12d214601acc151c8b7`; PR #321 is Open/Draft/unmerged, targets `development`, and is currently reported `mergeable=false` (487 commits; changed-file count unavailable from the connector response).
+- The previous Phase 0 review branch `codex/recruitos-phase0-baseline-20261205` no longer resolves. Do not use the stale branch/PR #313 SHA references from older automation summaries.
+- The canonical handoff fetched at this run has blob `4d2d06c191d643cf8ecd49dd122d04c0fed5dc69`; its latest dated operational addendum is 2026-12-22. This section supersedes older stale project-status summaries for the facts checked below.
+
+### Product integration candidate: CV-assisted intake and bulk import
+- Existing PR #282 remains Open/Draft/unmerged, head branch `codex/candidate-intake-cv-bulk-281`, exact head `92e718340e5b4075ac7ce3d55d554f689cd0189c`, base canonical candidate branch, and `mergeable=false`.
+- PR #282 already contains the CV-assisted candidate review flow and CSV/XLSX/guarded BIFF8 intake work; its own description explicitly keeps legacy `.xls` support unaccepted until parser, integration, privacy, testing, build, lint and isolated-Preview gates pass. No duplicate implementation was added.
+- Exact PR #282 head has two completed successful GitHub Actions runs:
+  - RecruitOS CI `48341019815`: checkout, Node setup, locked dependency install, tests, production build and lint all succeeded.
+  - Quality checks `48341019691`: checkout, Node setup, `npm ci`, `npm test`, `npm run build` and `npm run lint` all succeeded.
+- These runs are exact-head evidence for PR #282, not isolated Preview acceptance. Issue #281 remains open. Do not mark PR #282 ready or close the issue until the independent Preview database and tenant/privacy acceptance gates pass.
+
+### Live Supabase status — read-only checks
+- Production project `smabksaqfsnycavanyyv` currently reports `INACTIVE`, PostgreSQL 17.12. This differs from older handoff entries that recorded `ACTIVE_HEALTHY`.
+- Development project `pwgmfghqmujgvofjmyqf` currently reports `ACTIVE_HEALTHY`, PostgreSQL 17.12.
+- Fresh migration-list calls for both projects timed out/terminated before returning a ledger. No migration count or applied-version change is inferred from the timeout.
+- No SQL, migrations, schema, data, project state, branch or paid resource was changed. Do not attempt database reads/writes against the inactive Production project until its status is independently resolved. Development remains the only active project observed, but do not initialize it or apply migrations in this product-integration workstream.
+
+### Cloudflare and Preview evidence
+- The connected RecruitOS Cloudflare tool requested interactive user input for read-only account identity, OpenAPI search and Worker settings GETs; this non-interactive run could not complete those requests.
+- Public web opens for the previously recorded Stable Preview `/api/edge-health` and `/api/health` endpoints were also inaccessible.
+- Therefore current Worker settings, deployment IDs, Preview health and deployed commit were **not re-verified** in this run. Historical configuration notes remain historical only; do not treat them as current deployment evidence.
+- No Worker settings, routes, deployments, DNS, traffic, secrets or provider configuration were changed. Stable Preview remains prohibited for write-capable tenant workflows until isolated DB and two-tenant authorization are proven.
+
+### Execution and blockers
+- The container has Node.js 22.16.0/npm 10.9.2, but no RecruitOS checkout. A shallow single-branch clone attempt failed because the runtime could not resolve `github.com`; therefore no local tests/build/lint were run in this automation execution.
+- No new application code change is claimed. The next product integration review should resume from PR #282's exact successful CI head and inspect its current parser/intake source against the open acceptance criteria, without repeating migration/security validation owned by the separate Migration & Security workstream.
+- Immediate product gates: resolve the PR #282 mergeability/dependency state; verify review-before-persist and private-file linkage from exact source; prove isolated Preview and tenant separation before any write E2E; then run the exact-head focused and full checks in a real checkout.
+- PR #321 remains Draft/unmerged; no branch/PR was merged, closed, force-pushed or deleted. Preserve all existing review branches and audit evidence.
