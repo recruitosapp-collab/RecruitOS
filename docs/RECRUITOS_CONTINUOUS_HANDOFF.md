@@ -5726,3 +5726,32 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Exact-head RecruitOS CI run `52618165212` completed successfully; its job steps include `npm ci`, `npm test`, `npm run build` and `npm run lint`. Quality checks run `52618165246` was queued at last inspection; no result is claimed.
 - Posted coordination comment `8200544523` on PR #282 with its exact-head CI evidence and the still-blocked isolated Preview acceptance gate.
 - These Actions results validate the documentation-only handoff commit's repository checks; they do not substitute for isolated Preview or write-capable E2E evidence. No application code or deployment changed.
+
+
+---
+
+## Product integration automation recheck — 2026-12-30 04:04 IST
+
+### Verified GitHub state
+- Canonical candidate branch: `codex/recruitos-clean-consolidation-20261129`; the branch exists. PR #321 remains Open/Draft/unmerged, exact head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, base `development`, reported mergeable=false.
+- Product handoff PR #323 remains Open/Draft/unmerged, head `de3963599ff0fa4b2989f96f15316e337f0889c8`, base canonical candidate branch, mergeable=true. Its only changed file is this handoff.
+- PR #282 Candidate Intake remains Open/Draft/unmerged. Its changed-file list includes the CV review UI, CSV/XLSX/guarded BIFF8 parsing, candidate persistence, focused tests, and the Preview atomic owner-setup migration reconciliation. Do not duplicate this work.
+- PR #282 exact head `92e718340e5b4075ac7ce3d55d554f689cd0189c`: RecruitOS CI `48341019815` and Quality checks `48341019691` both completed successfully. These are exact-head CI evidence, not isolated Preview or write-capable E2E acceptance.
+- PR #323 exact head `de3963599ff0fa4b2989f96f15316e337f0889c8`: RecruitOS CI `52618299815` and Quality checks `52618299870` both completed successfully. This validates the documentation-only handoff commit; it is not application-code validation.
+- PR #311 requirement TAT and PR #310 CRM client status changes remain separate open Draft PRs. Their exact-head CI runs currently recorded as failures: #311 runs `46885755317` and `46885755340`; #310 runs `46885441759` and `46885441769`. In all four runs, `npm test` failed and build/lint were skipped.
+
+### Product integration failure triage (without duplicating Migration & Security)
+- Fetched the exact failing workflow job logs for #311/#310. Both share two failures: test 130, `Supabase migration version prefixes are unique` (owned by Migration & Security; not changed here), and test 291, `billing entitlements are available to authenticated members and never write on GET` (asserted 3 monthly AI credits used but got 0 because the fixture ledger is pinned to 2026-11 while the test used wall-clock time).
+- Inspected the canonical candidate file `worker-api/billingReadRoutes.test.js` at PR #321 head. It already pins the entitlement test clock to `2026-11-30T12:00:00.000Z`, fixing the time-dependent test expectation. The failing #310/#311 branch heads are older and do not contain that correction. Therefore no duplicate billing test patch or new app-code PR was created. Their remaining migration-prefix failure belongs to the separate Migration & Security workstream.
+- Inspected PR #282's exact candidate-intake persistence path: user review precedes persistence; candidate and private CV are linked by candidate ID; ambiguous private-upload failures retain a pending document and require retry; bulk import persists only selected valid rows after explicit confirmation. Existing tests/build/lint evidence is green at the exact head. No new defect was proven from the inspected source, so no speculative application change was made.
+
+### Live connected-service state
+- Supabase Production project `smabksaqfsnycavanyyv`: `INACTIVE`, PostgreSQL 17.12. Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12. No migration ledger lookup, SQL, project-state change or database write was performed in this product workstream. Production inactivity remains an operational blocker; Development was not initialized.
+- The connected RecruitOS Cloudflare account identity call again required interactive user input and could not complete in this non-interactive run. Current Worker settings, deployments and Preview health therefore remain unverified. No Worker/DNS/secret/configuration/deployment action occurred. Stable Preview remains read-only until genuine database isolation is proven.
+- Public web search returned unrelated public RecruitOS products and did not provide authoritative information about this private repository; no external project or code was imported.
+
+### Execution evidence and next work
+- No local application tests/build/lint were run; this run had GitHub-connected source inspection but no local RecruitOS checkout.
+- No new product application code change is claimed. The next safe product step is to reconcile the older #310/#311 branch test baseline with the already-corrected canonical billing fixture only through their owners' reviewed branch update; do not cherry-pick or rebase over unknown ancestry. Separately, keep advancing Candidate Intake acceptance from PR #282 only after Preview isolation is independently proven.
+- Continue product workflow inspection for interview scheduling/feedback, requirement-to-candidate linkage, placement lifecycle, vendor/client permissions, AI credit usage display and reports/exports. Make code changes only when an exact-source integration defect and focused regression test are established.
+- No PR was merged/closed, no branch was deleted/force-pushed, no deployment, payment, DNS, secret, Production/shared Supabase write or Preview tenant write occurred. Existing PRs, branches, backups and audit files remain preserved; Render remains available as rollback.
