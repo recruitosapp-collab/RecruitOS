@@ -2646,3 +2646,9 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - No Supabase writes/migrations, RLS/grant/security-definer work, Cloudflare settings/secrets/DNS changes, manual deployment, payment actions, force-push, branch deletion, PR merge or Render removal. Preview remains read-only until independent DB/tenant isolation is proven.
 - Next: run exact-head CI for this AI-credit input guard; inspect billing route/ledger call contracts for any further evidenced issue only after this check; continue Worker parity only when RecruitOS Cloudflare account authorization is available.
 - Tests actually run in this run: none locally. Prior PR #327 exact-head GitHub Actions are recorded above and are not evidence for this new branch.
+
+### Run 24 post-PR CI observation
+- Created Draft PR [#328](https://github.com/recruitosapp-collab/RecruitOS/pull/328), based on `development`; GitHub reports Open, Draft, unmerged and mergeable=true.
+- Exact application/test/handoff PR head at creation: `1a07b5e13bacd8d21c5fa350b428f222c8fb43f1`.
+- Exact-head GitHub Actions were observed after PR creation: Quality checks run `52792393988` and RecruitOS CI run `52792394313`, both `in_progress` at the latest poll. No pass/fail conclusion is available yet.
+- This note is documentation-only. If committed with `[skip ci]`, the resulting handoff-only SHA is not expected to have a separate workflow run; the two in-progress runs remain scoped to code/test head `1a07b5e...`.
