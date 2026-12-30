@@ -8,7 +8,16 @@ export function nextRequirementStatusAfterPlacement(requirement, placements = []
   if (!requirementId) return null
 
   const linkedPlacements = placements.filter((placement) => String(placement.requirementId ?? '') === requirementId)
-  const joinedCount = linkedPlacements.filter((placement) => placement.status === 'Joined').length
+  const joinedPlacements = linkedPlacements.filter((placement) => placement.status === 'Joined')
+  // A candidate can occupy only one opening for this requirement, even if duplicate
+  // placement records exist. Fall back to placement identity for legacy rows without
+  // a candidate ID so those rows remain countable.
+  const joinedCount = new Set(joinedPlacements.map((placement, index) => {
+    const candidateId = String(placement.candidateId ?? '').trim()
+    if (candidateId) return `candidate:${candidateId}`
+    const placementId = String(placement.id ?? '').trim()
+    return placementId ? `placement:${placementId}` : `row:${index}`
+  })).size
   const openings = Math.max(1, Number(requirement.openings) || 1)
 
   if (joinedCount >= openings) return 'Filled'
