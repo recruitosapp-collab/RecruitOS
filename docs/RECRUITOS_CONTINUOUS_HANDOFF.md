@@ -3108,3 +3108,20 @@ No Production/shared Supabase writes or migrations, RLS/grant/security-definer w
   - Quality checks [#52802210713](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/52802210713): locked dependency install, tests, production build and lint all passed.
 - GitHub job-step records were re-fetched; both jobs and all required steps concluded success. These checks cover application/test SHA `4ad6588...`; the final documentation-only commit below is not separately CI-tested.
 - Final documentation commit: `8207ab35d0dff8fc840c4f842a848a4269c9780b`. PR #328 remains Open/Draft/unmerged. GitHub reported mergeable=true at the latest PR metadata read after the handoff update.
+
+
+## Product integration automation run — 2026-12-30 23:56 IST
+
+### AI credit ledger identity hardening
+- Repository: `recruitosapp-collab/RecruitOS`; existing PR #328 branch only: `codex/ai-credit-ledger-input-validation-20261230-r1`.
+- Source change: `server/aiCreditLedger.js` now rejects ledger entries whose `id` or `idempotencyKey` is missing, non-string, empty, or whitespace-only during normalization and append validation. This closes a gap where malformed persisted rows could be silently dropped on a subsequent append, and malformed new entries could be temporarily returned by the append helper.
+- Regression tests: `server/aiCreditLedger.test.js` adds cases for empty, whitespace-only and non-string IDs/idempotency keys in both normalization and append paths.
+- GitHub commits from this run:
+  - Source commit: `63f1c7886ff321c1ba78a8d912c14994be1523a8`
+  - Regression-test commit: `4ddf311be7aef40aece0b0f9b2207c734f77994c`
+- Exact-head CI: not yet available at the time of this handoff update. The previous PR #328 CI runs #52792394313 and #52792393988 passed on earlier application/test commit `4ad6588e2e056bd52761dac8c4a38121da34775b`; those results do not validate this new change. No local tests, build or lint were run in this automation environment.
+- PR #328 was freshly re-read as Open, Draft, unmerged and mergeable before these commits; its previous HEAD was `55bbe55af9fc49acc817f2b5e968e15cf9c221cf`. Re-fetch exact HEAD and Actions after the new commits before claiming CI status.
+- Cloudflare RecruitOS identity/config inspection requires interactive authorization and could not run in this non-interactive automation. No account configuration was changed or deployment attempted.
+- Supabase projects were freshly listed read-only: RecruitOS `smabksaqfsnycavanyyv` INACTIVE; RecruitOS-Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; both PostgreSQL 17.12.0.002 in ap-south-1. No database calls, writes or migrations.
+- Development `wrangler.jsonc` was re-fetched: Worker entrypoint `worker.js`, static assets `./dist`, API-first asset routing; no `previews` bindings configured in that file. Account-side Preview isolation remains unproven.
+- No branch deletion, force-push, PR merge, payment action, DNS/secret change, Worker mutation or deployment. Render preserved. Migration & Security database/security work was not duplicated.
