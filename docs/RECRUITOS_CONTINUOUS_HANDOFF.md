@@ -3125,3 +3125,22 @@ No Production/shared Supabase writes or migrations, RLS/grant/security-definer w
 - Supabase projects were freshly listed read-only: RecruitOS `smabksaqfsnycavanyyv` INACTIVE; RecruitOS-Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; both PostgreSQL 17.12.0.002 in ap-south-1. No database calls, writes or migrations.
 - Development `wrangler.jsonc` was re-fetched: Worker entrypoint `worker.js`, static assets `./dist`, API-first asset routing; no `previews` bindings configured in that file. Account-side Preview isolation remains unproven.
 - No branch deletion, force-push, PR merge, payment action, DNS/secret change, Worker mutation or deployment. Render preserved. Migration & Security database/security work was not duplicated.
+
+
+## Product integration automation run 11 — 2026-12-31 01:03 IST
+
+### AI credit limit validation — fail closed
+- Repository scope: `recruitosapp-collab/RecruitOS` only.
+- Fresh evidence: `server/aiCreditUsage.js` feeds `evaluateAiCreditLimit(entitlements.includedAiCredits, usage.creditsUsed, reserved)` into the API's AI generation reservation gate. The previous helper treated any non-finite configured limit as unlimited, so malformed values such as `undefined`, `NaN`, `Infinity`, or a non-numeric string could bypass quota checks whenever billing enforcement was enabled.
+- Changed `evaluateAiCreditLimit`: only explicit `null` represents unlimited credits; otherwise the configured limit must be a non-negative integer. Invalid limits now produce `allowed: false`, `limit: null`, and `remaining: null`. Existing finite usage/reservation validation and explicit-null Enterprise/unmetered semantics remain.
+- Regression coverage in `server/aiCreditUsage.test.js`: malformed undefined, NaN, Infinity, negative, fractional, numeric-string and non-numeric-string limits fail closed; zero-credit limit denies usage; explicit null remains unlimited.
+- Commits:
+  - Source: `9d33a9d673a9614f32d6ac0d6af44e015e50c629`.
+  - Test: `09a19ffec7e11823b9ca217a5fd9c283becb3275`.
+  - Latest handoff commit: pending.
+- No local test/build/lint execution is available through the GitHub connector. Fresh CI for this new branch is pending until its PR is opened; no success is claimed.
+- Existing PR #328 was freshly read as Open, Draft, unmerged, mergeable=true, head `c8e432a1b4d908e1a370e647e782dea06fa380c8`, base `development`. Exact workflow runs for its latest source/test commit `4ddf311be7aef40aece0b0f9b2207c734f77994c`: RecruitOS CI #52813048545 and Quality Checks #52813048304 both completed successfully. This does not validate the new limit fix.
+- PR #321 remains Open/Draft/unmerged and GitHub reports mergeable=false. No merge, retarget, force-push or branch deletion.
+- Supabase projects freshly listed read-only: RecruitOS `smabksaqfsnycavanyyv` INACTIVE; RecruitOS-Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; both PostgreSQL 17.12.0.002 in ap-south-1. No database access, writes or migrations.
+- Development `wrangler.jsonc` blob `f31adcb3b83341f186f2500fd2a302f803942ca4`: Worker entrypoint `worker.js`, static assets `./dist`, API-first routing and empty `previews` object. Cloudflare account-side identity/config lookup returned an interactive user-input requirement in this non-interactive run; actual account bindings/secrets/Preview isolation remain unverified. No Cloudflare changes or deployment.
+- No payment actions, DNS/secrets changes, Worker mutation or Production/shared Supabase writes. Preview remains read-only until independent DB/tenant isolation is proven. Render preserved. Migration & Security database/security validation was not duplicated.
