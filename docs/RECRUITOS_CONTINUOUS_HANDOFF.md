@@ -1,3 +1,32 @@
+## Product integration automation run 11 — 2026-12-31 03:55 IST
+
+### Fresh verified state
+- Repository: `recruitosapp-collab/RecruitOS` only. Canonical write branch remains `development`; current exact branch HEAD fetched from GitHub: `e82ca41641d59b03de8bd8f7c832b8436ebe4b7d`.
+- Live `main...development` compare: 57 commits ahead / 0 behind; merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`. No main change.
+- Current handoff blob before this entry: `d24f684de7b4efd91807246af73f96335f959852`.
+- PR #328 is Open/Draft/unmerged, mergeable=false; head `c8e432a1b4d908e1a370e647e782dea06fa380c8`, base `development`. PR #329 is Open/Draft/unmerged, mergeable=true; head `851d66841763a0a892b0667b5b5bc98267ccd144`, stacked on PR #328's branch. PR #321 remains Open/Draft/unmerged, mergeable=false, base `development`. No merge, retarget or close.
+- Exact push-workflow lookup returned zero runs for current development HEAD `e82ca41641d59b03de8bd8f7c832b8436ebe4b7d` and prior AI-month test commit `64dc4762bbc1607db7966d2bfb05b323360b56d7`. No exact-current-head CI pass is established.
+
+### Source review and next implementation candidate
+- Re-fetched `server/aiCreditUsage.js`, `server/aiCreditUsage.test.js`, `server/index.js`, `server/cloudStore.js`, `wrangler.jsonc`, and `package.json` from `development`.
+- Confirmed strict calendar month validation is present. Confirmed the server reserves AI credit before generation and records successful usage through either the Cloud RPC or local ledger path.
+- New source-level concern for the next code task: `normalizeAiMonthlyUsage` currently converts a malformed persisted `creditsUsed` value (for example a non-numeric string, negative number, or non-finite value) to zero. When billing enforcement is enabled, this can understate previously consumed credits and allow further generation. Missing bucket/field should retain the documented zero default, but a present malformed value should fail closed or surface an explicit invalid-usage state. Before changing it, inspect existing persisted-shape compatibility and add focused regression coverage.
+- Existing next integration gap remains: `recordCloudAiCreditUsage` invokes `recruitos_ai_credit_record_usage` and throws RPC errors, but the existing handoff records no executable Cloud RPC adapter/API test proving duplicate success, conflicting replay -> HTTP 409, and no audit/ledger side effect on conflict. Migration & Security owns PostgreSQL replay/backup/RLS/grants/security-definer validation; do not duplicate those tasks.
+- No application code was changed in this run. The GitHub connector provides repository source/metadata but no trusted local checkout or Node execution environment; do not add an unexecuted billing enforcement change without focused CI evidence.
+
+### Runtime and configuration evidence
+- Re-fetched `wrangler.jsonc` blob `f31adcb3b83341f186f2500fd2a302f803942ca4`: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, no `previews` bindings declared. This is repository config only.
+- Cloudflare RecruitOS `whoami` returned an interactive user-input requirement in this non-interactive run. Live Worker settings, bindings, deployments and secret names/values are therefore unverified. No Cloudflare API mutation or deployment.
+- Supabase project listing freshly confirmed Production `smabksaqfsnycavanyyv` = `INACTIVE`, Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12.0.002, `ap-south-1`. No database reads/writes/migrations; no Migration & Security work duplicated.
+- `package.json` scripts: `npm test` runs Node tests under server, worker and worker-api; `npm run build` is `vite build`; `npm run lint` is `oxlint`. None executed locally in this run.
+- No Preview deployment evidence newly verified. Preview remains read-only; genuine DB/tenant isolation is unproven. Render remains preserved.
+
+### Safety and next actions
+- No Production/shared Supabase writes or migrations, Worker deployment/config changes, DNS/secrets/payment settings, live payment/refund, force-push, branch deletion, PR merge/close/retarget, or Render removal.
+- Next: (1) add fail-closed validation for malformed persisted monthly usage while preserving missing-bucket defaults, with regression tests; (2) add a testable Cloud RPC adapter/API boundary and assert HTTP 409/no side effects for conflicting idempotency replay; (3) obtain exact-head CI in a trusted environment; (4) reconcile PR #328/#329 stack only after ancestry and CI review. Keep #321 Draft/unmerged and preserve Migration & Security ownership.
+
+---
+
 ## AI Billing automation run 11 — 2026-12-11 03:41 IST
 
 ### Fresh exact repository evidence
