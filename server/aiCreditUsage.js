@@ -5,17 +5,41 @@ export function getAiUsageMonth(date = new Date()) {
 }
 
 function assertAiUsageMonth(month) {
-  if (typeof month !== 'string' || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+  if (typeof month !== 'string' || !/^(?!0000)\\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     throw new TypeError('AI usage month must be a valid YYYY-MM calendar month')
   }
 }
 
 export function normalizeAiMonthlyUsage(billing = {}, month = getAiUsageMonth()) {
   assertAiUsageMonth(month)
-  const stored = billing?.aiUsageMonthly?.[month]
+  const monthlyUsage = billing?.aiUsageMonthly
+  const hasStoredBucket = monthlyUsage != null
+    && typeof monthlyUsage === 'object'
+    && Object.hasOwn(monthlyUsage, month)
+  const stored = hasStoredBucket ? monthlyUsage[month] : undefined
+  let creditsUsed = 0
+
+  if (hasStoredBucket) {
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+      throw new TypeError('AI monthly usage bucket must be an object')
+    }
+    if (Object.hasOwn(stored, 'creditsUsed')) {
+      const rawCreditsUsed = stored.creditsUsed
+      const parsedCreditsUsed = typeof rawCreditsUsed === 'number'
+        ? rawCreditsUsed
+        : typeof rawCreditsUsed === 'string' && rawCreditsUsed.trim() !== ''
+          ? Number(rawCreditsUsed)
+          : Number.NaN
+      if (!Number.isFinite(parsedCreditsUsed) || parsedCreditsUsed < 0) {
+        throw new TypeError('AI monthly usage creditsUsed must be a non-negative finite number')
+      }
+      creditsUsed = parsedCreditsUsed
+    }
+  }
+
   return {
     month,
-    creditsUsed: Number.isFinite(Number(stored?.creditsUsed)) && Number(stored.creditsUsed) >= 0 ? Number(stored.creditsUsed) : 0,
+    creditsUsed,
     byTask: stored?.byTask && typeof stored.byTask === 'object' && !Array.isArray(stored.byTask) ? { ...stored.byTask } : {},
     updatedAt: stored?.updatedAt || null,
   }
