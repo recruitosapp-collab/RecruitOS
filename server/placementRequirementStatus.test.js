@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextRequirementStatusAfterPlacement } from '../src/placementRequirementStatus.js'
+import { advanceCandidateSubmissionsForPlacement, nextRequirementStatusAfterPlacement } from '../src/placementRequirementStatus.js'
 
 test('an extended or accepted offer advances an open requirement to Offer', () => {
   for (const placementStatus of ['Offer Extended', 'Offer Accepted']) {
