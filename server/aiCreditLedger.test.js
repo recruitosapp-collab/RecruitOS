@@ -109,3 +109,30 @@ test('admin adjustments require an actor, stable identity, and valid timestamp',
   assert.throws(() => createAiCreditAdjustment({ ...base, idempotencyKey: '  ' }), /identity is required/)
   assert.throws(() => createAiCreditAdjustment({ ...base, at: new Date('invalid') }), /valid Date/)
 })
+
+
+test('normalization rejects blank or non-string ledger identities', () => {
+  const malformed = [
+    makeEntry({ id: '' }),
+    makeEntry({ id: '   ' }),
+    makeEntry({ id: 7 }),
+    makeEntry({ idempotencyKey: '' }),
+    makeEntry({ idempotencyKey: '   ' }),
+    makeEntry({ idempotencyKey: 7 }),
+  ]
+  assert.deepEqual(normalizeAiCreditLedger(malformed), [])
+})
+
+test('append rejects blank or non-string ledger identities', () => {
+  const base = makeEntry({ id: 'entry-valid', idempotencyKey: 'key-valid' })
+  for (const entry of [
+    { ...base, id: '' },
+    { ...base, id: '   ' },
+    { ...base, id: 7 },
+    { ...base, idempotencyKey: '' },
+    { ...base, idempotencyKey: '   ' },
+    { ...base, idempotencyKey: 7 },
+  ]) {
+    assert.throws(() => appendAiCreditLedgerEntry([], entry), /Invalid AI credit ledger entry/)
+  }
+})
