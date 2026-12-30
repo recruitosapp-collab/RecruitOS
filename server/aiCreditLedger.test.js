@@ -67,3 +67,31 @@ test('admin adjustment validates amount and reason', () => {
   assert.throws(() => createAiCreditAdjustment({ creditsDelta: 0, reason: 'No-op', id: 'x', idempotencyKey: 'x' }))
   assert.throws(() => createAiCreditAdjustment({ creditsDelta: 2, reason: 'x', id: 'x', idempotencyKey: 'x' }))
 })
+
+test('included grants reject zero credits and invalid calendar months', () => {
+  assert.throws(() => createIncludedGrant({ month: '2026-11', credits: 0, id: 'grant-zero', idempotencyKey: 'grant-zero' }), /positive integer/)
+  for (const month of ['2026-00', '2026-13', '2026-2', '2026-02-30', 'not-a-month']) {
+    assert.throws(() => createIncludedGrant({ month, credits: 10, id: 'grant-invalid', idempotencyKey: 'grant-invalid' }), /YYYY-MM/)
+  }
+})
+
+test('AI usage ledger rejects missing generation identity and invalid month before creating entries', () => {
+  const base = {
+    ledger: [],
+    month: '2026-11',
+    task: 'cv',
+    generationId: 'request-1',
+    includedCredits: 50,
+    at: new Date('2026-11-20T00:00:00.000Z'),
+    idFactory: () => 'new-id',
+  }
+  assert.throws(() => createAiUsageLedgerEntries({ ...base, generationId: '' }), /generation identity/)
+  assert.throws(() => createAiUsageLedgerEntries({ ...base, generationId: undefined }), /generation identity/)
+  assert.throws(() => createAiUsageLedgerEntries({ ...base, month: '2026-13' }), /YYYY-MM/)
+})
+
+test('AI usage ledger requires a task and ID factory', () => {
+  const base = { month: '2026-11', generationId: 'request-1', includedCredits: 50, at: new Date('2026-11-20T00:00:00.000Z'), idFactory: () => 'new-id' }
+  assert.throws(() => createAiUsageLedgerEntries({ ...base, task: '' }), /task is required/)
+  assert.throws(() => createAiUsageLedgerEntries({ ...base, task: 'cv', idFactory: null }), /ID factory is required/)
+})
