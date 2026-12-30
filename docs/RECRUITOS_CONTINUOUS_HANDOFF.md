@@ -2161,6 +2161,7 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - The SQL RPC compared entry type, bucket, credits delta, reason and actor for duplicate `(tenant_id,idempotency_key)` reuse, but omitted `month`. The local ledger identity comparison includes `month`. Thus a key replayed across UTC month boundaries could be treated as an exact duplicate by SQL while local behavior classified it as a conflict.
 - Fixed SQL by computing one `v_month` from UTC and using it for both INSERT and duplicate identity comparison. This preserves the tenant advisory lock, unique tenant/key conflict target, SECURITY INVOKER and service-role-only execute grant.
 - Added a contract regression asserting the month field is compared and that the same UTC month value is used in insert and replay comparison.
+- Final handoff commit after the source and regression-test commits: `1d3de6efacc5f73e1254d21a9404f9622898dbb9` (handoff blob re-fetched as `8e0a3166059c763e3c986f6081b0196a6bc34c0e`).
 - Exact commits on `development`:
   - `2c895d937ef717e818962ba316fda9a9d5546a4d` — `fix(billing): include UTC month in credit adjustment replay identity` (SQL migration).
   - `4dbb499bf90e0c1d5bb5281bf09f2dc208e9bf14` — `test(billing): cover UTC month in adjustment replay identity` (SQL contract test).
@@ -2673,7 +2674,7 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 
 ### Fresh state and scope
 - Repository: `recruitosapp-collab/RecruitOS` only. Existing `development` remains the only write target; `main` unchanged.
-- Live compare `main...development`: 50 commits ahead / 0 behind; common merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Live compare `main...development`: 54 commits ahead / 0 behind; common merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
 - Re-fetched the development handoff, `server/aiCreditUsage.js`, `server/aiCreditUsage.test.js`, and `wrangler.jsonc`. Development's AI usage helper accepted arbitrary month strings; an existing monthly-retention test even used impossible bucket `2026-13`. This could create non-calendar buckets and make monthly retention/order semantics incorrect.
 - Re-fetched PR issue metadata: #321, #328 and #329 remain Open/Draft/unmerged. #328's description has older exact-head details; #329 remains stacked on #328's branch. No PR was merged, retargeted or edited.
 
