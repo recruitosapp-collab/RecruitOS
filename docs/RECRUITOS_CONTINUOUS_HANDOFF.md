@@ -2036,3 +2036,29 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - The prior pin correction was followed by documentation commit `a3209880c2f465129cae06649e0022ba6cc1c9f3`; its diff only adjusts this handoff's pin wording.
 - GitHub PR #324 metadata was re-fetched after that commit and now reports head `a3209880c2f465129cae06649e0022ba6cc1c9f3`, Open/Draft/unmerged, mergeable=true.
 - The current handoff content blob before this final ref-check entry was `0696d905be4f694f44767e36a3d8a5f39afc1a6d`; the final appended entry is documentation-only.
+
+## Product integration automation run 12 — 2026-12-30 09:55 IST
+
+### Exact GitHub state rechecked
+- PR #324 is Open / Draft / unmerged / mergeable=true. Exact head branch: `codex/interview-requirement-status-sync-20261230-r1`; exact latest PR head: `7bd1fda87ce79c1e480a826404466b3de71457b4`. Base is `codex/candidate-intake-cv-bulk-281` at `92e718340e5b4075ac7ce3d55d554f689cd0189c`.
+- PR #324 latest commit `7bd1fda87ce79c1e480a826404466b3de71457b4` is documentation-only. The application/permission implementation remains `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
+- PR #321 remains Open / Draft / unmerged / mergeable=false, base `development`; no consolidation, retarget or merge action was taken.
+- Re-fetched exact source blobs on PR #324 head: `src/App.jsx` blob `c9aab8cbd671c6194a05393c88e91b0b4eca0dcc`; `src/Interviews.jsx` blob `f6245c41646a88c867ac34b024a273726708ae47`; `src/interviewRequirementStatus.js` blob `c22c66142acc4ef5d694e0050a1a01c07549898e`; `server/interviewRequirementStatus.test.js` blob `7b8e047572b732ec9b3f5e3880b22cdc37d15011`.
+- Source confirms requirement synchronization is now outside the Candidates permission gate and guarded by `canSyncInterviewRequirement(user)`, which requires the Requirements module permission. Candidate/submission changes remain separately gated by Candidates permission. No duplicate application patch was justified in this run.
+
+### Exact application CI verification
+- Looked up workflow runs for application commit `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
+- RecruitOS CI run `52671068842` completed successfully. Job `verify` completed checkout, Node setup, `npm ci`, `npm test`, `npm run build` and `npm run lint` successfully.
+- Quality checks run `52671068973` completed successfully. Job `checks` completed checkout, locked dependency install, tests, production build and lint successfully.
+- These CI runs validate application commit `956a3f7...`; the current PR head `7bd1fda...` adds documentation only. No local tests/build/lint were run in this execution.
+
+### Live platform status and boundaries
+- Supabase Production `smabksaqfsnycavanyyv` freshly reports `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` freshly reports `ACTIVE_HEALTHY`; both are PostgreSQL 17.12. No SQL, migration, write or project-state action was performed.
+- Cloudflare identity lookup resolved a connection labelled Recruzant AI, but did not establish that this is the RecruitOS Worker account. To respect the repository/project boundary, no Worker listing or configuration inspection was performed through that account. RecruitOS Worker configuration/deployment therefore remains unverified this run; no Cloudflare change or deployment was made.
+- Public web search for RecruitOS returned unrelated public products and did not identify this private repository; no public result was used as repository evidence.
+- Preview remains read-only pending genuine DB isolation and two-tenant authorization proof. Render is preserved. No production/shared DB writes, migrations, Worker/DNS/secret/payment changes, deployment, force-push, branch deletion, PR merge or live payment action.
+- Migration & Security's PostgreSQL replay/rollback, backup/restore, RLS/grants and SECURITY DEFINER work was not duplicated.
+
+### Next product task
+- Continue with an independently reviewable Interview → Offer → Placement workflow audit, using current source evidence and pure/component-level tests where the existing harness permits. Do not change placement or billing behavior based only on assumptions; first inspect the actual transition and permission paths.
+- Keep PR #324 Draft and stacked on PR #282 until the parent and Preview isolation acceptance gates are satisfied.
