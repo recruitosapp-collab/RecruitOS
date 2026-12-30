@@ -2623,6 +2623,411 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - No Worker inspection refresh was available in this run; previously recorded stable Preview/Production Supabase sharing and disabled write-route evidence remains the safety baseline. No DB/Worker/DNS mutation, payment/refund, secrets access, paid resource or Actions rerun.
 - Next: add a controllable Cloud RPC test seam and API tests; then reconcile exact current Cashfree PR #306/#308/#312 provenance; complete unfiltered branch pagination and reliable PR inventory before cleanup. Keep Stable Preview write routes disabled until genuine DB and tenant isolation are proven.
 
+## Product integration automation run 11 — 2026-12-30 08:56 IST
+
+### Verified starting state
+- PR #324 is Open/Draft, base `codex/candidate-intake-cv-bulk-281`, base SHA `92e718340e5b4075ac7ce3d55d554f689cd0189c`, initial head SHA `96971f1dc1534d123a2f603412b7092cf6e02030`; it was mergeable at the start of this run.
+- PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. No consolidation action taken.
+- Current PR #324 source confirms Interview requirement lifecycle updates were nested inside the Candidates-module permission gate. Thus users with Interviews + Requirements but without Candidates permission could schedule/update an interview while the related requirement status silently failed to synchronize.
+- Current selector already uses `isInterviewRequirementSelectable`; no duplicate selector patch was made.
+- The fetched handoff file contained older audit history ending 2026-12-17 and did not contain the recent PR #324 checkpoints claimed in prior conversational reports. This entry records the current GitHub-verified checkpoint rather than relying on those claims.
+
+### Implemented
+- Added `canSyncInterviewRequirement(user)` to `src/interviewRequirementStatus.js`; requirement lifecycle writes now require the explicit `Requirements` module permission.
+- Moved requirement lifecycle synchronization outside the Candidates-module guard in `src/Interviews.jsx`. Candidate/submission updates remain gated by Candidates permission; requirement updates are independently gated by Requirements permission.
+- Added four permission-gate assertions to `server/interviewRequirementStatus.test.js`: Requirements permission allows synchronization; Candidates-only, empty permissions and missing user do not.
+- Commits, in order:
+  - `0c427be0a89da53aecd1dafa84a3fe921ca5563e` — helper permission predicate.
+  - `b091bd082905aae7282c1159336073c256132087` — permission regression tests.
+  - `956a3f7c933bfa6d916c27d406bc1b6716c8f914` — decouple requirement sync from Candidates permission.
+- Latest verified PR #324 head after these changes: `956a3f7c933bfa6d916c27d406bc1b6716c8f914`. PR remains Open/Draft; current mergeable=false. No merge or retarget performed.
+
+### Tests and CI
+- No local repository checkout/runtime was available; no local test/build/lint claim.
+- Exact new head workflow lookups returned zero `pull_request` runs and zero `push` runs. Therefore the new permission-gate tests and current code have not yet been CI-verified.
+- The previous head `96971f1dc1534d123a2f603412b7092cf6e02030` had successful RecruitOS CI run `52663507622` and Quality checks run `52663507573`. These successes predate the new permission-gate commits and must not be attributed to the latest head.
+
+### Infrastructure / safety
+- Supabase Production project `smabksaqfsnycavanyyv`: freshly inspected status `INACTIVE`, PostgreSQL 17.12.
+- Supabase Development project `pwgmfghqmujgvofjmyqf`: freshly inspected status `ACTIVE_HEALTHY`, PostgreSQL 17.12.
+- RecruitOS Cloudflare identity lookup required interactive authorization and could not be completed in this non-interactive run. Current Worker deployment/configuration is therefore not freshly verified; no Cloudflare changes were made.
+- No database writes/migrations, Worker/DNS/secrets/payment changes, deployment, branch deletion, force-push, PR merge or live payment action. Preview remains read-only until isolated DB and tenant-isolation proof. Render preserved.
+- Migration & Security PostgreSQL replay/rollback, backup/restore, RLS/grants and security-definer checks remain delegated to its separate workstream.
+
+### Next actions
+1. Obtain exact-head CI for `956a3f7c933bfa6d916c27d406bc1b6716c8f914`; do not report the earlier green runs as current evidence.
+2. Review whether module permission checks for requirement lifecycle writes align with the existing permission model and add component-level coverage if the repository test harness supports it.
+3. Continue Interview → Offer → Placement workflow audit only after the permission-gate change is validated.
+4. Recheck Cloudflare with authorized RecruitOS account access; do not deploy or mutate configuration.
+
+### Run 11 final pin correction
+- The handoff append itself created documentation commit `6b649586c68d2d8b52ec1760104a8b7b9f74cca1`; the handoff blob fetched back is `d37638824d3f613d03d1cd9aa333affd84f1e8c6`.
+- PR #324 exact latest branch head is therefore `6b649586c68d2d8b52ec1760104a8b7b9f74cca1` (documentation-only after application commit `956a3f7c933bfa6d916c27d406bc1b6716c8f914)).
+- PR #324 was re-fetched after the handoff update: Open/Draft/unmerged, mergeable=true. PR description was refreshed to include the separate Requirements permission gate and ten focused Node test declarations.
+- The new application head `956a3f7c933bfa6d916c27d406bc1b6716c8f914` has no workflow runs returned for either `pull_request` or `push` event at lookup time. Prior successful runs are for the immediately preceding code head only.
+
+### Final live ref recheck — 2026-12-30 08:56 IST
+- The prior pin correction was followed by documentation commit `a3209880c2f465129cae06649e0022ba6cc1c9f3`; its diff only adjusts this handoff's pin wording.
+- GitHub PR #324 metadata was re-fetched after that commit and now reports head `a3209880c2f465129cae06649e0022ba6cc1c9f3`, Open/Draft/unmerged, mergeable=true.
+- The current handoff content blob before this final ref-check entry was `0696d905be4f694f44767e36a3d8a5f39afc1a6d`; the final appended entry is documentation-only.
+
+## Product integration automation run 12 — 2026-12-30 09:55 IST
+
+### Exact GitHub state rechecked
+- PR #324 is Open / Draft / unmerged / mergeable=true. Exact head branch: `codex/interview-requirement-status-sync-20261230-r1`; exact latest PR head: `7bd1fda87ce79c1e480a826404466b3de71457b4`. Base is `codex/candidate-intake-cv-bulk-281` at `92e718340e5b4075ac7ce3d55d554f689cd0189c`.
+- PR #324 latest commit `7bd1fda87ce79c1e480a826404466b3de71457b4` is documentation-only. The application/permission implementation remains `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
+- PR #321 remains Open / Draft / unmerged / mergeable=false, base `development`; no consolidation, retarget or merge action was taken.
+- Re-fetched exact source blobs on PR #324 head: `src/App.jsx` blob `c9aab8cbd671c6194a05393c88e91b0b4eca0dcc`; `src/Interviews.jsx` blob `f6245c41646a88c867ac34b024a273726708ae47`; `src/interviewRequirementStatus.js` blob `c22c66142acc4ef5d694e0050a1a01c07549898e`; `server/interviewRequirementStatus.test.js` blob `7b8e047572b732ec9b3f5e3880b22cdc37d15011`.
+- Source confirms requirement synchronization is now outside the Candidates permission gate and guarded by `canSyncInterviewRequirement(user)`, which requires the Requirements module permission. Candidate/submission changes remain separately gated by Candidates permission. No duplicate application patch was justified in this run.
+
+### Exact application CI verification
+- Looked up workflow runs for application commit `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
+- RecruitOS CI run `52671068842` completed successfully. Job `verify` completed checkout, Node setup, `npm ci`, `npm test`, `npm run build` and `npm run lint` successfully.
+- Quality checks run `52671068973` completed successfully. Job `checks` completed checkout, locked dependency install, tests, production build and lint successfully.
+- These CI runs validate application commit `956a3f7...`; the current PR head `7bd1fda...` adds documentation only. No local tests/build/lint were run in this execution.
+
+### Live platform status and boundaries
+- Supabase Production `smabksaqfsnycavanyyv` freshly reports `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` freshly reports `ACTIVE_HEALTHY`; both are PostgreSQL 17.12. No SQL, migration, write or project-state action was performed.
+- Cloudflare identity lookup resolved a connection labelled Recruzant AI, but did not establish that this is the RecruitOS Worker account. To respect the repository/project boundary, no Worker listing or configuration inspection was performed through that account. RecruitOS Worker configuration/deployment therefore remains unverified this run; no Cloudflare change or deployment was made.
+- Public web search for RecruitOS returned unrelated public products and did not identify this private repository; no public result was used as repository evidence.
+- Preview remains read-only pending genuine DB isolation and two-tenant authorization proof. Render is preserved. No production/shared DB writes, migrations, Worker/DNS/secret/payment changes, deployment, force-push, branch deletion, PR merge or live payment action.
+- Migration & Security's PostgreSQL replay/rollback, backup/restore, RLS/grants and SECURITY DEFINER work was not duplicated.
+
+### Next product task
+- Continue with an independently reviewable Interview → Offer → Placement workflow audit, using current source evidence and pure/component-level tests where the existing harness permits. Do not change placement or billing behavior based only on assumptions; first inspect the actual transition and permission paths.
+- Keep PR #324 Draft and stacked on PR #282 until the parent and Preview isolation acceptance gates are satisfied.
+
+### Run 12 final PR-head correction
+- Handoff update commit: `5b4123ed070faaa3c48f5de3a8541cfdafcb5126`; handoff blob fetched back: `b7cd96080cbb4dfa57c9aa0288254e8a05c29759`.
+- After the handoff update, PR #324 was re-fetched: exact head `5b4123ed070faaa3c48f5de3a8541cfdafcb5126`, Open/Draft/unmerged, mergeable=false. This latest commit is documentation-only; the CI-verified application commit remains `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
+- PR #321 remains Open/Draft/unmerged, exact head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, base `development`, mergeable=false. No merge, retarget or branch operation.
+
+
+## Product integration automation run 13 — 2026-12-30 10:56 IST
+
+### Verified starting state
+- Re-fetched the durable handoff from `codex/interview-requirement-status-sync-20261230-r1`; its prior run-12 entry and PR #324 checkpoints were present.
+- PR #324 is Open/Draft/unmerged, base `codex/candidate-intake-cv-bulk-281`, base SHA `92e718340e5b4075ac7ce3d55d554f689cd0189c`, head SHA `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`, mergeable=true at the initial read. PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false.
+- PR #282 remains Open/Draft/unmerged, head `92e718340e5b4075ac7ce3d55d554f689cd0189c`, mergeable=false.
+- Source inspection of `src/WorkspaceModules.jsx` found placement saves update candidate/submission stages for Offer Extended/Accepted and Joined, but do not update the linked requirement lifecycle. Existing requirement model includes an `openings` count; requirement status supports Offer and Filled.
+- `WorkspaceModules` had the `requirements` records but did not receive `setRequirements` from App, preventing placement workflow from synchronizing the requirement independently of candidate permissions.
+
+### Implemented on a new review branch
+- Branch: `codex/placement-requirement-sync-20261230-r1`, created from PR #324 head `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`.
+- Added `src/placementRequirementStatus.js` with a pure transition helper:
+  - Offer Extended/Offer Accepted advances a non-terminal linked requirement to Offer.
+  - A requirement advances to Filled only when the count of linked Joined placements reaches its configured openings (minimum one).
+  - Placement records for other requirements do not count.
+  - Filled, Closed, Cancelled and On Hold requirements are not reopened or regressed.
+  - Draft, Replacement and Cancelled placement states do not advance requirements.
+- Added `server/placementRequirementStatus.test.js` with seven Node regression tests covering offer transitions, single/multi-opening fill counts, unrelated requirements, non-advancing states, terminal-state preservation and missing identifiers.
+- Passed `setRequirements` from `src/App.jsx` into `WorkspaceModules`. Placement saves now calculate the next requirement state from the complete updated placement list and synchronize it only when the user has the Requirements module permission. Candidate/submission updates remain separately gated by Candidates permission.
+- Commits in order:
+  - `c5e760dc03194fd4fb00e4526ece5ddc7cf0d80b` — add placement requirement lifecycle helper.
+  - `62266433669ed6481c304c935ace4606bc5da991` — add seven transition regression tests.
+  - `329d5fd16020062dad1a527116c87cb78261e015` — wire placement lifecycle sync.
+  - `d03b61de7663e9340208b9fd1f213871f9350ade` — pass requirement setter from App.
+- Local tests, full suite, build and lint were not run: no local RecruitOS checkout/runtime was available. No GitHub Actions result is yet claimed for these new commits. The seven tests are authored, not yet reported as passed.
+- No application Preview or deployment was performed. Preview remains read-only because genuine isolated Preview DB and two-tenant proof are absent.
+
+### Actual platform checks and blockers
+- Supabase projects were freshly listed and individually inspected: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration or project-state operation was performed.
+- RecruitOS Cloudflare `whoami` attempt returned a non-interactive user-input requirement. The RecruitOS Worker account's actual settings/deployments could not be re-read in this scheduled run. No Cloudflare Worker, DNS, secret or deployment changes were made. No other Cloudflare account/project was used.
+- No Production/shared Supabase writes, migrations, payments, force-push, branch deletion, PR merge, or paid resource changes. Render remains preserved.
+- Migration & Security's PostgreSQL replay/rollback, backup/restore, RLS/grants and SECURITY DEFINER work was not duplicated.
+
+### Next actions
+1. Review exact-head CI for the new placement helper, tests and UI integration; do not claim passing tests until the runs finish.
+2. Inspect offer/placement edits and multi-opening scenarios with component-level tests where the existing test harness permits.
+3. Keep PR #325 stacked on PR #324 and PR #282; review parent dependencies before any merge.
+4. Resume Cloudflare Worker configuration verification only when the connected RecruitOS identity can be read without interactive authorization.
+
+
+### Run 13 CI and PR recheck
+- PR #325 created Open/Draft/unmerged, base `codex/interview-requirement-status-sync-20261230-r1` at `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`; latest head at PR creation `2bbf9a5034e81675002eb00e886367e24d8175e1`; mergeable=true after initial GitHub recalculation. It remains stacked on PR #324 and transitively #282.
+- Compare `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda...2bbf9a5034e81675002eb00e886367e24d8175e1`: 5 commits ahead, 0 behind; exactly five changed files (helper, seven-test suite, App prop wiring, WorkspaceModules transition wiring and this handoff).
+- Exact-head Actions lookup for push returned no runs. Pull-request event lookup returned Quality checks run `52686844120` queued. No RecruitOS CI run was returned in that lookup. Do not claim any current-head test/build/lint pass.
+- Handoff blob after the main run-13 update was re-fetched as `e43767fbd66f74f518606cf06126bd2180e206b5`. The follow-up CI lookup is observational; no code changes were made after the PR was opened.
+
+
+## Product integration automation run 14 — 2026-12-30 12:02 IST
+
+### Verified starting state
+- PR #325 is Open/Draft/unmerged, base `codex/interview-requirement-status-sync-20261230-r1`, head before this run `c2fdeb35d0689e5bb90eb503ebab60e2b5936d3a`, mergeable=true. PR #324 remains Open/Draft/unmerged and stacked on #282; PR #282 remains Open/Draft/unmerged and mergeable=false. PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false.
+- Fetched PR #325 diff and inspected `src/WorkspaceModules.jsx`, `src/placementRequirementStatus.js`, `src/App.jsx`, and `server/placementRequirementStatus.test.js`.
+
+### Additional placement-counting defect and fix
+- Evidence: `nextRequirementStatusAfterPlacement` counted every `Joined` placement row independently. Placement form requires and stores a stable `candidateId`, but no duplicate-candidate guard exists in the inspected save path. Two duplicate Joined placement rows for one candidate could therefore incorrectly satisfy a multi-opening requirement.
+- Updated `src/placementRequirementStatus.js` to count unique candidate IDs per requirement. Legacy rows without candidate IDs use placement IDs; rows with neither retain row-level counting.
+- Added two regression tests: duplicate Joined rows for one candidate count as one opening; two distinct candidate IDs count as two openings.
+- Helper commit: `c4b1bf81425e124fc0b1da7e1debbdc87b66e1b8` (blob `15e8065afd089891c7a8d3fdf6a6346af226dc7a`).
+- Test commit: `49ea537409d9443913b02834032905d0502b00c7` (blob `4694c71557912111ce68ec5d2f2967a0d69d707f`).
+- Tests are authored but not executed in this run. No local repository checkout/runtime was available; no full test/build/lint result is claimed.
+- PR #325 is not deployed. Its Cloudflare bot comment for the initial head `c2fdeb35d0689e5bb90eb503ebab60e2b5936d3a` explicitly reports build status Skipped and deployment Not deployed; no Preview URL was produced.
+
+### Actual infrastructure state
+- Supabase projects freshly listed and inspected: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration, project-state or database write action was performed.
+- RecruitOS-specific Cloudflare identity lookup requires user input and failed in this non-interactive run. No other Cloudflare account was used; Worker settings/deployments could not be freshly read. No deployment, Worker, DNS or secret change.
+- No Production/shared Supabase writes, migrations, payment actions, force-push, branch deletion, PR merge, or paid resource changes. Render preserved. Migration & Security database/security validation was not duplicated.
+
+### Next actions
+1. Obtain exact-head GitHub Actions results for the two new duplicate-placement regressions; do not treat earlier queued/absent runs as passes.
+2. Review whether legacy placement rows lacking candidate IDs have stable placement IDs; retain conservative row fallback until verified.
+3. Continue placement-to-invoice and vendor commission attribution only after source evidence and pure tests are available.
+4. Keep PR #325 stacked on #324/#282 and Draft until parent dependencies, exact-head checks and isolated Preview acceptance are complete.
+
+
+## Product integration automation run 15 — 2026-12-30 12:58 IST
+
+### Fresh verification of the previous placement integration
+- Re-fetched PR #325 and its full patch. PR #325 remains Open / Draft / unmerged / mergeable=true; base `codex/interview-requirement-status-sync-20261230-r1` at `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`; head `f70f4d962d22b06e80d46c622d6f980948d4adaf`.
+- PR #325 contains the placement-to-requirement lifecycle helper, App/WorkspaceModules wiring, and nine regression tests (seven initial plus two duplicate-candidate cases). Source blobs re-fetched: `src/WorkspaceModules.jsx` `2e828c741bd290fea0c0cf075535b1de9d469305`; `src/placementRequirementStatus.js` `15e8065afd089891c7a8d3fdf6a6346af226dc7a`.
+- Exact application head `f70f4d962d22b06e80d46c622d6f980948d4adaf` has two successful Actions workflows: RecruitOS CI run `52695642188` and Quality checks run `52695642202`. Both jobs completed successfully. RecruitOS CI steps included `npm ci`, `npm test`, `npm run build`, and `npm run lint`; Quality checks completed locked dependency install, tests, production build and lint. This is the first exact-head passing CI evidence for PR #325; it supersedes the earlier queued/unknown status. No local test commands were run.
+- PR #321 was re-fetched and remains Open / Draft / unmerged / mergeable=false, targeting `development`; no consolidation/merge action was taken.
+
+### Platform and public lookup
+- Supabase project listing and individual project reads: Production RecruitOS `smabksaqfsnycavanyyv` is `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` is `ACTIVE_HEALTHY`; both report PostgreSQL 17.12. No SQL, migrations, writes or project-state changes.
+- RecruitOS-specific Cloudflare `whoami` returned an interactive user-input requirement in this scheduled run. No alternate Cloudflare identity was used; Worker settings/deployments remain unverified. No Cloudflare API mutation or deployment.
+- Public web search for “RecruitOS GitHub repository” returned unrelated public RecruitOS products, not this private repository. No public result was used as project evidence.
+
+### Delivery boundary and next action
+- PR #325 remains stacked on PR #324 and PR #282. No Preview deployment/E2E; the previous Cloudflare bot evidence for the initial PR head reported build skipped and not deployed. Preview remains read-only until DB isolation and tenant-isolation proof exist. Render preserved.
+- Next product work should inspect placement edits and downstream invoice/vendor commission attribution before changing billing semantics. Existing collection logic intentionally limits collection eligibility to issued invoices; do not weaken it or auto-create/issue invoices without verified agreement and billing rules.
+- No production/shared Supabase writes, migrations, payment actions, DNS/secrets changes, force-push, branch deletion, PR merge or deployment. Migration & Security database/security work was not duplicated.
+
+
+## Product integration automation run 16 — 2026-12-30 14:04 IST
+
+### Fresh repository and PR verification
+- Re-fetched this handoff from `codex/placement-requirement-sync-20261230-r1`; pre-update blob SHA: `4c51b7664c24c077e4ebced812b7b8168bb48f32`.
+- PR #325 is Open/Draft/unmerged, mergeable=true, base `codex/interview-requirement-status-sync-20261230-r1` at `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`, current head `5cd30748460a480b011d36a56fa8bc5f609a9274`, 10 commits and 5 changed files.
+- PR #324 is Open/Draft/unmerged, mergeable=true, base PR #282 branch at `92e718340e5b4075ac7ce3d55d554f689cd0189c`, head `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`.
+- PR #282 is Open/Draft/unmerged, mergeable=false, head `92e718340e5b4075ac7ce3d55d554f689cd0189c`.
+- PR #321 is Open/Draft/unmerged, mergeable=false, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, 203 changed files. No merge, retarget, branch deletion or force-push.
+
+### Exact-head CI reconciliation
+- PR #325's current GitHub head is `5cd30748460a480b011d36a56fa8bc5f609a9274`. A fresh pull_request workflow lookup for this exact SHA returned zero runs.
+- The two successful runs previously reported (RecruitOS CI `52695642188` and Quality checks `52695642202`) are associated with application commit `f70f4d962d22b06e80d46c622d6f980948d4adaf`, not the current PR head. They verify that application snapshot, not the newer docs-only head. Do not represent them as exact-current-head checks.
+- Current PR patch still contains the placement lifecycle helper, App/WorkspaceModules wiring and nine regression tests. Re-fetched source blob: `src/WorkspaceModules.jsx` = `2e828c741bd290fea0c0cf075535b1de9d469305`. The nine tests were exercised by the earlier successful Actions run at application commit `f70f4d9...`; no local commands were run in this scheduled run.
+
+### Next commercial workflow review — evidence and boundary
+- Inspected the placement, invoice and collection save paths in `src/WorkspaceModules.jsx`.
+- Invoice save requires at least one explicitly selected candidate, snapshots agreement terms, computes fees/tax and rejects non-positive totals. Placement save resolves candidate, vendor, client and requirement IDs and normalizes replacement/offer-checklist fields.
+- Collection save rejects missing invoices, accepts only issued invoice statuses (Sent, Partially Paid, Overdue; with the existing paid-invoice edit exception), rejects negative or over-balance receipts, and recomputes invoice status from receipts. Preserve this guard; do not auto-issue invoices or loosen payment eligibility.
+- No verified business rule or existing persisted field was found in the inspected save path that safely authorizes automatic invoice creation from a Joined placement or automatic vendor commission accrual. Therefore no billing behavior was changed. Next review should inspect the existing agreement fee-line and recruiter/vendor incentive contracts and their tests before any implementation.
+- `src/InvoiceManagement.jsx` does not exist at this branch ref (GitHub 404); invoice behavior is implemented in `src/WorkspaceModules.jsx` and related helpers. Do not assume the missing path.
+
+### Actual connected platform state
+- Supabase project reads: Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration, project-state change or database write.
+- RecruitOS-specific Cloudflare account/Worker configuration could not be authenticated or read in this non-interactive run. Do not use the separate Recruzant AI-labelled Cloudflare identity as a substitute. No Worker/DNS/secret/deployment changes.
+- No Preview deployment or write-capable E2E. Preview remains read-only pending isolated database and tenant-isolation proof. Render preserved.
+- No payment action, production/shared DB write, migration, force-push, branch deletion, PR merge or deployment. Migration & Security's database/security work was not duplicated.
+
+## Product integration automation run 17 — 2026-12-30 14:57 IST
+
+### Fresh verification and source-backed defect
+- Re-fetched the current handoff, PR #325 issue/description, PR #321 issue/description, src/WorkspaceModules.jsx, src/placementRequirementStatus.js, and server/placementRequirementStatus.test.js.
+- PR #325 remains Open/Draft/unmerged. Its body identifies current head 06a5eb1314ab1d090ee87bffe2a9499ddfa089a6; exact-head pull_request workflow lookup returned successful RecruitOS CI run 52712902452 and Quality checks run 52712902464. These exact-head checks completed successfully. No local tests/build/lint were run.
+- PR #321 remains Open/Draft/unmerged/mergeable=false targeting development; no consolidation or merge action.
+- Source inspection found a candidate-submission scoping defect in src/WorkspaceModules.jsx: when a placement has no requirementId, the inline predicate compared String(submission.requirementId) with String(undefined). This could advance every legacy submission whose requirementId is also missing, even though the placement cannot be tied to a specific requirement.
+- This was isolated from the candidate top-level status update and from requirement lifecycle logic. The fix only advances a submission when the placement carries a non-empty requirement ID and the submission has the exact same requirement ID.
+
+### Implementation — follow-on Draft PR
+- Created branch codex/placement-candidate-submission-guard-20261230-r1 from exact verified PR #325 head 06a5eb1314ab1d090ee87bffe2a9499ddfa089a6.
+- Added advanceCandidateSubmissionsForPlacement to src/placementRequirementStatus.js. It maps Offer Extended/Offer Accepted to Offer and Joined to Placed only for an exact non-empty requirement ID; unsupported states and missing IDs are no-ops; already-synchronized stages do not append duplicate stage history.
+- Wired the helper into src/WorkspaceModules.jsx and removed the superseded local submissionStage variable.
+- Added four regression tests in server/placementRequirementStatus.test.js: exact requirement isolation, missing requirement ID no-op for legacy unlinked submissions, unsupported placement state no-op, and no duplicate stage-history append.
+- Commits:
+  - e2d085ea101a893ae0b2cf11d03a7df65bb05f18 — add scoped candidate submission helper.
+  - 821a183acf314340fc89b45ef6bb458bfae66c81 — wire helper into WorkspaceModules.
+  - 5825f13c5efb7b8046a66a301e729289bfc11946 — add four regression tests.
+  - 97a85b3a1c60b5a486e9d324b8fe2074500e0c85 — correct test import.
+  - afcbbdd9ebc3846238fbe8eaa8f3b8be5f713994 — remove superseded local stage variable.
+- Latest application branch HEAD before this handoff update: afcbbdd9ebc3846238fbe8eaa8f3b8be5f713994.
+- Tests actually run in this automation environment: none locally. New tests are authored but not yet CI-verified. No build/lint pass is claimed. Query exact-head GitHub Actions after opening the follow-on PR; do not treat parent PR #325 successful runs as validation of these new commits.
+
+### Platform verification and blockers
+- Supabase project listing re-verified: Production RecruitOS smabksaqfsnycavanyyv = INACTIVE; RecruitOS-Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY; both PostgreSQL 17.12. No SQL, migrations, writes or project-state changes.
+- RecruitOS-specific Cloudflare account authorization remains interactive and unavailable in this non-interactive run. No alternate Cloudflare identity was used. Worker configuration/deployment remains unverified; no Worker, DNS, secret or deployment changes.
+- Preview remains read-only until isolated DB and tenant-isolation proof exists. Render preserved. No billing/commission semantics changed because existing source does not establish safe automatic accrual rules.
+- PR #325 remains stacked on #324/#282. PR #321 remains blocked. No merges, force-push, branch deletion, production/shared DB writes, migration/security work, payment actions or deployment.
+
+### Run 17 follow-up — PR and exact-head check
+- Opened Draft PR #326: https://github.com/recruitosapp-collab/RecruitOS/pull/326, base codex/placement-requirement-sync-20261230-r1 (PR #325 branch), head branch codex/placement-candidate-submission-guard-20261230-r1. PR #326 is Open/Draft/unmerged; GitHub reports mergeable=false at creation. Changed files: four (WorkspaceModules, placement helper, placement helper tests, this handoff).
+- Exact PR-head workflow lookup for f30dea9e7fe425a2dec1092bd2a91018f73f3ba9 returned zero pull_request runs at inspection time. New regression tests remain unexecuted; no CI pass is claimed. Parent #325 checks are not applicable to this follow-on head.
+- Re-fetched the new helper/test files after commit. Test import includes advanceCandidateSubmissionsForPlacement; four new cases are present. No local test/build/lint environment was available.
+- Re-attempted RecruitOS-specific Cloudflare whoami using the connected RecruitOS account; tool required interactive user input and could not complete in this scheduled run. No other Cloudflare account was substituted. Worker config remains unverified.
+- Supabase list_projects returned Production RecruitOS smabksaqfsnycavanyyv INACTIVE and RecruitOS-Development pwgmfghqmujgvofjmyqf ACTIVE_HEALTHY; both PostgreSQL 17.12. No SQL or mutation tool was called.
+- No deployments, Preview writes/E2E, database writes/migrations, secrets/DNS changes, payment actions, merges, force-pushes or branch deletions. Render preserved; Migration & Security scope not duplicated.
+
+
+## Product integration automation run 18 — 2026-12-30 15:57 IST
+
+### Exact-head CI failure and source-backed correction
+- Re-fetched PR #326 at head `a5333135f8468130acc71b657f322e539120919f`; PR remains Open/Draft/unmerged. Changed paths are `src/WorkspaceModules.jsx`, `src/placementRequirementStatus.js`, `server/placementRequirementStatus.test.js`, and this handoff.
+- Exact-head GitHub Actions lookup returned failed RecruitOS CI run `52721396424` and failed Quality checks run `52721396428`. Both completed `npm ci` and failed at `npm test`; build and lint were skipped. Logs show 995 tests, 994 passed, 1 failed.
+- The single failure is test `already synchronized candidate submissions are not duplicated in stage history` at `server/placementRequirementStatus.test.js:108`. The helper returned a newly allocated array from `map` even though every submission object was unchanged; the test expects the original array reference for a true no-op. This is an implementation identity/no-op contract defect, not a failing business-stage assertion.
+- Corrected `advanceCandidateSubmissionsForPlacement` in `src/placementRequirementStatus.js` to track whether any submission changed and return the original array when no update occurred. When at least one matching submission advances, it returns the mapped array. This preserves no-op identity and avoids needless state updates/rerenders.
+- Application fix commit: `db4ced69ee7c2a99d6b99beea97f1d949ef22c9b`; updated helper blob: `417172314ad9dd52374df82ecc7f7f6ec6ced430`.
+- Existing four follow-on regression tests remain unchanged; the previously failing no-op identity assertion should now be exercised by fresh PR CI. Do not claim it passed until exact new-head workflows complete.
+
+### Preview evidence and safety
+- PR #326 contains a Cloudflare GitHub bot comment for exact commit `a5333135f8468130acc71b657f322e539120919f`, reporting a Preview deployment at `https://68da4200-recruitos.recruitos-app.workers.dev` (deployment ID `68da4200-2b47-4091-bf58-1c9eb4005ece`, comment timestamp `2026-12-30T09:30:14Z`). This was an automatic PR integration deployment; this automation did not invoke a deployment or run write-capable E2E. Preview is not approved for writes and remains read-only pending independent DB/tenant isolation proof.
+- RecruitOS-specific Cloudflare API identity/configuration inspection still returned a non-interactive user-input requirement. The bot's preview record is the only fresh Worker deployment evidence; actual bindings/secrets/settings were not inspected or changed.
+- Supabase project details freshly confirmed Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE`, Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migrations, writes, project-state changes or security validation.
+- No local tests/build/lint, deployment action, DNS/secret/payment setting changes, production/shared DB writes, migration, merge, force-push or branch deletion. Render preserved. Migration & Security's database/security work was not duplicated.
+
+### Exact next verification
+- Wait for and inspect both Actions workflows on the new application commit `db4ced69ee7c2a99d6b99beea97f1d949ef22c9b`; require tests, build and lint success before reporting PR #326 green.
+- Keep PR #326 stacked on PR #325; retain Draft/unmerged state until parent PRs and all exact-head checks are reviewed.
+
+
+### Run 18 follow-up — latest branch/CI reconciliation
+- PR #326 was re-fetched after the code and handoff commits. Current PR head is `0b120cac12309edd0ab07bb3add7d9858c14b6dc`; base remains `codex/placement-requirement-sync-20261230-r1`; PR is Open/Draft/unmerged and GitHub currently reports mergeable=true.
+- The helper fix is application commit `db4ced69ee7c2a99d6b99beea97f1d949ef22c9b`. Exact pull_request workflow lookup for that application commit returned zero runs; push-event lookup for the same commit returned zero runs. Exact pull_request lookup for the latest PR head `0b120cac12309edd0ab07bb3add7d9858c14b6dc` also returned zero runs. Combined status for the prior failed application head had no status entries. Therefore the corrected test has not yet been re-run by CI and remains unverified; no build/lint success is claimed for the corrected commit.
+- The previous exact-head failure remains recorded: CI run `52721396424` and Quality checks `52721396428`, each 994/995 tests passed and one no-op reference-identity assertion failed; build/lint were skipped. The source fix addresses that exact assertion by returning the original array on no-op.
+- PR #321 re-fetched: Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. No consolidation action.
+- No new Preview deployment evidence exists for the corrected commit. The Cloudflare bot's existing preview record remains limited to the previous application commit `a5333135f8468130acc71b657f322e539120919f`. Cloudflare authenticated settings remain unavailable in this non-interactive run.
+- Handoff follow-up commit records the latest branch head and zero-run result; re-fetch after commit is required to confirm the final blob.
+
+
+## Product integration automation run 19 — 2026-12-30 16:57 IST
+
+### PR #326 exact-head verification
+- Re-fetched PR #326. It is Open, Draft, unmerged, and GitHub reports mergeable=true. Base is `codex/placement-requirement-sync-20261230-r1`; head branch is `codex/placement-candidate-submission-guard-20261230-r1`; exact current PR HEAD is `e8c7ec8fc63ef929a4fa8035ce0a4e8728381256`.
+- Re-fetched the changed-file list: `src/WorkspaceModules.jsx`, `src/placementRequirementStatus.js`, `server/placementRequirementStatus.test.js`, and this handoff.
+- Re-fetched `src/placementRequirementStatus.js`; the no-op identity correction is present: the helper tracks whether a submission changed and returns the original submissions array if none changed. This addresses the previously failing no-op identity assertion without changing stage mapping.
+- Exact current-head pull_request workflows for `e8c7ec8fc63ef929a4fa8035ce0a4e8728381256`: Quality checks run `52730970919` and RecruitOS CI run `52730970924`, both completed successfully.
+- Inspected job steps for both runs. Both completed dependency installation, `npm test`, production build, and lint successfully. This is the first fresh green exact-PR-head evidence for the corrected PR #326 head. No local test/build/lint was run.
+- PR #326 remains Draft/unmerged and stacked on #325. Do not merge independently of #325/#324/#282.
+
+### Cloudflare Preview evidence and limits
+- Re-fetched PR #326 Cloudflare bot status. It reports Worker `recruitos` Preview deployment **Deployed** for exact commit `e8c7ec8fc63ef929a4fa8035ce0a4e8728381256`, deployment ID `31059493-b2cb-4f0f-b21e-bb3d733ca380`, updated `2026-12-30T10:29:31.027Z`.
+- Preview URL reported by Cloudflare: `https://31059493-recruitos.recruitos-app.workers.dev`. This is a PR Preview deployment, not Production.
+- Cloudflare account identity/configuration API inspection was attempted with the RecruitOS-linked connection but still required interactive user input; bindings, secrets and settings were not inspected. The Cloudflare bot comment is the deployment evidence. Do not infer database isolation from deployment success.
+- Preview remains read-only: no write-capable E2E or user-data mutation until independently proven isolated DB and tenant boundaries. No deployment was manually initiated.
+
+### Supabase and consolidation
+- Supabase `list_projects` re-verified Production RecruitOS `smabksaqfsnycavanyyv` as `INACTIVE` and RecruitOS-Development `pwgmfghqmujgvofjmyqf` as `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration, write, or project-state change.
+- PR #321 re-fetched: Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. No consolidation/merge action.
+- No safe new application patch was justified in this run after the exact-head fix passed full CI; avoid duplicating the already-fixed no-op behavior. Next application task should be selected from fresh source evidence, preferably commercial workflow integration only after explicit invoice/commission policy is found in code.
+
+### Safety
+- No Production/shared Supabase writes, migrations, RLS/grant/security-definer work, Worker/DNS/secret changes, manual deployment, payment actions, force-push, branch deletion or PR merge. Render preserved. Migration & Security scope not duplicated.
+
+
+## Product integration automation run 20 — 2026-12-30 17:57 IST
+
+### Fresh repository and dependency state
+- Re-fetched PR #326: Open/Draft/unmerged, mergeable=true, exact head `32e188ef1e524cb2a5997a9a78841620c6e6b72f`. Exact-head GitHub Actions runs 52740508465 (Quality checks) and 52740508483 (RecruitOS CI) both completed successfully. Inspected job steps: dependency installation, tests, production build and lint all passed.
+- PR #325: Open/Draft/unmerged/mergeable=true, head `06a5eb1314ab1d090ee87bffe2a9499ddfa089a6`. PR #324: Open/Draft/unmerged/mergeable=true, head `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`. PR #282: Open/Draft/unmerged/mergeable=false, head `92e718340e5b4075ac7ce3d55d554f689cd0189c`. PR #321: Open/Draft/unmerged/mergeable=false, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`. No PR state changes or merges.
+- Re-fetched `src/WorkspaceModules.jsx`. Found cross-client fee calculation risk: agreement contingency fee lookup matched a placement by candidate ID alone before considering client name. If a candidate has placements for multiple clients, an invoice could use the offer amount from the wrong client's placement.
+
+### Implementation — Draft PR #327
+- Created branch `codex/invoice-placement-client-scope-20261230-r1` from PR #326 exact head `32e188ef1e524cb2a5997a9a78841620c6e6b72f`.
+- Added `src/invoicePlacementMatch.js` pure helper `findPlacementForInvoiceCandidate`: requires exact selected client and candidate identity; preserves legacy name matching only within that client; returns null when client context is missing.
+- Updated `src/WorkspaceModules.jsx` agreement fee-line lookup to use the scoped helper. No invoice totals, approval states, receipt validation, payment actions or commission rules changed.
+- Added `server/invoicePlacementMatch.test.js` with four regression cases: same candidate across clients, exact candidate/client match, legacy name matching scoped to client, and missing client context.
+- Commits: `57c58d22e8b827eadcdc36cef8fa40f3c6d3f29e` (helper); `d47851e6b4cb284b3c43c3f163f5462372035248` (integration); `0a33207b85b593b9202c6aa0ed062dee5c9cf554` (tests).
+- Opened Draft PR #327: https://github.com/recruitosapp-collab/RecruitOS/pull/327. Base is PR #326 branch `codex/placement-candidate-submission-guard-20261230-r1`; head branch is `codex/invoice-placement-client-scope-20261230-r1`. PR remains Open/Draft/unmerged. Latest PR fetch before this documentation repair reported head `64c82206dbc6356870f2ed37c3096d0676aa4921`, mergeable=true.
+- Exact pull_request workflow lookup for preceding PR head `061dc25bf80197e10753bb7d48b844392764c1dd` returned zero runs. No local execution environment was used; four tests are authored but not yet run. No test/build/lint pass is claimed for PR #327. PR #326 successful CI does not validate PR #327.
+
+### Connected infrastructure and deployment evidence
+- Supabase projects freshly listed and individually inspected: Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12 in ap-south-1. No SQL, migrations, writes or project-state changes.
+- RecruitOS-specific Cloudflare `whoami` retried with the RecruitOS-linked account and returned `User input required but current turn is running in a non-interactive mode.` Authenticated Cloudflare account/Worker configuration, bindings and Preview resource isolation remain unverified. Do not substitute the Recruzant AI Cloudflare account.
+- Previously verified automatic PR Preview evidence applies only to PR #326 exact commit `e8c7ec8fc63ef929a4fa8035ce0a4e8728381256`, URL `https://31059493-recruitos.recruitos-app.workers.dev`, deployment ID `31059493-b2cb-4f0f-b21e-bb3d733ca380`. No Preview evidence is available for PR #327. No manual deployment or write-capable E2E.
+- Preview remains read-only until independent DB and tenant isolation are proven. Render preserved. No production/shared Supabase writes, migrations, RLS/grant/security-definer work, DNS/secret/payment-setting changes, live payment actions, force-push, branch deletion or PR merges. Migration & Security scope not duplicated.
+
+### Handoff integrity
+- Restored the full prior handoff content from the verified PR #326 base branch before appending this run, preserving earlier audit entries rather than replacing the document with a partial run note.
+- Re-fetch the PR and handoff after this documentation commit to record the exact final head and blob. Exact-head CI for the resulting documentation commit must be checked separately and not inferred from PR #326.
+
+
+### Run 20 post-commit verification
+- Re-fetched PR #327 after restoring the full handoff. Exact current PR HEAD at this check: `adc505308be391ec6340dfee536cdfae4100429e`; PR is Open/Draft/unmerged and GitHub reports mergeable=false. Changed files: four; additions 79, deletions 1. No merge attempted.
+- Re-fetched the full handoff: 405,101 characters; blob `accdf439da76559ca8661b23b561ef31ed49149c`. Prior audit entries are present, and run 20 is appended.
+- Exact pull_request workflow lookup for `adc505308be391ec6340dfee536cdfae4100429e` returned zero runs. PR #327 tests/build/lint remain unverified.
+- This follow-up is documentation-only; inspect its resulting SHA separately. No application code changes or deployments.
+
+
+## Product integration automation run 21 — 2026-12-30 19:01 IST
+
+### Fresh PR #327 and exact-head CI verification
+- Re-fetched PR #327: Open, Draft, unmerged, GitHub reports mergeable=true. Base branch `codex/placement-candidate-submission-guard-20261230-r1`; head branch `codex/invoice-placement-client-scope-20261230-r1`; exact head `5f735e39af180bf11d1d76491e6b1a3c61531218`.
+- Changed files re-fetched: `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`, `server/invoicePlacementMatch.test.js`, `src/WorkspaceModules.jsx`, `src/invoicePlacementMatch.js`.
+- Re-fetched helper and tests at the exact branch. Helper requires selected client and candidate identity; legacy name fallback is only used within the selected client; missing client context returns null. Four tests cover cross-client duplicate candidate placements, exact candidate/client matching, client-scoped legacy name fallback and missing client context.
+- Exact `pull_request` workflow lookup for `5f735e39af180bf11d1d76491e6b1a3c61531218` returned two completed successful runs: RecruitOS CI `52750164736` and Quality checks `52750164752`.
+- Inspected jobs/steps for both runs. RecruitOS CI completed `npm ci`, `npm test`, `npm run build` and `npm run lint` successfully. Quality checks completed locked dependency install, tests, production asset build and lint successfully. These checks are exact-head GitHub CI evidence; no local tests were run.
+
+### Cloudflare PR Preview evidence and limits
+- Re-fetched PR #327 Cloudflare bot status. It reports Worker `recruitos` Preview **Deployed** for exact commit `5f735e39af180bf11d1d76491e6b1a3c61531218`, deployment ID `d1ddab7d-1641-43c5-a894-f4cfa6dd4412`, updated `2026-12-30T12:31:23.740Z`.
+- Preview URL: `https://d1ddab7d-recruitos.recruitos-app.workers.dev`. This is an automatic PR Preview, not Production and not evidence of database isolation.
+- RecruitOS-specific Cloudflare authenticated configuration/bindings were not available through the non-interactive connection; no account settings or secrets were read. No manual deployment or write-capable E2E.
+- Keep Preview read-only until independent DB and tenant isolation are proven.
+
+### Supabase and consolidation state
+- Supabase projects freshly listed: Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, migration, write or project-state change.
+- PR #321 freshly re-fetched: Open/Draft/unmerged, mergeable=false. No consolidation or merge action.
+- PR #326 freshly re-fetched: Open/Draft/unmerged, mergeable=true. PR #327 remains stacked on #326; upstream dependency chain still includes #325/#324/#282. No PR state changes.
+
+### Safety and next actions
+- No Production/shared Supabase writes, migrations, RLS/grant/security-definer work, Worker/DNS/secret changes, manual deployment, payment actions, force-push, branch deletion or PR merge. Render preserved. Migration & Security workstream not duplicated.
+- Next: preserve PR #327 as Draft until dependency chain is reviewed; confirm invoice fee lookup behavior in UI with read-only Preview only; inspect invoice agreement fee policy and vendor attribution source before implementing commission logic. Continue AI credit/runtime parity only with exact source evidence and safe test seam.
+- Tests actually run in this run: GitHub Actions exact-head CI and Quality checks listed above. No local test/build/lint. No database tests or write-capable E2E.
+
+## Product integration automation run 22 — 2026-12-30 19:59 IST
+
+### Fresh state and evidence
+- Re-fetched PR #327: Open/Draft/unmerged/mergeable=true at start; head a3b4c2bea5346029df0e47d2e6df61fafd37a9bf, base codex/placement-candidate-submission-guard-20261230-r1.
+- Re-fetched PR #321: Open/Draft/unmerged, mergeable=false; head d22d0d8a9da3418b63d4e12d214601acc151c8b7, base development.
+- Exact PR #327 head a3b4c2bea5346029df0e47d2e6df61fafd37a9bf had two completed successful workflows: RecruitOS CI run 52760615084 and Quality checks run 52760615094. Job-step inspection confirms dependency install, tests, production build and lint all succeeded on that exact head.
+- Re-fetched src/WorkspaceModules.jsx (blob 5a6cc885d4e4066e2a008046a3766bfbc3f3e04b). Invoice agreement fee calculation calls findPlacementForInvoiceCandidate with the selected client and candidate. Vendor report currently computes estimated commission as joined placement fees multiplied by vendor.commissionRate / 100; this is a reporting estimate, not a payable/approved commission ledger. No commission payout rules were inferred or changed.
+- Re-fetched wrangler.jsonc (blob 80e0797020696a4ee3003b1cabc2602b2c6c0f07). Checked-in config keeps platform-admin, billing-read, backup-read and local-AI compatibility Worker route flags false. This file does not reveal account-side bindings or secrets. Do not enable routes without verified isolation/configuration and route-level acceptance.
+- Supabase list_projects and get_project re-verified Production smabksaqfsnycavanyyv = INACTIVE and Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY, both PostgreSQL 17.12.0.002, region ap-south-1. No SQL, migration or data operation.
+- RecruitOS-specific Cloudflare whoami returned interactive user input required in this non-interactive run. Actual account-side Worker bindings/secrets/configuration could not be inspected; the Recruzant AI account was not substituted.
+
+### Implementation — PR #327 candidate identity hardening
+- Source review found a fail-open legacy fallback in src/invoicePlacementMatch.js: when the invoice candidate had a stable ID but a legacy placement row had no candidateId, the helper could fall back to matching the candidate name within the client. A same-name legacy record could therefore be selected despite the invoice candidate's stable ID.
+- Changed matching to require exact placement candidateId whenever the candidate has an ID. Name fallback is now allowed only when both candidate and placement IDs are absent, and remains scoped to the selected client.
+- Added a fifth regression test proving that a candidate with ID cannot match a same-name legacy placement without an ID.
+- Commits on existing PR #327 branch:
+  - dbd2760546fe310128d9538d0c02bdae1cc57a32 — require exact candidate ID when available.
+  - 982d25073fcb070886f5c4fb7d45c0001ebaeca7 — add regression test for rejected name fallback.
+- No local tests/build/lint were run. Exact-head GitHub Actions for the resulting source/test commit must be checked separately after the handoff commit. Do not infer a pass from the previous exact-head successful workflows.
+- No invoice totals, agreement fee rates, vendor commissions, approval states, receipt eligibility, or payment actions changed.
+
+### Cloudflare and safety
+- No current Preview deployment evidence was found for the new source/test commit at the time of the code update. Prior automatic PR #327 Preview evidence remains scoped only to commit 5f735e39af180bf11d1d76491e6b1a3c61531218, URL https://d1ddab7d-recruitos.recruitos-app.workers.dev, deployment ID d1ddab7d-1641-43c5-a894-f4cfa6dd4412.
+- Preview remains read-only until independent DB and tenant isolation are proven. No manual deployment, database writes/migrations, RLS/grant/security-definer work, DNS/secret/payment-setting changes, live payment actions, force-push, branch deletion or merge. Render preserved. Migration & Security scope not duplicated.
+
+
+### Run 22 post-commit follow-up
+- Re-fetched PR #327 after source/test and handoff commits: still Open/Draft/unmerged; current exact PR head cf9ebb9466fbd12d3319b0a155d6f4928a4ae342; base remains codex/placement-candidate-submission-guard-20261230-r1. GitHub's mergeable field was null during this fetch (recalculation/pending); no merge attempted.
+- Changed-file list remains exactly: docs/RECRUITOS_CONTINUOUS_HANDOFF.md, server/invoicePlacementMatch.test.js, src/WorkspaceModules.jsx, src/invoicePlacementMatch.js.
+- Exact pull_request workflow lookup for source/test commit 982d25073fcb070886f5c4fb7d45c0001ebaeca7 returned RecruitOS CI 52770489105 (queued) and Quality checks 52770489077 (in progress). No pass/fail conclusion available at this check. The latest handoff-only head cf9ebb9466fbd12d3319b0a155d6f4928a4ae342 has no workflow runs; do not conflate the code-commit checks with a fresh run on the documentation head.
+- Re-fetched PR #327 Cloudflare bot comment: it reports Preview Worker deployment Deployed for earlier docs commit a3b4c2bea5346029df0e47d2e6df61fafd37a9bf, but the bot's deployment state says Preview URL unavailable; only a Cloudflare dashboard deployment/logs link is present. This does not establish a reachable Preview URL or DB isolation. No Preview deployment evidence for source/test commit 982d25073fcb070886f5c4fb7d45c0001ebaeca7 was available at this check.
+- Final handoff blob before this follow-up: a5ee8b5cc222c71be9092cf22f2bbfd99d7e42a9. Handoff update commit and resulting blob are recorded by GitHub after this append.
+
+
+## Product integration automation run 23 — 2026-12-30 20:55 IST
+
+### Fresh PR #327 and exact-head verification
+- Re-fetched PR #327: Open/Draft/unmerged, mergeable=true; base branch `codex/placement-candidate-submission-guard-20261230-r1`; head branch `codex/invoice-placement-client-scope-20261230-r1`; exact head before this handoff-only update: `a9c05ce7abb64ef46ec9aaa2ba3cadcde2ac8fbe`.
+- Re-fetched `src/invoicePlacementMatch.js` and `server/invoicePlacementMatch.test.js`. The helper requires exact selected-client match; when the candidate has a stable ID, placement candidate ID must match exactly. Legacy name fallback is only used when both IDs are absent. Five regression tests cover cross-client placement selection, exact client/candidate identity, legacy name fallback, missing client context and rejection of same-name legacy rows when candidate ID exists.
+- Exact pull_request workflow lookup for `a9c05ce7abb64ef46ec9aaa2ba3cadcde2ac8fbe` returned two completed successful workflows: RecruitOS CI #52770599586 and Quality checks #52770599589. Job-step inspection confirms locked dependency installation, full tests, production build and lint all completed successfully. These are exact-head GitHub Actions results; no local execution was performed.
+- No additional application patch was justified after rechecking the invoice identity guard and tests. PR #327 remains Draft and unmerged; no merge attempted.
+
+### Runtime and infrastructure verification
+- Re-fetched `wrangler.jsonc` (blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`). Checked-in Worker config uses `worker.js`, `nodejs_compat`, API asset routing, and keeps platform-admin, billing-read, backup-read and local-AI compatibility route flags explicitly false. This is repository configuration only; it does not expose account-side bindings or secrets.
+- RecruitOS-specific Cloudflare `whoami` was attempted with the RecruitOS-linked account but requires interactive user input in this non-interactive run. Account-side Worker bindings, secrets, routes and Preview resource isolation remain unverified. Do not substitute the separate Recruzant AI Cloudflare account.
+- Supabase `list_projects` and `get_project` freshly re-verified Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE` and RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, migrations, writes or project-state changes.
+- No current Preview deployment evidence was established for the latest PR #327 head. Earlier Preview evidence remains scoped to the older commit `5f735e39af180bf11d1d76491e6b1a3c61531218` only. No manual deployment or write-capable E2E.
+
+### Safety and next actions
+- No Production/shared Supabase writes, migrations, RLS/grant/security-definer work, Worker/DNS/secret changes, manual deployment, payment actions, force-push, branch deletion or PR merge. Render preserved. Migration & Security scope not duplicated.
+- Next: retain PR #327 Draft pending stacked dependency review; inspect the actual AI-credit/subscription source and acceptance rules before changing billing or ledger behavior; verify Cloudflare account-side configuration only when authenticated access is available. Keep Preview read-only until independent database and tenant isolation are proven.
+- Tests actually run in this run: exact-head GitHub Actions CI and Quality checks as listed above. No local test/build/lint, database test or write-capable E2E.
+
 ## Product integration automation run 24 — 2026-12-30 21:59 IST
 
 ### Fresh state and infrastructure
