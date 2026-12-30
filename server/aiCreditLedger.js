@@ -39,7 +39,7 @@ export function getAiCreditLedgerBalances(ledger = [], { month, at = new Date() 
 }
 
 function assertAiCreditMonth(month) {
-  if (typeof month !== 'string' || !/^(\\d{4})-(0[1-9]|1[0-2])$/.test(month)) {
+  if (typeof month !== 'string' || !/^(\d{4})-(0[1-9]|1[0-2])$/.test(month)) {
     throw new TypeError('AI credit month must use the YYYY-MM format.')
   }
 }
