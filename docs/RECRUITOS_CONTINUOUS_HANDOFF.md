@@ -2622,3 +2622,27 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Cloud RPC duplicate/conflicting replay and audit side-effect behavior still need executable tests against a disposable local Supabase/Postgres environment. The migration itself was not executed.
 - No Worker inspection refresh was available in this run; previously recorded stable Preview/Production Supabase sharing and disabled write-route evidence remains the safety baseline. No DB/Worker/DNS mutation, payment/refund, secrets access, paid resource or Actions rerun.
 - Next: add a controllable Cloud RPC test seam and API tests; then reconcile exact current Cashfree PR #306/#308/#312 provenance; complete unfiltered branch pagination and reliable PR inventory before cleanup. Keep Stable Preview write routes disabled until genuine DB and tenant isolation are proven.
+
+## Product integration automation run 24 — 2026-12-30 21:59 IST
+
+### Fresh state and infrastructure
+- Re-fetched PR #327 via GitHub issue endpoint. It remains Open/Draft/unmerged. Its current body records application commit `a9c05ce7abb64ef46ec9aaa2ba3cadcde2ac8fbe` with exact-head RecruitOS CI #52770599586 and Quality checks #52770599589, both completed successfully. The Cloudflare bot comment records deployment `b39a5e88-78e1-4708-8851-0c9d956f33dd` for handoff commit `ad6b96b2d69ec9bf41882fec88473a1369593133`, but reports Preview URL unavailable. Do not present this as a reachable or isolated Preview.
+- Re-fetched the continuous handoff from the prior invoice branch. Its appended run 23 record is present and confirms PR #327 source/test evidence, but its initial content is an older December 9 snapshot; this run appends a new authoritative record on the new development-based branch rather than rewriting historical sections.
+- Supabase `list_projects` and `get_project` freshly verified RecruitOS Production `smabksaqfsnycavanyyv` = `INACTIVE` and RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, migrations, database reads, writes or project-state changes.
+- RecruitOS-specific Cloudflare `whoami` returned interactive user input required in this non-interactive run. Account-side Worker bindings, secrets, routes and Preview resources remain unverified; no alternate Cloudflare account was substituted.
+
+### Implementation — AI credit ledger input validation
+- Re-fetched `server/aiCreditLedger.js` and `server/aiCreditLedger.test.js` from the `development` base. Source inspection found that the exported `createIncludedGrant` accepted zero credits even though ledger normalization/append rejects zero-delta entries, and month parsing relied on permissive `Date.UTC` normalization without validating a real `YYYY-MM` calendar month. `createAiUsageLedgerEntries` also built idempotency keys from an unchecked generation ID, so an absent ID could collapse unrelated calls onto `ai-generation:undefined`.
+- Added strict `YYYY-MM` (month 01–12) and valid-Date checks; included grants now require positive integer credits and non-empty identity fields. AI usage creation now requires a non-empty task and generation ID, an ID factory, a valid month/date, and non-negative integer included-credit allowance when supplied. Existing null/undefined included-credit behavior for plans without a finite allowance is preserved.
+- Added three regression tests covering zero-credit grant rejection, malformed months (including month 00/13 and non-padded month), missing generation identity, missing task and missing ID factory.
+- Changes are on new isolated branch `codex/ai-credit-ledger-input-validation-20261230-r1`, based on `development`; this work does not depend on PR #327 and does not touch the migration/security scope.
+- Exact commits:
+  - `5313cb57c3027fb8928bc8d0a9f1433e37c8df48` — initial AI credit input validation.
+  - `558b903ff1ad6b5ea7193f92b2a489c4628a05ed` — correct the month regex to match exactly four digits.
+  - `64a38db31310020b94da99a5d4fc88d1a235ddb4` — add three AI credit ledger regression tests.
+- The final source was re-fetched after the regex correction. No local Node tests, full `npm test`, build or lint were run because no trusted local checkout/dependency tree is available in this run. GitHub Actions for the new PR branch are pending/not yet triggered at this handoff point; no test pass is claimed.
+
+### Safety and next actions
+- No Supabase writes/migrations, RLS/grant/security-definer work, Cloudflare settings/secrets/DNS changes, manual deployment, payment actions, force-push, branch deletion, PR merge or Render removal. Preview remains read-only until independent DB/tenant isolation is proven.
+- Next: run exact-head CI for this AI-credit input guard; inspect billing route/ledger call contracts for any further evidenced issue only after this check; continue Worker parity only when RecruitOS Cloudflare account authorization is available.
+- Tests actually run in this run: none locally. Prior PR #327 exact-head GitHub Actions are recorded above and are not evidence for this new branch.
