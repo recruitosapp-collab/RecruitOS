@@ -14,3 +14,7 @@ export function nextRequirementStatusAfterInterview(requirement, { candidateStat
   if (targetStage === 'Shortlisted' && ['Active', 'Candidates Submitted'].includes(currentStatus)) return 'In Progress'
   return null
 }
+
+export function canSyncInterviewRequirement(user) {
+  return Boolean(user?.permissions?.modules?.includes('Requirements'))
+}
