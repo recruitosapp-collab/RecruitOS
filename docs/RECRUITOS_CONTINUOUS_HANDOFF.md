@@ -2314,3 +2314,29 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Re-fetched the full handoff: 405,101 characters; blob `accdf439da76559ca8661b23b561ef31ed49149c`. Prior audit entries are present, and run 20 is appended.
 - Exact pull_request workflow lookup for `adc505308be391ec6340dfee536cdfae4100429e` returned zero runs. PR #327 tests/build/lint remain unverified.
 - This follow-up is documentation-only; inspect its resulting SHA separately. No application code changes or deployments.
+
+
+## Product integration automation run 21 — 2026-12-30 19:01 IST
+
+### Fresh PR #327 and exact-head CI verification
+- Re-fetched PR #327: Open, Draft, unmerged, GitHub reports mergeable=true. Base branch `codex/placement-candidate-submission-guard-20261230-r1`; head branch `codex/invoice-placement-client-scope-20261230-r1`; exact head `5f735e39af180bf11d1d76491e6b1a3c61531218`.
+- Changed files re-fetched: `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`, `server/invoicePlacementMatch.test.js`, `src/WorkspaceModules.jsx`, `src/invoicePlacementMatch.js`.
+- Re-fetched helper and tests at the exact branch. Helper requires selected client and candidate identity; legacy name fallback is only used within the selected client; missing client context returns null. Four tests cover cross-client duplicate candidate placements, exact candidate/client matching, client-scoped legacy name fallback and missing client context.
+- Exact `pull_request` workflow lookup for `5f735e39af180bf11d1d76491e6b1a3c61531218` returned two completed successful runs: RecruitOS CI `52750164736` and Quality checks `52750164752`.
+- Inspected jobs/steps for both runs. RecruitOS CI completed `npm ci`, `npm test`, `npm run build` and `npm run lint` successfully. Quality checks completed locked dependency install, tests, production asset build and lint successfully. These checks are exact-head GitHub CI evidence; no local tests were run.
+
+### Cloudflare PR Preview evidence and limits
+- Re-fetched PR #327 Cloudflare bot status. It reports Worker `recruitos` Preview **Deployed** for exact commit `5f735e39af180bf11d1d76491e6b1a3c61531218`, deployment ID `d1ddab7d-1641-43c5-a894-f4cfa6dd4412`, updated `2026-12-30T12:31:23.740Z`.
+- Preview URL: `https://d1ddab7d-recruitos.recruitos-app.workers.dev`. This is an automatic PR Preview, not Production and not evidence of database isolation.
+- RecruitOS-specific Cloudflare authenticated configuration/bindings were not available through the non-interactive connection; no account settings or secrets were read. No manual deployment or write-capable E2E.
+- Keep Preview read-only until independent DB and tenant isolation are proven.
+
+### Supabase and consolidation state
+- Supabase projects freshly listed: Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, migration, write or project-state change.
+- PR #321 freshly re-fetched: Open/Draft/unmerged, mergeable=false. No consolidation or merge action.
+- PR #326 freshly re-fetched: Open/Draft/unmerged, mergeable=true. PR #327 remains stacked on #326; upstream dependency chain still includes #325/#324/#282. No PR state changes.
+
+### Safety and next actions
+- No Production/shared Supabase writes, migrations, RLS/grant/security-definer work, Worker/DNS/secret changes, manual deployment, payment actions, force-push, branch deletion or PR merge. Render preserved. Migration & Security workstream not duplicated.
+- Next: preserve PR #327 as Draft until dependency chain is reviewed; confirm invoice fee lookup behavior in UI with read-only Preview only; inspect invoice agreement fee policy and vendor attribution source before implementing commission logic. Continue AI credit/runtime parity only with exact source evidence and safe test seam.
+- Tests actually run in this run: GitHub Actions exact-head CI and Quality checks listed above. No local test/build/lint. No database tests or write-capable E2E.
