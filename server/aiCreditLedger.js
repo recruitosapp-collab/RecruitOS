@@ -38,8 +38,25 @@ export function getAiCreditLedgerBalances(ledger = [], { month, at = new Date() 
   }
 }
 
+function assertAiCreditMonth(month) {
+  if (typeof month !== 'string' || !/^(\\d{4})-(0[1-9]|1[0-2])$/.test(month)) {
+    throw new TypeError('AI credit month must use the YYYY-MM format.')
+  }
+}
+
+function assertAiCreditTimestamp(at) {
+  if (!(at instanceof Date) || !Number.isFinite(at.getTime())) {
+    throw new TypeError('AI credit timestamp must be a valid Date.')
+  }
+}
+
 export function createIncludedGrant({ month, credits, id, idempotencyKey, at = new Date() }) {
-  if (!Number.isInteger(credits) || credits < 0) throw new TypeError('Included AI credits must be a non-negative integer.')
+  assertAiCreditMonth(month)
+  assertAiCreditTimestamp(at)
+  if (!Number.isInteger(credits) || credits <= 0) throw new TypeError('Included AI credits must be a positive integer.')
+  if (typeof id !== 'string' || !id.trim() || typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new TypeError('Included AI credit grant identity is required.')
+  }
   const [year, monthNumber] = month.split('-').map(Number)
   const expiresAt = new Date(Date.UTC(year, monthNumber, 1)).toISOString()
   return { id, type: 'included_grant', bucket: 'included', creditsDelta: credits, month, idempotencyKey,
@@ -47,6 +64,14 @@ export function createIncludedGrant({ month, credits, id, idempotencyKey, at = n
 }
 
 export function createAiUsageLedgerEntries({ ledger = [], month, task, generationId, includedCredits, priorUsageCredits = 0, at = new Date(), idFactory }) {
+  assertAiCreditMonth(month)
+  assertAiCreditTimestamp(at)
+  if (typeof task !== 'string' || !task.trim()) throw new TypeError('AI credit task is required.')
+  if (typeof generationId !== 'string' || !generationId.trim()) throw new TypeError('AI generation identity is required.')
+  if (typeof idFactory !== 'function') throw new TypeError('AI credit ID factory is required.')
+  if (includedCredits != null && (!Number.isInteger(includedCredits) || includedCredits < 0)) {
+    throw new TypeError('Included AI credits must be a non-negative integer.')
+  }
   let nextLedger = normalizeAiCreditLedger(ledger)
   const grantKey = 'included-grant:' + month
   const hasGrant = nextLedger.some((entry) => entry.idempotencyKey === grantKey)
