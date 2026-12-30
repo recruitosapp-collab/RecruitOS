@@ -24,3 +24,23 @@ export function nextRequirementStatusAfterPlacement(requirement, placements = []
   if (linkedPlacements.some((placement) => ['Offer Extended', 'Offer Accepted'].includes(placement.status))) return 'Offer'
   return null
 }
+
+export function advanceCandidateSubmissionsForPlacement(submissions = [], { requirementId, status, at = '', by = '' } = {}) {
+  const linkedRequirementId = String(requirementId ?? '').trim()
+  if (!linkedRequirementId || !Array.isArray(submissions)) return Array.isArray(submissions) ? submissions : []
+
+  const targetStage = ['Offer Extended', 'Offer Accepted'].includes(status)
+    ? 'Offer'
+    : status === 'Joined' ? 'Placed' : ''
+  if (!targetStage) return submissions
+
+  return submissions.map((submission) => {
+    if (String(submission.requirementId ?? '').trim() !== linkedRequirementId || submission.stage === targetStage) return submission
+    return {
+      ...submission,
+      stage: targetStage,
+      updatedAt: at,
+      stageHistory: [...(Array.isArray(submission.stageHistory) ? submission.stageHistory : []), { stage: targetStage, at, by }],
+    }
+  })
+}
