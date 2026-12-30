@@ -2307,3 +2307,10 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 ### Handoff integrity
 - Restored the full prior handoff content from the verified PR #326 base branch before appending this run, preserving earlier audit entries rather than replacing the document with a partial run note.
 - Re-fetch the PR and handoff after this documentation commit to record the exact final head and blob. Exact-head CI for the resulting documentation commit must be checked separately and not inferred from PR #326.
+
+
+### Run 20 post-commit verification
+- Re-fetched PR #327 after restoring the full handoff. Exact current PR HEAD at this check: `adc505308be391ec6340dfee536cdfae4100429e`; PR is Open/Draft/unmerged and GitHub reports mergeable=false. Changed files: four; additions 79, deletions 1. No merge attempted.
+- Re-fetched the full handoff: 405,101 characters; blob `accdf439da76559ca8661b23b561ef31ed49149c`. Prior audit entries are present, and run 20 is appended.
+- Exact pull_request workflow lookup for `adc505308be391ec6340dfee536cdfae4100429e` returned zero runs. PR #327 tests/build/lint remain unverified.
+- This follow-up is documentation-only; inspect its resulting SHA separately. No application code changes or deployments.
