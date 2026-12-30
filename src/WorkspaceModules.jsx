@@ -8,7 +8,7 @@ import RelatedRecordsPanel from './RelatedRecordsPanel'
 import { nextRecordCode, nextInvoiceNumber } from './recordIds'
 import { writeWorkspaceSettings } from './workspaceStorage'
 import { formatReportMetricValue, reportMetricBarWidth } from './reportMetricFormatting'
-import { nextRequirementStatusAfterPlacement } from './placementRequirementStatus'
+import { advanceCandidateSubmissionsForPlacement, nextRequirementStatusAfterPlacement } from './placementRequirementStatus'
 
 const EMPTY_ROWS = []
 
@@ -748,7 +748,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       if (pipelineStatus) setCandidates((items) => items.map((person) => String(person.id) === String(record.candidateId) ? {
         ...person,
         status: pipelineStatus,
-        submissions: (person.submissions || []).map((submission) => String(submission.requirementId) === String(record.requirementId) && submission.stage !== submissionStage ? { ...submission, stage: submissionStage, updatedAt: at, stageHistory: [...(submission.stageHistory || []), { stage: submissionStage, at, by: user?.name || '' }] } : submission),
+        submissions: advanceCandidateSubmissionsForPlacement(person.submissions || [], { requirementId: record.requirementId, status: record.status, at, by: user?.name || '' }),
         activities: [{ id: 'ACT-' + Date.now(), action: record.status === 'Joined' ? 'Placement joined' : 'Offer status updated', details: `${record.role} · ${record.client}`, at }, ...(person.activities || [])],
       } : person))
     }
