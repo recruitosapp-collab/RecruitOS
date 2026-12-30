@@ -2141,3 +2141,22 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 2. Review whether legacy placement rows lacking candidate IDs have stable placement IDs; retain conservative row fallback until verified.
 3. Continue placement-to-invoice and vendor commission attribution only after source evidence and pure tests are available.
 4. Keep PR #325 stacked on #324/#282 and Draft until parent dependencies, exact-head checks and isolated Preview acceptance are complete.
+
+
+## Product integration automation run 15 — 2026-12-30 12:58 IST
+
+### Fresh verification of the previous placement integration
+- Re-fetched PR #325 and its full patch. PR #325 remains Open / Draft / unmerged / mergeable=true; base `codex/interview-requirement-status-sync-20261230-r1` at `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`; head `f70f4d962d22b06e80d46c622d6f980948d4adaf`.
+- PR #325 contains the placement-to-requirement lifecycle helper, App/WorkspaceModules wiring, and nine regression tests (seven initial plus two duplicate-candidate cases). Source blobs re-fetched: `src/WorkspaceModules.jsx` `2e828c741bd290fea0c0cf075535b1de9d469305`; `src/placementRequirementStatus.js` `15e8065afd089891c7a8d3fdf6a6346af226dc7a`.
+- Exact application head `f70f4d962d22b06e80d46c622d6f980948d4adaf` has two successful Actions workflows: RecruitOS CI run `52695642188` and Quality checks run `52695642202`. Both jobs completed successfully. RecruitOS CI steps included `npm ci`, `npm test`, `npm run build`, and `npm run lint`; Quality checks completed locked dependency install, tests, production build and lint. This is the first exact-head passing CI evidence for PR #325; it supersedes the earlier queued/unknown status. No local test commands were run.
+- PR #321 was re-fetched and remains Open / Draft / unmerged / mergeable=false, targeting `development`; no consolidation/merge action was taken.
+
+### Platform and public lookup
+- Supabase project listing and individual project reads: Production RecruitOS `smabksaqfsnycavanyyv` is `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` is `ACTIVE_HEALTHY`; both report PostgreSQL 17.12. No SQL, migrations, writes or project-state changes.
+- RecruitOS-specific Cloudflare `whoami` returned an interactive user-input requirement in this scheduled run. No alternate Cloudflare identity was used; Worker settings/deployments remain unverified. No Cloudflare API mutation or deployment.
+- Public web search for “RecruitOS GitHub repository” returned unrelated public RecruitOS products, not this private repository. No public result was used as project evidence.
+
+### Delivery boundary and next action
+- PR #325 remains stacked on PR #324 and PR #282. No Preview deployment/E2E; the previous Cloudflare bot evidence for the initial PR head reported build skipped and not deployed. Preview remains read-only until DB isolation and tenant-isolation proof exist. Render preserved.
+- Next product work should inspect placement edits and downstream invoice/vendor commission attribution before changing billing semantics. Existing collection logic intentionally limits collection eligibility to issued invoices; do not weaken it or auto-create/issue invoices without verified agreement and billing rules.
+- No production/shared Supabase writes, migrations, payment actions, DNS/secrets changes, force-push, branch deletion, PR merge or deployment. Migration & Security database/security work was not duplicated.
