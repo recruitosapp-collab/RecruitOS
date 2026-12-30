@@ -2162,6 +2162,7 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Fixed SQL by computing one `v_month` from UTC and using it for both INSERT and duplicate identity comparison. This preserves the tenant advisory lock, unique tenant/key conflict target, SECURITY INVOKER and service-role-only execute grant.
 - Added a contract regression asserting the month field is compared and that the same UTC month value is used in insert and replay comparison.
 - Final handoff commit after the source and regression-test commits: `1d3de6efacc5f73e1254d21a9404f9622898dbb9` (handoff blob re-fetched as `8e0a3166059c763e3c986f6081b0196a6bc34c0e`).
+- Final handoff commit after the source and regression-test commits: `ac8a4597b40f34d87ed5d666ac74588b873f0f77`; final handoff blob is verified below in this run.
 - Exact commits on `development`:
   - `2c895d937ef717e818962ba316fda9a9d5546a4d` — `fix(billing): include UTC month in credit adjustment replay identity` (SQL migration).
   - `4dbb499bf90e0c1d5bb5281bf09f2dc208e9bf14` — `test(billing): cover UTC month in adjustment replay identity` (SQL contract test).
@@ -2692,7 +2693,7 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - GitHub connected Supabase project listing freshly confirmed Production `smabksaqfsnycavanyyv` = `INACTIVE`, and Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12.0.002 in `ap-south-1`.
 - RecruitOS Cloudflare account identity and read-only Worker endpoint discovery both returned a non-interactive user-input requirement. Actual live Worker settings, bindings, deployments and secrets therefore remain unverified this run. No Cloudflare mutation/deployment.
 - `wrangler.jsonc` remains the previously fetched development config (blob `f31adcb3b83341f186f2500fd2a302f803942ca4`): Worker `recruitos`, `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` map. This is repository config, not account-side deployment evidence.
-- The latest `main...development` compare reports 50 ahead / 0 behind. No force-push, branch deletion, PR merge, Production/shared Supabase write, migration, RLS/grant/security-definer work, payment action, DNS/secret change or Render removal.
+- The latest `main...development` compare reports 55 ahead / 0 behind. No force-push, branch deletion, PR merge, Production/shared Supabase write, migration, RLS/grant/security-definer work, payment action, DNS/secret change or Render removal.
 
 ### Next actions
 1. Obtain exact-head push CI for `64dc4762bbc1607db7966d2bfb05b323360b56d7`; run focused and full tests/build/lint in a trusted checkout.
