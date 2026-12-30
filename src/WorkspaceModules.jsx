@@ -743,7 +743,6 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     }
     if (activePage === 'Placements' && setCandidates && user?.permissions?.modules?.includes('Candidates')) {
       const pipelineStatus = ['Offer Extended', 'Offer Accepted'].includes(record.status) ? 'Offered' : record.status === 'Joined' ? 'Placed' : ''
-      const submissionStage = ['Offer Extended', 'Offer Accepted'].includes(record.status) ? 'Offer' : record.status === 'Joined' ? 'Placed' : ''
       const at = new Date().toISOString()
       if (pipelineStatus) setCandidates((items) => items.map((person) => String(person.id) === String(record.candidateId) ? {
         ...person,
