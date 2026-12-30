@@ -1988,3 +1988,40 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - The preceding subsection's `5858ce25ef7e0a6286adc5954e2e0c31615eb5de` was followed by documentation-only handoff commit `bbc8c9bfad8ad4948558745d387f9e3563bf86a5`; the latest PR #324 head at this verification is `bbc8c9bfad8ad4948558745d387f9e3563bf86a5`. Application/test commits and CI evidence are unchanged.
 - PR #324 was re-fetched Open/Draft/unmerged/mergeable=true, stacked on PR #282. PR #321 was re-fetched Open/Draft/unmerged/mergeable=false.
 - The final handoff blob from the preceding update was `34f3599e452733879df33ca117b6df863003a0d8`; this commit is the next documentation-only correction and does not alter application code.
+
+## Product integration automation run 11 — 2026-12-30 08:56 IST
+
+### Verified starting state
+- PR #324 is Open/Draft, base `codex/candidate-intake-cv-bulk-281`, base SHA `92e718340e5b4075ac7ce3d55d554f689cd0189c`, initial head SHA `96971f1dc1534d123a2f603412b7092cf6e02030`; it was mergeable at the start of this run.
+- PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. No consolidation action taken.
+- Current PR #324 source confirms Interview requirement lifecycle updates were nested inside the Candidates-module permission gate. Thus users with Interviews + Requirements but without Candidates permission could schedule/update an interview while the related requirement status silently failed to synchronize.
+- Current selector already uses `isInterviewRequirementSelectable`; no duplicate selector patch was made.
+- The fetched handoff file contained older audit history ending 2026-12-17 and did not contain the recent PR #324 checkpoints claimed in prior conversational reports. This entry records the current GitHub-verified checkpoint rather than relying on those claims.
+
+### Implemented
+- Added `canSyncInterviewRequirement(user)` to `src/interviewRequirementStatus.js`; requirement lifecycle writes now require the explicit `Requirements` module permission.
+- Moved requirement lifecycle synchronization outside the Candidates-module guard in `src/Interviews.jsx`. Candidate/submission updates remain gated by Candidates permission; requirement updates are independently gated by Requirements permission.
+- Added four permission-gate assertions to `server/interviewRequirementStatus.test.js`: Requirements permission allows synchronization; Candidates-only, empty permissions and missing user do not.
+- Commits, in order:
+  - `0c427be0a89da53aecd1dafa84a3fe921ca5563e` — helper permission predicate.
+  - `b091bd082905aae7282c1159336073c256132087` — permission regression tests.
+  - `956a3f7c933bfa6d916c27d406bc1b6716c8f914` — decouple requirement sync from Candidates permission.
+- Latest verified PR #324 head after these changes: `956a3f7c933bfa6d916c27d406bc1b6716c8f914`. PR remains Open/Draft; current mergeable=false. No merge or retarget performed.
+
+### Tests and CI
+- No local repository checkout/runtime was available; no local test/build/lint claim.
+- Exact new head workflow lookups returned zero `pull_request` runs and zero `push` runs. Therefore the new permission-gate tests and current code have not yet been CI-verified.
+- The previous head `96971f1dc1534d123a2f603412b7092cf6e02030` had successful RecruitOS CI run `52663507622` and Quality checks run `52663507573`. These successes predate the new permission-gate commits and must not be attributed to the latest head.
+
+### Infrastructure / safety
+- Supabase Production project `smabksaqfsnycavanyyv`: freshly inspected status `INACTIVE`, PostgreSQL 17.12.
+- Supabase Development project `pwgmfghqmujgvofjmyqf`: freshly inspected status `ACTIVE_HEALTHY`, PostgreSQL 17.12.
+- RecruitOS Cloudflare identity lookup required interactive authorization and could not be completed in this non-interactive run. Current Worker deployment/configuration is therefore not freshly verified; no Cloudflare changes were made.
+- No database writes/migrations, Worker/DNS/secrets/payment changes, deployment, branch deletion, force-push, PR merge or live payment action. Preview remains read-only until isolated DB and tenant-isolation proof. Render preserved.
+- Migration & Security PostgreSQL replay/rollback, backup/restore, RLS/grants and security-definer checks remain delegated to its separate workstream.
+
+### Next actions
+1. Obtain exact-head CI for `956a3f7c933bfa6d916c27d406bc1b6716c8f914`; do not report the earlier green runs as current evidence.
+2. Review whether module permission checks for requirement lifecycle writes align with the existing permission model and add component-level coverage if the repository test harness supports it.
+3. Continue Interview → Offer → Placement workflow audit only after the permission-gate change is validated.
+4. Recheck Cloudflare with authorized RecruitOS account access; do not deploy or mutate configuration.
