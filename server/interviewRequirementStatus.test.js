@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextRequirementStatusAfterInterview } from '../src/interviewRequirementStatus.js'
+import { isInterviewRequirementSelectable, nextRequirementStatusAfterInterview } from '../src/interviewRequirementStatus.js'
 
 test('scheduling an interview advances an active requirement to Interview', () => {
   assert.equal(nextRequirementStatusAfterInterview({ status: 'Active' }, { candidateStatus: 'Interview' }), 'Interview')
@@ -29,4 +29,21 @@ test('negative feedback does not change requirement status', () => {
 test('missing requirement or status is a no-op', () => {
   assert.equal(nextRequirementStatusAfterInterview(null, { candidateStatus: 'Interview' }), null)
   assert.equal(nextRequirementStatusAfterInterview({}, { candidateStatus: 'Interview' }), null)
+})
+
+test('interview requirement selector allows active and in-flight requirements', () => {
+  for (const status of ['Active', 'In Progress', 'Candidates Submitted']) {
+    assert.equal(isInterviewRequirementSelectable({ id: 1, status }), true)
+  }
+})
+
+test('interview requirement selector preserves the currently selected terminal requirement for editing only', () => {
+  assert.equal(isInterviewRequirementSelectable({ id: 7, status: 'Filled' }, '7'), true)
+  assert.equal(isInterviewRequirementSelectable({ id: 8, status: 'Filled' }, '7'), false)
+  assert.equal(isInterviewRequirementSelectable({ id: 9, status: 'Closed' }), false)
+})
+
+test('interview requirement selector rejects missing requirements and unknown statuses', () => {
+  assert.equal(isInterviewRequirementSelectable(null), false)
+  assert.equal(isInterviewRequirementSelectable({ id: 1, status: 'Unknown' }), false)
 })
