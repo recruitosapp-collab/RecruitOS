@@ -1958,3 +1958,18 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - RecruitOS-specific Cloudflare `whoami` required interactive user input and could not be completed in this scheduled non-interactive run. No Worker configuration/deployment evidence is claimed; no unrelated Cloudflare account was used.
 - Public web search was performed for RecruitOS; returned results were unrelated public products/sites and were not used as evidence about this repository.
 - Safety: no deployment, DNS/secrets/payment changes, database writes/migrations, force-push, branch deletion, merge, live payment action or Render change. Preview remains read-only. Migration & Security workstream's PostgreSQL replay, backup/restore, RLS/grants and SECURITY DEFINER checks were not duplicated.
+## Product integration execution — 2026-12-30 08:00 IST
+
+### Interview requirement selector integration completed in source
+- Re-read latest PR #324 metadata before changes. PR #324 was Open/Draft/unmerged, mergeable=true, base `codex/candidate-intake-cv-bulk-281` at `92e718340e5b4075ac7ce3d55d554f689cd0189c`; branch head at start `c875ccb6f6609a7f0507478f66737ab84174ae87`.
+- Re-fetched exact current `src/Interviews.jsx`, `src/interviewRequirementStatus.js` and `server/interviewRequirementStatus.test.js`. Confirmed the selector exposed only `Active` plus the currently selected requirement, while the helper already defined `Active`, `In Progress` and `Candidates Submitted` as selectable.
+- Wired `isInterviewRequirementSelectable(item, form.requirementId)` into the Requirement selector and imported the helper in `src/Interviews.jsx`. Existing selected terminal requirements remain selectable only for editing; new selections exclude terminal/unknown statuses.
+- Added three tests to `server/interviewRequirementStatus.test.js`: all three in-flight statuses are selectable; an already-selected terminal requirement is preserved for editing but other terminal requirements are excluded; missing/unknown requirements are rejected.
+- Exact code commits: UI wiring `da6855b2702b3c7578b755c2c0e02ee31ab97063`; selector regression tests `3938a3aaac63e7e2670c7dc07ae715c29ec34046`.
+- Latest PR #324 head re-fetched after these changes: `3938a3aaac63e7e2670c7dc07ae715c29ec34046`; PR remains Open/Draft/unmerged/mergeable=true and stacked on PR #282. PR #321 remains Open/Draft/unmerged/mergeable=false. No merge or retarget.
+- GitHub Actions were queued for latest test commit: RecruitOS CI run `52663363584`, Quality checks run `52663363641`. At inspection both were queued; no passing result is claimed. The UI wiring commit itself had no workflow run returned by commit lookup.
+- No local repository checkout/runtime was available, so no local Node test, full suite, build or lint was run. Tests are authored, not yet reported as passed.
+- Supabase live project status re-read: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`, PostgreSQL 17.12. No DB calls, writes or migrations.
+- RecruitOS Cloudflare `whoami` requested interactive input and could not complete in this non-interactive run. No actual Worker deployment/configuration was re-read; no unrelated Cloudflare account was used. No Worker, DNS, secret or deployment change.
+- Public web search was performed for RecruitOS; results did not identify the user's private repository and were not used as repository evidence.
+- Preview remains read-only because genuine Preview DB isolation/two-tenant proof is absent. Render remains preserved. No paid resource, live payment, Production/shared DB write, migration, force-push, branch deletion or merge.
