@@ -5,7 +5,7 @@ export function getAiUsageMonth(date = new Date()) {
 }
 
 function assertAiUsageMonth(month) {
-  if (typeof month !== 'string' || !/^(?!0000)\\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+  if (typeof month !== 'string' || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     throw new TypeError('AI usage month must be a valid YYYY-MM calendar month')
   }
 }
