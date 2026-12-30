@@ -8,6 +8,7 @@ import RelatedRecordsPanel from './RelatedRecordsPanel'
 import { nextRecordCode, nextInvoiceNumber } from './recordIds'
 import { writeWorkspaceSettings } from './workspaceStorage'
 import { formatReportMetricValue, reportMetricBarWidth } from './reportMetricFormatting'
+import { nextRequirementStatusAfterPlacement } from './placementRequirementStatus'
 
 const EMPTY_ROWS = []
 
@@ -534,7 +535,7 @@ function daysUntilDate(value, today) {
 function localDateString(date) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
-function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, settings, setSettings, requirements, candidates, setCandidates, interviews, clients = [], documents, setDocuments, documentsReady, user }) {
+function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, settings, setSettings, requirements, setRequirements, candidates, setCandidates, interviews, clients = [], documents, setDocuments, documentsReady, user }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
   const [modulePages, setModulePages] = useState({})
@@ -735,6 +736,11 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
       const invoiceStatus = received >= adjustedTotal ? (adjustedTotal === 0 ? 'Credited' : 'Paid') : received > 0 ? 'Partially Paid' : invoice?.dueDate && new Date(invoice.dueDate + 'T23:59:59') < new Date() ? 'Overdue' : invoice?.status === 'Draft' ? 'Draft' : 'Sent'
       return { ...data, Collections: nextRows, Invoices: (data.Invoices || []).map((item) => String(item.id) === String(invoiceId) ? { ...item, status: invoiceStatus } : item) }
     })
+    if (activePage === 'Placements' && setRequirements && user?.permissions?.modules?.includes('Requirements') && record.requirementId) {
+      const linkedRequirement = requirements.find((item) => String(item.id) === String(record.requirementId))
+      const nextStatus = nextRequirementStatusAfterPlacement(linkedRequirement, nextRows)
+      if (nextStatus) setRequirements((items) => items.map((item) => String(item.id) === String(record.requirementId) ? { ...item, status: nextStatus } : item))
+    }
     if (activePage === 'Placements' && setCandidates && user?.permissions?.modules?.includes('Candidates')) {
       const pipelineStatus = ['Offer Extended', 'Offer Accepted'].includes(record.status) ? 'Offered' : record.status === 'Joined' ? 'Placed' : ''
       const submissionStage = ['Offer Extended', 'Offer Accepted'].includes(record.status) ? 'Offer' : record.status === 'Joined' ? 'Placed' : ''
