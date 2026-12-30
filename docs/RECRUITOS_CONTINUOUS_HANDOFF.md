@@ -2031,3 +2031,8 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - PR #324 exact latest branch head is therefore `6b649586c68d2d8b52ec1760104a8b7b9f74cca1` (documentation-only after application commit `956a3f7c933bfa6d916c27d406bc1b6716c8f914)).
 - PR #324 was re-fetched after the handoff update: Open/Draft/unmerged, mergeable=true. PR description was refreshed to include the separate Requirements permission gate and ten focused Node test declarations.
 - The new application head `956a3f7c933bfa6d916c27d406bc1b6716c8f914` has no workflow runs returned for either `pull_request` or `push` event at lookup time. Prior successful runs are for the immediately preceding code head only.
+
+### Final live ref recheck — 2026-12-30 08:56 IST
+- The prior pin correction was followed by documentation commit `a3209880c2f465129cae06649e0022ba6cc1c9f3`; its diff only adjusts this handoff's pin wording.
+- GitHub PR #324 metadata was re-fetched after that commit and now reports head `a3209880c2f465129cae06649e0022ba6cc1c9f3`, Open/Draft/unmerged, mergeable=true.
+- The current handoff content blob before this final ref-check entry was `0696d905be4f694f44767e36a3d8a5f39afc1a6d`; the final appended entry is documentation-only.
