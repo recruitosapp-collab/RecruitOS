@@ -8,7 +8,8 @@ export function findPlacementForInvoiceCandidate(placements = [], candidate, cli
     if (String(placement.client ?? '').trim() !== normalizedClient) return false
 
     const placementCandidateId = String(placement.candidateId ?? '').trim()
-    if (candidateId && placementCandidateId) return placementCandidateId === candidateId
+    if (candidateId) return placementCandidateId === candidateId
+    if (placementCandidateId) return false
 
     return Boolean(candidateName) && String(placement.candidate ?? '').trim() === candidateName
   }) || null
