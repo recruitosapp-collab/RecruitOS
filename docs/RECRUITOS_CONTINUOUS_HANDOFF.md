@@ -1984,3 +1984,7 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Final handoff-only commit `5858ce25ef7e0a6286adc5954e2e0c31615eb5de` updates this document after CI completion. It changes documentation only; the code/test commit above is the exact application validation target.
 - Latest PR #324 re-fetch: Open/Draft/unmerged/mergeable=true, head `5858ce25ef7e0a6286adc5954e2e0c31615eb5de`, still stacked on PR #282. Do not merge until the parent PR and Preview isolation gates are reviewed.
 - Latest handoff blob SHA is recorded after this commit's re-fetch; no Preview deployment or write-capable E2E is claimed.
+### Superseding handoff pin
+- The preceding subsection's `5858ce25ef7e0a6286adc5954e2e0c31615eb5de` was followed by documentation-only handoff commit `bbc8c9bfad8ad4948558745d387f9e3563bf86a5`; the latest PR #324 head at this verification is `bbc8c9bfad8ad4948558745d387f9e3563bf86a5`. Application/test commits and CI evidence are unchanged.
+- PR #324 was re-fetched Open/Draft/unmerged/mergeable=true, stacked on PR #282. PR #321 was re-fetched Open/Draft/unmerged/mergeable=false.
+- The final handoff blob from the preceding update was `34f3599e452733879df33ca117b6df863003a0d8`; this commit is the next documentation-only correction and does not alter application code.
