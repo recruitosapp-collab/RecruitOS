@@ -22,7 +22,7 @@ test('invoice fee lookup requires an exact client and candidate identity', () =>
   assert.equal(findPlacementForInvoiceCandidate(placements, { id: 'C-1', name: 'Candidate' }, 'Client A'), placements[0])
 })
 
-test('legacy name matching remains scoped to the selected client when IDs are absent', () => {
+test('legacy name matching remains scoped to the selected client when both IDs are absent', () => {
   const placements = [
     { candidate: 'Candidate', client: 'Client A', offerAmount: 800000 },
     { candidate: 'Candidate', client: 'Client B', offerAmount: 1000000 },
@@ -32,4 +32,9 @@ test('legacy name matching remains scoped to the selected client when IDs are ab
 
 test('invoice fee lookup returns null when client context is missing', () => {
   assert.equal(findPlacementForInvoiceCandidate([{ candidateId: 'C-1', client: 'Client A' }], { id: 'C-1' }, ''), null)
+})
+
+test('candidate ID does not fall back to a same-name legacy placement without an ID', () => {
+  const placements = [{ candidate: 'Candidate', client: 'Client A', offerAmount: 800000 }]
+  assert.equal(findPlacementForInvoiceCandidate(placements, { id: 'C-1', name: 'Candidate' }, 'Client A'), null)
 })
