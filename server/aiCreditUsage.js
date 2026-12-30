@@ -26,16 +26,17 @@ export function recordAiCreditUsage(billing = {}, task, month = getAiUsageMonth(
 }
 
 export function evaluateAiCreditLimit(includedCredits, usedCredits, reservedCredits = 0) {
-  const limit = includedCredits == null ? null : Number(includedCredits)
+  const unlimited = includedCredits === null
+  const validLimit = unlimited || (Number.isInteger(includedCredits) && includedCredits >= 0)
+  const limit = unlimited || !validLimit ? null : includedCredits
   const used = Number(usedCredits)
   const reserved = Number(reservedCredits)
-  const valid = Number.isFinite(used) && used >= 0 && Number.isFinite(reserved) && reserved >= 0
-  const unlimited = limit === null || !Number.isFinite(limit)
+  const validUsage = Number.isFinite(used) && used >= 0 && Number.isFinite(reserved) && reserved >= 0
   return {
-    allowed: valid && (unlimited || used + reserved < limit),
-    limit: unlimited ? null : limit,
-    used: valid ? used : null,
-    reserved: valid ? reserved : null,
-    remaining: valid && !unlimited ? Math.max(0, limit - used - reserved) : null,
+    allowed: validUsage && validLimit && (unlimited || used + reserved < limit),
+    limit,
+    used: validUsage ? used : null,
+    reserved: validUsage ? reserved : null,
+    remaining: validUsage && validLimit && !unlimited ? Math.max(0, limit - used - reserved) : null,
   }
 }
