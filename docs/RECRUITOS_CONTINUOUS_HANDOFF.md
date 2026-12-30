@@ -1910,3 +1910,27 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Local RecruitOS checkout/dependency tree is unavailable in this execution. No local Node tests, full test suite, build or lint were run. No Actions run was manually triggered.
 - No application code was changed. No Supabase access/write, migration, write-capable E2E, deployment, Production change, secret change, paid resource, merge or branch deletion was performed.
 - Next actions: (1) restore a trusted local checkout for the exact PR head and run the four Candidate Intake suites, then full `npm test`, build and lint; (2) obtain an independently isolated Preview database and verify tenant/private-CV acceptance; (3) only after P0 gates, continue Document Saving route tests and Collections/Interview/Reporting/Vendors regression. Keep PR #282 Draft.
+
+---
+
+## Product integration execution — 2026-12-30 05:58 IST
+
+### Source-backed integration defect
+- PR #282 baseline: `codex/candidate-intake-cv-bulk-281` at exact head `92e718340e5b4075ac7ce3d55d554f689cd0189c` (Open/Draft/unmerged). Its `src/App.jsx` passed `requirements` into `src/Interviews.jsx` but did not pass `setRequirements`.
+- `src/Interviews.jsx` updated a candidate's linked submission stage after interview scheduling/feedback (Interview / Shortlisted / Rejected) but never updated the corresponding requirement status. `src/Candidates.jsx` does update requirement lifecycle status when a submission stage is changed directly. This left the requirement dashboard/list stale when a stage transition originated in Interviews.
+- Implemented synchronization: pass `setRequirements` from `src/App.jsx`; use `src/interviewRequirementStatus.js` to advance Active/In Progress/Candidates Submitted to Interview on scheduling, and Active/Candidates Submitted to In Progress on positive feedback. Preserve Interview/Offer/Filled/Closed/On Hold from regression; negative feedback is a no-op for requirement status.
+- Added six focused Node tests in `server/interviewRequirementStatus.test.js` for scheduling, positive feedback, non-regression, negative feedback and missing-state behavior.
+- Changed files: `src/App.jsx`, `src/Interviews.jsx`, new `src/interviewRequirementStatus.js`, new `server/interviewRequirementStatus.test.js`.
+
+### GitHub and review
+- Implementation branch is based exactly on PR #282 head `92e718340e5b4075ac7ce3d55d554f689cd0189c`; this is a stacked review proposal targeting `codex/candidate-intake-cv-bulk-281`, not a merge or retarget of PR #282.
+- Application implementation commit: `193c379498be670f79e597230cc1930ec1696ac9`; handoff follow-up is a separate documentation-only commit.
+- PR #282 exact-head RecruitOS CI run `48341019815` and Quality checks run `48341019691` both succeeded before this change; they are not test evidence for this new code.
+- Local tests/build/lint were not run: no local RecruitOS checkout or executable repository environment was available in this run. The new focused test is committed for CI execution; no passing result is claimed until exact new-head Actions runs complete.
+- No application deployment was performed. Cloudflare's PR #323 bot comment dated 2026-12-29 23:30:27 UTC reports a deployed docs-only preview for commit `7e1b392` at `https://d1d57b1c-recruitos.recruitos-app.workers.dev`; that is not this application change and was not smoke-tested. No current live Worker configuration read was available in this run.
+- Supabase direct project status: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY` (PostgreSQL 17.12). No database calls, writes or migrations were performed.
+
+### Safety and blockers
+- PR #282 remains Draft/unmerged; the new PR is Draft and stacked on PR #282. No force-push, branch deletion, blind merge, deployment, DNS/secret/payment setting change, Production/shared DB write or Preview tenant write.
+- Preview remains read-only until genuine database isolation and two-tenant authorization are proven. Render remains preserved.
+- Migration replay, backup/restore, RLS/grants and SECURITY DEFINER validation remain with the separate Migration & Security workstream; none was repeated here.
