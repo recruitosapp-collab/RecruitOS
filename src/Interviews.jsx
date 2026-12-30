@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { scheduledInterviewsInPeriod } from './interviewMetrics'
 import { nextRecordCode } from './recordIds'
-import { isInterviewRequirementSelectable, nextRequirementStatusAfterInterview } from './interviewRequirementStatus'
+import { canSyncInterviewRequirement, isInterviewRequirementSelectable, nextRequirementStatusAfterInterview } from './interviewRequirementStatus'
 
 const blankInterview = {
   candidate: '',
@@ -99,13 +99,16 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
         }),
         activities: [{ id: 'ACT-' + Date.now(), action: form.status === 'Completed' ? 'Interview feedback recorded' : rescheduling ? 'Interview rescheduled' : 'Interview scheduled', details: `${form.role} · ${form.date} ${form.time}`, at }, ...(person.activities || [])],
       } : person))
-      if (setRequirements && matchedRequirement) {
-        const nextStatus = nextRequirementStatusAfterInterview(matchedRequirement, { candidateStatus, targetStage })
-        if (nextStatus) {
-          setRequirements((items) => items.map((item) => String(item.id) === String(matchedRequirement.id)
-            ? { ...item, status: nextStatus }
-            : item))
-        }
+    }
+    if (setRequirements && canSyncInterviewRequirement(user) && form.requirementId) {
+      const matchedRequirement = requirements.find((requirement) => String(requirement.id) === String(form.requirementId))
+      const candidateStatus = ['Scheduled', 'Awaiting Feedback'].includes(form.status) ? 'Interview' : ''
+      const targetStage = form.status === 'Completed' && form.outcome === 'Positive' ? 'Shortlisted' : form.status === 'Completed' && form.outcome === 'Negative' ? 'Rejected' : ['Scheduled', 'Awaiting Feedback'].includes(form.status) ? 'Interview' : ''
+      const nextStatus = nextRequirementStatusAfterInterview(matchedRequirement, { candidateStatus, targetStage })
+      if (nextStatus) {
+        setRequirements((items) => items.map((item) => String(item.id) === String(matchedRequirement.id)
+          ? { ...item, status: nextStatus }
+          : item))
       }
     }
     setFormOpen(false)
