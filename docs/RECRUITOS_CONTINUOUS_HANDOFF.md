@@ -3065,3 +3065,39 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Job-step details were fetched from GitHub; both jobs and all listed steps concluded success. These results apply to code/test SHA `1a07b5e...`; handoff-only follow-up below is tagged `[skip ci]`.
 - Re-fetched `wrangler.jsonc` from the new development-based PR #328 branch (blob `f31adcb3b83341f186f2500fd2a302f803942ca4`). It contains the Worker entrypoint and asset routing but does not contain the later `nodejs_compat` flag or the four default-off Worker route vars that are present on PR #327's separate stacked branch (blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`). This is a branch divergence requiring consolidation review; this PR does not alter Worker configuration and does not claim Worker parity.
 - PR #328 remains Open/Draft/unmerged; GitHub reports mergeable=true. Keep Draft pending code review and integration with the Worker configuration branch where appropriate. No merge attempted.
+
+---
+
+## Product integration automation run 11 — 2026-12-30 22:55 IST
+
+### Fresh state
+- PR #328 was re-fetched as Open, Draft, unmerged, mergeable=true at head `3ba2a9d75893b36f0b272ee843dee71c09a6d80a`; PR #321 remains Open, Draft, unmerged, mergeable=false at head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`.
+- PR #328's earlier application/test SHA `1a07b5e13bacd8d21c5fa350b428f222c8fb43f1` has successful RecruitOS CI #52792394313 and Quality checks #52792393988. Those runs predate this run's changes.
+- No branch inventory or unrelated PR census was repeated.
+
+### Implementation — AI credit adjustment validation
+- Re-fetched `server/aiCreditLedger.js` and `server/aiCreditLedger.test.js` at PR #328's exact head.
+- Found `createAiCreditAdjustment` did not validate the Date, actor identifier, or nonblank adjustment ID/idempotency key before constructing a ledger entry.
+- Updated the helper to validate a real Date, require a nonblank actor ID, and require nonblank ID and idempotency key. Existing credit amount and reason bounds are preserved.
+- Added one regression test for missing actor, blank ID, blank idempotency key and invalid timestamp.
+- Commits on the existing PR #328 branch:
+  - `32b894c8bd98234b05729641d18e56ba6bfaf5be` — helper validation.
+  - `4ad6588e2e056bd52761dac8c4a38121da34775b` — regression test.
+- No database, migration, API route, payment or Worker source changes.
+
+### Verification and infrastructure
+- Tests executed locally: none. No trusted local checkout/runtime was available.
+- Previous successful workflows #52792394313 and #52792393988 apply only to `1a07b5e...`, not the new commits. No Actions rerun was triggered; fresh exact-head CI remains pending.
+- Development `wrangler.jsonc` blob `f31adcb3b83341f186f2500fd2a302f803942ca4` configures Worker `recruitos`, `worker.js`, compatibility date `2026-11-19`, assets `./dist` with `ASSETS`, and API-first routing. No preview-specific database binding or isolation is declared there.
+- Supabase status freshly read: Production `smabksaqfsnycavanyyv` = INACTIVE; Development `pwgmfghqmujgvofjmyqf` = ACTIVE_HEALTHY; both PostgreSQL `17.12.0.002`, region `ap-south-1`.
+- RecruitOS Cloudflare account-side read was blocked because the connected action requested interactive user input. Account bindings, secrets, deployments and routes are unverified. No Preview isolation evidence; Preview remains read-only.
+
+### Blockers and next actions
+1. Verify fresh exact-head CI for the new adjustment-validation commits.
+2. Review the adjustment API caller; it passes authenticated `actor.id`. Keep audit semantics unchanged.
+3. Add executable Cloud RPC adapter/API tests for duplicate replay, conflicting replay, HTTP 409 and no audit/ledger side effects on conflict.
+4. Reconcile Worker config divergence only after full diff and cutover-gate review.
+5. Keep PR #321 Draft; migration replay, rollback and RLS/grant/security-definer validation remain owned by Migration & Security.
+
+### Safety
+No Production/shared Supabase writes or migrations, RLS/grant/security-definer work, Worker mutation/deployment, DNS/secrets/payment changes, live payments, force-push, branch deletion, blind merge or Render removal. Existing branches, PRs, worktrees, backups and audit files preserved.
