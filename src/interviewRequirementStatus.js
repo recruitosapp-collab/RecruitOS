@@ -1,0 +1,10 @@
+const INTERVIEW_ADVANCEABLE_REQUIREMENT_STATUSES = new Set(['Active', 'In Progress', 'Candidates Submitted'])
+
+export function nextRequirementStatusAfterInterview(requirement, { candidateStatus = '', targetStage = '' } = {}) {
+  if (!requirement) return null
+  const currentStatus = String(requirement.status || '').trim()
+  if (!currentStatus) return null
+  if (candidateStatus && INTERVIEW_ADVANCEABLE_REQUIREMENT_STATUSES.has(currentStatus)) return 'Interview'
+  if (targetStage === 'Shortlisted' && ['Active', 'Candidates Submitted'].includes(currentStatus)) return 'In Progress'
+  return null
+}

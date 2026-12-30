@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { scheduledInterviewsInPeriod } from './interviewMetrics'
 import { nextRecordCode } from './recordIds'
+import { nextRequirementStatusAfterInterview } from './interviewRequirementStatus'
 
 const blankInterview = {
   candidate: '',
@@ -19,7 +20,7 @@ const blankInterview = {
   history: [],
 }
 
-function Interviews({ interviews, setInterviews, candidates, setCandidates, requirements = [], user }) {
+function Interviews({ interviews, setInterviews, candidates, setCandidates, requirements = [], setRequirements, user }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [page, setPage] = useState(1)
@@ -98,6 +99,14 @@ function Interviews({ interviews, setInterviews, candidates, setCandidates, requ
         }),
         activities: [{ id: 'ACT-' + Date.now(), action: form.status === 'Completed' ? 'Interview feedback recorded' : rescheduling ? 'Interview rescheduled' : 'Interview scheduled', details: `${form.role} · ${form.date} ${form.time}`, at }, ...(person.activities || [])],
       } : person))
+      if (setRequirements && matchedRequirement) {
+        const nextStatus = nextRequirementStatusAfterInterview(matchedRequirement, { candidateStatus, targetStage })
+        if (nextStatus) {
+          setRequirements((items) => items.map((item) => String(item.id) === String(matchedRequirement.id)
+            ? { ...item, status: nextStatus }
+            : item))
+        }
+      }
     }
     setFormOpen(false)
     setEditing(null)
