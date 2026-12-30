@@ -6,14 +6,15 @@ export function normalizeAiCreditLedger(ledger = []) {
   return ledger.filter((entry) => entry && typeof entry === 'object'
     && ledgerEntryTypes.has(entry.type) && ledgerBuckets.has(entry.bucket)
     && Number.isInteger(entry.creditsDelta) && entry.creditsDelta !== 0
-    && typeof entry.id === 'string' && typeof entry.idempotencyKey === 'string')
+    && typeof entry.id === 'string' && entry.id.trim() && typeof entry.idempotencyKey === 'string' && entry.idempotencyKey.trim())
 }
 
 export function appendAiCreditLedgerEntry(ledger = [], entry) {
   const normalized = normalizeAiCreditLedger(ledger)
   if (!entry || !ledgerEntryTypes.has(entry.type) || !ledgerBuckets.has(entry.bucket)
     || !Number.isInteger(entry.creditsDelta) || entry.creditsDelta === 0
-    || !entry.id || !entry.idempotencyKey) throw new TypeError('Invalid AI credit ledger entry.')
+    || typeof entry.id !== 'string' || !entry.id.trim()
+    || typeof entry.idempotencyKey !== 'string' || !entry.idempotencyKey.trim()) throw new TypeError('Invalid AI credit ledger entry.')
   const duplicate = normalized.find((item) => item.idempotencyKey === entry.idempotencyKey)
   if (duplicate) {
     const identityFields = ['type', 'bucket', 'creditsDelta', 'month', 'task', 'referenceId', 'actorId', 'reason', 'expiresAt']
