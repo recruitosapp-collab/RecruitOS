@@ -2188,3 +2188,32 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - RecruitOS-specific Cloudflare account/Worker configuration could not be authenticated or read in this non-interactive run. Do not use the separate Recruzant AI-labelled Cloudflare identity as a substitute. No Worker/DNS/secret/deployment changes.
 - No Preview deployment or write-capable E2E. Preview remains read-only pending isolated database and tenant-isolation proof. Render preserved.
 - No payment action, production/shared DB write, migration, force-push, branch deletion, PR merge or deployment. Migration & Security's database/security work was not duplicated.
+
+## Product integration automation run 17 — 2026-12-30 14:57 IST
+
+### Fresh verification and source-backed defect
+- Re-fetched the current handoff, PR #325 issue/description, PR #321 issue/description, src/WorkspaceModules.jsx, src/placementRequirementStatus.js, and server/placementRequirementStatus.test.js.
+- PR #325 remains Open/Draft/unmerged. Its body identifies current head 06a5eb1314ab1d090ee87bffe2a9499ddfa089a6; exact-head pull_request workflow lookup returned successful RecruitOS CI run 52712902452 and Quality checks run 52712902464. These exact-head checks completed successfully. No local tests/build/lint were run.
+- PR #321 remains Open/Draft/unmerged/mergeable=false targeting development; no consolidation or merge action.
+- Source inspection found a candidate-submission scoping defect in src/WorkspaceModules.jsx: when a placement has no requirementId, the inline predicate compared String(submission.requirementId) with String(undefined). This could advance every legacy submission whose requirementId is also missing, even though the placement cannot be tied to a specific requirement.
+- This was isolated from the candidate top-level status update and from requirement lifecycle logic. The fix only advances a submission when the placement carries a non-empty requirement ID and the submission has the exact same requirement ID.
+
+### Implementation — follow-on Draft PR
+- Created branch codex/placement-candidate-submission-guard-20261230-r1 from exact verified PR #325 head 06a5eb1314ab1d090ee87bffe2a9499ddfa089a6.
+- Added advanceCandidateSubmissionsForPlacement to src/placementRequirementStatus.js. It maps Offer Extended/Offer Accepted to Offer and Joined to Placed only for an exact non-empty requirement ID; unsupported states and missing IDs are no-ops; already-synchronized stages do not append duplicate stage history.
+- Wired the helper into src/WorkspaceModules.jsx and removed the superseded local submissionStage variable.
+- Added four regression tests in server/placementRequirementStatus.test.js: exact requirement isolation, missing requirement ID no-op for legacy unlinked submissions, unsupported placement state no-op, and no duplicate stage-history append.
+- Commits:
+  - e2d085ea101a893ae0b2cf11d03a7df65bb05f18 — add scoped candidate submission helper.
+  - 821a183acf314340fc89b45ef6bb458bfae66c81 — wire helper into WorkspaceModules.
+  - 5825f13c5efb7b8046a66a301e729289bfc11946 — add four regression tests.
+  - 97a85b3a1c60b5a486e9d324b8fe2074500e0c85 — correct test import.
+  - afcbbdd9ebc3846238fbe8eaa8f3b8be5f713994 — remove superseded local stage variable.
+- Latest application branch HEAD before this handoff update: afcbbdd9ebc3846238fbe8eaa8f3b8be5f713994.
+- Tests actually run in this automation environment: none locally. New tests are authored but not yet CI-verified. No build/lint pass is claimed. Query exact-head GitHub Actions after opening the follow-on PR; do not treat parent PR #325 successful runs as validation of these new commits.
+
+### Platform verification and blockers
+- Supabase project listing re-verified: Production RecruitOS smabksaqfsnycavanyyv = INACTIVE; RecruitOS-Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY; both PostgreSQL 17.12. No SQL, migrations, writes or project-state changes.
+- RecruitOS-specific Cloudflare account authorization remains interactive and unavailable in this non-interactive run. No alternate Cloudflare identity was used. Worker configuration/deployment remains unverified; no Worker, DNS, secret or deployment changes.
+- Preview remains read-only until isolated DB and tenant-isolation proof exists. Render preserved. No billing/commission semantics changed because existing source does not establish safe automatic accrual rules.
+- PR #325 remains stacked on #324/#282. PR #321 remains blocked. No merges, force-push, branch deletion, production/shared DB writes, migration/security work, payment actions or deployment.
