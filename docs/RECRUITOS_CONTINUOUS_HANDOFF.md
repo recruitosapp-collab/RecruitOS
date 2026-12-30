@@ -2160,3 +2160,31 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - PR #325 remains stacked on PR #324 and PR #282. No Preview deployment/E2E; the previous Cloudflare bot evidence for the initial PR head reported build skipped and not deployed. Preview remains read-only until DB isolation and tenant-isolation proof exist. Render preserved.
 - Next product work should inspect placement edits and downstream invoice/vendor commission attribution before changing billing semantics. Existing collection logic intentionally limits collection eligibility to issued invoices; do not weaken it or auto-create/issue invoices without verified agreement and billing rules.
 - No production/shared Supabase writes, migrations, payment actions, DNS/secrets changes, force-push, branch deletion, PR merge or deployment. Migration & Security database/security work was not duplicated.
+
+
+## Product integration automation run 16 — 2026-12-30 14:04 IST
+
+### Fresh repository and PR verification
+- Re-fetched this handoff from `codex/placement-requirement-sync-20261230-r1`; pre-update blob SHA: `4c51b7664c24c077e4ebced812b7b8168bb48f32`.
+- PR #325 is Open/Draft/unmerged, mergeable=true, base `codex/interview-requirement-status-sync-20261230-r1` at `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`, current head `5cd30748460a480b011d36a56fa8bc5f609a9274`, 10 commits and 5 changed files.
+- PR #324 is Open/Draft/unmerged, mergeable=true, base PR #282 branch at `92e718340e5b4075ac7ce3d55d554f689cd0189c`, head `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`.
+- PR #282 is Open/Draft/unmerged, mergeable=false, head `92e718340e5b4075ac7ce3d55d554f689cd0189c`.
+- PR #321 is Open/Draft/unmerged, mergeable=false, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, 203 changed files. No merge, retarget, branch deletion or force-push.
+
+### Exact-head CI reconciliation
+- PR #325's current GitHub head is `5cd30748460a480b011d36a56fa8bc5f609a9274`. A fresh pull_request workflow lookup for this exact SHA returned zero runs.
+- The two successful runs previously reported (RecruitOS CI `52695642188` and Quality checks `52695642202`) are associated with application commit `f70f4d962d22b06e80d46c622d6f980948d4adaf`, not the current PR head. They verify that application snapshot, not the newer docs-only head. Do not represent them as exact-current-head checks.
+- Current PR patch still contains the placement lifecycle helper, App/WorkspaceModules wiring and nine regression tests. Re-fetched source blob: `src/WorkspaceModules.jsx` = `2e828c741bd290fea0c0cf075535b1de9d469305`. The nine tests were exercised by the earlier successful Actions run at application commit `f70f4d9...`; no local commands were run in this scheduled run.
+
+### Next commercial workflow review — evidence and boundary
+- Inspected the placement, invoice and collection save paths in `src/WorkspaceModules.jsx`.
+- Invoice save requires at least one explicitly selected candidate, snapshots agreement terms, computes fees/tax and rejects non-positive totals. Placement save resolves candidate, vendor, client and requirement IDs and normalizes replacement/offer-checklist fields.
+- Collection save rejects missing invoices, accepts only issued invoice statuses (Sent, Partially Paid, Overdue; with the existing paid-invoice edit exception), rejects negative or over-balance receipts, and recomputes invoice status from receipts. Preserve this guard; do not auto-issue invoices or loosen payment eligibility.
+- No verified business rule or existing persisted field was found in the inspected save path that safely authorizes automatic invoice creation from a Joined placement or automatic vendor commission accrual. Therefore no billing behavior was changed. Next review should inspect the existing agreement fee-line and recruiter/vendor incentive contracts and their tests before any implementation.
+- `src/InvoiceManagement.jsx` does not exist at this branch ref (GitHub 404); invoice behavior is implemented in `src/WorkspaceModules.jsx` and related helpers. Do not assume the missing path.
+
+### Actual connected platform state
+- Supabase project reads: Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration, project-state change or database write.
+- RecruitOS-specific Cloudflare account/Worker configuration could not be authenticated or read in this non-interactive run. Do not use the separate Recruzant AI-labelled Cloudflare identity as a substitute. No Worker/DNS/secret/deployment changes.
+- No Preview deployment or write-capable E2E. Preview remains read-only pending isolated database and tenant-isolation proof. Render preserved.
+- No payment action, production/shared DB write, migration, force-push, branch deletion, PR merge or deployment. Migration & Security's database/security work was not duplicated.
