@@ -2255,3 +2255,28 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - PR #321 re-fetched: Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. No consolidation action.
 - No new Preview deployment evidence exists for the corrected commit. The Cloudflare bot's existing preview record remains limited to the previous application commit `a5333135f8468130acc71b657f322e539120919f`. Cloudflare authenticated settings remain unavailable in this non-interactive run.
 - Handoff follow-up commit records the latest branch head and zero-run result; re-fetch after commit is required to confirm the final blob.
+
+
+## Product integration automation run 19 — 2026-12-30 16:57 IST
+
+### PR #326 exact-head verification
+- Re-fetched PR #326. It is Open, Draft, unmerged, and GitHub reports mergeable=true. Base is `codex/placement-requirement-sync-20261230-r1`; head branch is `codex/placement-candidate-submission-guard-20261230-r1`; exact current PR HEAD is `e8c7ec8fc63ef929a4fa8035ce0a4e8728381256`.
+- Re-fetched the changed-file list: `src/WorkspaceModules.jsx`, `src/placementRequirementStatus.js`, `server/placementRequirementStatus.test.js`, and this handoff.
+- Re-fetched `src/placementRequirementStatus.js`; the no-op identity correction is present: the helper tracks whether a submission changed and returns the original submissions array if none changed. This addresses the previously failing no-op identity assertion without changing stage mapping.
+- Exact current-head pull_request workflows for `e8c7ec8fc63ef929a4fa8035ce0a4e8728381256`: Quality checks run `52730970919` and RecruitOS CI run `52730970924`, both completed successfully.
+- Inspected job steps for both runs. Both completed dependency installation, `npm test`, production build, and lint successfully. This is the first fresh green exact-PR-head evidence for the corrected PR #326 head. No local test/build/lint was run.
+- PR #326 remains Draft/unmerged and stacked on #325. Do not merge independently of #325/#324/#282.
+
+### Cloudflare Preview evidence and limits
+- Re-fetched PR #326 Cloudflare bot status. It reports Worker `recruitos` Preview deployment **Deployed** for exact commit `e8c7ec8fc63ef929a4fa8035ce0a4e8728381256`, deployment ID `31059493-b2cb-4f0f-b21e-bb3d733ca380`, updated `2026-12-30T10:29:31.027Z`.
+- Preview URL reported by Cloudflare: `https://31059493-recruitos.recruitos-app.workers.dev`. This is a PR Preview deployment, not Production.
+- Cloudflare account identity/configuration API inspection was attempted with the RecruitOS-linked connection but still required interactive user input; bindings, secrets and settings were not inspected. The Cloudflare bot comment is the deployment evidence. Do not infer database isolation from deployment success.
+- Preview remains read-only: no write-capable E2E or user-data mutation until independently proven isolated DB and tenant boundaries. No deployment was manually initiated.
+
+### Supabase and consolidation
+- Supabase `list_projects` re-verified Production RecruitOS `smabksaqfsnycavanyyv` as `INACTIVE` and RecruitOS-Development `pwgmfghqmujgvofjmyqf` as `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration, write, or project-state change.
+- PR #321 re-fetched: Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. No consolidation/merge action.
+- No safe new application patch was justified in this run after the exact-head fix passed full CI; avoid duplicating the already-fixed no-op behavior. Next application task should be selected from fresh source evidence, preferably commercial workflow integration only after explicit invoice/commission policy is found in code.
+
+### Safety
+- No Production/shared Supabase writes, migrations, RLS/grant/security-definer work, Worker/DNS/secret changes, manual deployment, payment actions, force-push, branch deletion or PR merge. Render preserved. Migration & Security scope not duplicated.
