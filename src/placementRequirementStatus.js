@@ -34,8 +34,10 @@ export function advanceCandidateSubmissionsForPlacement(submissions = [], { requ
     : status === 'Joined' ? 'Placed' : ''
   if (!targetStage) return submissions
 
-  return submissions.map((submission) => {
+  let changed = false
+  const updatedSubmissions = submissions.map((submission) => {
     if (String(submission.requirementId ?? '').trim() !== linkedRequirementId || submission.stage === targetStage) return submission
+    changed = true
     return {
       ...submission,
       stage: targetStage,
@@ -43,4 +45,8 @@ export function advanceCandidateSubmissionsForPlacement(submissions = [], { requ
       stageHistory: [...(Array.isArray(submission.stageHistory) ? submission.stageHistory : []), { stage: targetStage, at, by }],
     }
   })
+
+  // Preserve reference identity when the placement does not change any submission.
+  // Callers can use this to avoid needless state updates and rerenders.
+  return changed ? updatedSubmissions : submissions
 }
