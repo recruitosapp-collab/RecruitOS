@@ -2622,3 +2622,46 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Cloud RPC duplicate/conflicting replay and audit side-effect behavior still need executable tests against a disposable local Supabase/Postgres environment. The migration itself was not executed.
 - No Worker inspection refresh was available in this run; previously recorded stable Preview/Production Supabase sharing and disabled write-route evidence remains the safety baseline. No DB/Worker/DNS mutation, payment/refund, secrets access, paid resource or Actions rerun.
 - Next: add a controllable Cloud RPC test seam and API tests; then reconcile exact current Cashfree PR #306/#308/#312 provenance; complete unfiltered branch pagination and reliable PR inventory before cleanup. Keep Stable Preview write routes disabled until genuine DB and tenant isolation are proven.
+
+
+---
+
+## AI Billing automation run 12 — 2026-12-31 02:01 IST
+
+### Scope and current repository state
+- Repository: `recruitosapp-collab/RecruitOS` only.
+- Existing `development` is the sole write target for this workstream; `main` unchanged. No new branch or PR was created.
+- Verified `development` head after application changes: `410256b0e942be920ca8792dfc98e894f3475bb5`.
+- PR #329 remains Open/Draft/unmerged and is stacked on `codex/ai-credit-ledger-input-validation-20261230-r1`, not directly on development. Its exact head is `851d66841763a0a892b0667b5b5bc98267ccd144`; GitHub reports mergeable=true. Its own PR workflow runs #52824674489 (Quality checks) and #52824674574 (RecruitOS CI) completed successfully. These runs apply to PR #329's exact head, not the new development commits.
+- Consolidation PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`. Mergeability was null in the current metadata response; no merge attempted.
+
+### Implementation — fail-closed AI credit plan limits
+- Re-fetched `server/aiCreditUsage.js` and `server/aiCreditUsage.test.js` from development and compared them with the exact PR #329 branch files.
+- The development implementation previously treated any non-finite value (including missing/undefined and malformed values) as unlimited. This could bypass the configured AI credit cap.
+- Ported the narrowly scoped, already-CI-tested PR #329 implementation directly onto development:
+  - `server/aiCreditUsage.js`: only explicit `null` means unlimited; configured limits must be non-negative integers; malformed/missing values fail closed; usage and reservation validation remains intact.
+  - `server/aiCreditUsage.test.js`: added regression coverage for undefined, NaN, Infinity, negative, fractional, numeric-string and invalid-string limits, plus zero-credit and explicit-unlimited behavior.
+- Exact commits:
+  - Source: `9e9620372532d5b1f852bbff686fbc504086990f`; blob `18d1775eb79906f2b736c652cf55663a4427e08e`.
+  - Regression test: `410256b0e942be920ca8792dfc98e894f3475bb5`; blob `c6bcf88b2ab38b97882937a49fcfc213e27c246b`.
+- No PR branch was merged or retargeted. PR #329 was preserved unchanged.
+
+### Tests, build and CI evidence
+- GitHub workflow lookup for development push commit `410256b0e942be920ca8792dfc98e894f3475bb5` returned zero runs at the time of this handoff.
+- No local checkout or runtime was available through the connected GitHub tools. Tests actually executed in this run: **none**. `npm test`, `npm run build`, and `npm run lint` were not run on development.
+- PR #329 exact-head CI success (#52824674489 and #52824674574) is evidence for the same source/test content on its PR branch, but is not substituted for CI on the development commits. Recheck development push CI before considering this change verified.
+
+### Worker and Supabase configuration evidence
+- Re-fetched development `wrangler.jsonc` (blob `f31adcb3b83341f186f2500fd2a302f803942ca4`): Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, no `previews` bindings declared.
+- Re-fetched development `worker.js`: native auth/document/workspace/team/settings routes are gated by explicit environment flags and Supabase environment bindings; remaining `/api/*` requests proxy to `RECRUITOS_API_ORIGIN` or the Render fallback `https://recruitos-api.onrender.com`. This confirms Cloudflare frontend delivery is not backend cutover.
+- Cloudflare account API identity/config inspection attempted but returned an interactive user-input requirement in this non-interactive run. Therefore live Worker settings, deployments, bindings and secret names/values are not newly verified. No Cloudflare mutation or deployment.
+- Supabase connected project listing freshly confirmed:
+  - RecruitOS Production `smabksaqfsnycavanyyv`: `INACTIVE`, PostgreSQL 17.12.0.002, ap-south-1.
+  - RecruitOS-Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.002, ap-south-1.
+- No database reads/writes, migrations, RLS/grants or security-definer checks were performed; those remain with Migration & Security.
+
+### Safety and next actions
+- No Production/shared Supabase writes or migrations, Worker deployment/configuration changes, DNS/secrets changes, payment actions, force-push, branch deletion, PR merge/close/retarget, or Render removal.
+- Preview remains read-only; genuine database and tenant isolation are not proven.
+- Next: verify development push CI on exact head `410256b0e942be920ca8792dfc98e894f3475bb5`; then continue the separately identified Cloud Supabase RPC conflict/API test gap using a trusted local checkout and disposable database only. Reconcile stacked PR #328/#329 only after their exact ancestry and CI gates are reviewed. Preserve consolidation PR #321.
+
