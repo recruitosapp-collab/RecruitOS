@@ -33,3 +33,14 @@ test('AI credit limit accounts for concurrent reservations and supports unlimite
   assert.equal(evaluateAiCreditLimit(null, 500, 2).allowed, true)
   assert.equal(evaluateAiCreditLimit(50, -1, 0).allowed, false)
 })
+
+test('AI credit limit fails closed for malformed configured limits', () => {
+  for (const invalidLimit of [undefined, Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5, '50', 'invalid']) {
+    const result = evaluateAiCreditLimit(invalidLimit, 0, 0)
+    assert.equal(result.allowed, false, `Expected invalid limit ${String(invalidLimit)} to be denied`)
+    assert.equal(result.limit, null)
+    assert.equal(result.remaining, null)
+  }
+  assert.equal(evaluateAiCreditLimit(0, 0, 0).allowed, false)
+  assert.equal(evaluateAiCreditLimit(null, 500, 2).allowed, true)
+})
