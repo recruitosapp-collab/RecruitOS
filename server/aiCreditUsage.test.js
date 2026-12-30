@@ -17,13 +17,24 @@ test('successful AI usage increments credits and task counters immutably', () =>
 })
 
 test('AI usage is bounded to twelve monthly buckets', () => {
-  const months = Object.fromEntries(Array.from({ length: 13 }, (_, i) => {
+  const months = Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
     const month = `2026-${String(i + 1).padStart(2, '0')}`
     return [month, { creditsUsed: 1, byTask: {} }]
   }))
-  const result = recordAiCreditUsage({ aiUsageMonthly: months }, 'jd', '2026-13', new Date('2026-11-20T00:00:00.000Z'))
+  const result = recordAiCreditUsage({ aiUsageMonthly: months }, 'jd', '2027-01', new Date('2027-01-20T00:00:00.000Z'))
   assert.equal(Object.keys(result.aiUsageMonthly).length, 12)
   assert.equal(result.aiUsageMonthly['2026-01'], undefined)
+})
+
+test('AI monthly usage rejects malformed calendar month buckets', () => {
+  for (const month of ['2026-00', '2026-13', '2026-1', '26-01', '2026-01-extra', '', null]) {
+    assert.throws(() => normalizeAiMonthlyUsage({}, month), {
+      name: 'TypeError',
+      message: 'AI usage month must be a valid YYYY-MM calendar month',
+    })
+    assert.throws(() => recordAiCreditUsage({}, 'cv', month), TypeError)
+  }
+  assert.equal(normalizeAiMonthlyUsage({}, '2026-02').month, '2026-02')
 })
 
 test('AI credit limit accounts for concurrent reservations and supports unlimited', () => {
