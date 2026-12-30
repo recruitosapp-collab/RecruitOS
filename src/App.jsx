@@ -560,7 +560,7 @@ const convertToClient = (id) => {
           ) : activePage === 'Data Migration' ? (
             <DataMigrationPanel user={user} />
           ) : ['Agreements', 'Placements', 'Invoices', 'Collections', 'Recruiters', 'Vendors', 'Reports', 'Settings'].includes(activePage) ? (
-            <WorkspaceModules activePage={activePage} workspaceData={workspaceData} setWorkspaceData={setWorkspaceData} settings={workspaceSettings} setSettings={setWorkspaceSettings} requirements={requirements} candidates={candidates} setCandidates={setCandidates} clients={clients} interviews={interviews} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} user={user} />
+            <WorkspaceModules activePage={activePage} workspaceData={workspaceData} setWorkspaceData={setWorkspaceData} settings={workspaceSettings} setSettings={setWorkspaceSettings} requirements={requirements} setRequirements={setRequirements} candidates={candidates} setCandidates={setCandidates} clients={clients} interviews={interviews} documents={documents} setDocuments={setDocuments} documentsReady={documentsReady} user={user} />
           ) : activePage === 'Interviews' ? (
             <Interviews interviews={interviews} setInterviews={setInterviews} candidates={candidates} setCandidates={setCandidates} requirements={requirements} setRequirements={setRequirements} user={user} />
           ) : activePage === 'Candidates' ? (
