@@ -2062,3 +2062,8 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 ### Next product task
 - Continue with an independently reviewable Interview → Offer → Placement workflow audit, using current source evidence and pure/component-level tests where the existing harness permits. Do not change placement or billing behavior based only on assumptions; first inspect the actual transition and permission paths.
 - Keep PR #324 Draft and stacked on PR #282 until the parent and Preview isolation acceptance gates are satisfied.
+
+### Run 12 final PR-head correction
+- Handoff update commit: `5b4123ed070faaa3c48f5de3a8541cfdafcb5126`; handoff blob fetched back: `b7cd96080cbb4dfa57c9aa0288254e8a05c29759`.
+- After the handoff update, PR #324 was re-fetched: exact head `5b4123ed070faaa3c48f5de3a8541cfdafcb5126`, Open/Draft/unmerged, mergeable=false. This latest commit is documentation-only; the CI-verified application commit remains `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
+- PR #321 remains Open/Draft/unmerged, exact head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, base `development`, mergeable=false. No merge, retarget or branch operation.
