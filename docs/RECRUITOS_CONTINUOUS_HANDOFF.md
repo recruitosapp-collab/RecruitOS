@@ -2665,3 +2665,36 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Preview remains read-only; genuine database and tenant isolation are not proven.
 - Next: verify development push CI on exact head `410256b0e942be920ca8792dfc98e894f3475bb5`; then continue the separately identified Cloud Supabase RPC conflict/API test gap using a trusted local checkout and disposable database only. Reconcile stacked PR #328/#329 only after their exact ancestry and CI gates are reviewed. Preserve consolidation PR #321.
 
+
+
+---
+
+## Product integration automation run — 2026-12-31 02:58 IST
+
+### Fresh state and scope
+- Repository: `recruitosapp-collab/RecruitOS` only. Existing `development` remains the only write target; `main` unchanged.
+- Live compare `main...development`: 50 commits ahead / 0 behind; common merge base `c2c47cbd062e3427bb21c05bebce2554c35290d6`.
+- Re-fetched the development handoff, `server/aiCreditUsage.js`, `server/aiCreditUsage.test.js`, and `wrangler.jsonc`. Development's AI usage helper accepted arbitrary month strings; an existing monthly-retention test even used impossible bucket `2026-13`. This could create non-calendar buckets and make monthly retention/order semantics incorrect.
+- Re-fetched PR issue metadata: #321, #328 and #329 remain Open/Draft/unmerged. #328's description has older exact-head details; #329 remains stacked on #328's branch. No PR was merged, retargeted or edited.
+
+### Implementation — strict AI monthly calendar buckets
+- `server/aiCreditUsage.js`: added a strict `YYYY-MM` calendar-month assertion (years 0001–9999, months 01–12) and apply it before reading or writing a monthly usage bucket.
+- `server/aiCreditUsage.test.js`: added regression coverage rejecting `2026-00`, `2026-13`, malformed-width/format strings, suffixes, blank and null month values. Updated the 12-bucket retention test to use twelve real calendar months and a subsequent `2027-01` bucket.
+- Exact commits on `development`:
+  - Initial source attempt (superseded immediately after fetched-source inspection): `216206f8889cfea645a64ab015ac69016a6ada7e`.
+  - Corrected source commit: `c83b838b5263e31fdfce8b0858420c6ba53db283`; source blob `277da18f6593b8b312a6070121b85b05e7d38039`.
+  - Regression-test commit: `64dc4762bbc1607db7966d2bfb05b323360b56d7`; test blob `f3f7b0f5215e125d313b71824d7bac03a0ec7a75`.
+- Re-fetched the final source from `development` and inspected the regex; it is the intended single-backslash digit matcher. Re-fetched test blob SHA matches the latest update.
+
+### Verification and blockers
+- Exact push-workflow lookup for test commit `64dc4762bbc1607db7966d2bfb05b323360b56d7` returned zero workflow runs. No local checkout/runtime was available through the GitHub connector. Tests actually executed: **none**. Full `npm test`, `npm run build`, and `npm run lint` were not run. Do not claim test/build/lint success.
+- GitHub connected Supabase project listing freshly confirmed Production `smabksaqfsnycavanyyv` = `INACTIVE`, and Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12.0.002 in `ap-south-1`.
+- RecruitOS Cloudflare account identity and read-only Worker endpoint discovery both returned a non-interactive user-input requirement. Actual live Worker settings, bindings, deployments and secrets therefore remain unverified this run. No Cloudflare mutation/deployment.
+- `wrangler.jsonc` remains the previously fetched development config (blob `f31adcb3b83341f186f2500fd2a302f803942ca4`): Worker `recruitos`, `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` map. This is repository config, not account-side deployment evidence.
+- The latest `main...development` compare reports 50 ahead / 0 behind. No force-push, branch deletion, PR merge, Production/shared Supabase write, migration, RLS/grant/security-definer work, payment action, DNS/secret change or Render removal.
+
+### Next actions
+1. Obtain exact-head push CI for `64dc4762bbc1607db7966d2bfb05b323360b56d7`; run focused and full tests/build/lint in a trusted checkout.
+2. Keep #328/#329 stacked and Draft until exact ancestry and CI are reviewed; preserve #321 Draft consolidation and Migration & Security's separate database/security gates.
+3. Continue the previously identified Cloud Supabase RPC conflict/API side-effect test gap only with an injectable RPC seam and disposable local database; no shared Preview writes.
+4. Resume Worker account-side inspection when interactive Cloudflare authorization is available; keep Preview read-only until database and tenant isolation are proven.
