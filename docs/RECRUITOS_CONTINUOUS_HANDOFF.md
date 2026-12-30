@@ -2114,3 +2114,30 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Compare `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda...2bbf9a5034e81675002eb00e886367e24d8175e1`: 5 commits ahead, 0 behind; exactly five changed files (helper, seven-test suite, App prop wiring, WorkspaceModules transition wiring and this handoff).
 - Exact-head Actions lookup for push returned no runs. Pull-request event lookup returned Quality checks run `52686844120` queued. No RecruitOS CI run was returned in that lookup. Do not claim any current-head test/build/lint pass.
 - Handoff blob after the main run-13 update was re-fetched as `e43767fbd66f74f518606cf06126bd2180e206b5`. The follow-up CI lookup is observational; no code changes were made after the PR was opened.
+
+
+## Product integration automation run 14 — 2026-12-30 12:02 IST
+
+### Verified starting state
+- PR #325 is Open/Draft/unmerged, base `codex/interview-requirement-status-sync-20261230-r1`, head before this run `c2fdeb35d0689e5bb90eb503ebab60e2b5936d3a`, mergeable=true. PR #324 remains Open/Draft/unmerged and stacked on #282; PR #282 remains Open/Draft/unmerged and mergeable=false. PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false.
+- Fetched PR #325 diff and inspected `src/WorkspaceModules.jsx`, `src/placementRequirementStatus.js`, `src/App.jsx`, and `server/placementRequirementStatus.test.js`.
+
+### Additional placement-counting defect and fix
+- Evidence: `nextRequirementStatusAfterPlacement` counted every `Joined` placement row independently. Placement form requires and stores a stable `candidateId`, but no duplicate-candidate guard exists in the inspected save path. Two duplicate Joined placement rows for one candidate could therefore incorrectly satisfy a multi-opening requirement.
+- Updated `src/placementRequirementStatus.js` to count unique candidate IDs per requirement. Legacy rows without candidate IDs use placement IDs; rows with neither retain row-level counting.
+- Added two regression tests: duplicate Joined rows for one candidate count as one opening; two distinct candidate IDs count as two openings.
+- Helper commit: `c4b1bf81425e124fc0b1da7e1debbdc87b66e1b8` (blob `15e8065afd089891c7a8d3fdf6a6346af226dc7a`).
+- Test commit: `49ea537409d9443913b02834032905d0502b00c7` (blob `4694c71557912111ce68ec5d2f2967a0d69d707f`).
+- Tests are authored but not executed in this run. No local repository checkout/runtime was available; no full test/build/lint result is claimed.
+- PR #325 is not deployed. Its Cloudflare bot comment for the initial head `c2fdeb35d0689e5bb90eb503ebab60e2b5936d3a` explicitly reports build status Skipped and deployment Not deployed; no Preview URL was produced.
+
+### Actual infrastructure state
+- Supabase projects freshly listed and inspected: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration, project-state or database write action was performed.
+- RecruitOS-specific Cloudflare identity lookup requires user input and failed in this non-interactive run. No other Cloudflare account was used; Worker settings/deployments could not be freshly read. No deployment, Worker, DNS or secret change.
+- No Production/shared Supabase writes, migrations, payment actions, force-push, branch deletion, PR merge, or paid resource changes. Render preserved. Migration & Security database/security validation was not duplicated.
+
+### Next actions
+1. Obtain exact-head GitHub Actions results for the two new duplicate-placement regressions; do not treat earlier queued/absent runs as passes.
+2. Review whether legacy placement rows lacking candidate IDs have stable placement IDs; retain conservative row fallback until verified.
+3. Continue placement-to-invoice and vendor commission attribution only after source evidence and pure tests are available.
+4. Keep PR #325 stacked on #324/#282 and Draft until parent dependencies, exact-head checks and isolated Preview acceptance are complete.
