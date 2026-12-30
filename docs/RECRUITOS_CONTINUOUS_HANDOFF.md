@@ -2025,3 +2025,9 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 2. Review whether module permission checks for requirement lifecycle writes align with the existing permission model and add component-level coverage if the repository test harness supports it.
 3. Continue Interview → Offer → Placement workflow audit only after the permission-gate change is validated.
 4. Recheck Cloudflare with authorized RecruitOS account access; do not deploy or mutate configuration.
+
+### Run 11 final pin correction
+- The handoff append itself created documentation commit `6b649586c68d2d8b52ec1760104a8b7b9f74cca1`; the handoff blob fetched back is `d37638824d3f613d03d1cd9aa333affd84f1e8c6`.
+- PR #324 exact latest branch head is therefore `6b649586c68d2d8b52ec1760104a8b7b9f74cca1` (documentation-only after application commit `956a3f7c933bfa6d916c27d406bc1b6716c8f914)).
+- PR #324 was re-fetched after the handoff update: Open/Draft/unmerged, mergeable=true. PR description was refreshed to include the separate Requirements permission gate and ten focused Node test declarations.
+- The new application head `956a3f7c933bfa6d916c27d406bc1b6716c8f914` has no workflow runs returned for either `pull_request` or `push` event at lookup time. Prior successful runs are for the immediately preceding code head only.
