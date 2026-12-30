@@ -3,6 +3,7 @@ import { scheduledInterviewsInPeriod } from './interviewMetrics'
 import { InlineDocumentActions } from './Documents'
 import InvoiceAdjustments from './InvoiceAdjustments'
 import { invoiceAdjustedTotal } from './invoiceTotals'
+import { findPlacementForInvoiceCandidate } from './invoicePlacementMatch'
 import RecruiterIncentives from './RecruiterIncentives'
 import RelatedRecordsPanel from './RelatedRecordsPanel'
 import { nextRecordCode, nextInvoiceNumber } from './recordIds'
@@ -606,7 +607,7 @@ function WorkspaceModules({ activePage, workspaceData, setWorkspaceData, setting
     if (!agreement) return currentForm.lineItems || []
     return candidateIds.map((candidateId) => {
       const candidate = candidates.find((person) => String(person.id) === String(candidateId))
-      const placement = (workspaceData.Placements || []).find((item) => String(item.candidateId) === String(candidateId) || item.candidate === candidate?.name && item.client === currentForm.client)
+      const placement = findPlacementForInvoiceCandidate(workspaceData.Placements || [], candidate, currentForm.client)
       const previous = (currentForm.lineItems || []).find((item) => String(item.candidateId) === String(candidateId))
       const calculated = agreement.feeModel === 'Fixed fee per placement' ? Number(agreement.fixedFee) || 0 : agreement.feeModel === 'Contingency percentage' ? (Number(placement?.offerAmount) || 0) * (Number(agreement.feeRate) || 0) / 100 : 0
       return { candidateId, candidateName: candidate?.name || '', candidateCode: candidate?.recordCode || '', description: candidate?.role || 'Recruitment placement fee', amount: Number(previous?.amount) || calculated }
