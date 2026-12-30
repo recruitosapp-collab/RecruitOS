@@ -101,9 +101,14 @@ export function createAiUsageLedgerEntries({ ledger = [], month, task, generatio
   return { ledger: appended.ledger, usageEntry: appended.entry, duplicate: appended.duplicate }
 }
 export function createAiCreditAdjustment({ creditsDelta, reason, actorId, id, idempotencyKey, at = new Date() }) {
+  assertAiCreditTimestamp(at)
   if (!Number.isInteger(creditsDelta) || creditsDelta === 0 || Math.abs(creditsDelta) > 10_000) throw new TypeError('Adjustment must be a non-zero integer between -10,000 and 10,000.')
   const cleanReason = String(reason || '').trim()
   if (cleanReason.length < 3 || cleanReason.length > 300) throw new TypeError('Adjustment reason must be between 3 and 300 characters.')
+  if (typeof actorId !== 'string' || !actorId.trim()) throw new TypeError('AI credit adjustment actor is required.')
+  if (typeof id !== 'string' || !id.trim() || typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
+    throw new TypeError('AI credit adjustment identity is required.')
+  }
   return { id, type: 'admin_adjustment', bucket: 'admin', creditsDelta, month: at.toISOString().slice(0, 7),
-    idempotencyKey, reason: cleanReason, actorId: actorId || null, createdAt: at.toISOString() }
+    idempotencyKey, reason: cleanReason, actorId, createdAt: at.toISOString() }
 }
