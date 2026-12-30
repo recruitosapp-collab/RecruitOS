@@ -18,7 +18,7 @@ test('successful AI usage increments credits and task counters immutably', () =>
 
 test('AI usage is bounded to twelve monthly buckets', () => {
   const months = Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
-    const month = \`2026-\${String(i + 1).padStart(2, '0')}\`
+    const month = '2026-' + String(i + 1).padStart(2, '0')
     return [month, { creditsUsed: 1, byTask: {} }]
   }))
   const result = recordAiCreditUsage({ aiUsageMonthly: months }, 'jd', '2027-01', new Date('2027-01-20T00:00:00.000Z'))
@@ -48,7 +48,7 @@ test('AI credit limit accounts for concurrent reservations and supports unlimite
 test('AI credit limit fails closed for malformed configured limits', () => {
   for (const invalidLimit of [undefined, Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5, '50', 'invalid']) {
     const result = evaluateAiCreditLimit(invalidLimit, 0, 0)
-    assert.equal(result.allowed, false, \`Expected invalid limit \${String(invalidLimit)} to be denied\`)
+    assert.equal(result.allowed, false, 'Expected invalid limit ' + String(invalidLimit) + ' to be denied')
     assert.equal(result.limit, null)
     assert.equal(result.remaining, null)
   }
