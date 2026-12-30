@@ -2225,3 +2225,24 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Re-attempted RecruitOS-specific Cloudflare whoami using the connected RecruitOS account; tool required interactive user input and could not complete in this scheduled run. No other Cloudflare account was substituted. Worker config remains unverified.
 - Supabase list_projects returned Production RecruitOS smabksaqfsnycavanyyv INACTIVE and RecruitOS-Development pwgmfghqmujgvofjmyqf ACTIVE_HEALTHY; both PostgreSQL 17.12. No SQL or mutation tool was called.
 - No deployments, Preview writes/E2E, database writes/migrations, secrets/DNS changes, payment actions, merges, force-pushes or branch deletions. Render preserved; Migration & Security scope not duplicated.
+
+
+## Product integration automation run 18 — 2026-12-30 15:57 IST
+
+### Exact-head CI failure and source-backed correction
+- Re-fetched PR #326 at head `a5333135f8468130acc71b657f322e539120919f`; PR remains Open/Draft/unmerged. Changed paths are `src/WorkspaceModules.jsx`, `src/placementRequirementStatus.js`, `server/placementRequirementStatus.test.js`, and this handoff.
+- Exact-head GitHub Actions lookup returned failed RecruitOS CI run `52721396424` and failed Quality checks run `52721396428`. Both completed `npm ci` and failed at `npm test`; build and lint were skipped. Logs show 995 tests, 994 passed, 1 failed.
+- The single failure is test `already synchronized candidate submissions are not duplicated in stage history` at `server/placementRequirementStatus.test.js:108`. The helper returned a newly allocated array from `map` even though every submission object was unchanged; the test expects the original array reference for a true no-op. This is an implementation identity/no-op contract defect, not a failing business-stage assertion.
+- Corrected `advanceCandidateSubmissionsForPlacement` in `src/placementRequirementStatus.js` to track whether any submission changed and return the original array when no update occurred. When at least one matching submission advances, it returns the mapped array. This preserves no-op identity and avoids needless state updates/rerenders.
+- Application fix commit: `db4ced69ee7c2a99d6b99beea97f1d949ef22c9b`; updated helper blob: `417172314ad9dd52374df82ecc7f7f6ec6ced430`.
+- Existing four follow-on regression tests remain unchanged; the previously failing no-op identity assertion should now be exercised by fresh PR CI. Do not claim it passed until exact new-head workflows complete.
+
+### Preview evidence and safety
+- PR #326 contains a Cloudflare GitHub bot comment for exact commit `a5333135f8468130acc71b657f322e539120919f`, reporting a Preview deployment at `https://68da4200-recruitos.recruitos-app.workers.dev` (deployment ID `68da4200-2b47-4091-bf58-1c9eb4005ece`, comment timestamp `2026-12-30T09:30:14Z`). This was an automatic PR integration deployment; this automation did not invoke a deployment or run write-capable E2E. Preview is not approved for writes and remains read-only pending independent DB/tenant isolation proof.
+- RecruitOS-specific Cloudflare API identity/configuration inspection still returned a non-interactive user-input requirement. The bot's preview record is the only fresh Worker deployment evidence; actual bindings/secrets/settings were not inspected or changed.
+- Supabase project details freshly confirmed Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE`, Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migrations, writes, project-state changes or security validation.
+- No local tests/build/lint, deployment action, DNS/secret/payment setting changes, production/shared DB writes, migration, merge, force-push or branch deletion. Render preserved. Migration & Security's database/security work was not duplicated.
+
+### Exact next verification
+- Wait for and inspect both Actions workflows on the new application commit `db4ced69ee7c2a99d6b99beea97f1d949ef22c9b`; require tests, build and lint success before reporting PR #326 green.
+- Keep PR #326 stacked on PR #325; retain Draft/unmerged state until parent PRs and all exact-head checks are reviewed.
