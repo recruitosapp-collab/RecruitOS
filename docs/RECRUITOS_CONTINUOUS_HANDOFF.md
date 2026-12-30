@@ -2373,3 +2373,23 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Exact pull_request workflow lookup for source/test commit 982d25073fcb070886f5c4fb7d45c0001ebaeca7 returned RecruitOS CI 52770489105 (queued) and Quality checks 52770489077 (in progress). No pass/fail conclusion available at this check. The latest handoff-only head cf9ebb9466fbd12d3319b0a155d6f4928a4ae342 has no workflow runs; do not conflate the code-commit checks with a fresh run on the documentation head.
 - Re-fetched PR #327 Cloudflare bot comment: it reports Preview Worker deployment Deployed for earlier docs commit a3b4c2bea5346029df0e47d2e6df61fafd37a9bf, but the bot's deployment state says Preview URL unavailable; only a Cloudflare dashboard deployment/logs link is present. This does not establish a reachable Preview URL or DB isolation. No Preview deployment evidence for source/test commit 982d25073fcb070886f5c4fb7d45c0001ebaeca7 was available at this check.
 - Final handoff blob before this follow-up: a5ee8b5cc222c71be9092cf22f2bbfd99d7e42a9. Handoff update commit and resulting blob are recorded by GitHub after this append.
+
+
+## Product integration automation run 23 — 2026-12-30 20:55 IST
+
+### Fresh PR #327 and exact-head verification
+- Re-fetched PR #327: Open/Draft/unmerged, mergeable=true; base branch `codex/placement-candidate-submission-guard-20261230-r1`; head branch `codex/invoice-placement-client-scope-20261230-r1`; exact head before this handoff-only update: `a9c05ce7abb64ef46ec9aaa2ba3cadcde2ac8fbe`.
+- Re-fetched `src/invoicePlacementMatch.js` and `server/invoicePlacementMatch.test.js`. The helper requires exact selected-client match; when the candidate has a stable ID, placement candidate ID must match exactly. Legacy name fallback is only used when both IDs are absent. Five regression tests cover cross-client placement selection, exact client/candidate identity, legacy name fallback, missing client context and rejection of same-name legacy rows when candidate ID exists.
+- Exact pull_request workflow lookup for `a9c05ce7abb64ef46ec9aaa2ba3cadcde2ac8fbe` returned two completed successful workflows: RecruitOS CI #52770599586 and Quality checks #52770599589. Job-step inspection confirms locked dependency installation, full tests, production build and lint all completed successfully. These are exact-head GitHub Actions results; no local execution was performed.
+- No additional application patch was justified after rechecking the invoice identity guard and tests. PR #327 remains Draft and unmerged; no merge attempted.
+
+### Runtime and infrastructure verification
+- Re-fetched `wrangler.jsonc` (blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`). Checked-in Worker config uses `worker.js`, `nodejs_compat`, API asset routing, and keeps platform-admin, billing-read, backup-read and local-AI compatibility route flags explicitly false. This is repository configuration only; it does not expose account-side bindings or secrets.
+- RecruitOS-specific Cloudflare `whoami` was attempted with the RecruitOS-linked account but requires interactive user input in this non-interactive run. Account-side Worker bindings, secrets, routes and Preview resource isolation remain unverified. Do not substitute the separate Recruzant AI Cloudflare account.
+- Supabase `list_projects` and `get_project` freshly re-verified Production RecruitOS `smabksaqfsnycavanyyv` = `INACTIVE` and RecruitOS-Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, migrations, writes or project-state changes.
+- No current Preview deployment evidence was established for the latest PR #327 head. Earlier Preview evidence remains scoped to the older commit `5f735e39af180bf11d1d76491e6b1a3c61531218` only. No manual deployment or write-capable E2E.
+
+### Safety and next actions
+- No Production/shared Supabase writes, migrations, RLS/grant/security-definer work, Worker/DNS/secret changes, manual deployment, payment actions, force-push, branch deletion or PR merge. Render preserved. Migration & Security scope not duplicated.
+- Next: retain PR #327 Draft pending stacked dependency review; inspect the actual AI-credit/subscription source and acceptance rules before changing billing or ledger behavior; verify Cloudflare account-side configuration only when authenticated access is available. Keep Preview read-only until independent database and tenant isolation are proven.
+- Tests actually run in this run: exact-head GitHub Actions CI and Quality checks as listed above. No local test/build/lint, database test or write-capable E2E.
