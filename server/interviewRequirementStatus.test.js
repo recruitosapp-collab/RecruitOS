@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isInterviewRequirementSelectable, nextRequirementStatusAfterInterview } from '../src/interviewRequirementStatus.js'
+import { canSyncInterviewRequirement, isInterviewRequirementSelectable, nextRequirementStatusAfterInterview } from '../src/interviewRequirementStatus.js'
 
 test('scheduling an interview advances an active requirement to Interview', () => {
   assert.equal(nextRequirementStatusAfterInterview({ status: 'Active' }, { candidateStatus: 'Interview' }), 'Interview')
@@ -46,4 +46,12 @@ test('interview requirement selector preserves the currently selected terminal r
 test('interview requirement selector rejects missing requirements and unknown statuses', () => {
   assert.equal(isInterviewRequirementSelectable(null), false)
   assert.equal(isInterviewRequirementSelectable({ id: 1, status: 'Unknown' }), false)
+})
+
+
+test('requirement lifecycle synchronization requires the Requirements module permission', () => {
+  assert.equal(canSyncInterviewRequirement({ permissions: { modules: ['Interviews', 'Requirements'] } }), true)
+  assert.equal(canSyncInterviewRequirement({ permissions: { modules: ['Interviews', 'Candidates'] } }), false)
+  assert.equal(canSyncInterviewRequirement({ permissions: { modules: [] } }), false)
+  assert.equal(canSyncInterviewRequirement(null), false)
 })
