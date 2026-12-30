@@ -2067,3 +2067,43 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Handoff update commit: `5b4123ed070faaa3c48f5de3a8541cfdafcb5126`; handoff blob fetched back: `b7cd96080cbb4dfa57c9aa0288254e8a05c29759`.
 - After the handoff update, PR #324 was re-fetched: exact head `5b4123ed070faaa3c48f5de3a8541cfdafcb5126`, Open/Draft/unmerged, mergeable=false. This latest commit is documentation-only; the CI-verified application commit remains `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
 - PR #321 remains Open/Draft/unmerged, exact head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, base `development`, mergeable=false. No merge, retarget or branch operation.
+
+
+## Product integration automation run 13 — 2026-12-30 10:56 IST
+
+### Verified starting state
+- Re-fetched the durable handoff from `codex/interview-requirement-status-sync-20261230-r1`; its prior run-12 entry and PR #324 checkpoints were present.
+- PR #324 is Open/Draft/unmerged, base `codex/candidate-intake-cv-bulk-281`, base SHA `92e718340e5b4075ac7ce3d55d554f689cd0189c`, head SHA `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`, mergeable=true at the initial read. PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false.
+- PR #282 remains Open/Draft/unmerged, head `92e718340e5b4075ac7ce3d55d554f689cd0189c`, mergeable=false.
+- Source inspection of `src/WorkspaceModules.jsx` found placement saves update candidate/submission stages for Offer Extended/Accepted and Joined, but do not update the linked requirement lifecycle. Existing requirement model includes an `openings` count; requirement status supports Offer and Filled.
+- `WorkspaceModules` had the `requirements` records but did not receive `setRequirements` from App, preventing placement workflow from synchronizing the requirement independently of candidate permissions.
+
+### Implemented on a new review branch
+- Branch: `codex/placement-requirement-sync-20261230-r1`, created from PR #324 head `fc1b9c9841a0508b1c2b776a5ef7cc339bf80bda`.
+- Added `src/placementRequirementStatus.js` with a pure transition helper:
+  - Offer Extended/Offer Accepted advances a non-terminal linked requirement to Offer.
+  - A requirement advances to Filled only when the count of linked Joined placements reaches its configured openings (minimum one).
+  - Placement records for other requirements do not count.
+  - Filled, Closed, Cancelled and On Hold requirements are not reopened or regressed.
+  - Draft, Replacement and Cancelled placement states do not advance requirements.
+- Added `server/placementRequirementStatus.test.js` with seven Node regression tests covering offer transitions, single/multi-opening fill counts, unrelated requirements, non-advancing states, terminal-state preservation and missing identifiers.
+- Passed `setRequirements` from `src/App.jsx` into `WorkspaceModules`. Placement saves now calculate the next requirement state from the complete updated placement list and synchronize it only when the user has the Requirements module permission. Candidate/submission updates remain separately gated by Candidates permission.
+- Commits in order:
+  - `c5e760dc03194fd4fb00e4526ece5ddc7cf0d80b` — add placement requirement lifecycle helper.
+  - `62266433669ed6481c304c935ace4606bc5da991` — add seven transition regression tests.
+  - `329d5fd16020062dad1a527116c87cb78261e015` — wire placement lifecycle sync.
+  - `d03b61de7663e9340208b9fd1f213871f9350ade` — pass requirement setter from App.
+- Local tests, full suite, build and lint were not run: no local RecruitOS checkout/runtime was available. No GitHub Actions result is yet claimed for these new commits. The seven tests are authored, not yet reported as passed.
+- No application Preview or deployment was performed. Preview remains read-only because genuine isolated Preview DB and two-tenant proof are absent.
+
+### Actual platform checks and blockers
+- Supabase projects were freshly listed and individually inspected: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL 17.12. No SQL, migration or project-state operation was performed.
+- RecruitOS Cloudflare `whoami` attempt returned a non-interactive user-input requirement. The RecruitOS Worker account's actual settings/deployments could not be re-read in this scheduled run. No Cloudflare Worker, DNS, secret or deployment changes were made. No other Cloudflare account/project was used.
+- No Production/shared Supabase writes, migrations, payments, force-push, branch deletion, PR merge, or paid resource changes. Render remains preserved.
+- Migration & Security's PostgreSQL replay/rollback, backup/restore, RLS/grants and SECURITY DEFINER work was not duplicated.
+
+### Next actions
+1. Review exact-head CI for the new placement helper, tests and UI integration; do not claim passing tests until the runs finish.
+2. Inspect offer/placement edits and multi-opening scenarios with component-level tests where the existing test harness permits.
+3. Keep PR #325 stacked on PR #324 and PR #282; review parent dependencies before any merge.
+4. Resume Cloudflare Worker configuration verification only when the connected RecruitOS identity can be read without interactive authorization.
