@@ -2246,3 +2246,12 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 ### Exact next verification
 - Wait for and inspect both Actions workflows on the new application commit `db4ced69ee7c2a99d6b99beea97f1d949ef22c9b`; require tests, build and lint success before reporting PR #326 green.
 - Keep PR #326 stacked on PR #325; retain Draft/unmerged state until parent PRs and all exact-head checks are reviewed.
+
+
+### Run 18 follow-up — latest branch/CI reconciliation
+- PR #326 was re-fetched after the code and handoff commits. Current PR head is `0b120cac12309edd0ab07bb3add7d9858c14b6dc`; base remains `codex/placement-requirement-sync-20261230-r1`; PR is Open/Draft/unmerged and GitHub currently reports mergeable=true.
+- The helper fix is application commit `db4ced69ee7c2a99d6b99beea97f1d949ef22c9b`. Exact pull_request workflow lookup for that application commit returned zero runs; push-event lookup for the same commit returned zero runs. Exact pull_request lookup for the latest PR head `0b120cac12309edd0ab07bb3add7d9858c14b6dc` also returned zero runs. Combined status for the prior failed application head had no status entries. Therefore the corrected test has not yet been re-run by CI and remains unverified; no build/lint success is claimed for the corrected commit.
+- The previous exact-head failure remains recorded: CI run `52721396424` and Quality checks `52721396428`, each 994/995 tests passed and one no-op reference-identity assertion failed; build/lint were skipped. The source fix addresses that exact assertion by returning the original array on no-op.
+- PR #321 re-fetched: Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. No consolidation action.
+- No new Preview deployment evidence exists for the corrected commit. The Cloudflare bot's existing preview record remains limited to the previous application commit `a5333135f8468130acc71b657f322e539120919f`. Cloudflare authenticated settings remain unavailable in this non-interactive run.
+- Handoff follow-up commit records the latest branch head and zero-run result; re-fetch after commit is required to confirm the final blob.
