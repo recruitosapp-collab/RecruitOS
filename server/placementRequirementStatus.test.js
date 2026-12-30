@@ -58,3 +58,23 @@ test('missing requirement identifiers and records are no-ops', () => {
   assert.equal(nextRequirementStatusAfterPlacement(null, []), null)
   assert.equal(nextRequirementStatusAfterPlacement({ status: 'Interview' }, [{ status: 'Joined' }]), null)
 })
+
+test('duplicate joined placement rows for one candidate count as one filled opening', () => {
+  assert.equal(nextRequirementStatusAfterPlacement(
+    { id: 'REQ-1', status: 'Offer', openings: 2 },
+    [
+      { id: 'PLC-1', requirementId: 'REQ-1', candidateId: 'CAN-1', status: 'Joined' },
+      { id: 'PLC-2', requirementId: 'REQ-1', candidateId: 'CAN-1', status: 'Joined' },
+    ],
+  ), null)
+})
+
+test('distinct joined candidates fill distinct openings', () => {
+  assert.equal(nextRequirementStatusAfterPlacement(
+    { id: 'REQ-1', status: 'Offer', openings: 2 },
+    [
+      { id: 'PLC-1', requirementId: 'REQ-1', candidateId: 'CAN-1', status: 'Joined' },
+      { id: 'PLC-2', requirementId: 'REQ-1', candidateId: 'CAN-2', status: 'Joined' },
+    ],
+  ), 'Filled')
+})
