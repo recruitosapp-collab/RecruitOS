@@ -18,7 +18,7 @@ test('successful AI usage increments credits and task counters immutably', () =>
 
 test('AI usage is bounded to twelve monthly buckets', () => {
   const months = Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
-    const month = `2026-${String(i + 1).padStart(2, '0')}`
+    const month = \`2026-\${String(i + 1).padStart(2, '0')}\`
     return [month, { creditsUsed: 1, byTask: {} }]
   }))
   const result = recordAiCreditUsage({ aiUsageMonthly: months }, 'jd', '2027-01', new Date('2027-01-20T00:00:00.000Z'))
@@ -48,10 +48,28 @@ test('AI credit limit accounts for concurrent reservations and supports unlimite
 test('AI credit limit fails closed for malformed configured limits', () => {
   for (const invalidLimit of [undefined, Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5, '50', 'invalid']) {
     const result = evaluateAiCreditLimit(invalidLimit, 0, 0)
-    assert.equal(result.allowed, false, `Expected invalid limit ${String(invalidLimit)} to be denied`)
+    assert.equal(result.allowed, false, \`Expected invalid limit \${String(invalidLimit)} to be denied\`)
     assert.equal(result.limit, null)
     assert.equal(result.remaining, null)
   }
   assert.equal(evaluateAiCreditLimit(0, 0, 0).allowed, false)
   assert.equal(evaluateAiCreditLimit(null, 500, 2).allowed, true)
+})
+
+test('AI monthly usage rejects malformed persisted credits instead of resetting them to zero', () => {
+  const invalidValues = [-1, Number.NaN, Number.POSITIVE_INFINITY, 'invalid', '', null, true]
+  for (const creditsUsed of invalidValues) {
+    const billing = { aiUsageMonthly: { '2026-11': { creditsUsed } } }
+    assert.throws(() => normalizeAiMonthlyUsage(billing, '2026-11'), {
+      name: 'TypeError',
+      message: 'AI monthly usage creditsUsed must be a non-negative finite number',
+    })
+    assert.throws(() => recordAiCreditUsage(billing, 'cv', '2026-11'), TypeError)
+  }
+  assert.equal(normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { creditsUsed: '7' } } }, '2026-11').creditsUsed, 7)
+  assert.equal(normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': {} } }, '2026-11').creditsUsed, 0)
+  assert.throws(() => normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': null } }, '2026-11'), {
+    name: 'TypeError',
+    message: 'AI monthly usage bucket must be an object',
+  })
 })
