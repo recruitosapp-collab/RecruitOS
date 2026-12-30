@@ -2340,3 +2340,29 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - No Production/shared Supabase writes, migrations, RLS/grant/security-definer work, Worker/DNS/secret changes, manual deployment, payment actions, force-push, branch deletion or PR merge. Render preserved. Migration & Security workstream not duplicated.
 - Next: preserve PR #327 as Draft until dependency chain is reviewed; confirm invoice fee lookup behavior in UI with read-only Preview only; inspect invoice agreement fee policy and vendor attribution source before implementing commission logic. Continue AI credit/runtime parity only with exact source evidence and safe test seam.
 - Tests actually run in this run: GitHub Actions exact-head CI and Quality checks listed above. No local test/build/lint. No database tests or write-capable E2E.
+
+## Product integration automation run 22 — 2026-12-30 19:59 IST
+
+### Fresh state and evidence
+- Re-fetched PR #327: Open/Draft/unmerged/mergeable=true at start; head a3b4c2bea5346029df0e47d2e6df61fafd37a9bf, base codex/placement-candidate-submission-guard-20261230-r1.
+- Re-fetched PR #321: Open/Draft/unmerged, mergeable=false; head d22d0d8a9da3418b63d4e12d214601acc151c8b7, base development.
+- Exact PR #327 head a3b4c2bea5346029df0e47d2e6df61fafd37a9bf had two completed successful workflows: RecruitOS CI run 52760615084 and Quality checks run 52760615094. Job-step inspection confirms dependency install, tests, production build and lint all succeeded on that exact head.
+- Re-fetched src/WorkspaceModules.jsx (blob 5a6cc885d4e4066e2a008046a3766bfbc3f3e04b). Invoice agreement fee calculation calls findPlacementForInvoiceCandidate with the selected client and candidate. Vendor report currently computes estimated commission as joined placement fees multiplied by vendor.commissionRate / 100; this is a reporting estimate, not a payable/approved commission ledger. No commission payout rules were inferred or changed.
+- Re-fetched wrangler.jsonc (blob 80e0797020696a4ee3003b1cabc2602b2c6c0f07). Checked-in config keeps platform-admin, billing-read, backup-read and local-AI compatibility Worker route flags false. This file does not reveal account-side bindings or secrets. Do not enable routes without verified isolation/configuration and route-level acceptance.
+- Supabase list_projects and get_project re-verified Production smabksaqfsnycavanyyv = INACTIVE and Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY, both PostgreSQL 17.12.0.002, region ap-south-1. No SQL, migration or data operation.
+- RecruitOS-specific Cloudflare whoami returned interactive user input required in this non-interactive run. Actual account-side Worker bindings/secrets/configuration could not be inspected; the Recruzant AI account was not substituted.
+
+### Implementation — PR #327 candidate identity hardening
+- Source review found a fail-open legacy fallback in src/invoicePlacementMatch.js: when the invoice candidate had a stable ID but a legacy placement row had no candidateId, the helper could fall back to matching the candidate name within the client. A same-name legacy record could therefore be selected despite the invoice candidate's stable ID.
+- Changed matching to require exact placement candidateId whenever the candidate has an ID. Name fallback is now allowed only when both candidate and placement IDs are absent, and remains scoped to the selected client.
+- Added a fifth regression test proving that a candidate with ID cannot match a same-name legacy placement without an ID.
+- Commits on existing PR #327 branch:
+  - dbd2760546fe310128d9538d0c02bdae1cc57a32 — require exact candidate ID when available.
+  - 982d25073fcb070886f5c4fb7d45c0001ebaeca7 — add regression test for rejected name fallback.
+- No local tests/build/lint were run. Exact-head GitHub Actions for the resulting source/test commit must be checked separately after the handoff commit. Do not infer a pass from the previous exact-head successful workflows.
+- No invoice totals, agreement fee rates, vendor commissions, approval states, receipt eligibility, or payment actions changed.
+
+### Cloudflare and safety
+- No current Preview deployment evidence was found for the new source/test commit at the time of the code update. Prior automatic PR #327 Preview evidence remains scoped only to commit 5f735e39af180bf11d1d76491e6b1a3c61531218, URL https://d1ddab7d-recruitos.recruitos-app.workers.dev, deployment ID d1ddab7d-1641-43c5-a894-f4cfa6dd4412.
+- Preview remains read-only until independent DB and tenant isolation are proven. No manual deployment, database writes/migrations, RLS/grant/security-definer work, DNS/secret/payment-setting changes, live payment actions, force-push, branch deletion or merge. Render preserved. Migration & Security scope not duplicated.
+
