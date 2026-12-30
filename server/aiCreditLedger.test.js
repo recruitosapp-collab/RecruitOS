@@ -95,3 +95,17 @@ test('AI usage ledger requires a task and ID factory', () => {
   assert.throws(() => createAiUsageLedgerEntries({ ...base, task: '' }), /task is required/)
   assert.throws(() => createAiUsageLedgerEntries({ ...base, task: 'cv', idFactory: null }), /ID factory is required/)
 })
+test('admin adjustments require an actor, stable identity, and valid timestamp', () => {
+  const base = {
+    creditsDelta: 10,
+    reason: 'Support grant',
+    actorId: 'owner-1',
+    id: 'adj-1',
+    idempotencyKey: 'adjust-1',
+    at: new Date('2026-11-20T00:00:00.000Z'),
+  }
+  assert.throws(() => createAiCreditAdjustment({ ...base, actorId: '' }), /actor is required/)
+  assert.throws(() => createAiCreditAdjustment({ ...base, id: '  ' }), /identity is required/)
+  assert.throws(() => createAiCreditAdjustment({ ...base, idempotencyKey: '  ' }), /identity is required/)
+  assert.throws(() => createAiCreditAdjustment({ ...base, at: new Date('invalid') }), /valid Date/)
+})
