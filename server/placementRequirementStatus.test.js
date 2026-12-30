@@ -78,3 +78,34 @@ test('distinct joined candidates fill distinct openings', () => {
     ],
   ), 'Filled')
 })
+
+test('placement updates only submissions linked to its explicit requirement', () => {
+  const submissions = [
+    { id: 'SUB-1', requirementId: 'REQ-1', stage: 'Interview', stageHistory: [] },
+    { id: 'SUB-2', requirementId: 'REQ-2', stage: 'Interview', stageHistory: [] },
+    { id: 'SUB-3', stage: 'Interview', stageHistory: [] },
+  ]
+  const updated = advanceCandidateSubmissionsForPlacement(submissions, {
+    requirementId: 'REQ-1', status: 'Offer Accepted', at: '2026-12-30T10:00:00.000Z', by: 'Recruiter',
+  })
+  assert.equal(updated[0].stage, 'Offer')
+  assert.equal(updated[0].stageHistory.length, 1)
+  assert.equal(updated[1], submissions[1])
+  assert.equal(updated[2], submissions[2])
+})
+
+test('placement without a requirement ID does not alter legacy unlinked submissions', () => {
+  const submissions = [{ id: 'SUB-1', stage: 'Interview' }, { id: 'SUB-2', requirementId: '', stage: 'Shortlisted' }]
+  const updated = advanceCandidateSubmissionsForPlacement(submissions, { status: 'Joined', at: '2026-12-30T10:00:00.000Z' })
+  assert.equal(updated, submissions)
+})
+
+test('unsupported placement states do not advance candidate submissions', () => {
+  const submissions = [{ id: 'SUB-1', requirementId: 'REQ-1', stage: 'Interview' }]
+  assert.equal(advanceCandidateSubmissionsForPlacement(submissions, { requirementId: 'REQ-1', status: 'Cancelled' }), submissions)
+})
+
+test('already synchronized candidate submissions are not duplicated in stage history', () => {
+  const submissions = [{ id: 'SUB-1', requirementId: 'REQ-1', stage: 'Placed', stageHistory: [{ stage: 'Placed', at: 'prior' }] }]
+  assert.equal(advanceCandidateSubmissionsForPlacement(submissions, { requirementId: 'REQ-1', status: 'Joined' }), submissions)
+})
