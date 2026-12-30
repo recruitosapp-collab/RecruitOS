@@ -2652,3 +2652,11 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - Exact application/test/handoff PR head at creation: `1a07b5e13bacd8d21c5fa350b428f222c8fb43f1`.
 - Exact-head GitHub Actions were observed after PR creation: Quality checks run `52792393988` and RecruitOS CI run `52792394313`, both `in_progress` at the latest poll. No pass/fail conclusion is available yet.
 - This note is documentation-only. If committed with `[skip ci]`, the resulting handoff-only SHA is not expected to have a separate workflow run; the two in-progress runs remain scoped to code/test head `1a07b5e...`.
+
+### Run 24 final exact-head CI and Worker-config reconciliation
+- Exact application/test head `1a07b5e13bacd8d21c5fa350b428f222c8fb43f1` completed both GitHub Actions workflows successfully:
+  - RecruitOS CI [#52792394313](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/52792394313): job `verify`; `npm ci`, `npm test`, `npm run build`, `npm run lint` all completed successfully.
+  - Quality checks [#52792393988](https://github.com/recruitosapp-collab/RecruitOS/actions/runs/52792393988): job `checks`; locked install, tests, production build and lint all completed successfully.
+- Job-step details were fetched from GitHub; both jobs and all listed steps concluded success. These results apply to code/test SHA `1a07b5e...`; handoff-only follow-up below is tagged `[skip ci]`.
+- Re-fetched `wrangler.jsonc` from the new development-based PR #328 branch (blob `f31adcb3b83341f186f2500fd2a302f803942ca4`). It contains the Worker entrypoint and asset routing but does not contain the later `nodejs_compat` flag or the four default-off Worker route vars that are present on PR #327's separate stacked branch (blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`). This is a branch divergence requiring consolidation review; this PR does not alter Worker configuration and does not claim Worker parity.
+- PR #328 remains Open/Draft/unmerged; GitHub reports mergeable=true. Keep Draft pending code review and integration with the Worker configuration branch where appropriate. No merge attempted.
