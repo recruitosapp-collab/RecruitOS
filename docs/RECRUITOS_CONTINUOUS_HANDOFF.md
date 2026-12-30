@@ -2217,3 +2217,11 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 - RecruitOS-specific Cloudflare account authorization remains interactive and unavailable in this non-interactive run. No alternate Cloudflare identity was used. Worker configuration/deployment remains unverified; no Worker, DNS, secret or deployment changes.
 - Preview remains read-only until isolated DB and tenant-isolation proof exists. Render preserved. No billing/commission semantics changed because existing source does not establish safe automatic accrual rules.
 - PR #325 remains stacked on #324/#282. PR #321 remains blocked. No merges, force-push, branch deletion, production/shared DB writes, migration/security work, payment actions or deployment.
+
+### Run 17 follow-up — PR and exact-head check
+- Opened Draft PR #326: https://github.com/recruitosapp-collab/RecruitOS/pull/326, base codex/placement-requirement-sync-20261230-r1 (PR #325 branch), head branch codex/placement-candidate-submission-guard-20261230-r1. PR #326 is Open/Draft/unmerged; GitHub reports mergeable=false at creation. Changed files: four (WorkspaceModules, placement helper, placement helper tests, this handoff).
+- Exact PR-head workflow lookup for f30dea9e7fe425a2dec1092bd2a91018f73f3ba9 returned zero pull_request runs at inspection time. New regression tests remain unexecuted; no CI pass is claimed. Parent #325 checks are not applicable to this follow-on head.
+- Re-fetched the new helper/test files after commit. Test import includes advanceCandidateSubmissionsForPlacement; four new cases are present. No local test/build/lint environment was available.
+- Re-attempted RecruitOS-specific Cloudflare whoami using the connected RecruitOS account; tool required interactive user input and could not complete in this scheduled run. No other Cloudflare account was substituted. Worker config remains unverified.
+- Supabase list_projects returned Production RecruitOS smabksaqfsnycavanyyv INACTIVE and RecruitOS-Development pwgmfghqmujgvofjmyqf ACTIVE_HEALTHY; both PostgreSQL 17.12. No SQL or mutation tool was called.
+- No deployments, Preview writes/E2E, database writes/migrations, secrets/DNS changes, payment actions, merges, force-pushes or branch deletions. Render preserved; Migration & Security scope not duplicated.
