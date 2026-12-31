@@ -5818,3 +5818,27 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 
 ### Safety
 - No Production/shared Supabase write, migration, payment action, deployment, DNS/secret/payment-setting change, force-push, branch deletion or merge. Render preserved; existing branches, PRs and audit artefacts preserved.
+
+## Product integration automation run 17 — 2027-01-01 04:55 IST
+
+### Fresh exact-head verification
+- Re-fetched PR #334 metadata and diff, PR #333/#321 dependency metadata, PR #282 metadata, the current handoff, and checked-in `wrangler.jsonc`.
+- PR #334 is Open/Draft/unmerged, head `8fc1f0188ac6cb94c303990e0558ee0709ab14fd`, base PR #333 branch head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; GitHub currently reports mergeable=true. PR #333 is Open/Draft/unmerged/mergeable=true at `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, based on PR #321. PR #321 remains Open/Draft/unmerged/mergeable=false at `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, base `development`. Preserve the dependency chain; no merge attempted.
+- Exact PR-head workflow lookup for #334 `8fc1f0188ac6cb94c303990e0558ee0709ab14fd` returned RecruitOS CI run `53048467346` (#1160) and Quality checks run `53048467320` (#1759), both completed with conclusion=success. These runs verify that exact PR head. No local tests/build/lint were run.
+- PR #282 remains Open/Draft/unmerged/mergeability-blocked at `92e718340e5b4075ac7ce3d55d554f689cd0189c`; its exact-head RecruitOS CI `48341019815` (#1001) and Quality checks `48341019691` (#1600) are successful. This does not waive its documented isolated Preview DB/tenant/privacy acceptance gates or release restriction on .xls.
+- PR #285 remains Open/Draft/unmerged at `0fdf388c4d8d4df3338d6efab6749ccf801cc48b`; exact-head CI runs `46425245392` (#804) and `46425245447` (#1403) remain failed. Earlier job metadata returned no steps/logs, so no source-level cause is established. No rerun was triggered.
+
+### Cloudflare / Worker configuration evidence
+- Re-fetched checked-in `wrangler.jsonc`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`, static assets from `./dist`. Platform-admin, billing-read, backup-read and local-AI compatibility route flags are all explicitly `false`.
+- PR #334's GitHub Cloudflare bot deployment record reports Preview `https://15c735a0-recruitos.recruitos-app.workers.dev`, deployment ID `15c735a0-d12c-4cb5-a29f-7cf7536b5bd1`, status Deployed for exact commit `8fc1f0188ac6cb94c303990e0558ee0709ab14fd`. This is deployment integration evidence only; no runtime smoke test or database-isolation proof is claimed.
+- Direct Cloudflare account identity/API inspection could not complete in this non-interactive run because the connector requested interactive user input. Live bindings, secret values/types and deployed service settings remain unverified. No deployment or config change was made.
+
+### Supabase read-only status
+- Fresh project listing and individual project reads: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`. Both PostgreSQL `17.12.0.002`, region `ap-south-1`.
+- No SQL/data query, write or migration. Migration & Security's PostgreSQL replay, backup/restore, RLS/grants and security-definer validation were not duplicated.
+- Preview/Production database isolation remains unproven. Keep Preview read-only; do not enable billing or other write-capable routes.
+
+### Delivery decision and safety
+- The PR #334 subscription GET implementation and test changes now have two successful exact-head CI workflows. It remains Draft because the parent consolidation PR #321 is still mergeability-blocked; do not merge the stack out of order.
+- No new application source change was made in this run: the available safe action was to verify current exact-head CI, PR ancestry and configuration. No new independent product change was started without a validated integration base and runnable local test environment.
+- No Production/shared Supabase writes, migrations, payment actions, deployment, DNS/secrets/payment-setting changes, force-push, branch deletion or merge. Render and all existing branches, PRs, worktrees, backups and audit artefacts remain preserved.
