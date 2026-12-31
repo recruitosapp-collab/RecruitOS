@@ -33,3 +33,14 @@ export function normalizeAiCreditUsageRpcResult(data, { month, task, generationI
 
   return { duplicate: data.duplicate, blocked: false, conflict: false, entry }
 }
+
+
+export function isAiCreditUsageReplayConflict(entry, { month, task, generationId }) {
+  if (!entry) return false
+  const expectedKey = 'ai-generation:' + generationId
+  return entry.idempotencyKey !== expectedKey
+    || entry.referenceId !== generationId
+    || entry.month !== month
+    || entry.task !== task
+    || entry.creditsDelta !== -1
+}
