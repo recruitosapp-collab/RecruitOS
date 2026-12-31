@@ -288,3 +288,38 @@
 
 ### Next safe integration work
 - Prioritize a Worker route parity matrix and route-level contract tests against the existing `worker-api/*Routes.js` modules and legacy API response contracts. Keep this separate from PR #332's Preview isolation gate and Migration & Security database work. Before any Worker route is enabled against Supabase, obtain verified isolated Preview bindings and a test project/tenant boundary; no Production/shared project may be used.
+
+
+## Product integration automation run 27 — 2026-12-31 21:01 IST
+
+### Fresh GitHub and CI verification
+- Repository scope: `recruitosapp-collab/RecruitOS` only.
+- Canonical `development` branch was freshly fetched; HEAD remains `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`. No development/main ref mutation.
+- PR #330 was freshly fetched: Open, Draft, unmerged, base `development`, head branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2`, exact head `11ca80e36aee7c72ec6bb1f6a0c9fe7599a4ad6b`; GitHub reports mergeable=true. No PR merge/close/retarget.
+- Exact `pull_request` workflow lookup for head `11ca80e36aee7c72ec6bb1f6a0c9fe7599a4ad6b`: RecruitOS CI #1149 (run ID `52973544997`) and Quality checks #1748 (run ID `52973545045`) both completed with conclusion `success`. Prior handoff records these workflows include dependency install, repository tests, production build and lint. No local test/build/lint execution is claimed.
+- PR #330 changed-file set remains limited to the AI credit implementation/tests and continuous handoff. No unrelated product feature was added.
+
+### Current Worker route parity evidence
+- Re-fetched `worker.js`, `wrangler.jsonc`, `worker-api/workspaceRoutes.js`, `worker-api/tenantStore.js`, `server/index.js`, `server/entitlementService.js`, `server/subscriptionLifecycle.js`, `server/billingPlans.js`, `worker-api/workspaceRoutes.test.js`, `worker-api/settingsRoutes.test.js` and `worker.test.js` at PR #330 head.
+- Worker-native dispatch currently covers auth/session, documents, workspace, team/roles/users/audit and settings. Remaining `/api/*` routes proxy to configured upstream; the default production fallback remains `https://recruitos-api.onrender.com`. Preview API access fails closed when `RECRUITOS_PREVIEW_API_ORIGIN` is absent. No Render removal.
+- `wrangler.jsonc` repository config: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` object. This is source configuration only, not proof of live account bindings.
+- Identified billing parity candidate: legacy `GET /api/billing/entitlements` returns plan, subscription, entitlements, feature access, limits, usage, AI credit balances, catalogue and enforcement. However, its legacy handler can persist expired-trial downgrade and audit events during GET. Legacy `GET /api/billing/subscription` has the same expiry write side effect and exposes Cashfree checkout configuration.
+- Existing Worker `tenantStore` only exposes tenant-scoped `workspace_stores` operations; it has no read-only AI ledger repository method. Legacy billing entitlements reads the separate `ai_credit_ledger` table when cloud persistence is enabled. The Worker must not approximate AI usage from stale settings JSON or claim parity without this read contract.
+- Decision: do not intercept either billing GET route yet. A safe native port must preserve the exact response contract, use authenticated owner/session checks, read current tenant-scoped ledger data, and avoid legacy GET side effects. Checkout configuration must not be guessed or newly bound. No billing route code was changed in this run.
+
+### Cloudflare and Supabase
+- Cloudflare bot comment #8239518073 was re-fetched from PR #330. It reports Preview deployment for exact head `11ca80e`: `https://4affc655-recruitos.recruitos-app.workers.dev`, deployment ID `4affc655-34f2-4038-972f-3496a427742c`, modified at `2026-12-31T13:32:13Z`. This is a PR Preview deployment only, not Production and not proof of database isolation.
+- Direct read-only Cloudflare account API inspection was attempted using the connected RecruitOS account but returned an interactive user-input requirement in this scheduled non-interactive run. Live Worker bindings, environment variables, secrets and Preview configuration remain unverified. No Cloudflare mutation or deployment.
+- Supabase project list and per-project details freshly rechecked read-only: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL/data query, write or migration. Migration & Security workstream not duplicated.
+
+### Work performed and blockers
+- No application source change in this run: current Worker billing implementation cannot be safely inferred from workspace settings alone, and live Preview binding/isolation proof is unavailable. Avoided adding an unverified route or silently changing checkout availability.
+- Updated this handoff only. Exact previous handoff blob SHA: `18cb98c45234b412ceb0ce0e896ac26f214d3c4a`.
+- No local test/build/lint run. Exact-head GitHub CI evidence is above.
+- Preview remains read-only until actual database and tenant isolation is independently proven. No Production/shared Supabase writes, migrations, live payment actions, deployment, DNS/secrets/payment-setting changes, force-push, branch deletion, PR merge/close/retarget or Render removal.
+
+### Next concrete implementation gate
+1. Add a read-only tenant-scoped `ai_credit_ledger` read method to Worker persistence only after confirming the existing application row contract; do not modify SQL/schema/migrations.
+2. Add `GET /api/billing/entitlements` Worker route with session and owner/role parity, exact response-shape tests, malformed ledger fail-closed tests, and no GET-side writes/audit.
+3. Keep `GET /api/billing/subscription` upstream until Cashfree config parity can be read without adding/changing secrets and the expiry behavior is deliberately made read-only.
+4. Run focused Worker route tests, full repository tests, build and lint through GitHub Actions on the exact new source head. Keep Preview read-only and Render fallback intact.
