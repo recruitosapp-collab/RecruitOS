@@ -73,3 +73,22 @@ test('AI monthly usage rejects malformed persisted credits instead of resetting 
     message: 'AI monthly usage bucket must be an object',
   })
 })
+
+test('AI monthly usage rejects malformed per-task counters instead of hiding them', () => {
+  const invalidValues = [-1, Number.NaN, Number.POSITIVE_INFINITY, 'invalid', '', null, true, 1.5]
+  for (const count of invalidValues) {
+    const billing = { aiUsageMonthly: { '2026-11': { creditsUsed: 3, byTask: { cv: count } } } }
+    assert.throws(() => normalizeAiMonthlyUsage(billing, '2026-11'), {
+      name: 'TypeError',
+      message: 'AI monthly usage task counters must be non-negative safe integers',
+    })
+    assert.throws(() => recordAiCreditUsage(billing, 'cv', '2026-11'), TypeError)
+  }
+  assert.throws(() => normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { byTask: null } } }, '2026-11'), {
+    name: 'TypeError',
+    message: 'AI monthly usage byTask must be an object',
+  })
+  assert.throws(() => normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { byTask: [] } } }, '2026-11'), TypeError)
+  assert.deepEqual(normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { byTask: { cv: '4', email: 2 } } } }, '2026-11').byTask, { cv: 4, email: 2 })
+  assert.deepEqual(normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': {} } }, '2026-11').byTask, {})
+})
