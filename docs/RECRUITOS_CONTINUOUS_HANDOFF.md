@@ -163,3 +163,27 @@
 - Obtain a trusted full checkout and add API-level HTTP 409/audit-suppression coverage for the preflight/RPC race path.
 - Continue AI credit reservation/consumption reconciliation after matching the RPC row contract with Migration & Security's independently validated contract; do not modify SQL here.
 - Keep Worker-native route parity and Preview isolation work separate from migration/security validation.
+
+## Product integration automation run 22 — 2026-12-31 16:01 IST
+
+### Fresh verified state
+- Repository scope: `recruitosapp-collab/RecruitOS` only. Continued on existing PR #330 branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2`; no new branch and no development/main ref mutation.
+- Fresh PR metadata: #330 Open/Draft/unmerged, base `development`, current head after application/test commits `9c5d8d8e8383147c620eb06cbc7fc639a5b5624f`; GitHub currently reports mergeable=false. Do not merge.
+- PR #331 remains Open/Draft/unmerged/mergeable=true at `36f7b267bd01bcb9e1849f86285b421bf5e45941`. PR #332 remains Open/Draft/unmerged/mergeable=true at `011a706546e0609edb63181e5b65bf6d771a2bb6`. No PR state or branch was changed.
+- Latest handoff before this run was re-fetched from PR #330 branch; current development `wrangler.jsonc` re-fetched: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` object. This is repository configuration only.
+- Supabase project list rechecked read-only: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, data queries, writes or migrations.
+- Cloudflare RecruitOS `whoami` returned interactive user-input required in this non-interactive run. Live Worker settings, bindings, secrets and Preview isolation flag remain unverified. No Cloudflare writes or deployment.
+
+### Implemented — fail closed on malformed AI per-task usage counters
+- Source evidence: `server/aiCreditUsage.js` already rejected malformed aggregate `creditsUsed`, but silently replaced a malformed `byTask` value/container with an empty object. This hid corrupt task-level usage in reporting and allowed subsequent updates to overwrite the malformed breakdown. The aggregate credit limit remains based on `creditsUsed`; this change protects the integrity of per-task usage and reporting, not the aggregate billing meter.
+- Added `normalizeAiTaskUsage`: a present `byTask` value must be a non-array object; each task counter must be a non-negative safe integer. Numeric strings remain accepted for legacy compatibility and are normalized to numbers. Missing `byTask` remains the legacy empty-object default. Present null/array containers and negative, fractional, non-finite, boolean, empty or non-numeric counters now throw `TypeError` rather than being silently discarded.
+- Updated `server/aiCreditUsage.js`; source commit `700139989a57d871a18df28acd8c8bf7be435060`, blob `ef34dd6993a29009c64dea642c9f5da5e6991901`.
+- Added `server/aiCreditUsage.test.js` coverage for malformed counter values, malformed containers, numeric-string compatibility and missing-field defaults. Test commit `9c5d8d8e8383147c620eb06cbc7fc639a5b5624f`, blob `3960d12a2c780acc009641d3a4ea9eec921c82cc`.
+- Exact-head `pull_request` workflow lookup for `9c5d8d8e8383147c620eb06cbc7fc639a5b5624f` returned zero runs at the time checked. Local Node tests, full `npm test`, build and lint were not run. No CI pass is claimed; exact-head CI remains pending/unavailable.
+- No SQL, schema, migration, Cloudflare Worker or Preview configuration changes. No Migration & Security database/security work duplicated.
+
+### Safety and next actions
+- PR #330 remains Draft/unmerged and currently reports mergeable=false. No merge, retarget, force-push or branch deletion.
+- Preview remains read-only until actual DB and tenant isolation are independently proven; no isolation flag was set.
+- No Production/shared Supabase writes, migrations, live payments, deployment, DNS/secrets/payment-setting changes or Render removal.
+- Next: obtain exact-head CI for `9c5d8d8e8383147c620eb06cbc7fc639a5b5624f`; inspect any failure before proceeding. Then continue end-to-end AI credit reservation/consumption reconciliation and Worker-native workflow parity based on current code evidence.
