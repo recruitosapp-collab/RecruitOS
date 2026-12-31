@@ -11,7 +11,7 @@ test('proxies API requests to configured preview API and preserves method, heade
   globalThis.fetch = async (request) => { captured = request; return Response.json({ setupRequired: false }) }
   try {
     const request = new Request('https://' + previewHost + '/api/auth/setup-status?check=1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': 'proxy' }, body: JSON.stringify({ value: 1 }) })
-    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', ASSETS: { fetch: () => Response.error() } })
+    const response = await worker.fetch(request, { RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test', RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED: 'true', ASSETS: { fetch: () => Response.error() } })
     assert.equal(captured.url, 'https://preview-api.example.test/api/auth/setup-status?check=1')
     assert.equal(captured.method, 'POST')
     assert.equal(captured.headers.get('x-test'), 'proxy')
@@ -334,3 +334,54 @@ test('serves Worker-native workspace API only behind its explicit feature flag',
     assert.deepEqual(body.workspace.candidates, [{ id: 'candidate-1' }]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('blocks a configured preview API origin until database isolation is explicitly confirmed', async () => {
+  const originalFetch = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }) }
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/workspace'), {
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 503)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.match((await response.json()).error, /not connected to an isolated test API/)
+    assert.equal(called, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('blocks Worker-native preview auth routes before any Supabase request without isolation confirmation', async () => {
+  const originalFetch = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => { called = true; return Response.json([]) }
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/auth/setup-status'), {
+      RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+      SUPABASE_URL: 'https://recruitos-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'server-only-test-key',
+      RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 503)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.match((await response.json()).error, /Production API access is intentionally blocked/)
+    assert.equal(called, false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('allows a configured preview API only after explicit database isolation confirmation', async () => {
+  const originalFetch = globalThis.fetch
+  let target
+  globalThis.fetch = async (request) => { target = new URL(request.url).origin; return Response.json({ ok: true }) }
+  try {
+    const response = await worker.fetch(new Request('https://' + previewHost + '/api/health'), {
+      RECRUITOS_PREVIEW_API_ORIGIN: 'https://preview-api.example.test',
+      RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED: 'true',
+      ASSETS: { fetch: () => Response.error() },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(target, 'https://preview-api.example.test')
+  } finally { globalThis.fetch = originalFetch }
+})
