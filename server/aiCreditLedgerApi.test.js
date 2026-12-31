@@ -126,3 +126,69 @@ test('AI credit ledger API enforces owner access, validates adjustments, and is 
 
   if (child.exitCode !== null) assert.fail(`API process exited: ${stderr}`)
 })
+
+
+test('AI generation conflicting replay returns 409 before model execution and writes no AI audit event', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'recruitos-ai-generation-replay-api-'))
+  const port = await freePort()
+  const baseUrl = `http://127.0.0.1:${port}`
+  const generationId = 'replay-key-001'
+  const month = new Date().toISOString().slice(0, 7)
+  const existingEntry = {
+    id: 'existing-ai-usage-entry',
+    type: 'usage',
+    bucket: 'included',
+    creditsDelta: -1,
+    month,
+    task: 'jd',
+    idempotencyKey: 'ai-generation:' + generationId,
+    referenceId: generationId,
+    reason: 'Existing successful generation',
+    createdAt: new Date().toISOString(),
+  }
+  await (await import('node:fs/promises')).writeFile(join(directory, 'settings.json'), JSON.stringify({
+    billing: { planId: 'free', aiCreditLedger: [existingEntry] },
+  }))
+  const child = spawn(process.execPath, ['server/index.js'], {
+    cwd: process.cwd(),
+    env: { ...process.env, NODE_ENV: 'test', RECRUITOS_API_PORT: String(port), RECRUITOS_DATA_FILE: join(directory, 'users.json') },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  })
+  let stderr = ''
+  child.stderr.on('data', (chunk) => { stderr += chunk.toString() })
+  t.after(async () => {
+    child.kill('SIGTERM')
+    await new Promise((resolve) => { child.once('exit', resolve); setTimeout(resolve, 2_000) })
+    await rm(directory, { recursive: true, force: true })
+  })
+  await waitForApi(baseUrl, child)
+
+  const setup = await fetch(baseUrl + '/api/auth/setup', {
+    method: 'POST',
+    ...json({ name: 'AI Replay Owner', email: 'ai-replay-owner@example.test', password: 'SecurePassword123!' }),
+  })
+  assert.equal(setup.status, 201, await setup.text())
+  const cookie = cookieFrom(setup)
+  assert.ok(cookie)
+
+  const replay = await fetch(baseUrl + '/api/ai/generate', {
+    method: 'POST',
+    headers: { ...json({ model: 'not-installed', task: 'cv', prompt: 'Test replay conflict', idempotencyKey: generationId }).headers, Cookie: cookie },
+    body: JSON.stringify({ model: 'not-installed', task: 'cv', prompt: 'Test replay conflict', idempotencyKey: generationId }),
+  })
+  assert.equal(replay.status, 409)
+  assert.equal((await replay.json()).code, 'AI_GENERATION_IDEMPOTENCY_CONFLICT')
+
+  const ledgerResponse = await fetch(baseUrl + '/api/billing/ai-ledger', { headers: { Cookie: cookie } })
+  assert.equal(ledgerResponse.status, 200)
+  const ledger = await ledgerResponse.json()
+  assert.equal(ledger.totalEntries, 1)
+  assert.equal(ledger.entries[0].id, existingEntry.id)
+
+  const auditResponse = await fetch(baseUrl + '/api/audit', { headers: { Cookie: cookie } })
+  assert.equal(auditResponse.status, 200)
+  const audit = await auditResponse.json()
+  assert.equal(audit.events.some((event) => event.entityType === 'AI draft'), false)
+
+  if (child.exitCode !== null) assert.fail(`API process exited: ${stderr}`)
+})
