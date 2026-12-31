@@ -27,11 +27,13 @@ function expiredCookie() {
 function monthlyAiUsageFromLedger(ledger, month) {
   const entries = ledger.filter((entry) => entry.month === month && entry.type === 'usage');
   const creditsUsed = entries.reduce((sum, entry) => sum + Math.abs(entry.creditsDelta), 0);
+  // Task names originate in persisted ledger rows. Use a null-prototype map so
+  // names such as __proto__ and constructor remain ordinary JSON counters.
   const byTask = entries.reduce((result, entry) => {
     const task = entry.task || 'other';
     result[task] = (result[task] || 0) + Math.abs(entry.creditsDelta);
     return result;
-  }, {});
+  }, Object.create(null));
   return { month, creditsUsed, byTask, updatedAt: entries.at(-1)?.createdAt || null };
 }
 
