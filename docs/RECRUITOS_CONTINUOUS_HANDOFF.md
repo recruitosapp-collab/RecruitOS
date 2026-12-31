@@ -33,3 +33,26 @@
 - Obtain exact-head GitHub CI in a trusted environment; current push lookup returned no runs. Run full tests/build/lint before treating the change as release-ready.
 - Reconcile PR #328/#329 only after ancestry and CI review; preserve PR #321 and all branches.
 - No Production/shared Supabase writes or migrations, Worker deployment/config change, DNS/secrets/payment settings, live payment/refund, force-push, branch deletion, PR merge/close/retarget, or Render removal.
+
+## Product integration automation run 13 — 2026-12-31 06:04 IST
+
+### AI credit RPC idempotency conflict handling
+- Repository: `recruitosapp-collab/RecruitOS` only. Base development HEAD inspected before work: `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`.
+- Created review branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2` from that exact development HEAD; no development/main ref was changed.
+- Source evidence: `server/cloudStore.js` previously returned the usage RPC payload without validating it. The SQL function's documented return shape marks an existing `ai-generation:<generationId>` key as `duplicate: true` and returns the existing ledger row, but the API commit path only propagated `duplicate` and `blocked`. It did not compare the existing row's month/task/reference identity and could report success for a replay with a different request payload.
+- Added pure adapter `server/aiCreditRpc.js` to validate RPC result shape and compare idempotency key, generation reference, month, task and one-credit delta. An identical replay is a duplicate; a duplicate whose identity differs is returned as `conflict: true`; malformed new results fail closed; blocked results remain blocked.
+- Updated `server/cloudStore.js` to normalize the RPC result before mapping the ledger row.
+- Updated `server/index.js` to propagate conflict and return HTTP 409 with code `AI_GENERATION_IDEMPOTENCY_CONFLICT` before the AI audit event is written. No SQL/migration changes.
+- Added `server/aiCreditRpc.test.js` with six cases: new matching entry, identical replay, task conflict, month conflict, blocked result, and malformed/mismatched result.
+- Source commits: cloudStore `908a8412f494b69f69103a6d842d67d5f50c4ff9`; API `c89c435042bfff99ebf211e4bad18e86e08feb9c`; helper `bd883316b0d93f1ba6c1c92d88d4ec0078bb74b7`; regression tests `a81751fbce99727ad1caa020cb4e2b96bf29de24`.
+- Focused execution actually run in an isolated temporary Node ESM harness using the helper and six test cases: `node --test` — 6 passed, 0 failed. The repository checkout/dependency tree was not available; full repository `npm test`, build and lint were not run.
+- GitHub CI for the new branch/PR is pending; no CI pass is claimed.
+- PR #321 remains Open/Draft/unmerged/mergeable=false. PR #328 remains Open/Draft/unmerged/mergeable=false. PR #329 remains Open/Draft/unmerged/mergeable=true. No merge, retarget or branch deletion.
+- Development `wrangler.jsonc` re-fetched: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` config. This is repository configuration only; live Cloudflare account bindings/secrets/Preview isolation are not verified. Existing Cloudflare bot Preview evidence on PR #329 applies only to commit `851d668`, not this branch. No deployment.
+- Supabase project list freshly checked read-only: RecruitOS `smabksaqfsnycavanyyv` INACTIVE; RecruitOS-Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; both PostgreSQL 17.12.0.002 in `ap-south-1`. No SQL, database writes or migrations; Migration & Security ownership not duplicated.
+- Preview remains read-only until DB and tenant isolation are proven. Render preserved. No Production/shared Supabase writes, deployment, DNS/secrets/payment setting changes, live payment action, force-push, branch deletion or PR merge.
+
+### Next actions
+- Verify CI on this branch/PR and run full repository tests/build/lint in a trusted checkout.
+- Confirm the RPC adapter's expected entry shape against the Migration & Security task's independently validated schema/function contract; do not replay or alter migrations here.
+- Continue AI reservation/consumption reconciliation and broader Worker-native API parity only after exact current runtime evidence.
