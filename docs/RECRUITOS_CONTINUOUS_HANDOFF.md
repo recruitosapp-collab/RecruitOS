@@ -203,3 +203,29 @@
 - Full repository `npm test`, build and lint were not run locally; both exact-source-head GitHub-hosted CI workflows completed successfully with test, build and lint steps passing.
 - Cloudflare RecruitOS account identity still requires interactive input in this non-interactive run. Live bindings/secrets/Preview isolation are unverified. Supabase read-only project status remains Production INACTIVE and Development ACTIVE_HEALTHY; no SQL/data queries/writes/migrations.
 - Preview remains read-only pending independently proven database and tenant isolation. No Worker deployment, DNS/secrets/payment-setting changes, Production/shared Supabase writes, live payment actions, merge, retarget, force-push, branch deletion or Render removal.
+
+
+## Product integration automation run 24 — 2026-12-31 17:01 IST
+
+### Fresh verification before implementation
+- Repository scope: `recruitosapp-collab/RecruitOS` only. Latest handoff, PR #330/#332, relevant AI usage source/tests, Worker source and `wrangler.jsonc` were re-fetched.
+- PR #330 is Open/Draft/unmerged, base `development`, head at start `d021a4a5b59533e39d92bf5e8e0aae82bcc1d365`; GitHub reports mergeable=true. PR #332 is Open/Draft/unmerged, head `011a706546e0609edb63181e5b65bf6d771a2bb6`, mergeable=true. No PR merged or retargeted.
+- Exact pull_request workflows for source commit `7d117661113820f6ad6f8cd4e395f7a7e104b51e`: RecruitOS CI #1139 (run `52948717870`) and Quality checks #1738 (run `52948717833`) both completed successfully. These validate the preceding AI usage validation change, not the new special-key correction below.
+- Current development `worker.js` and `wrangler.jsonc` re-fetched. Worker remains `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, assets `./dist`, `previews: {}`. The Worker source still has the explicit Preview isolation gate; no live account configuration can be inferred from repository files.
+- Supabase project details freshly checked read-only: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL/data queries/writes/migrations.
+- Connected Cloudflare RecruitOS `whoami` lookup was attempted but requires interactive user input in this non-interactive run. Live Worker bindings, secrets and Preview environment values remain unverified. No Cloudflare mutation or deployment.
+
+### Implemented — safe handling of special AI task-counter keys
+- Source evidence: `normalizeAiTaskUsage` accepted persisted task-counter keys from a JSON object but copied them with ordinary bracket assignment into `{}`. A key named `__proto__` invokes the legacy prototype setter rather than creating an enumerable own counter. This silently drops a valid stored counter and changes the normalized object's prototype, undermining per-task usage reporting.
+- Updated `server/aiCreditUsage.js` to define validated task counters as explicit own enumerable data properties. This safely preserves `__proto__`, `constructor` and `prototype` as ordinary task names without changing the accumulator prototype.
+- Added `server/aiCreditUsage.test.js` regression coverage using a JSON-parsed object containing all three special keys; the test verifies own-property preservation, values, normal object prototype and deep equality.
+- Source commit: `7ee20f474e8c48f323fd1a4b91f840104e1a2f97`; new source blob `1e196f9a03c56ecde923f69d81a9802414f33e04`.
+- Test commit: `8560b91c8f675b879df18ed3b733392308f6257f`; new test blob `8d5d28e67a72b7a26ada3cce5986c15a6a9e3cc6`.
+- The two sequential GitHub Contents API writes succeeded on the existing PR #330 branch. No new branch and no development/main ref mutation.
+- Exact-head CI for the new commits has not yet been checked; do not claim tests/build/lint passed. Local tests/build/lint were not run because no trusted full checkout is available in this run.
+
+### Safety and next actions
+- No SQL/schema/migration change; no duplication of Migration & Security's database/security validation.
+- Preview remains read-only pending independently proven database and tenant isolation; the isolation confirmation flag was not set.
+- No Production/shared Supabase writes, deployment, DNS/secrets/payment-setting changes, live payment actions, force-push, branch deletion, PR merge/close/retarget or Render removal.
+- Next: verify exact-head GitHub CI for the source/test commits; if green, continue with API-level HTTP 409/audit-suppression regression coverage and Worker-native end-to-end parity based on code evidence.
