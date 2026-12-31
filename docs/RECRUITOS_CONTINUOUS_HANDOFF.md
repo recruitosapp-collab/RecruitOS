@@ -5756,3 +5756,30 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Targeted GitHub PR search did not return PR #334 in its results (the search response surfaced issue #281 only), so this run does not independently refresh #334 metadata or its mergeability. Preserve the last recorded stacked Draft state and do not merge; parent consolidation dependencies remain unresolved in the handoff history.
 - Public web lookup was attempted for the repository name, but returned unrelated public RecruitOS products; no public result was used as evidence about this private repository.
 - No new application commit, PR, local test/build/lint, Preview smoke test, deployment, payment action, DNS/secret/config change, force-push, branch deletion or merge. Render and all existing branches/PRs remain preserved. Preview stays read-only until genuine DB and tenant isolation is proven; Migration & Security work is not duplicated.
+
+
+## Product integration automation run 15 — 2027-01-01 02:56 IST
+
+### Fresh verification and delivery state
+- Re-fetched the durable handoff on branch codex/worker-billing-subscription-get-readonly-20270101, PR #334 metadata, PR #333/#321 dependency metadata, PR #282 Candidate Intake metadata and source files, repository wrangler.jsonc, and the Supabase project list.
+- PR #334 remains Open/Draft/unmerged, current head a3ca066947c269872afb6477d27fa8d3c0c337e0, base PR #333 branch at 12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f; GitHub currently reports mergeable=true. PR #333 remains Open/Draft/unmerged/mergeable=true at 12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f, based on PR #321. PR #321 remains Open/Draft/unmerged/mergeable=false at d22d0d8a9da3418b63d4e12d214601acc151c8b7 against development. Preserve stack order; no merge attempted.
+- Exact-head workflow lookup for PR #334 head a3ca066947c269872afb6477d27fa8d3c0c337e0 returned Quality checks run 53033170584 and RecruitOS CI run 53033170593, both completed successfully. These are exact-head GitHub Actions results; no local test/build/lint run is claimed.
+- PR #333 exact head 12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f currently has Quality checks 53017722171 and RecruitOS CI 53017722147, both completed successfully.
+- PR #282 (Issue #281 Candidate Intake) remains Open/Draft/unmerged and mergeable=false at head 92e718340e5b4075ac7ce3d55d554f689cd0189c, base codex/recruitos-clean-consolidation-20261129 at cd1b014badfa050fdf91e8ed2acec613d41e069b. Exact-head workflows 48341019691 (Quality checks) and 48341019815 (RecruitOS CI) completed successfully. PR description still records the .xls path as not release-accepted and requires isolated Preview database/tenant/privacy acceptance. Do not close Issue #281 or mark PR #282 ready.
+- PR #285 reporting/dashboard regression batch remains Open/Draft/unmerged at head 0fdf388c4d8d4df3338d6efab6749ccf801cc48b; its exact-head workflow runs 46425245447 and 46425245392 are recorded as failures. This is an older snapshot; inspect job steps/logs before treating it as a source failure or retrying.
+
+### Worker billing and Cloudflare evidence
+- PR #334 source/test diff remains the side-effect-free subscription GET change: expired trial is projected as Free via pure summary/entitlement helpers; GET does not invoke updateSubscriptionWithAudit, mutate billing state or create an audit event. Invoice response is retained. Durable expiry/audit remains a separate lifecycle requirement, not implemented here.
+- Current branch wrangler.jsonc confirms Worker recruitos, entry worker.js, compatibility date 2026-11-19, nodejs_compat, assets ./dist, and RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=false. This is checked-in configuration only; do not enable the flag without verified live bindings and isolation gates.
+- Cloudflare GitHub bot comment for PR #334 reports deployment status Deployed for exact commit a3ca066, deployment ID 28270c40-55ff-4b10-b1d4-c29a96c23d73, Preview URL https://28270c40-recruitos.recruitos-app.workers.dev. This is CI integration evidence, not a runtime smoke test or proof of database isolation. The direct Cloudflare account API lookup requires interactive authorization and could not run in this non-interactive context; live bindings/secrets/current service settings remain unverified. No deployment or setting change was made.
+
+### Supabase and safety
+- Fresh read-only Supabase project listing: Production smabksaqfsnycavanyyv = INACTIVE; Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY; both PostgreSQL 17.12.0.002, region ap-south-1. No SQL/data query, write or migration was run.
+- Preview and Production database isolation remains unproven. Keep Preview read-only; no write-capable E2E. Migration & Security's migration replay, backup/restore, RLS/grants and security-definer work was not duplicated.
+- No application source change in this run. No deployment, payment action, DNS/secrets/payment-setting change, force-push, branch deletion, merge or Production/shared Supabase write. Render preserved; branches, PRs and audit artefacts preserved.
+
+### Next product integration priorities
+1. Keep PR #334 Draft until parent consolidation PR #321 is resolved in the correct dependency order; the exact-head CI is green but no merge is authorized by this run.
+2. Keep Issue #281/PR #282 open/Draft despite its historical exact-head CI success; its current mergeability and isolated Preview tenant/privacy gate remain blockers. Do not treat .xls as generally release-accepted.
+3. Continue reporting/dashboard integration by inspecting PR #285's failed workflow job steps and source evidence before any code change or rerun. Avoid duplicate migration/security work.
+4. Worker billing route flag remains disabled until live Cloudflare bindings and isolated Preview DB/tenant boundaries are proven.
