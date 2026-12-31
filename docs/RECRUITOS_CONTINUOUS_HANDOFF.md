@@ -122,3 +122,24 @@
 - Quality checks #1717 (run 52887299295) completed successfully on corrected test commit `b8036b674a239001c019f5cd4d1f115c8208017a`; all steps passed, including tests, production build and lint.
 - RecruitOS CI #1118 (run 52887299265) remains in progress. `npm ci` passed and `npm test` is still running; build and lint have not yet started. Do not report the full CI as green until run #1118 completes.
 - The current PR #330 head includes this handoff update; code CI is attached to the corrected source/test commit immediately before the documentation-only update.
+
+
+## Product integration automation run 21 — 2026-12-31 14:03 IST
+
+### Fresh state and source review
+- Repository scope: `recruitosapp-collab/RecruitOS` only. PR #330 re-fetched as Open, Draft, unmerged, mergeable=true; base `development` at `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2`, previous head `fd889db2c98f6bf4c80dcdde28cc3395816ee19d`.
+- PR #332 re-fetched Open/Draft/unmerged/mergeable=true, head `011a706546e0609edb63181e5b65bf6d771a2bb6`. Exact pull_request workflow lookup for that documentation head returned zero runs; the prior source/test head `1ebfd884a6fda330c9f6d8825ab7c396e7fd0e1f` has the previously recorded green runs #1132 and #1731. Do not conflate the docs-only head with those checks.
+- Latest handoff fetched from PR #332 branch; blob `4f2100304dbd1a69cac52cd802cc45a05e7bc9d2`. Development `wrangler.jsonc` re-fetched: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` object. This is repository config, not live account state.
+- Supabase projects re-listed read-only: Production `smabksaqfsnycavanyyv` = INACTIVE; Development `pwgmfghqmujgvofjmyqf` = ACTIVE_HEALTHY; both PostgreSQL `17.12.0.002`, `ap-south-1`. No SQL/data queries/writes/migrations. Cloudflare RecruitOS whoami still returns user-input required in non-interactive mode; live bindings, secrets and Preview isolation flag are not verified.
+
+### Implemented — local AI credit replay conflict parity
+- Source evidence on PR #330: `commitAiCreditUsage` already validated cloud RPC duplicates through `normalizeAiCreditUsageRpcResult` and the preflight helper `isAiCreditUsageReplayConflict`. However, the local persistence duplicate branch returned `{ duplicate: true, entry }` without comparing task/month/reference/delta. Two concurrent local requests could both pass the preflight, then the second serialized commit could treat a different-payload duplicate as success and proceed to write an AI audit event.
+- Updated `server/index.js` local duplicate branch to return `conflict: isAiCreditUsageReplayConflict(existing, { month, task, generationId })` while preserving the existing duplicate entry. The already-existing API response handling then returns HTTP 409 `AI_GENERATION_IDEMPOTENCY_CONFLICT` before the audit write. Identical local replays remain duplicates; conflicting local replays now use the same identity rule as the cloud RPC path.
+- Exact source commit: `8d82045a6a8ec411f6c0adfb0269f6004254414a`; changed file `server/index.js`; previous blob `93d4743887950dfc5f2e04f091393d1a51a19a32`; new blob `081ff2f5475a0218f8293d06f272fe346a3eda06`.
+- No SQL, schema, migration, Cloudflare Worker or Preview configuration changed. No Migration & Security database/security work duplicated.
+- Tests/build/lint not run in this non-interactive GitHub connector run. Exact-head CI has not yet been checked for this new source commit. Do not claim validation until fresh CI completes.
+
+### Safety and next actions
+- PR #330 remains Draft/unmerged; no merge/retarget/force-push/branch deletion. No deployment, Production/shared Supabase writes/migrations, payment actions, DNS/secrets/configuration changes or Render removal.
+- Preview remains read-only; no isolation confirmation flag was set. Code-level gate is not proof of actual DB/tenant isolation.
+- Next: verify exact-head GitHub CI for `8d82045a6a8ec411f6c0adfb0269f6004254414a`; if green, add/verify a regression assertion for local duplicate conflict mapping using a testable pure adapter or route harness. Continue to coordinate with Migration & Security on the RPC row contract without replaying SQL.
