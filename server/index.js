@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
+import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, readCloudAiCreditUsageEntry, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
 import { getAiCreditLedgerBalances, createAiUsageLedgerEntries, createAiCreditAdjustment, appendAiCreditLedgerEntry, normalizeAiCreditLedger } from './aiCreditLedger.js'
@@ -362,6 +362,18 @@ async function releaseAiCreditReservation(month) {
   })
   aiUsageQueue = next.catch(() => {})
   return next
+}
+
+async function hasAiCreditUsageReplayConflict(month, task, generationId) {
+  let existingEntry = null
+  if (cloudPersistenceEnabled) {
+    existingEntry = await readCloudAiCreditUsageEntry(generationId)
+  } else {
+    const settings = await readStore(settingsFile) || {}
+    const ledger = normalizeAiCreditLedger(settings.billing?.aiCreditLedger || [])
+    existingEntry = ledger.find((entry) => entry.idempotencyKey === 'ai-generation:' + generationId) || null
+  }
+  return isAiCreditUsageReplayConflict(existingEntry, { month, task, generationId })
 }
 
 async function commitAiCreditUsage(month, task, generationId) {
@@ -1131,6 +1143,10 @@ const server = createServer(async (request, response) => {
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
         const usageMonth = getAiUsageMonth()
+        const generationId = String(input.idempotencyKey || randomUUID()).slice(0, 128)
+        if (await hasAiCreditUsageReplayConflict(usageMonth, task, generationId)) {
+          return send(response, 409, { error: 'AI generation idempotency key was already used with different request details.', code: 'AI_GENERATION_IDEMPOTENCY_CONFLICT' })
+        }
         const reservation = await reserveAiCredit(usageMonth)
         if (!reservation.allowed) {
           return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED', limit: reservation.check.limit, used: reservation.check.used, remaining: reservation.check.remaining })
@@ -1148,7 +1164,7 @@ const server = createServer(async (request, response) => {
           })
           if (!generated.ok) return send(response, 502, { error: 'The local model could not generate a response.' })
           const result = await generated.json()
-          const usageCommit = await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
+          const usageCommit = await commitAiCreditUsage(usageMonth, task, generationId)
           creditCommitted = true
           if (usageCommit.conflict) return send(response, 409, { error: 'AI generation idempotency key was already used with different request details.', code: 'AI_GENERATION_IDEMPOTENCY_CONFLICT' })
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
