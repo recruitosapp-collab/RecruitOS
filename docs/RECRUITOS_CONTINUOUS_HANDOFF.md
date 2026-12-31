@@ -157,3 +157,9 @@
 - Corrected the fixture to the JavaScript tab escape `'\t'` in test commit `c15eff9b2c167626089549f5b6b4c99b7090592a`. Re-fetched source confirms the corrected fixture. Current PR #331 head after handoff update: `523f55ddf4ddd9fb818ed5287011e27348bd0ccd`; PR remains Open/Draft/unmerged/mergeable.
 - No workflow runs have yet been returned for the corrected test commit or current documentation head. The earlier failures remain attached to the pre-correction head; no green CI claim. Await fresh exact-head CI or run in a trusted checkout.
 - PR #330 exact head `fd889db2c98f6bf4c80dcdde28cc3395816ee19d` was independently rechecked: RecruitOS CI #1121 and Quality checks #1720 both completed successfully.
+
+
+### Final PR state re-fetch — 2026-12-31 09:01 IST
+- PR #331 final re-fetch: Open, Draft, unmerged; GitHub currently reports `mergeable=false`. Do not merge or force-update. Cause not independently established; inspect base/head ancestry and conflict details in a later run before any action.
+- Latest PR #331 head including this handoff record is the commit returned by the final documentation update. Exact-head workflow lookup returned zero runs. The corrected test commit has not yet received a verified fresh CI result.
+- PR #330 remains Open/Draft/unmerged/mergeable; both exact-head workflows #1121 and #1720 are successful.
