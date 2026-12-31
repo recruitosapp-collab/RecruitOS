@@ -42,8 +42,11 @@ export default {
     }
 
     const isPreviewHost = incomingUrl.hostname.endsWith('.recruitos-app.workers.dev') && incomingUrl.hostname !== PRODUCTION_HOST;
+    // Preview workers must not reach any Supabase-backed native route or API proxy
+    // until an operator has independently proven that the preview uses isolated data.
+    const previewIsolationConfirmed = !isPreviewHost || env.RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED === 'true';
     const configuredApiOrigin = isPreviewHost
-      ? env.RECRUITOS_PREVIEW_API_ORIGIN
+      ? (previewIsolationConfirmed ? env.RECRUITOS_PREVIEW_API_ORIGIN : null)
       : (env.RECRUITOS_API_ORIGIN || PRODUCTION_API_ORIGIN);
 
     const isNativeSessionRoute = (incomingUrl.pathname === '/api/auth/setup' && request.method === 'POST')
@@ -51,7 +54,7 @@ export default {
       || (incomingUrl.pathname === '/api/auth/setup-status' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/session' && request.method === 'GET')
       || (incomingUrl.pathname === '/api/auth/logout' && request.method === 'POST');
-    if (isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
+    if (previewIsolationConfirmed && isNativeSessionRoute && env.RECRUITOS_WORKER_AUTH_ROUTES_ENABLED === 'true' && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
       try {
         const repositoryConfig = {
           supabaseUrl: env.SUPABASE_URL,
@@ -70,7 +73,7 @@ export default {
       }
     }
 
-    if (incomingUrl.pathname.startsWith('/api/documents')
+    if (previewIsolationConfirmed && incomingUrl.pathname.startsWith('/api/documents')
       && env.RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID
       && env.RECRUITOS_DOCUMENT_ENCRYPTION_KEY) {
@@ -97,7 +100,7 @@ export default {
       }
     }
 
-    if (incomingUrl.pathname === '/api/workspace'
+    if (previewIsolationConfirmed && incomingUrl.pathname === '/api/workspace'
       && env.RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
       try {
@@ -118,7 +121,7 @@ export default {
       }
     }
 
-    if ((incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' || incomingUrl.pathname.startsWith('/api/users/')) || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
+    if (previewIsolationConfirmed && (incomingUrl.pathname === '/api/roles' || incomingUrl.pathname.startsWith('/api/roles/') || (incomingUrl.pathname === '/api/users' || incomingUrl.pathname.startsWith('/api/users/')) || (incomingUrl.pathname === '/api/audit' && request.method === 'GET'))
       && env.RECRUITOS_WORKER_TEAM_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
       try {
@@ -139,7 +142,7 @@ export default {
       }
     }
 
-    if (incomingUrl.pathname === '/api/settings'
+    if (previewIsolationConfirmed && incomingUrl.pathname === '/api/settings'
       && env.RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED === 'true'
       && env.SUPABASE_URL && env.SUPABASE_SECRET_KEY && env.RECRUITOS_TENANT_ID) {
       try {
