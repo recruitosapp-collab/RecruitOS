@@ -143,3 +143,23 @@
 - PR #330 remains Draft/unmerged; no merge/retarget/force-push/branch deletion. No deployment, Production/shared Supabase writes/migrations, payment actions, DNS/secrets/configuration changes or Render removal.
 - Preview remains read-only; no isolation confirmation flag was set. Code-level gate is not proof of actual DB/tenant isolation.
 - Next: verify exact-head GitHub CI for `8d82045a6a8ec411f6c0adfb0269f6004254414a`; if green, add/verify a regression assertion for local duplicate conflict mapping using a testable pure adapter or route harness. Continue to coordinate with Migration & Security on the RPC row contract without replaying SQL.
+
+
+## Product integration automation run 15 — 2026-12-31 15:04 IST
+
+### Exact-head verification and infrastructure recheck
+- Repository scope: `recruitosapp-collab/RecruitOS` only. Re-fetched PR #330, PR #331, PR #332 and current development `wrangler.jsonc`; no branch/PR inventory or mutation beyond the active PR #330 handoff.
+- PR #330 remains Open, Draft, unmerged, base `development`, GitHub reports mergeable=true. Latest PR head: `019d0684e3790de8b0aea48923219d7347c5d77a`. Changed files: `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`, `server/aiCreditRpc.js`, `server/aiCreditRpc.test.js`, `server/cloudStore.js`, `server/index.js`.
+- Exact-head GitHub Actions for PR #330 application/test commit `019d0684e3790de8b0aea48923219d7347c5d77a` completed successfully: RecruitOS CI run #1134 (ID `52932232358`) and Quality checks run #1733 (ID `52932232418`). Inspected both job-step records: dependency install, test, production build and lint steps all completed successfully. These are GitHub-hosted workflow results; no local repository test/build/lint was run.
+- Current PR state re-fetch: #331 Open/Draft/unmerged/mergeable=true, head `36f7b267bd01bcb9e1849f86285b421bf5e45941`; #332 Open/Draft/unmerged/mergeable=true, head `011a706546e0609edb63181e5b65bf6d771a2bb6`. These are metadata checks only; no merge performed.
+- Current development `wrangler.jsonc` blob `f31adcb3b83341f186f2500fd2a302f803942ca4`: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, `previews: {}`. This is repository config, not live account configuration.
+- Supabase Management API rechecked project list and individual project details read-only: RecruitOS Production `smabksaqfsnycavanyyv` remains `INACTIVE`; RecruitOS-Development `pwgmfghqmujgvofjmyqf` remains `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, data access, writes or migrations.
+- Cloudflare account identity lookup for the connected RecruitOS account failed with an interactive user-input requirement in this non-interactive scheduled run. Live Worker settings, bindings, secrets and Preview isolation therefore remain unverified; no Cloudflare API writes or deployment were attempted.
+- PR #330 source and tests were re-fetched. The existing preflight is read-only and checks the normalized local/cloud usage entry before credit reservation/model execution; the atomic RPC conflict remains the race-condition fallback. API-level HTTP 409/audit-suppression tests are still a follow-up gap; do not claim them complete.
+- No source change was made in this run because the next end-to-end API test requires the repository's trusted full checkout/runtime, which was unavailable through the GitHub file interface. The verified CI above covers the committed PR head. No SQL/schema work duplicated from Migration & Security.
+- No Production/shared Supabase writes, migrations, Worker deployment, DNS/secrets/payment settings, live payment action, force-push, branch deletion, PR merge/close/retarget or Render removal. Preview remains read-only pending independently proven DB and tenant isolation.
+
+### Next actions
+- Obtain a trusted full checkout and add API-level HTTP 409/audit-suppression coverage for the preflight/RPC race path.
+- Continue AI credit reservation/consumption reconciliation after matching the RPC row contract with Migration & Security's independently validated contract; do not modify SQL here.
+- Keep Worker-native route parity and Preview isolation work separate from migration/security validation.
