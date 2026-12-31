@@ -229,3 +229,34 @@
 - Preview remains read-only pending independently proven database and tenant isolation; the isolation confirmation flag was not set.
 - No Production/shared Supabase writes, deployment, DNS/secrets/payment-setting changes, live payment actions, force-push, branch deletion, PR merge/close/retarget or Render removal.
 - Next: verify exact-head GitHub CI for the source/test commits; if green, continue with API-level HTTP 409/audit-suppression regression coverage and Worker-native end-to-end parity based on code evidence.
+
+
+## Product integration automation run 25 — 2026-12-31 17:58 IST
+
+### Fresh state and exact-head verification
+- Repository scope: `recruitosapp-collab/RecruitOS` only. Canonical `development` branch was freshly fetched and remains at `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; no development/main ref mutation.
+- PR #330: Open, Draft, unmerged, mergeable=true; base `development`; head branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2`; exact head before this run's test-only commit `309a81c8ca426d87a2ca88d8af386dcd235f52d0`.
+- PR #332: Open, Draft, unmerged, mergeable=true; head `011a706546e0609edb63181e5b65bf6d771a2bb6`. No PR merged, retargeted or closed.
+- Exact pull_request workflow lookup for PR #330 head `309a81c8ca426d87a2ca88d8af386dcd235f52d0`: RecruitOS CI #1144 (run `52956905695`) and Quality checks #1743 (run `52956905685`) both completed with conclusion `success`. These runs validate the source/test state through the prior special task-key regression; they do not cover this run's new API test commit.
+- Re-fetched source confirms `/api/ai/generate` performs a replay-conflict preflight before credit reservation and before Ollama model discovery/generation. On conflict it returns HTTP 409 with `AI_GENERATION_IDEMPOTENCY_CONFLICT`. AI draft audit is written only after a successful generation and successful credit commit.
+- Existing `server/aiCreditLedgerApi.test.js` already uses an isolated child API process and temporary data directory, so the regression was added to that established API test harness rather than creating another harness or modifying production code.
+
+### Implemented — HTTP 409 and audit-suppression API regression
+- Added an API integration test to `server/aiCreditLedgerApi.test.js`. It seeds one local usage ledger entry for generation key `replay-key-001` with task `jd`, then authenticates the workspace owner and submits the same generation key with task `cv`.
+- Assertions: API returns HTTP 409 and code `AI_GENERATION_IDEMPOTENCY_CONFLICT`; AI ledger remains at one entry with the original entry ID; audit contains no `AI draft` event. The request uses a deliberately unavailable model name: a 409 proves the preflight rejected the conflicting replay before any Ollama call was required.
+- Changed file: `server/aiCreditLedgerApi.test.js`.
+- Exact test commit: `5f29e4d1d59459cac01bf65190030b647d085c63`; blob `049843f3d37fc6c599a929ea066e11f52982e509`.
+- No application runtime code, SQL, schema or migration changed in this run.
+- No local execution environment is available through the GitHub connector; the new test has not been run locally. Exact-head GitHub CI for the new commit is pending and must be checked before claiming success.
+
+### Runtime and connected infrastructure evidence
+- Re-fetched `wrangler.jsonc` from development: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, `previews: {}`. This is repository config only.
+- Cloudflare RecruitOS `whoami` was attempted with the RecruitOS-specific connected account; it returned an interactive user-input requirement in this non-interactive run. Live Worker bindings, secrets, Preview environment variables and account settings remain unverified.
+- Latest existing Cloudflare bot comment on PR #330 reports Preview deployment for prior commit `309a81c8ca426d87a2ca88d8af386dcd235f52d0`, URL `https://c9ec0e45-recruitos.recruitos-app.workers.dev`, deployment ID `c9ec0e45-2bd6-41e8-9d7d-7b51464f9ef6`. This is PR Preview evidence only, not Production and not proof of database/tenant isolation. No deployment was manually initiated.
+- Supabase project list freshly re-fetched read-only: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL/data query, write or migration. Migration & Security's database/security work was not duplicated.
+- Preview remains read-only until genuine DB and tenant isolation is independently proven. Render preserved.
+
+### Safety and next actions
+- No Production/shared Supabase writes or migrations, no Worker deployment, DNS/secrets/payment-setting changes, live payment action, force-push, branch deletion, blind merge, PR merge/close/retarget or Render removal.
+- Verify exact-head RecruitOS CI and Quality checks for `5f29e4d1d59459cac01bf65190030b647d085c63`; if they pass, review any Cloudflare bot Preview result separately. The prior CI pass on `309a81c` does not cover the new test.
+- Keep PR #330 Draft and unmerged pending CI/review. Continue AI reservation/consumption reconciliation and broader Worker-native parity only after current API contracts and rollout gates are evidenced.
