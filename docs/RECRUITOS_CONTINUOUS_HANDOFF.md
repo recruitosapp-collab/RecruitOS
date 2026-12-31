@@ -171,3 +171,13 @@
 - Keep PR #332 Draft pending review and actual isolation evidence.
 - Do not enable Preview data routes until independent DB and tenant isolation is demonstrated.
 - Next broader product integration should be selected from current API/frontend call-site evidence; avoid adding another test-only Worker route without proving an end-to-end API contract and compatibility with the legacy API.
+
+
+### Run 19 final PR/Preview correction — 2026-12-31 12:58 IST
+- Re-fetched PR #332 after the run-19 handoff commit: latest head is `8529df7f1b1e353ded56a7995bad61a76f7a7bce`; PR remains Open/Draft/unmerged. GitHub currently reports `mergeable=false`; do not assume mergeability from the earlier pre-handoff snapshot. No merge was attempted.
+- GitHub compare confirms PR #332 branch is 11 commits ahead and 0 behind `development` at `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`. Changed paths remain exactly `worker.js`, `worker.test.js`, and this handoff.
+- Correction to the Preview note above: PR #332 Cloudflare bot comment #8244191830 currently reports **Deployed** for application/test commit `1ebfd884a6fda330c9f6d8825ab7c396e7fd0e1f`, Preview URL `https://00b68a4e-recruitos.recruitos-app.workers.dev`, deployment ID `00b68a4e-073d-43f1-a73d-d15ab4e8c7bc`. This supersedes the earlier run-19 text that described the deployed Preview as tied only to older commit `ae051e8`. The documentation-only handoff commit `8529df7` was not separately reported as deployed; the deployed Worker source/test code is `1ebfd88`.
+- Exact-head GitHub CI for `1ebfd884` remains green: RecruitOS CI #1132 / run `52916899485`; Quality checks #1731 / run `52916899471`. The later docs-only commit is marked `[skip ci]`; no CI claim is made for that docs-only commit.
+- Re-fetched consolidation dependencies: PR #321 Open/Draft/unmerged/mergeable=false; PR #328 Open/Draft/unmerged/mergeable=false; PR #329 Open/Draft/unmerged/mergeable=true and stacked on PR #328. No PR state or branch was changed.
+- Cloudflare direct account identity lookup via the connected RecruitOS account returned “User input required” in this non-interactive run. The Cloudflare bot's Preview deployment metadata above is verified; live Worker environment bindings, secrets and Preview isolation flag remain unverified.
+- Supabase project list remains as recorded above: Production INACTIVE; Development ACTIVE_HEALTHY. No database writes, SQL or migrations.
