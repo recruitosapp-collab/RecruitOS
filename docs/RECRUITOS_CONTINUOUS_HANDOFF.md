@@ -269,3 +269,10 @@
 - Supabase per-project read-only details freshly re-fetched: Production `INACTIVE`; Development `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, `ap-south-1`.
 - Cloudflare direct account identity remains blocked by the interactive authorization requirement. No Cloudflare account settings/bindings/secrets were changed or verified.
 - The current handoff commit records the code/test commit and in-progress CI/build states. Recheck exact test commit workflows and Cloudflare bot comment before reporting final validation.
+
+
+### Run 25 final validation update — 2026-12-31 18:01 IST
+- Exact `pull_request` CI for API regression commit `5f29e4d1d59459cac01bf65190030b647d085c63` is now green: RecruitOS CI #1145 (run `52964838704`) and Quality checks #1744 (run `52964838717`) both completed with conclusion `success`. These workflows include the repository test suite, production build and lint. They validate the API regression commit, not the later documentation-only commit.
+- PR #330 re-fetched after CI completion: Open/Draft/unmerged/mergeable=true; final branch head before this handoff correction was `f00d27a656262b54a1e20b151c05eb8d254f1ce9`. No merge attempted.
+- Cloudflare bot still reports build `06615c1a-2d4b-4e18-97f4-0b178eb5e048` as Building for code commit `5f29e4d`; no new Preview URL/deployed result yet. Existing Preview deployment evidence remains the prior commit `309a81c` at `https://c9ec0e45-recruitos.recruitos-app.workers.dev`.
+- New API test was not separately run locally; successful full GitHub CI is the validation evidence. No additional application source changes.
