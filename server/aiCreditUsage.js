@@ -5,9 +5,28 @@ export function getAiUsageMonth(date = new Date()) {
 }
 
 function assertAiUsageMonth(month) {
-  if (typeof month !== 'string' || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+  if (typeof month !== 'string' || !/^(?!0000)\\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     throw new TypeError('AI usage month must be a valid YYYY-MM calendar month')
   }
+}
+
+function normalizeAiTaskUsage(byTask) {
+  if (!byTask || typeof byTask !== 'object' || Array.isArray(byTask)) {
+    throw new TypeError('AI monthly usage byTask must be an object')
+  }
+  const normalized = {}
+  for (const [task, rawCount] of Object.entries(byTask)) {
+    const count = typeof rawCount === 'number'
+      ? rawCount
+      : typeof rawCount === 'string' && rawCount.trim() !== ''
+        ? Number(rawCount)
+        : Number.NaN
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new TypeError('AI monthly usage task counters must be non-negative safe integers')
+    }
+    normalized[task] = count
+  }
+  return normalized
 }
 
 export function normalizeAiMonthlyUsage(billing = {}, month = getAiUsageMonth()) {
@@ -37,10 +56,13 @@ export function normalizeAiMonthlyUsage(billing = {}, month = getAiUsageMonth())
     }
   }
 
+  const byTask = hasStoredBucket && Object.hasOwn(stored, 'byTask')
+    ? normalizeAiTaskUsage(stored.byTask)
+    : {}
   return {
     month,
     creditsUsed,
-    byTask: stored?.byTask && typeof stored.byTask === 'object' && !Array.isArray(stored.byTask) ? { ...stored.byTask } : {},
+    byTask,
     updatedAt: stored?.updatedAt || null,
   }
 }
