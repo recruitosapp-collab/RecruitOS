@@ -122,3 +122,21 @@
 - Quality checks #1717 (run 52887299295) completed successfully on corrected test commit `b8036b674a239001c019f5cd4d1f115c8208017a`; all steps passed, including tests, production build and lint.
 - RecruitOS CI #1118 (run 52887299265) remains in progress. `npm ci` passed and `npm test` is still running; build and lint have not yet started. Do not report the full CI as green until run #1118 completes.
 - The current PR #330 head includes this handoff update; code CI is attached to the corrected source/test commit immediately before the documentation-only update.
+
+
+## Product integration automation run 14 — 2026-12-31 09:01 IST
+
+### Fresh verification before change
+- PR #330 re-fetched: Open, Draft, unmerged, mergeable; base development at `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`, head `fd889db2c98f6bf4c80dcdde28cc3395816ee19d`. Its exact-head workflows RecruitOS CI #1121 (run 52887363234) and Quality checks #1720 (run 52887363249) both completed successfully.
+- Prior PR #330 source now includes a read-only replay preflight before Ollama execution and an atomic RPC conflict check after generation. Existing API returns HTTP 409 before the AI audit event on the atomic conflict path.
+- Supabase read-only project listing: Production `smabksaqfsnycavanyyv` INACTIVE; Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; PostgreSQL 17.12.0.002, `ap-south-1`. No SQL or database mutation.
+- Re-fetched `wrangler.jsonc`: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews`; repository configuration only. Live Cloudflare account settings/bindings/secrets still require interactive authorization and are not verified.
+
+### Implemented — reject ambiguous/truncated AI generation idempotency keys
+- Source evidence: `server/index.js` previously converted any supplied `input.idempotencyKey` to a string and silently truncated it to 128 characters. Non-string values were accepted and distinct overlong keys sharing the same first 128 characters could collide into one ledger idempotency key.
+- Added pure `resolveAiGenerationIdempotencyKey` helper in `server/aiCreditRpc.js`: omitted/null/empty keys retain random UUID fallback; supplied keys must be strings, 1–128 characters, and have no surrounding whitespace; invalid keys return null.
+- Updated `server/index.js` to reject invalid supplied keys with HTTP 400 before credit reservation or model execution, rather than coercing/truncating them.
+- Added regression tests for valid and max-length keys, malformed and overlong keys, and fallback behavior.
+- New review branch created from exact PR #330 head `fd889db2c98f6bf4c80dcdde28cc3395816ee19d`: `codex/ai-generation-idempotency-key-validation-20261231`. No existing branch/PR changed.
+- Test execution, build/lint and CI are pending; do not claim tests passed until run. No local full checkout was available in this automation execution.
+- No SQL/migration or Migration & Security-owned validation changed. No deployment, production/shared database writes, payment action, DNS/secrets changes, merge, force-push, branch deletion or Render removal. Preview remains read-only pending DB/tenant isolation proof.
