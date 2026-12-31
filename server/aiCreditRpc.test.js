@@ -50,3 +50,35 @@ test('AI usage RPC rejects malformed or mismatched non-duplicate results', () =>
   assert.throws(() => normalizeAiCreditUsageRpcResult({ duplicate: false, entry: { ...entry, task: 'jd' } }, request), /does not match/)
   assert.throws(() => normalizeAiCreditUsageRpcResult({ blocked: true, duplicate: true }, request), /inconsistent blocked/)
 })
+
+
+test('AI usage replay preflight allows an identical existing entry', async () => {
+  const { isAiCreditUsageReplayConflict } = await import('./aiCreditRpc.js')
+  assert.equal(isAiCreditUsageReplayConflict({
+    idempotencyKey: 'ai-generation:' + request.generationId,
+    referenceId: request.generationId,
+    month: request.month,
+    task: request.task,
+    creditsDelta: -1,
+  }, request), false)
+})
+
+test('AI usage replay preflight rejects existing entries with mismatched identity or delta', async () => {
+  const { isAiCreditUsageReplayConflict } = await import('./aiCreditRpc.js')
+  const matching = {
+    idempotencyKey: 'ai-generation:' + request.generationId,
+    referenceId: request.generationId,
+    month: request.month,
+    task: request.task,
+    creditsDelta: -1,
+  }
+  for (const change of [
+    { task: 'jd' },
+    { month: '2026-11' },
+    { referenceId: 'another-generation' },
+    { idempotencyKey: 'ai-generation:another-generation' },
+    { creditsDelta: -2 },
+  ]) {
+    assert.equal(isAiCreditUsageReplayConflict({ ...matching, ...change }, request), true)
+  }
+})
