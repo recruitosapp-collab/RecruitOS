@@ -86,6 +86,17 @@ function aiCreditLedgerEntryFromCloud(row) {
   }
 }
 
+export async function readCloudAiCreditUsageEntry(generationId) {
+  const { data, error } = await supabase
+    .from('ai_credit_ledger')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('idempotency_key', 'ai-generation:' + generationId)
+    .maybeSingle()
+  if (error) throw new Error('Could not check RecruitOS AI generation replay: ' + error.message)
+  return data ? aiCreditLedgerEntryFromCloud(data) : null
+}
+
 export async function readCloudAiCreditLedger(limit = 10_000) {
   const { data, error } = await supabase
     .from('ai_credit_ledger')
