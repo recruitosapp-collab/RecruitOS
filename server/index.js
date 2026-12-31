@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { deletePrivateFile, readPrivateFile, writePrivateFile } from './privateFileStorage.js'
 import { validateFinanceWorkspace } from './financeValidation.js'
-import { isAiCreditUsageReplayConflict } from './aiCreditRpc.js'
+import { isAiCreditUsageReplayConflict, resolveAiGenerationIdempotencyKey } from './aiCreditRpc.js'
 import { cloudPersistenceEnabled, tenantId, readCloudStore, writeCloudStore, readCloudAiCreditLedger, readCloudAiCreditUsageEntry, recordCloudAiCreditUsage, adjustCloudAiCreditLedger, importCloudAiCreditLedger, bootstrapCloudWorkspaceOwner } from './cloudStore.js'
 import { countActiveJobs, evaluateActiveJobLimit, evaluateSeatLimit, getFeatureAccess, isModuleEnabled, getLimitStatus, getPublicDraftPlans, resolveWorkspaceEntitlements } from './entitlementService.js'
 import { getAiUsageMonth, normalizeAiMonthlyUsage, recordAiCreditUsage, evaluateAiCreditLimit } from './aiCreditUsage.js'
@@ -1144,7 +1144,8 @@ const server = createServer(async (request, response) => {
         const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
         if (!model || model.length > 200 || !task || !prompt || prompt.length > 250_000) return send(response, 400, { error: 'Choose a model and task, and provide a prompt within the size limit.' })
         const usageMonth = getAiUsageMonth()
-        const generationId = String(input.idempotencyKey || randomUUID()).slice(0, 128)
+        const generationId = resolveAiGenerationIdempotencyKey(input.idempotencyKey, randomUUID())
+        if (!generationId) return send(response, 400, { error: 'Idempotency key must be a string of 1 to 128 characters without surrounding whitespace.' })
         if (await hasAiCreditUsageReplayConflict(usageMonth, task, generationId)) {
           return send(response, 409, { error: 'AI generation idempotency key was already used with different request details.', code: 'AI_GENERATION_IDEMPOTENCY_CONFLICT' })
         }
