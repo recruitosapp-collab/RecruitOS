@@ -85,3 +85,27 @@
 - The earlier PR connector snapshot showed the pre-handoff head `799e9b7`; this is stale. The authoritative GitHub REST PR/branch fetch above confirms `db0a9f33`.
 - Exact pull_request workflow lookup for final head `db0a9f33c4df66bf14e5b045e1c73ed484646c1d` returned zero runs. GitHub issue-comment lookup returned no Cloudflare bot deployment comment yet. PR #332 CI and Preview evidence remain pending.
 - No local test/build/lint execution. No deployment or live Preview access attempted.
+
+
+## Product integration automation run 17 — 2026-12-31 10:55 IST
+
+### Fresh exact-head verification
+- Canonical development remains `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`.
+- PR #332 branch `codex/preview-api-isolation-gate-20261231` compares 5 commits ahead, 0 behind development. Only `worker.js`, `worker.test.js`, and this handoff are changed.
+- Cloudflare deployment bot comment identifies deployed Worker preview commit `ae051e85a19e2cadcffc12c7169ab9cf74b3965b`, URL https://42abdf8f-recruitos.recruitos-app.workers.dev. This is a PR Preview, not Production.
+- Exact pull_request workflow lookup for deployed code commit `ae051e85a19e2cadcffc12c7169ab9cf74b3965b`: RecruitOS CI #1128 (run `52901507122`) and Quality checks #1727 (run `52901507134`) both completed successfully. This is exact code-head CI evidence. No local test/build/lint execution is claimed.
+- A prior intermediate PR commit `db0a9f33c4df66bf14e5b045e1c73ed484646c1d` also had RecruitOS CI #1127 and Quality checks #1726 pass; the deployed `ae051e8` head is one commit later and independently has both workflows green.
+- Cloudflare bot deployment evidence is from GitHub PR comment #8244191830. The preview URL is reported as deployed for `ae051e8`. A separate read-only web request to /api/edge-health was not accessible through the web retrieval tool; no live endpoint health result is claimed.
+
+### Current code and safety status
+- Worker source blob: `5012a7c1b09d014bd11e42feefb4e07217b0a915`; test blob: `62470bf80f6b0503b414699295527e40925dd40b`.
+- Preview Worker routes fail closed unless `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED === 'true'`. No flag, secret, binding, database, DNS or Worker account setting was changed. The code-level flag is not proof of actual DB/tenant isolation.
+- Supabase read-only project listing: Production `smabksaqfsnycavanyyv` remains `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` remains `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, `ap-south-1`. No database queries, writes or migrations.
+- RecruitOS-specific Cloudflare identity/settings lookup still requires interactive user input in this non-interactive run. Bot deployment metadata verifies the PR Preview deployment only; live Worker bindings, secrets and Preview environment values remain unverified.
+- PR #332 remains Draft and unmerged. No merge, retarget, force-push, branch deletion, Production/shared Supabase write, migration, payment action, DNS/secret/configuration change, or Render removal.
+- Migration & Security retains ownership of SQL replay, backup/restore, RLS/grants and security-definer validation.
+
+### Next actions
+- Keep PR #332 Draft until review and all product-level acceptance gates are satisfied.
+- Keep Preview read-only; do not set the isolation confirmation flag until independent database and tenant isolation evidence is supplied and reviewed.
+- Continue the next Worker-native product workflow only after checking current source and avoiding duplication with Migration & Security.
