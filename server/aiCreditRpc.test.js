@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeAiCreditUsageRpcResult } from './aiCreditRpc.js'
+import { normalizeAiCreditUsageRpcResult, resolveAiGenerationIdempotencyKey } from './aiCreditRpc.js'
 
 const request = { month: '2026-12', task: 'cv', generationId: 'generation-123' }
 const entry = {
@@ -84,4 +84,23 @@ test('AI usage replay preflight rejects existing entries with mismatched identit
   ]) {
     assert.equal(isAiCreditUsageReplayConflict({ ...matching, ...change }, request), true)
   }
+})
+
+
+test('AI generation idempotency key preserves valid client keys without truncation', () => {
+  assert.equal(resolveAiGenerationIdempotencyKey('generation-123', 'fallback-id'), 'generation-123')
+  const maximum = 'x'.repeat(128)
+  assert.equal(resolveAiGenerationIdempotencyKey(maximum, 'fallback-id'), maximum)
+})
+
+test('AI generation idempotency key rejects malformed and overlong client keys', () => {
+  for (const value of [42, {}, 'x'.repeat(129), ' leading', 'trailing ', '\\t']) {
+    assert.equal(resolveAiGenerationIdempotencyKey(value, 'fallback-id'), null)
+  }
+})
+
+test('AI generation idempotency key uses a fresh fallback when omitted or empty', () => {
+  assert.equal(resolveAiGenerationIdempotencyKey(undefined, 'fallback-id'), 'fallback-id')
+  assert.equal(resolveAiGenerationIdempotencyKey(null, 'fallback-id'), 'fallback-id')
+  assert.equal(resolveAiGenerationIdempotencyKey('', 'fallback-id'), 'fallback-id')
 })
