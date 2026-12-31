@@ -94,7 +94,7 @@ test('AI generation idempotency key preserves valid client keys without truncati
 })
 
 test('AI generation idempotency key rejects malformed and overlong client keys', () => {
-  for (const value of [42, {}, 'x'.repeat(129), ' leading', 'trailing ', '\\t']) {
+  for (const value of [42, {}, 'x'.repeat(129), ' leading', 'trailing ', '\t']) {
     assert.equal(resolveAiGenerationIdempotencyKey(value, 'fallback-id'), null)
   }
 })
