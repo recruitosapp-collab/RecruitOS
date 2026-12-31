@@ -56,3 +56,9 @@
 - Verify CI on this branch/PR and run full repository tests/build/lint in a trusted checkout.
 - Confirm the RPC adapter's expected entry shape against the Migration & Security task's independently validated schema/function contract; do not replay or alter migrations here.
 - Continue AI reservation/consumption reconciliation and broader Worker-native API parity only after exact current runtime evidence.
+
+### PR and exact-head follow-up
+- Opened Draft PR #330 against `development`: https://github.com/recruitosapp-collab/RecruitOS/pull/330.
+- At first post-create verification, PR #330 was Open/Draft/unmerged and GitHub reported mergeable=true. The PR head at that instant was `453b012ab8503a9a3e170eed830380ed03786768`; this follow-up handoff commit will advance the PR head.
+- Exact `pull_request` workflow-run lookup for the pre-follow-up head returned zero runs. No CI success is claimed. Recheck workflow runs on the final handoff-updated PR head.
+- All five changed files were re-fetched from the PR branch: `server/aiCreditRpc.js`, `server/aiCreditRpc.test.js`, `server/cloudStore.js`, `server/index.js`, and this handoff.
