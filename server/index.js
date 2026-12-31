@@ -372,7 +372,7 @@ async function commitAiCreditUsage(month, task, generationId) {
       const { entitlements } = resolveWorkspaceEntitlements(settings)
       const priorUsage = normalizeAiMonthlyUsage(billing, month).creditsUsed
       const cloudResult = await recordCloudAiCreditUsage({ month, task, generationId, includedCredits: entitlements.includedAiCredits ?? 0, priorUsageCredits: priorUsage, enforcementEnabled: billing.enforcementEnabled === true })
-      return { duplicate: cloudResult.duplicate, blocked: cloudResult.blocked === true, entry: cloudResult.entry }
+      return { duplicate: cloudResult.duplicate, blocked: cloudResult.blocked === true, conflict: cloudResult.conflict === true, entry: cloudResult.entry }
     }
     const settings = await readStore(settingsFile) || {}
     const billing = settings.billing || {}
@@ -1150,6 +1150,7 @@ const server = createServer(async (request, response) => {
           const result = await generated.json()
           const usageCommit = await commitAiCreditUsage(usageMonth, task, String(input.idempotencyKey || randomUUID()).slice(0, 128))
           creditCommitted = true
+          if (usageCommit.conflict) return send(response, 409, { error: 'AI generation idempotency key was already used with different request details.', code: 'AI_GENERATION_IDEMPOTENCY_CONFLICT' })
           if (usageCommit.blocked) return send(response, 429, { error: 'Monthly AI credits exhausted for this plan.', code: 'AI_CREDITS_EXHAUSTED' })
           const generatedAt = new Date().toISOString()
           await persistAuditEvents([auditEvent(actor, 'generated', 'AI draft', task, ['task', 'model', 'local_only', 'ai_credit'])]).catch(() => {})
