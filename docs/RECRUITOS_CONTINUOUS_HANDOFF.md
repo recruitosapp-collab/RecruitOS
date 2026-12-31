@@ -149,3 +149,11 @@
 - Supabase read-only get_project rechecked both projects: Production `smabksaqfsnycavanyyv` INACTIVE; Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY, both PostgreSQL 17.12.0.002, `ap-south-1`.
 - Focused tests/build/lint have not been run in a local repository checkout. CI is the available verification path; no passing result is claimed yet.
 - No database writes/migrations, production/shared data changes, payment actions, deployment, DNS/secrets changes, PR merge, force-push, branch deletion, or Render removal. Preview remains read-only pending proof of database and tenant isolation.
+
+
+### CI failure diagnosis and corrected test fixture — 2026-12-31 09:01 IST
+- Initial PR #331 head `7bdfed09c7821933945ce0018db0ae5ec6ee3b59` ran RecruitOS CI #1122 (run 52894552800) and Quality checks #1721 (run 52894552803); both completed with failure.
+- Quality Checks job log shows 191/192 tests passed. The sole failure was the new malformed-key test using a literal two-character backslash+t string (`'\\t'`) while expecting whitespace rejection. The helper correctly treated those two printable characters as a valid key; this was a test-fixture error, not a runtime failure.
+- Corrected the fixture to the JavaScript tab escape `'\t'` in test commit `c15eff9b2c167626089549f5b6b4c99b7090592a`. Re-fetched source confirms the corrected fixture. Current PR #331 head after handoff update: `523f55ddf4ddd9fb818ed5287011e27348bd0ccd`; PR remains Open/Draft/unmerged/mergeable.
+- No workflow runs have yet been returned for the corrected test commit or current documentation head. The earlier failures remain attached to the pre-correction head; no green CI claim. Await fresh exact-head CI or run in a trusted checkout.
+- PR #330 exact head `fd889db2c98f6bf4c80dcdde28cc3395816ee19d` was independently rechecked: RecruitOS CI #1121 and Quality checks #1720 both completed successfully.
