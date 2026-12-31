@@ -151,7 +151,11 @@ test('API key management requires an owner session and does not depend on webhoo
   const body = await response.json();
   assert.match(body.token, /^ros_live_[0-9a-f-]{36}_[A-Za-z0-9_-]{43}$/);
   assert.equal(context.calls.createKey.secretHash.length, 64);
-  assert.equal(context.calls.createKey.secretHash.includes(body.token.split('_').at(-1)), false);
+  const tokenPrefix = `ros_live_${body.key.id}_`;
+  assert.ok(body.token.startsWith(tokenPrefix));
+  const tokenSecret = body.token.slice(tokenPrefix.length);
+  assert.equal(tokenSecret.length, 43);
+  assert.equal(context.calls.createKey.secretHash.includes(tokenSecret), false);
   assert.equal(body.warning.includes('not be shown again'), true);
 });
 
