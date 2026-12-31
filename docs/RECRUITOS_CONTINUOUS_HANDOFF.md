@@ -260,3 +260,12 @@
 - No Production/shared Supabase writes or migrations, no Worker deployment, DNS/secrets/payment-setting changes, live payment action, force-push, branch deletion, blind merge, PR merge/close/retarget or Render removal.
 - Verify exact-head RecruitOS CI and Quality checks for `5f29e4d1d59459cac01bf65190030b647d085c63`; if they pass, review any Cloudflare bot Preview result separately. The prior CI pass on `309a81c` does not cover the new test.
 - Keep PR #330 Draft and unmerged pending CI/review. Continue AI reservation/consumption reconciliation and broader Worker-native parity only after current API contracts and rollout gates are evidenced.
+
+
+### Run 25 post-commit status check — 2026-12-31 18:00 IST
+- PR #330 final head after test and handoff commits: `16dd993fcfb8122cecc82f82fad8db35be808d08`; Open/Draft/unmerged. GitHub reported mergeable=true on the final re-fetch.
+- Exact `pull_request` workflows for test commit `5f29e4d1d59459cac01bf65190030b647d085c63`: RecruitOS CI #1145 (run `52964838704`) and Quality checks #1744 (run `52964838717`) are both `in_progress`; no test/build/lint conclusion yet.
+- Latest Cloudflare bot comment #8239518073 now reports Preview build `Building` for test commit `5f29e4d`, build ID `06615c1a-2d4b-4e18-97f4-0b178eb5e048`; not deployed yet. Previous Preview deployment for commit `309a81c` remains the last deployed Worker evidence.
+- Supabase per-project read-only details freshly re-fetched: Production `INACTIVE`; Development `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, `ap-south-1`.
+- Cloudflare direct account identity remains blocked by the interactive authorization requirement. No Cloudflare account settings/bindings/secrets were changed or verified.
+- The current handoff commit records the code/test commit and in-progress CI/build states. Recheck exact test commit workflows and Cloudflare bot comment before reporting final validation.
