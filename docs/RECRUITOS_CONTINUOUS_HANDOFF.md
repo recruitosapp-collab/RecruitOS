@@ -62,3 +62,26 @@
 - At first post-create verification, PR #330 was Open/Draft/unmerged and GitHub reported mergeable=true. The PR head at that instant was `453b012ab8503a9a3e170eed830380ed03786768`; this follow-up handoff commit will advance the PR head.
 - Exact `pull_request` workflow-run lookup for the pre-follow-up head returned zero runs. No CI success is claimed. Recheck workflow runs on the final handoff-updated PR head.
 - All five changed files were re-fetched from the PR branch: `server/aiCreditRpc.js`, `server/aiCreditRpc.test.js`, `server/cloudStore.js`, `server/index.js`, and this handoff.
+
+
+## Product integration automation run 14 — 2026-12-31 07:04 IST
+
+### AI generation replay conflict preflight
+- Repository: `recruitosapp-collab/RecruitOS` only. PR #330 branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2`, based on development HEAD `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; development/main refs were not changed.
+- Fresh exact-head CI for the previous PR #330 head `55b473027d6f98443b782f4499adbc8347c39b8c` completed successfully: RecruitOS CI run #1111 and Quality checks run #1710. Both jobs completed npm ci, npm test, npm run build and npm run lint successfully. These runs do not cover the follow-up commits below.
+- Additional source review found that HTTP 409 conflict handling in PR #330 occurred only after the local model generation. A previously recorded generation ID with different task/month could therefore still trigger expensive Ollama work before returning the conflict.
+- Added `isAiCreditUsageReplayConflict` to `server/aiCreditRpc.js`; it compares the existing normalized ledger entry's idempotency key, reference ID, month, task and -1 credit delta.
+- Added read-only `readCloudAiCreditUsageEntry(generationId)` to `server/cloudStore.js`, scoped by current tenant and exact `ai-generation:<id>` key. Local persistence checks the normalized local ledger.
+- Updated `server/index.js` to run this preflight before reserving credits or invoking Ollama. Existing post-generation RPC conflict handling remains as the race-condition fallback; concurrent requests can still race through the read-only preflight, and the atomic RPC remains authoritative.
+- Added two tests to `server/aiCreditRpc.test.js`: identical existing entry accepted by preflight; mismatches in task, month, reference ID, idempotency key and credit delta rejected.
+- Source commits: helper `393eb391085335ef5f1f252a927378c2ae9e5851`; tests `35dfe7587c556d0ee52143d3d5ad10ae262c52c5`; cloud read `09674dc7047d224275a9d1eeaf1c360c6b436b90`; API preflight `09d5629507702f1fda7be26ccbab80565d38fb97`; API import correction recorded in the following commit.
+- No repository checkout or full local test execution in this run. CI for final head must be rechecked after this handoff commit; no test/build/lint success is claimed for these follow-up changes yet.
+- PR #330 was freshly fetched: Open, Draft, unmerged, mergeable=true, base development. Previous exact-head CI #1111 and #1710 passed. No merge or retarget.
+- Development `wrangler.jsonc` re-fetched: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` object. This is repository config only. Live Cloudflare account bindings, secrets and deployment settings remain unverified; no deployment.
+- Supabase list and per-project status freshly checked read-only: RecruitOS Production `smabksaqfsnycavanyyv` INACTIVE; RecruitOS-Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, data access, writes or migrations; Migration & Security ownership not duplicated.
+- Preview remains read-only until genuine database and tenant isolation are proven. Render preserved. No Production/shared Supabase writes, migrations, live payments, Worker deployment, DNS/secrets/payment-setting changes, force-push, branch deletion or PR merge.
+
+### Next actions
+- Verify both CI workflows on the final PR #330 head and review any failures before proceeding.
+- Validate the adapter's row contract against Migration & Security's independently verified RPC contract; do not replay SQL or modify schema.
+- Consider API-level tests for HTTP 409 and audit suppression, then continue AI reservation/consumption reconciliation.
