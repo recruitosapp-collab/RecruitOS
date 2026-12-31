@@ -5740,3 +5740,9 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - GitHub Actions now reports RecruitOS CI #1154 (run `53025950770`) and Quality checks #1753 (run `53025950785`) both **queued** for the PR head. No completion or pass is claimed. Combined commit status still has zero entries.
 - This supersedes the pre-PR lookup showing zero workflow runs for the earlier application/test head `66804548066ef71c2b15ea98427617e137eafb5d`; workflow evidence must be checked again after the queued runs finish.
 - PR #334 remains Open/Draft/unmerged/mergeable=true at the head reported after PR metadata update. Parent stack #333/#321 remains unmerged.
+
+
+### Run 13 final state correction — 2027-01-01 01:01 IST
+- Rechecked the PR #334 state after updating its description: still Open/Draft/unmerged; the connector now reports `mergeable=false`. Preserve the Draft; no merge attempted.
+- At the latest CI poll, RecruitOS CI #1154 (run `53025950770`) and Quality checks #1753 (run `53025950785`) for application/test predecessor head `3b4a3398d1de59431d5511d46c47af8f4ed87560` were both `in_progress`; conclusions remain pending. The current branch head includes a subsequent handoff-only commit; do not claim exact-current-head CI.
+- Current handoff/source review branch tip before this correction: `d49f9a521b59d4a929e4c202b59b1dc28128f99d`. This correction is documentation-only.
