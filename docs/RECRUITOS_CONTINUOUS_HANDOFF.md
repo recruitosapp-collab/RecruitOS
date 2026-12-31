@@ -191,7 +191,7 @@
 ## Product integration automation run 23 — 2026-12-31 16:01 IST
 
 ### Correction and focused execution
-- During exact source re-fetch, caught an over-escaped month regex introduced in the first counter-validation commit. Corrected the source immediately before treating the change as verified. Final source retains the original valid-month expression `/^(?!0000)\\d{4}-(0[1-9]|1[0-2])$/`.
+- During exact source re-fetch, caught an over-escaped month regex introduced in the first counter-validation commit. Corrected the source immediately before treating the change as verified. Final source retains the original valid-month expression `/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/`.
 - Correction commit: `7d117661113820f6ad6f8cd4e395f7a7e104b51e`; `server/aiCreditUsage.js` blob `79b6fdab3d267a19f2e3ce414915916a82b5d96a`.
 - Ran the exact final `server/aiCreditUsage.js` and `server/aiCreditUsage.test.js` contents in an isolated temporary Node ESM harness using `node --test aiCreditUsage.test.js`: 8 tests passed, 0 failed. This is a focused module harness, not the full repository suite.
 - Exact-head GitHub pull_request workflows for corrected source commit `7d117661113820f6ad6f8cd4e395f7a7e104b51e` were freshly observed queued: Quality checks run #1738 (ID `52948717833`) and RecruitOS CI run #1139 (ID `52948717870`). Neither is yet complete; do not claim CI green.
