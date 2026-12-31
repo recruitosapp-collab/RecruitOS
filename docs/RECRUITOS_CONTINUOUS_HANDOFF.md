@@ -140,3 +140,12 @@
 - New review branch created from exact PR #330 head `fd889db2c98f6bf4c80dcdde28cc3395816ee19d`: `codex/ai-generation-idempotency-key-validation-20261231`. No existing branch/PR changed.
 - Test execution, build/lint and CI are pending; do not claim tests passed until run. No local full checkout was available in this automation execution.
 - No SQL/migration or Migration & Security-owned validation changed. No deployment, production/shared database writes, payment action, DNS/secrets changes, merge, force-push, branch deletion or Render removal. Preview remains read-only pending DB/tenant isolation proof.
+
+
+### PR #331 and exact-head CI follow-up — 2026-12-31 09:01 IST
+- Opened Draft PR #331 against `development`: https://github.com/recruitosapp-collab/RecruitOS/pull/331. Initial head `7bdfed09c7821933945ce0018db0ae5ec6ee3b59`; branch `codex/ai-generation-idempotency-key-validation-20261231`. PR remains open/unmerged and mergeable after GitHub refresh.
+- Exact-head PR workflows for initial head: RecruitOS CI #1122 (run 52894552800) queued; Quality checks #1721 (run 52894552803) in progress. A test fixture was then corrected to use a real tab character for the surrounding-whitespace rejection case; therefore these runs may be stale relative to the final branch head. Re-fetch exact-head runs before reporting final CI.
+- Cloudflare RecruitOS connector whoami returned a non-interactive user-input requirement; live account inspection is blocked in this run. No Cloudflare API mutation or deployment. Repo Worker config remains as recorded above.
+- Supabase read-only get_project rechecked both projects: Production `smabksaqfsnycavanyyv` INACTIVE; Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY, both PostgreSQL 17.12.0.002, `ap-south-1`.
+- Focused tests/build/lint have not been run in a local repository checkout. CI is the available verification path; no passing result is claimed yet.
+- No database writes/migrations, production/shared data changes, payment actions, deployment, DNS/secrets changes, PR merge, force-push, branch deletion, or Render removal. Preview remains read-only pending proof of database and tenant isolation.
