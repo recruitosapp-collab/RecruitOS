@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { normalizeAiCreditUsageRpcResult } from './aiCreditRpc.js'
 import { basename, resolve } from 'node:path'
 
 const defaultTenantId = '9d2aa51c-c29c-4602-8d2c-60a19c482218'
@@ -107,7 +108,8 @@ export async function recordCloudAiCreditUsage({ month, task, generationId, incl
     p_enforcement_enabled: enforcementEnabled === true,
   })
   if (error) throw new Error(`Could not atomically record RecruitOS AI credit usage: ${error.message}`)
-  return { ...data, entry: data?.entry ? aiCreditLedgerEntryFromCloud(data.entry) : null }
+  const normalized = normalizeAiCreditUsageRpcResult(data, { month, task, generationId })
+  return { ...normalized, entry: normalized.entry ? aiCreditLedgerEntryFromCloud(normalized.entry) : null }
 }
 
 export async function adjustCloudAiCreditLedger({ creditsDelta, reason, actorId, idempotencyKey }) {
