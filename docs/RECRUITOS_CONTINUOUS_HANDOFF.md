@@ -194,9 +194,9 @@
 - During exact source re-fetch, caught an over-escaped month regex introduced in the first counter-validation commit. Corrected the source immediately before treating the change as verified. Final source retains the original valid-month expression `/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/`.
 - Correction commit: `7d117661113820f6ad6f8cd4e395f7a7e104b51e`; `server/aiCreditUsage.js` blob `79b6fdab3d267a19f2e3ce414915916a82b5d96a`.
 - Ran the exact final `server/aiCreditUsage.js` and `server/aiCreditUsage.test.js` contents in an isolated temporary Node ESM harness using `node --test aiCreditUsage.test.js`: 8 tests passed, 0 failed. This is a focused module harness, not the full repository suite.
-- Exact-head GitHub pull_request workflows for corrected source commit `7d117661113820f6ad6f8cd4e395f7a7e104b51e` were freshly observed queued: Quality checks run #1738 (ID `52948717833`) and RecruitOS CI run #1139 (ID `52948717870`). Neither is yet complete; do not claim CI green.
+- Exact-head GitHub pull_request workflows for corrected source commit `7d117661113820f6ad6f8cd4e395f7a7e104b51e`: Quality checks run #1738 (ID `52948717833`) completed successfully; RecruitOS CI run #1139 (ID `52948717870`) remains in progress. Full CI is not yet green.
 - The preceding test commit `9c5d8d8e8383147c620eb06cbc7fc639a5b5624f` had runs #1137/#1736 observed in progress before the regex correction; those runs do not validate the corrected source commit.
-- PR #330 re-fetched after correction: Open/Draft/unmerged, head `7d117661113820f6ad6f8cd4e395f7a7e104b51e`, GitHub mergeability currently true. No merge performed.
+- PR #330 re-fetched after correction and handoff update: Open/Draft/unmerged, latest documentation head `a7780b27127fda3352abd83bcff6fb7094672230`; application source commit remains `7d117661113820f6ad6f8cd4e395f7a7e104b51e`. GitHub currently reports mergeable=false. No merge performed.
 
 ### Remaining blockers and safety
 - The new validation covers malformed per-task usage counters and preserves numeric-string compatibility; it does not prove aggregate credit reservation/consumption reconciliation or the API-level HTTP 409/audit-suppression race path.
