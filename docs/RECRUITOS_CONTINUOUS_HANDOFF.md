@@ -70,3 +70,11 @@
 - Open a Draft PR from `codex/preview-api-isolation-gate-20261231` to `development`; verify exact-head CI and Cloudflare bot Preview result.
 - Keep Preview API access blocked unless independent DB/tenant isolation evidence is reviewed and the explicit flag is intentionally configured.
 - Continue Worker-native route parity only with explicit rollout gates; validate any DB contract against Migration & Security's independent evidence without duplicating its SQL/security work.
+
+
+### PR #332 created and exact-head status check — 2026-12-31 09:56 IST
+- Created Draft PR #332: https://github.com/recruitosapp-collab/RecruitOS/pull/332, branch `codex/preview-api-isolation-gate-20261231`, base `development` at `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`.
+- Initial PR head after handoff commit: `799e9b7cd91c21e71f3cb3046e9618a7f645b4e5`. PR #332 re-fetched as Open/Draft/unmerged, GitHub mergeable=true. Three files changed: `worker.js`, `worker.test.js`, this handoff.
+- Exact `pull_request` workflow lookup for initial PR #332 head returned zero runs at check time; CI is pending. No tests/build/lint or Preview deployment result is claimed for PR #332.
+- PR #331 exact-head CI is independently green: RecruitOS CI #1125 (`52894677702`) and Quality checks #1724 (`52894677828`) both completed successfully on `36f7b267bd01bcb9e1849f86285b421bf5e45941`. PR #331 remains Open/Draft/unmerged/mergeable=true. Its Cloudflare bot Preview deployment is tied to that PR #331 commit, not PR #332.
+- PR #332 was not merged. Development/main and all existing PRs/branches were preserved.
