@@ -38,7 +38,8 @@ export function normalizeAiCreditUsageRpcResult(data, { month, task, generationI
 export function isAiCreditUsageReplayConflict(entry, { month, task, generationId }) {
   if (!entry) return false
   const expectedKey = 'ai-generation:' + generationId
-  return entry.type !== 'usage'\n    || entry.idempotencyKey !== expectedKey
+  return entry.type !== 'usage'
+    || entry.idempotencyKey !== expectedKey
     || entry.referenceId !== generationId
     || entry.month !== month
     || entry.task !== task
