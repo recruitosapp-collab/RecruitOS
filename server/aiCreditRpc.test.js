@@ -55,6 +55,7 @@ test('AI usage RPC rejects malformed or mismatched non-duplicate results', () =>
 test('AI usage replay preflight allows an identical existing entry', async () => {
   const { isAiCreditUsageReplayConflict } = await import('./aiCreditRpc.js')
   assert.equal(isAiCreditUsageReplayConflict({
+    type: 'usage',
     idempotencyKey: 'ai-generation:' + request.generationId,
     referenceId: request.generationId,
     month: request.month,
