@@ -98,7 +98,7 @@ test('billing read routes reject cross-origin requests and fail closed on ledger
 
 
 
-test('expired owner trial is persisted through the atomic tenant RPC and returned as Free', async () => {
+test('expired subscription GET projects the Free plan without mutating billing state', async () => {
   const settings = {
     billing: {
       planId: 'growth',
@@ -113,23 +113,9 @@ test('expired owner trial is persisted through the atomic tenant RPC and returne
       },
     },
   };
-  const persisted = {
-    status: 'expired',
-    planId: 'free',
-    trialUsed: true,
-    trialStartedAt: '2026-11-01T00:00:00.000Z',
-    trialEndsAt: '2026-11-15T00:00:00.000Z',
-    currentPeriodEnd: '2026-11-15T00:00:00.000Z',
-    updatedAt: '2026-11-30T00:00:00.000Z',
-  };
-  const h = harness({
-    actor: owner,
-    settings,
-    subscriptionMutation: async () => ({ saved: true, subscription: persisted }),
-  });
+  const h = harness({ actor: owner, settings });
   const response = await handleBillingReadRoute(request('/api/billing/subscription'), {
     ...h,
-    cryptoImpl: { randomUUID: () => '55555555-5555-4555-8555-555555555555' },
     now: () => Date.parse('2026-11-30T00:00:00.000Z'),
   });
   assert.equal(response.status, 200);
@@ -138,62 +124,10 @@ test('expired owner trial is persisted through the atomic tenant RPC and returne
   assert.equal(body.subscription.planId, 'free');
   assert.equal(body.subscription.trialExpired, true);
   assert.equal(body.plan.id, 'free');
-  assert.deepEqual(h.calls.subscriptionMutations[0].slice(0, 2), ['expire_trial', null]);
-  assert.equal(h.calls.subscriptionMutations[0][2].action, 'expired');
-  assert.deepEqual(h.calls.subscriptionMutations[0][2].changedFields, ['status', 'planId']);
   assert.equal(body.billingInvoices[0].id, 'INV-EXPIRED');
-});
-
-test('concurrent trial expiry re-reads the committed owner state instead of reporting a false conflict', async () => {
-  const expiredSettings = {
-    billing: {
-      planId: 'growth',
-      subscription: {
-        status: 'trialing',
-        planId: 'growth',
-        trialUsed: true,
-        trialStartedAt: '2026-11-01T00:00:00.000Z',
-        trialEndsAt: '2026-11-15T00:00:00.000Z',
-      },
-    },
-  };
-  const persistedSettings = {
-    billing: {
-      planId: 'free',
-      subscription: {
-        status: 'expired',
-        planId: 'free',
-        trialUsed: true,
-        trialStartedAt: '2026-11-01T00:00:00.000Z',
-        trialEndsAt: '2026-11-15T00:00:00.000Z',
-        currentPeriodEnd: '2026-11-15T00:00:00.000Z',
-        updatedAt: '2026-11-30T00:00:00.000Z',
-      },
-    },
-  };
-  const h = harness({
-    actor: owner,
-    settings: expiredSettings,
-    subscriptionMutation: async () => ({ saved: false, reason: 'not_expired' }),
-  });
-  let settingsReads = 0;
-  h.stores.readStore = async (key) => {
-    if (key === 'users') return [owner];
-    if (key === 'settings') return settingsReads++ === 0 ? expiredSettings : persistedSettings;
-    return {};
-  };
-  const response = await handleBillingReadRoute(request('/api/billing/subscription'), {
-    ...h,
-    cryptoImpl: { randomUUID: () => '55555555-5555-4555-8555-555555555555' },
-    now: () => Date.parse('2026-11-30T00:00:00.000Z'),
-  });
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.subscription.status, 'expired');
-  assert.equal(body.subscription.trialExpired, false);
-  assert.equal(body.plan.id, 'free');
-  assert.equal(settingsReads, 2);
-  assert.equal(h.calls.subscriptionMutations[0][0], 'expire_trial');
+  assert.equal(h.calls.storeReads, 2); // users + one settings snapshot
+  assert.equal((h.calls.subscriptionMutations || []).length, 0);
+  assert.equal(h.writes.length, 0);
 });
 
 test('a non-expired owner trial remains read-only', async () => {
@@ -217,32 +151,6 @@ test('a non-expired owner trial remains read-only', async () => {
   assert.equal(response.status, 200);
   assert.equal((await response.json()).subscription.trialExpired, false);
   assert.equal((h.calls.subscriptionMutations || []).length, 0);
-});
-
-test('an expired trial fails closed when the atomic persistence RPC is unavailable', async () => {
-  const settings = {
-    billing: {
-      subscription: {
-        status: 'trialing',
-        planId: 'growth',
-        trialUsed: true,
-        trialStartedAt: '2026-11-01T00:00:00.000Z',
-        trialEndsAt: '2026-11-15T00:00:00.000Z',
-      },
-    },
-  };
-  const h = harness({
-    actor: owner,
-    settings,
-    subscriptionMutation: async () => { throw new Error('database unavailable'); },
-  });
-  const response = await handleBillingReadRoute(request('/api/billing/subscription'), {
-    ...h,
-    cryptoImpl: { randomUUID: () => '55555555-5555-4555-8555-555555555555' },
-    now: () => Date.parse('2026-11-30T00:00:00.000Z'),
-  });
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).code, 'SUBSCRIPTION_EXPIRY_PERSISTENCE_UNAVAILABLE');
 });
 
 test('AI credit adjustment is owner-only, same-origin and sends the session actor with a stable idempotency key', async () => {
