@@ -291,3 +291,29 @@ test('AI credit adjustment returns a retry-safe conflict when the atomic reposit
   assert.equal(response.status, 409);
   assert.equal((await response.json()).code, 'AI_CREDIT_ADJUSTMENT_UNAVAILABLE');
 });
+
+test('AI usage aggregation preserves special task names as own counters', async () => {
+  const h = harness();
+  h.aiCredits.readLedger = async ({ limit }) => {
+    assert.equal(limit, 10_000);
+    return ['__proto__', 'constructor', 'prototype'].map((task, index) => ({
+      ...ledger[1],
+      id: '66666666-6666-4666-8666-66666666666' + index,
+      task,
+      creditsDelta: -(index + 1),
+      idempotencyKey: 'special-task:' + index,
+    }));
+  };
+  const response = await handleBillingReadRoute(request('/api/billing/entitlements'), {
+    ...h,
+    now: () => Date.parse('2026-11-30T12:00:00.000Z'),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  for (const [index, task] of ['__proto__', 'constructor', 'prototype'].entries()) {
+    assert.equal(Object.hasOwn(body.aiCredits.byTask, task), true);
+    assert.equal(body.aiCredits.byTask[task], index + 1);
+  }
+  assert.equal(body.aiCredits.used, 6);
+  assert.equal(h.writes.length, 0);
+});
