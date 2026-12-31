@@ -92,3 +92,14 @@ test('AI monthly usage rejects malformed per-task counters instead of hiding the
   assert.deepEqual(normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { byTask: { cv: '4', email: 2 } } } }, '2026-11').byTask, { cv: 4, email: 2 })
   assert.deepEqual(normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': {} } }, '2026-11').byTask, {})
 })
+
+test('AI monthly usage preserves special task names as own counters without prototype mutation', () => {
+  const byTask = JSON.parse('{"__proto__":2,"constructor":3,"prototype":4}')
+  const normalized = normalizeAiMonthlyUsage({ aiUsageMonthly: { '2026-11': { creditsUsed: 9, byTask } } }, '2026-11')
+  assert.equal(Object.getPrototypeOf(normalized.byTask), Object.prototype)
+  assert.equal(Object.hasOwn(normalized.byTask, '__proto__'), true)
+  assert.equal(normalized.byTask.__proto__, 2)
+  assert.equal(normalized.byTask.constructor, 3)
+  assert.equal(normalized.byTask.prototype, 4)
+  assert.deepEqual(normalized.byTask, byTask)
+})
