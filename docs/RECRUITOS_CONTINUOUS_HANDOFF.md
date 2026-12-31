@@ -187,3 +187,19 @@
 - Preview remains read-only until actual DB and tenant isolation are independently proven; no isolation flag was set.
 - No Production/shared Supabase writes, migrations, live payments, deployment, DNS/secrets/payment-setting changes or Render removal.
 - Next: obtain exact-head CI for `9c5d8d8e8383147c620eb06cbc7fc639a5b5624f`; inspect any failure before proceeding. Then continue end-to-end AI credit reservation/consumption reconciliation and Worker-native workflow parity based on current code evidence.
+
+## Product integration automation run 23 — 2026-12-31 16:01 IST
+
+### Correction and focused execution
+- During exact source re-fetch, caught an over-escaped month regex introduced in the first counter-validation commit. Corrected the source immediately before treating the change as verified. Final source retains the original valid-month expression `/^(?!0000)\\d{4}-(0[1-9]|1[0-2])$/`.
+- Correction commit: `7d117661113820f6ad6f8cd4e395f7a7e104b51e`; `server/aiCreditUsage.js` blob `79b6fdab3d267a19f2e3ce414915916a82b5d96a`.
+- Ran the exact final `server/aiCreditUsage.js` and `server/aiCreditUsage.test.js` contents in an isolated temporary Node ESM harness using `node --test aiCreditUsage.test.js`: 8 tests passed, 0 failed. This is a focused module harness, not the full repository suite.
+- Exact-head GitHub pull_request workflows for corrected source commit `7d117661113820f6ad6f8cd4e395f7a7e104b51e` were freshly observed queued: Quality checks run #1738 (ID `52948717833`) and RecruitOS CI run #1139 (ID `52948717870`). Neither is yet complete; do not claim CI green.
+- The preceding test commit `9c5d8d8e8383147c620eb06cbc7fc639a5b5624f` had runs #1137/#1736 observed in progress before the regex correction; those runs do not validate the corrected source commit.
+- PR #330 re-fetched after correction: Open/Draft/unmerged, head `7d117661113820f6ad6f8cd4e395f7a7e104b51e`, GitHub mergeability currently true. No merge performed.
+
+### Remaining blockers and safety
+- The new validation covers malformed per-task usage counters and preserves numeric-string compatibility; it does not prove aggregate credit reservation/consumption reconciliation or the API-level HTTP 409/audit-suppression race path.
+- Full repository `npm test`, build and lint remain unrun in this session; exact-head GitHub workflows are queued.
+- Cloudflare RecruitOS account identity still requires interactive input in this non-interactive run. Live bindings/secrets/Preview isolation are unverified. Supabase read-only project status remains Production INACTIVE and Development ACTIVE_HEALTHY; no SQL/data queries/writes/migrations.
+- Preview remains read-only pending independently proven database and tenant isolation. No Worker deployment, DNS/secrets/payment-setting changes, Production/shared Supabase writes, live payment actions, merge, retarget, force-push, branch deletion or Render removal.
