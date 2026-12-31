@@ -79,7 +79,8 @@ test('AI usage replay preflight rejects existing entries with mismatched identit
     { month: '2026-11' },
     { referenceId: 'another-generation' },
     { idempotencyKey: 'ai-generation:another-generation' },
-    { creditsDelta: -2 },\n    { type: 'adjustment' },
+    { creditsDelta: -2 },
+    { type: 'adjustment' },
   ]) {
     assert.equal(isAiCreditUsageReplayConflict({ ...matching, ...change }, request), true)
   }
