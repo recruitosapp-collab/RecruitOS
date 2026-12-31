@@ -109,3 +109,29 @@
 - Keep PR #332 Draft until review and all product-level acceptance gates are satisfied.
 - Keep Preview read-only; do not set the isolation confirmation flag until independent database and tenant isolation evidence is supplied and reviewed.
 - Continue the next Worker-native product workflow only after checking current source and avoiding duplication with Migration & Security.
+
+## Product integration automation run 18 — 2026-12-31 12:04 IST
+
+### Fresh verification and new regression coverage
+- Repository scope remained recruitosapp-collab/RecruitOS only. PR #332 remains Open/Draft/unmerged; issue resource #332 confirms title and body. Branch codex/preview-api-isolation-gate-20261231 still exists. No merge, retarget, force-push or branch deletion.
+- Re-fetched worker.js, worker.test.js, wrangler.jsonc, PR #332 issue body/comments, exact code-head workflow runs, and current Supabase project list.
+- Added a table-driven regression test to worker.test.js covering all Worker-native data route groups before Preview isolation confirmation: /api/documents, /api/workspace, /api/roles, /api/users, /api/audit, and /api/settings. With all corresponding Worker route flags and test-only Supabase credentials present, each route must return no-store HTTP 503 and the mocked Supabase fetch must remain uncalled.
+- Test-only commit: 1e493133c67e09241456a5933bf321f36b455a35; updated test blob 3e5479ded1ec69f462b1fd439bc4c031e08b7554. Only worker.test.js changed in this commit. The prior Worker source remains unchanged; no runtime configuration or data path was loosened.
+- No local test/build/lint execution was available through the GitHub connector. Exact-head CI for 1e493133c67e09241456a5933bf321f36b455a35 has not yet been checked to completion; treat as pending, not passed.
+
+### Previous exact-head evidence and correction
+- Exact pull_request workflow lookup for Worker source/test commit ae051e85a19e2cadcffc12c7169ab9cf74b3965b returned RecruitOS CI #1128 (run 52901507122) and Quality checks #1727 (run 52901507134), both completed successfully. This validates the earlier code head only, not the new test commit.
+- PR #332 Cloudflare bot comment #8244191830 was re-fetched. Its latest update corresponds to documentation commit 930685174aea559f91c4d994b707dadc7a1c0690, marked Skipped / Not deployed (the handoff commit uses [skip ci]). The earlier Worker code commit ae051e8 had been reported as a Preview deployment in the preceding handoff entry; this latest bot state is not a deployment of the new test commit. No claim of a new Preview deployment is made.
+- PR #332 remains Draft and unmerged. No production deployment occurred.
+
+### Actual infrastructure check
+- Supabase project listing was freshly re-run read-only: Production smabksaqfsnycavanyyv = INACTIVE; Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY; both PostgreSQL 17.12.0.002, region ap-south-1. No SQL, database data query, write or migration was performed.
+- Cloudflare RecruitOS account identity lookup was attempted again but returned a non-interactive user-input requirement. Live account settings, Worker bindings/secrets and Preview environment values remain unverified. Repository wrangler.jsonc remains Worker recruitos, entrypoint worker.js, compatibility date 2026-11-19, assets ./dist, previews: {}.
+- Preview remains read-only. RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED was not set. A code-level confirmation flag is not proof of real database/tenant isolation.
+- Migration & Security retains ownership of PostgreSQL migration replay, backup/restore, RLS/grants and security-definer validation. No overlapping DB/security work was performed.
+- No Cloudflare settings/secrets/DNS changes, deployment, Supabase writes/migrations, live payment action, Render removal, PR merge or branch deletion.
+
+### Next actions
+- Verify exact-head pull_request CI for 1e493133c67e09241456a5933bf321f36b455a35.
+- Keep PR #332 Draft and Preview read-only until independent DB/tenant isolation proof is available.
+- Continue Worker-native route parity only with explicit rollout gates and current source evidence.
