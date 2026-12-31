@@ -5733,3 +5733,10 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Repository Wrangler config was fetched again; billing Worker route flag remains `false`. Live Cloudflare account inspection still requires interactive authorization; no live settings/deployment claim.
 - Supabase project listing from this run remains read-only: Production `smabksaqfsnycavanyyv` INACTIVE; Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; PostgreSQL 17.12.0.002 in ap-south-1. No database queries/writes/migrations.
 - No deployment, payment, DNS/secrets/config changes, Preview writes, force-push, branch deletion or merge. Render preserved.
+
+
+### Run 13 CI queue follow-up — 2027-01-01 01:01 IST
+- After PR #334 was opened and its description refreshed, the exact current branch head at that check was `3b4a3398d1de59431d5511d46c47af8f4ed87560`.
+- GitHub Actions now reports RecruitOS CI #1154 (run `53025950770`) and Quality checks #1753 (run `53025950785`) both **queued** for the PR head. No completion or pass is claimed. Combined commit status still has zero entries.
+- This supersedes the pre-PR lookup showing zero workflow runs for the earlier application/test head `66804548066ef71c2b15ea98427617e137eafb5d`; workflow evidence must be checked again after the queued runs finish.
+- PR #334 remains Open/Draft/unmerged/mergeable=true at the head reported after PR metadata update. Parent stack #333/#321 remains unmerged.
