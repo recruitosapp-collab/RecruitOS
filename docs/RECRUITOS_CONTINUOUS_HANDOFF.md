@@ -143,3 +143,31 @@
 ### CI status refresh — 2026-12-31 12:06 IST
 - RecruitOS CI #1129 (run 52916840905) for test commit 1e493133c67e09241456a5933bf321f36b455a35 has now completed successfully.
 - Quality checks #1728 (run 52916840925) remained In Progress at the final refresh; do not claim full workflow validation until it completes.
+
+
+## Product integration automation run 19 — 2026-12-31 12:55 IST
+
+### Fresh exact-head verification
+- Re-fetched PR #332: Open, Draft, unmerged, mergeable=true; base `development` at `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; current head before this documentation-only commit: `1ebfd884a6fda330c9f6d8825ab7c396e7fd0e1f`.
+- Re-fetched the exact PR branch versions of `worker.js` and `worker.test.js`. Worker source blob remains `5012a7c1b09d014bd11e42feefb4e07217b0a915`; Worker test blob remains `3e5479ded1ec69f462b1fd439bc4c031e08b7554`.
+- The table-driven Preview regression test covers `/api/documents`, `/api/workspace`, `/api/roles`, `/api/users`, `/api/audit`, and `/api/settings`; each must return no-store HTTP 503 without calling mocked Supabase before isolation confirmation.
+- Exact `pull_request` workflow lookup for current PR head `1ebfd884a6fda330c9f6d8825ab7c396e7fd0e1f`: RecruitOS CI #1132 (run `52916899485`) and Quality checks #1731 (run `52916899471`) both completed with conclusion `success`. This closes the previously pending Quality checks result for the latest PR head; both workflows are green on the exact current head.
+- No local test/build/lint execution is claimed. CI is the validation evidence.
+
+### PR and development state
+- PR #332 remains Open/Draft/unmerged/mergeable. Canonical development HEAD remains `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; no changes were made to development or main.
+- No source-code change was made in this run. This run verifies the latest exact-head CI and refreshes this handoff only.
+- The prior Worker Preview deployment evidence remains tied to earlier Worker code commit `ae051e85a19e2cadcffc12c7169ab9cf74b3965b` at `https://42abdf8f-recruitos.recruitos-app.workers.dev`. The latest test/documentation commits do not have a newly verified Preview deployment. A later bot report for a [skip ci] documentation commit was Skipped / Not deployed. Do not claim a current Preview deployment for head `1ebfd884`.
+- Repository `wrangler.jsonc` re-fetched from development: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, `previews: {}`. This is repository configuration, not live Cloudflare account configuration.
+- Cloudflare account identity/settings lookup still requires interactive authorization; live Worker bindings, secrets and Preview environment values remain unverified.
+
+### Supabase and safety
+- Supabase project list freshly re-fetched read-only: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, data query, write or migration was performed.
+- Preview remains read-only. `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED` was not set; code-level confirmation is not proof of real database/tenant isolation.
+- Migration & Security retains ownership of migration replay, backup/restore, RLS/grants and security-definer validation. No duplicate database/security work.
+- No deployment, Cloudflare settings/secrets/DNS change, Supabase write/migration, payment action, Render removal, PR merge/retarget, force-push or branch deletion.
+
+### Next actions
+- Keep PR #332 Draft pending review and actual isolation evidence.
+- Do not enable Preview data routes until independent DB and tenant isolation is demonstrated.
+- Next broader product integration should be selected from current API/frontend call-site evidence; avoid adding another test-only Worker route without proving an end-to-end API contract and compatibility with the legacy API.
