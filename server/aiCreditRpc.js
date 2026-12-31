@@ -45,3 +45,10 @@ export function isAiCreditUsageReplayConflict(entry, { month, task, generationId
     || entry.task !== task
     || entry.creditsDelta !== -1
 }
+
+
+export function resolveAiGenerationIdempotencyKey(value, fallback) {
+  if (value === undefined || value === null || value === '') return fallback
+  if (typeof value !== 'string' || value.length > 128 || value.trim() !== value) return null
+  return value
+}
