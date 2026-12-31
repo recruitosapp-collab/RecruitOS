@@ -5783,3 +5783,9 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 2. Keep Issue #281/PR #282 open/Draft despite its historical exact-head CI success; its current mergeability and isolated Preview tenant/privacy gate remain blockers. Do not treat .xls as generally release-accepted.
 3. Continue reporting/dashboard integration by inspecting PR #285's failed workflow job steps and source evidence before any code change or rerun. Avoid duplicate migration/security work.
 4. Worker billing route flag remains disabled until live Cloudflare bindings and isolated Preview DB/tenant boundaries are proven.
+
+
+### Run 15 final state correction — 2027-01-01 02:56 IST
+- The handoff reconciliation update was committed as documentation-only commit 5ece5a73c1d4485ea2816d2cf07e64e06600b856. The resulting current PR #334 head is now 5ece5a73c1d4485ea2816d2cf07e64e06600b856; the GitHub connector reports PR #334 Open/Draft/unmerged with mergeable=false after this documentation commit. This supersedes the earlier in-run mergeable=true snapshot. No merge attempt.
+- Exact-head workflow lookup for the final documentation-only commit 5ece5a73c1d4485ea2816d2cf07e64e06600b856 returned zero runs. Do not infer CI success for this documentation commit. The source/test head a3ca066947c269872afb6477d27fa8d3c0c337e0 has the two successful exact-head workflows recorded above.
+- Cloudflare bot evidence is specifically for source commit a3ca066, not the later documentation-only commit. No new Preview deployment is claimed for 5ece5a7. No local tests/build/lint were run.
