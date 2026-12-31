@@ -24,7 +24,8 @@ function normalizeAiTaskUsage(byTask) {
     if (!Number.isSafeInteger(count) || count < 0) {
       throw new TypeError('AI monthly usage task counters must be non-negative safe integers')
     }
-    normalized[task] = count
+    // Define counters as own data properties so a JSON task named __proto__ cannot mutate the accumulator prototype.
+    Object.defineProperty(normalized, task, { value: count, enumerable: true, configurable: true, writable: true })
   }
   return normalized
 }
