@@ -391,7 +391,7 @@ async function commitAiCreditUsage(month, task, generationId) {
     const billing = settings.billing || {}
     const ledger = normalizeAiCreditLedger(billing.aiCreditLedger || [])
     const existing = ledger.find((entry) => entry.idempotencyKey === 'ai-generation:' + generationId)
-    if (existing) return { duplicate: true, entry: existing }
+    if (existing) return { duplicate: true, blocked: false, conflict: isAiCreditUsageReplayConflict(existing, { month, task, generationId }), entry: existing }
     const { entitlements } = resolveWorkspaceEntitlements(settings)
     const ledgerResult = createAiUsageLedgerEntries({ ledger, month, task, generationId, includedCredits: entitlements.includedAiCredits, priorUsageCredits: normalizeAiMonthlyUsage(billing, month).creditsUsed, at: new Date(), idFactory: randomUUID })
     settings.billing = { ...recordAiCreditUsage(billing, task, month), aiCreditLedger: ledgerResult.ledger }
