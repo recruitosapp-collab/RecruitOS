@@ -88,3 +88,25 @@
 - Consider API-level tests for HTTP 409 and audit suppression, then continue AI reservation/consumption reconciliation.
 
 - Final application/test branch head before this documentation update: `eb65e41bce85294eb5dcbe9e3b1fda6f56361252`; exact final PR head will advance with this handoff commit.
+
+
+## Product integration automation run 15 — 2026-12-31 08:03 IST
+
+### PR #330 CI failure diagnosis and syntax correction
+- Repository: `recruitosapp-collab/RecruitOS` only. Continued on existing PR #330 branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2`; no new branch and no development/main ref mutation.
+- Re-fetched latest handoff, PR #330, helper, test, server integration and development `wrangler.jsonc`. PR #330 was Open/Draft/unmerged at start; prior head `5cd8d25189f983972e3d15f6bd58119286b55abe`.
+- Exact-head GitHub Actions were not green: RecruitOS CI run #1117 (52879881357) and Quality checks run #1716 (52879881365) both failed in `npm test`; build and lint were skipped. Both ran 175 tests, with 168 passing and 7 failing.
+- Read both workflow job logs. The seven failures were downstream API startup/test module failures; logs explicitly reported `SyntaxError: Invalid or unexpected token`. Root cause confirmed by fetching exact branch files: a literal backslash-n sequence had been committed inside `server/aiCreditRpc.js`'s `isAiCreditUsageReplayConflict` return expression and inside `server/aiCreditRpc.test.js`'s mismatched-entry test array. This made the helper module and test module unparsable.
+- Corrected only those two escaped-newline sequences to real source newlines. No behaviour or SQL/schema change.
+- Helper correction commit: `73ab8ba965a7d441468adcd013be74101679c2a9`.
+- Test correction commit: `b8036b674a239001c019f5cd4d1f115c8208017a`.
+- Re-fetched PR #330 after corrections: head `b8036b674a239001c019f5cd4d1f115c8208017a`, Open/Draft/unmerged. GitHub reported mergeable=false at that instant; do not merge. Exact-head workflow lookup returned zero runs at the time checked. New CI result remains pending.
+- Focused Node tests, full `npm test`, build and lint were not executed in this run; rely on fresh GitHub Actions after the correction commits. Prior run's isolated test claim is superseded by the actual full-CI syntax failure.
+- Supabase connected-app read-only verification: Production project `smabksaqfsnycavanyyv` INACTIVE; Development `pwgmfghqmujgvofjmyqf` ACTIVE_HEALTHY; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, data queries, writes or migrations.
+- Cloudflare RecruitOS `whoami` again returned interactive user-input requirement in this non-interactive run. Live account bindings/secrets remain unverified. Development `wrangler.jsonc` blob `f31adcb3b83341f186f2500fd2a302f803942ca4`: Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, empty `previews` object. Repository config only; no deployment.
+- Preview remains read-only until database and tenant isolation are proven. Render preserved. No Production/shared Supabase writes, migrations, payment actions, Worker deployment, DNS/secrets/payment-setting changes, force-push, branch deletion or PR merge. Migration & Security's PostgreSQL replay, backup/restore, RLS/grants and security-definer validation were not duplicated.
+
+### Next actions
+- Verify both GitHub CI workflows on corrected PR #330 head; review any remaining failures before further product work.
+- Confirm RPC row contract with Migration & Security's independently validated database/function contract without repeating SQL work.
+- Then add API-level HTTP 409 and audit-suppression coverage and continue AI reservation/consumption reconciliation.
