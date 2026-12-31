@@ -385,3 +385,42 @@ test('allows a configured preview API only after explicit database isolation con
     assert.equal(target, 'https://preview-api.example.test')
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('blocks every Worker-native data route group on Preview until isolation is confirmed', async () => {
+  const originalFetch = globalThis.fetch
+  let supabaseCalled = false
+  globalThis.fetch = async () => {
+    supabaseCalled = true
+    return Response.json([])
+  }
+  const env = {
+    RECRUITOS_WORKER_AUTH_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_DOCUMENT_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_WORKSPACE_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_TEAM_ROUTES_ENABLED: 'true',
+    RECRUITOS_WORKER_SETTINGS_ROUTES_ENABLED: 'true',
+    SUPABASE_URL: 'https://recruitos-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'server-only-test-key',
+    RECRUITOS_TENANT_ID: '9d2aa51c-c29c-4602-8d2c-60a19c482218',
+    RECRUITOS_DOCUMENT_ENCRYPTION_KEY: 'test-encryption-key',
+    ASSETS: { fetch: () => Response.error() },
+  }
+  const routes = [
+    '/api/documents',
+    '/api/workspace',
+    '/api/roles',
+    '/api/users',
+    '/api/audit',
+    '/api/settings',
+  ]
+  try {
+    for (const path of routes) {
+      const response = await worker.fetch(new Request('https://' + previewHost + path), env)
+      assert.equal(response.status, 503, path + ' must remain blocked before isolation confirmation')
+      assert.equal(response.headers.get('cache-control'), 'no-store', path + ' must not be cached')
+    }
+    assert.equal(supabaseCalled, false)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
