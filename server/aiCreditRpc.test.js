@@ -66,6 +66,7 @@ test('AI usage replay preflight allows an identical existing entry', async () =>
 test('AI usage replay preflight rejects existing entries with mismatched identity or delta', async () => {
   const { isAiCreditUsageReplayConflict } = await import('./aiCreditRpc.js')
   const matching = {
+    type: 'usage',
     idempotencyKey: 'ai-generation:' + request.generationId,
     referenceId: request.generationId,
     month: request.month,
