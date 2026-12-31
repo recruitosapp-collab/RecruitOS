@@ -33,3 +33,40 @@
 - Obtain exact-head GitHub CI in a trusted environment; current push lookup returned no runs. Run full tests/build/lint before treating the change as release-ready.
 - Reconcile PR #328/#329 only after ancestry and CI review; preserve PR #321 and all branches.
 - No Production/shared Supabase writes or migrations, Worker deployment/config change, DNS/secrets/payment settings, live payment/refund, force-push, branch deletion, PR merge/close/retarget, or Render removal.
+
+## Product integration automation run 16 — 2026-12-31 09:56 IST
+
+### Fresh verified state before implementation
+- Repository scope: `recruitosapp-collab/RecruitOS` only.
+- Canonical `development` branch freshly fetched: HEAD `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; unchanged during this run.
+- PR #331 freshly fetched: Open, Draft, unmerged, mergeable=true; base `development`; head `36f7b267bd01bcb9e1849f86285b421bf5e45941`.
+- PR #331 exact-head pull_request workflows: RecruitOS CI #1125 (run `52894677702`) and Quality checks #1724 (run `52894677828`) both completed successfully. These are attached to exact source/test head `36f7b267bd01bcb9e1849f86285b421bf5e45941`; no push workflow run was returned.
+- PR #321 freshly fetched: Open/Draft/unmerged, mergeable=false; left untouched. PR #329 freshly fetched: Open/Draft/unmerged, mergeable=true; stacked on PR #328; left untouched. PR #330 state not changed.
+- Supabase project details re-fetched read-only: Production `smabksaqfsnycavanyyv` = INACTIVE; Development `pwgmfghqmujgvofjmyqf` = ACTIVE_HEALTHY; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, data queries, writes or migrations.
+- Cloudflare RecruitOS connector account identity/API inspection again required interactive user input and was unavailable in this non-interactive run. Repository `wrangler.jsonc` re-fetched from development (blob `f31adcb3b83341f186f2500fd2a302f803942ca4`): Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, assets `./dist`, `previews: {}`. This is repository configuration, not live account settings.
+- PR #331 contains a Cloudflare bot deployment comment confirming Preview deployment for commit `36f7b267`: `https://8c05af4e-recruitos.recruitos-app.workers.dev`. This is a preview deployment, not Production. It does not prove database/tenant isolation. No manual deployment performed.
+
+### Implemented — explicit Preview DB isolation gate for Worker API routes
+- Source evidence: `worker.js` correctly selected `RECRUITOS_PREVIEW_API_ORIGIN` for Worker Preview hosts and blocked requests when that variable was absent, but if it was set, all API proxy requests were enabled. The Worker-native auth, documents, workspace, team and settings routes were independently enabled by feature flags plus Supabase credentials and tenant ID, without checking whether the host was a Preview. Therefore a Preview could reach Supabase-backed routes or a configured API origin before isolation had been proven.
+- Added `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED === 'true'` as an explicit Preview-only gate. For Preview hosts, the gate must be true before any Worker-native Supabase route (auth, documents, workspace, team, settings) is invoked or a configured Preview API origin is used. Without confirmation, Preview API requests return the existing no-store HTTP 503 and do not call Supabase or an upstream API.
+- Production host routing and the existing Render fallback are unchanged. The `/api/edge-health` runtime-only GET remains available because it does not access the database or legacy API.
+- Added three Worker regression tests: configured Preview API origin is still blocked without explicit isolation confirmation; Worker-native auth does not contact Supabase before confirmation; configured Preview API is used only after explicit confirmation. Updated the existing positive Preview-proxy test to pass the explicit confirmation flag.
+- This is a code-level fail-closed gate only. No environment variable, secret, binding, database, DNS, Worker setting or deployment was changed. No claim that actual isolation is proven; the confirmation flag must only be set by an authorized operator after independent proof.
+
+### Exact source commits and validation
+- Worker source commit: `0b714b1d0ee8b5a195af9eb679662b123807177f`; blob `5012a7c1b09d014bd11e42feefb4e07217b0a915`.
+- Worker regression test commit: `c6b7a5528256950b1fca0a769658fb79ac70b2cb`; blob `62470bf80f6b0503b414699295527e40925dd40b`.
+- Current branch after source/test commits: `c6b7a5528256950b1fca0a769658fb79ac70b2cb` (documentation update follows).
+- Local tests/build/lint were not run: no trusted full repository checkout/dependency environment is available through the GitHub connector. New branch CI is pending. Do not claim test pass until exact-head CI completes.
+- Prior PR #331 exact-head CI success is unrelated to this new Worker change; do not use runs #1125/#1724 as validation for this branch.
+
+### Infrastructure and safety
+- Preview remains fail-closed unless explicit isolation confirmation is present. No live Preview environment variable was set; no Preview API/DB write was attempted.
+- No Production/shared Supabase writes, SQL, migrations, backup/restore, RLS/grants or security-definer work. Migration & Security remains owner of those checks.
+- No Cloudflare API mutation, deployment, DNS/secrets/payment-setting changes, live payment action, force-push, branch deletion, PR merge/retarget, or Render removal. Existing PRs, branches and audit history preserved.
+- Production Supabase remains INACTIVE; Development Supabase remains ACTIVE_HEALTHY. Cloudflare live account bindings/secrets and preview environment values remain unverified due interactive authorization requirement.
+
+### Next actions
+- Open a Draft PR from `codex/preview-api-isolation-gate-20261231` to `development`; verify exact-head CI and Cloudflare bot Preview result.
+- Keep Preview API access blocked unless independent DB/tenant isolation evidence is reviewed and the explicit flag is intentionally configured.
+- Continue Worker-native route parity only with explicit rollout gates; validate any DB contract against Migration & Security's independent evidence without duplicating its SQL/security work.
