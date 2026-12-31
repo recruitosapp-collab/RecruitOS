@@ -5793,3 +5793,28 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 
 ### PR #285 failed-run log reconciliation — 2027-01-01 02:56 IST
 - Inspected the jobs for Quality checks run 46425245447 and RecruitOS CI run 46425245392. Each has one failed job (checks / verify) with steps=null and logs_url=null. There is no source-level failure evidence in the returned job metadata; treat these as pre-step/CI-log-unavailable failures, not as proof of a failing test. No manual rerun was triggered.
+
+
+## Product integration automation run 16 — 2027-01-01 03:56 IST
+
+### Exact PR/CI reconciliation
+- Re-fetched PR #334, its changed-file list, Worker billing route config, the current handoff, PR #282 and PR #285 metadata, PR #321 consolidation metadata, GitHub Actions runs/jobs/logs, and the Supabase project list.
+- PR #334 remains Open/Draft/unmerged, stacked on PR #333, which is itself stacked on PR #321. The current branch head before this run's test-only correction was `08513bcd0d669525005f0793824527ce746e7411`; the latest commit created in this run is `7f8ff735ae14c9532781b473dade8da85e9adca2`. No merge was attempted.
+- A PR merge-ref run for the preceding handoff commit `5ece5a73c1d4485ea2816d2cf07e64e06600b856` produced RecruitOS CI #1158 (run `53041118663`) = success, including npm test, build and lint; Quality checks #1757 (run `53041118661`) = failure. Quality job logs show 880 tests, 879 passed and one failed: `API key management requires an owner session and does not depend on webhook egress policy`, at `worker-api/publicApiRoutes.test.js:154`.
+- Failure analysis: the test extracted a randomly generated base64url API-key secret using `body.token.split('_').at(-1)`. Base64url secrets may themselves contain underscores, so this selected only a suffix rather than the complete secret; the assertion could then spuriously find that short suffix inside the hexadecimal SHA-256 hash. This is a test assertion defect, not evidence of a production API-key hashing defect.
+
+### Test-only correction
+- Updated `worker-api/publicApiRoutes.test.js` to extract the secret using the exact token prefix `ros_live_<returned-key-id>_`, assert the complete secret is 43 characters, and assert the complete secret is absent from the stored hash. This correctly handles underscores in base64url secrets and removes the probabilistic false positive.
+- Exact commit: `7f8ff735ae14c9532781b473dade8da85e9adca2`; changed file: `worker-api/publicApiRoutes.test.js` only. No application runtime code changed.
+- The correction has been committed to the existing PR #334 review branch; no new branch or PR was created. The new exact-head Actions result has not yet been observed. No local test/build/lint was run; wait for the exact-head workflows before claiming validation.
+
+### Other current integration and infrastructure evidence
+- PR #282 remains Open/Draft/unmerged and mergeability-blocked at `92e718340e5b4075ac7ce3d55d554f689cd0189c`; its current description still marks the .xls path not release-accepted and requires isolated Preview DB/tenant/privacy acceptance.
+- PR #285 remains Open/Draft/unmerged; its old failed workflow jobs have no steps/logs, so no source-level failure is inferred from those historical runs.
+- PR #321 remains Open/Draft/unmerged and mergeability-blocked at `d22d0d8a9da3418b63d4e12d214601acc151c8b7`. Preserve the PR #334 -> #333 -> #321 dependency chain.
+- Re-fetched `wrangler.jsonc`: `RECRUITOS_WORKER_BILLING_READ_ROUTES_ENABLED=false`. This is checked-in configuration only. The connected Cloudflare account identity/API inspection requires interactive input and could not be completed in this non-interactive run; live Worker bindings, secrets and service settings remain unverified. No deployment or config change.
+- Fresh read-only Supabase project listing: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL/data query, write or migration.
+- Preview/Production database isolation remains unproven. Keep Preview read-only. Migration & Security's PostgreSQL replay, backup/restore, RLS/grants and security-definer validation were not duplicated.
+
+### Safety
+- No Production/shared Supabase write, migration, payment action, deployment, DNS/secret/payment-setting change, force-push, branch deletion or merge. Render preserved; existing branches, PRs and audit artefacts preserved.
