@@ -323,3 +323,31 @@
 2. Add `GET /api/billing/entitlements` Worker route with session and owner/role parity, exact response-shape tests, malformed ledger fail-closed tests, and no GET-side writes/audit.
 3. Keep `GET /api/billing/subscription` upstream until Cashfree config parity can be read without adding/changing secrets and the expiry behavior is deliberately made read-only.
 4. Run focused Worker route tests, full repository tests, build and lint through GitHub Actions on the exact new source head. Keep Preview read-only and Render fallback intact.
+
+## Product integration automation run 11 — 2026-12-31 22:03 IST
+
+### Fresh exact-head verification
+- Repository scope: `recruitosapp-collab/RecruitOS` only.
+- Canonical `development` ref re-fetched: `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; unchanged.
+- PR #330 re-fetched through GitHub REST: Open, Draft, unmerged, mergeable=true, base `development`, head branch `codex/ai-credit-rpc-idempotency-conflict-20261231-r2`, exact head `024843a3fd4f59154170df1f992e29210e6ecc5e`. Exact-head pull_request runs: RecruitOS CI #1150 and Quality checks #1749 both completed successfully. The PR description records earlier API regression source commit `5f29e4d1d59459cac01bf65190030b647d085c63` with full repository tests, build and lint passing in both workflows.
+- PR #332 re-fetched: Open, Draft, unmerged, mergeable=true, base development at `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`, head `011a706546e0609edb63181e5b65bf6d771a2bb6`. Its Worker source commit `0b714b1d0ee8b5a195af9eb679662b123807177f` gates all Worker-native Supabase routes and Preview API proxying behind `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED === 'true'` for Preview hosts. This is a fail-closed code gate, not proof that database isolation exists.
+- No PR merge, close, retarget, branch deletion, force-push or development/main ref change.
+
+### Worker billing parity source review
+- Re-fetched `worker.js`, `wrangler.jsonc`, `worker-api/tenantStore.js`, `worker-api/sessionStore.js`, `worker-api/settingsRoutes.js`, `worker-api/settingsRoutes.test.js`, `worker-api/tenantStore.test.js`, `worker.test.js`, `server/index.js`, `server/cloudStore.js`, `server/entitlementService.js`, `server/aiCreditLedger.js`, `server/aiCreditUsage.js`, `server/subscriptionLifecycle.js` and `server/billingPlans.js` at the relevant PR heads.
+- Confirmed `GET /api/billing/entitlements` legacy contract returns plan, subscription, entitlements, feature access, limit status, usage, AI credit details and ledger summary, public plan catalogue, and enforcement state. It requires an authenticated session but not owner-only access.
+- Confirmed legacy GET currently persists expired-trial downgrade and audit events. A Worker-native port must not reproduce those GET-side writes; it should return the computed subscription summary without mutating settings or audit.
+- Existing Worker tenant store exposes only the allowlisted `workspace_stores` keys and has no AI ledger reader. Existing server cloud store reads `ai_credit_ledger` with a tenant filter. The Worker must add a separately constrained read-only ledger method, with tenant ID fixed inside the repository closure and strict response validation, before it can calculate the exact AI usage/ledger fields.
+- No application source change was made: a full route port was deferred rather than approximating ledger usage from settings JSON or bypassing PR #332's Preview isolation gate. The read-only entitlement route remains the next safe application implementation, with exact response contract, auth, malformed-ledger, no-write/no-audit and Preview-gate tests required.
+- `wrangler.jsonc` on development remains Worker `recruitos`, entrypoint `worker.js`, compatibility date `2026-11-19`, assets `./dist`, `previews: {}`. This repository file does not prove live Cloudflare bindings or secrets.
+
+### Cloudflare and Supabase
+- Latest Cloudflare bot comment on PR #330 confirms Preview deployment for exact commit `024843a3`: deployment ID `2eadfc62-6991-4ea9-9f94-53e7ad692769`, URL `https://2eadfc62-recruitos.recruitos-app.workers.dev`. This is a PR Preview deployment only, not Production and not proof of database isolation.
+- Direct Cloudflare account identity and read-only account-list calls returned an interactive user-input requirement in this scheduled non-interactive run. Live Worker bindings, environment values and secrets remain unverified; no Cloudflare mutation or deployment was attempted.
+- Supabase project list and per-project details freshly checked read-only: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL/data query, writes or migrations; Migration & Security ownership was not duplicated.
+
+### Verification, blockers and safety
+- Exact-head GitHub CI for PR #330: RecruitOS CI #1150 and Quality checks #1749 = success. No local tests/build/lint were run in this environment. No source-code change in this run, so no new application test result or Preview deployment is claimed.
+- PR #332's latest Cloudflare bot status for commit `011a706` is `Skipped` / `Not deployed` (handoff-only update); its earlier Preview build/deployment is not evidence for this latest handoff commit.
+- Preview remains read-only until actual database and tenant isolation is independently proven. Do not set the isolation-confirmation flag without evidence. Render fallback remains unchanged.
+- No Production/shared Supabase writes, migrations, payment actions, deployment, DNS/secrets/payment-setting changes, force-push, branch deletion, PR merge/close/retarget or Render removal.
