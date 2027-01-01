@@ -5747,3 +5747,33 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - No application code was changed. This run prioritized a verified, safe handoff correction rather than making an untested runtime change or duplicating the existing Preview-isolation PR #332.
 - Next product task: obtain exact-head CI for PR #332, then review its Preview isolation gate against all Worker-native and proxy route families before any rollout. In parallel, resolve PR #321's consolidation blockers with Migration & Security owning the database/security gates; PR #333 must be reconciled before its stacked PR #334 can be considered.
 - No merge, deployment, DNS/secrets/payment setting changes, force-push, branch deletion, Production/shared Supabase write or live payment action. Existing branches, PRs, worktrees, backups and audit files preserved.
+
+
+---
+
+## Product integration automation run — 2027-01-01 18:01 IST
+
+### Fresh canonical GitHub comparison
+- Repository: `recruitosapp-collab/RecruitOS`; canonical consolidation branch: `codex/recruitos-clean-consolidation-20261129`.
+- Exact canonical branch HEAD from reverse comparison (branch as base, `development` as head): `8775714a6fe329138e4cd31401f861523c5d46a9`. The branch is **489 commits ahead and 66 commits behind** `development`, common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. This supersedes older 48-behind snapshots. Do not merge or rebase based on counts alone.
+- PR #321 remains Open/Draft/unmerged. The current issue-shaped PR search did not expose a current mergeability field; the earlier 15:58 mergeability value is not carried forward as a current fact. Exact-head pull_request workflow lookup for `8775714a...` returned zero runs.
+- PR #333 remains Open/Draft/unmerged at `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; exact-head RecruitOS CI #1152 (run `53017722147`) and Quality checks #1751 (run `53017722171`) succeeded. Its base remains the older #321 head recorded in its PR description, so do not merge independently of consolidation.
+- PR #334 remains Open/Draft/unmerged at `2c3b56838176a23a3ef2b5ca9370f5d22377a5c4`; exact-head RecruitOS CI #1167 (run `53113280801`) and Quality checks #1766 (run `53113280803`) succeeded. It remains stacked on #333/#321; no merge.
+- PR #332 remains Open/Draft/unmerged at `011a706546e0609edb63181e5b65bf6d771a2bb6`; exact-head pull_request workflow lookup returned no runs. Preview isolation gate remains unproven and Preview remains read-only.
+
+### Additional product integration evidence
+- PR #324, `fix: sync requirement lifecycle from interview outcomes`, is an existing Draft integration PR stacked on Candidate Intake PR #282. Its current PR description identifies exact head `956a3f7c933bfa6d916c27d406bc1b6716c8f914`.
+- Exact-head workflows for #324 commit `956a3f7...`: RecruitOS CI #1079 (run `52671068842`) and Quality checks #1678 (run `52671068973`) both completed successfully. This is GitHub Actions evidence; no local test/build/lint was run here.
+- The #324 diff decouples requirement lifecycle synchronization from the Candidates-module permission gate, while requiring Requirements-module permission for requirement updates; candidate/submission changes remain behind Candidates permission. It also uses the linked requirement ID to drive status transitions. The PR remains stacked on #282 and must not be independently merged before its parent/acceptance gates.
+- Canonical-branch `worker-api/billingReadRoutes.js` was re-fetched (blob `ac20ec34a41d30f0d6a381c554de7fd66c6c4136`). Source still has owner-only subscription and AI-ledger mutation paths requiring atomic persistence. The fetched version's `monthlyAiUsageFromLedger` reducer uses a plain `{}` accumulator, whereas PR #333's separately tested task-counter fix uses `Object.create(null)`. Do not assume the fix is in the canonical branch until the stacked PR dependency is reconciled; preserve #333 rather than cherry-picking or merging blindly.
+
+### Configuration and connected infrastructure
+- Canonical-branch `wrangler.jsonc` blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; platform-admin, billing-read, backup-read and local-AI compatibility flags remain `false`. This is checked-in config, not live Cloudflare state.
+- Supabase list and individual project reads: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No database writes, migrations or schema/security validation were performed; Migration & Security owns those checks.
+- Connected RecruitOS Cloudflare identity/API read was attempted again; it failed with non-interactive “User input required”. Live Worker deployments, bindings, secrets and account settings remain unverified. No Cloudflare setting or deployment was changed.
+
+### Execution, decision and next actions
+- No application code was changed in this run. No local checkout/dependency environment was available, so no local tests/build/lint were run. Workflow results above are tied only to their stated exact commits.
+- Next product integration candidate is PR #324's requirement/interview lifecycle synchronization, subject to #282 parent acceptance and review. First resolve the 66-commit canonical-branch divergence with Migration & Security's independent gates; do not duplicate PostgreSQL replay/backup/RLS/grants/SECURITY DEFINER validation.
+- Keep #321, #332, #333, #334, #282 and #324 Draft/unmerged pending their dependencies and acceptance evidence. Keep Preview read-only; keep Render until Cloudflare cutover gates pass.
+- No merges, rebase, force-push, branch deletion, deployment, Production/shared Supabase writes/migrations, payment actions, DNS/secrets/payment-setting changes or Render changes. Preserve all branches, PRs, worktrees, backups and audit files.
