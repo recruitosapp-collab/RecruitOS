@@ -5867,3 +5867,8 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 ### Safety and next gate
 - No Production/shared Supabase write, migration, payment action, deployment, DNS/secret/payment-setting change, force-push, branch deletion or merge. Render and all existing branches, PRs, worktrees, backups and audit artefacts preserved.
 - Next: verify exact-head CI for `34978c9974d5efbfe5bf6fc07df74e96328f5942`; then continue the Worker billing/AI integration review only after the parent consolidation dependency is reconciled. Do not enable billing routes while Preview isolation and live Worker configuration are unverified.
+
+
+### Post-commit recheck — 2027-01-01 07:06 IST
+- After the handoff commit, a fresh PR #334 fetch reports head `1a501dc86b90a1e630d74be326a7baea3bdc0a67`, Open/Draft/unmerged, mergeable=false. This supersedes the earlier pre-write mergeable=true snapshot in this run. No merge attempted.
+- Exact source commit `34978c9974d5efbfe5bf6fc07df74e96328f5942` currently has Quality checks #1760 (run `53069888693`) in progress. No RecruitOS CI run was returned for that exact source commit at recheck time. Do not claim CI pass.
