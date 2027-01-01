@@ -6081,3 +6081,33 @@ These results apply only to the exact PR heads listed, not to PR #321 or any sub
 - No application source change was made: the identified AI counter correction already exists in #333; subscription GET correction exists in #334; #332 lacks exact-head CI and live isolation proof; #321 remains diverged by 66 commits. Avoid speculative/duplicate implementation.
 - This run's only repository change is this dated handoff entry. It records current PR/CI state, source/config blob SHAs, workflow boundary review, Supabase project status, Cloudflare authorization failure and Preview isolation limitations.
 - No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files preserved.
+
+
+---
+
+## Product integration automation run 11 — 2027-01-02 04:57 IST
+
+### Fresh repository and PR verification
+- Repository metadata: `recruitosapp-collab/RecruitOS`; default branch `main`; connected RecruitOS GitHub account reports admin/push permission.
+- Latest handoff fetched at exact pre-update candidate head `ede739ccebeae6ffb5046d7932b472258b9e5c2d`; handoff blob SHA `80d12325372f1f356d41ebb779352ee73688d1ee`.
+- PR #321 remains Open / Draft / unmerged / mergeable=false; head branch `codex/recruitos-clean-consolidation-20261129`; exact head `ede739ccebeae6ffb5046d7932b472258b9e5c2d`; base `development`; 501 commits / 203 changed files. Fresh compare `development...${ref}` reports diverged, 501 ahead / 66 behind, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. No merge/rebase.
+- PR #332 remains Open / Draft / unmerged / mergeable=true; exact head `011a706546e0609edb63181e5b65bf6d771a2bb6`; 12 commits / 3 changed files. Exact-head pull_request workflow lookup and combined status both returned zero records. Keep its fail-closed Preview isolation gate; no CI pass is claimed.
+- PR #333 remains Open / Draft / unmerged / mergeable=false; exact head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`. Exact-head RecruitOS CI run `53017722147` (#1152) and Quality checks run `53017722171` (#1751) both completed successfully.
+- PR #334 remains Open / Draft / unmerged / mergeable=true; exact head `e3bfa457dedd1c848e8605b460dd88eb213961a2`, stacked on #333. Exact-head RecruitOS CI run `53132010914` (#1168) and Quality checks run `53132010964` (#1767) both completed successfully. Preserve dependency order #321 -> #333 -> #334; no merge/retarget.
+- Exact-head workflow lookups for #321 and #332 returned zero runs. No workflow was dispatched or rerun.
+
+### Source and configuration evidence
+- Re-fetched canonical `worker-api/billingReadRoutes.js` at `ede739ccebeae6ffb5046d7932b472258b9e5c2d`, blob `ac20ec34a41d30f0d6a381c554de7fd66c6c4136`. `monthlyAiUsageFromLedger` still aggregates `byTask` into a plain `{}`; PR #333 contains the `Object.create(null)` fix and regression tests for special task keys. Do not duplicate this existing fix or cherry-pick it while #333 is blocked on the consolidation base.
+- Re-fetched canonical `wrangler.jsonc`, blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; platform-admin, billing-read, backup-read and local-AI compatibility flags remain `false`; `previews` is empty. This is checked-in config only, not live deployed configuration.
+- Fresh Supabase project listing plus individual project reads: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. Metadata only; no SQL/schema/security operations, writes or migrations. Migration & Security retains DB/security ownership.
+- RecruitOS-specific Cloudflare `whoami` and OpenAPI endpoint lookup were retried through the connected RecruitOS account and both returned `User input required` in this non-interactive run. Actual deployed Worker scripts, Preview settings, bindings and secrets remain unverified. No Cloudflare mutation or deployment.
+- Existing PR #334 Cloudflare bot deployment metadata still records Preview deployment `35bc4980-1c91-4d06-8fdc-562211a51ceb` for commit `e3bfa457...`, URL `https://35bc4980-recruitos.recruitos-app.workers.dev`, updated `2027-01-01T11:28:54Z`. No current HTTP smoke test and no database/tenant-isolation proof; keep Preview read-only.
+
+### Current Cloudflare Preview isolation guidance
+- Cloudflare Workers Previews documentation (last updated 2026-11-30) states that each Preview has its own variables, secrets and bindings, but account-level resources are shared when Previews bind the same resource ID/name. The resource isolation guide (last updated 2026-12-16) explicitly requires a separate resource binding for KV/D1/R2 and other account-level resources. Therefore separate Preview Worker configuration or a distinct tenant UUID alone is insufficient proof that the Supabase database is isolated. See https://developers.cloudflare.com/workers/previews/ and https://developers.cloudflare.com/workers/previews/resources/.
+- Keep `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED` unset until live Preview binding/secret inspection proves the Preview uses an independently isolated non-production Supabase project and tenant/workspace; then obtain explicit two-tenant access evidence. Do not use the deployed Preview record as isolation proof.
+
+### Execution and safety
+- No trusted local checkout/dependency runtime was available; no local tests/build/lint were run. Only exact-head CI evidence for #333/#334 above is claimed.
+- No application source change was made: the identified billing/AI fixes already exist in dependent PRs; #332 lacks exact-head CI and independent isolation evidence; #321 remains 66 commits behind development. Avoid duplicate implementation.
+- This run updates this handoff only. No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files preserved.
