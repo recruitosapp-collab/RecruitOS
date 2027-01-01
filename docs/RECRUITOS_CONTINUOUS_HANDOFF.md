@@ -6027,3 +6027,42 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Last handoff section previously recorded CI #1165 and Quality #1764 passing for older application head `2adca14dc426ac47df931bbf79f574135ede0759`; that evidence does not verify current head `0c5c6c4...`.
 - Main blocker remains PR #321 (mergeable=false; 487 commits/203 files). Exact conflict files/root cause were not established by this run. Do not merge, rebase, force-push or modify its consolidation branch without a patch-level dependency/conflict review.
 - Migration & Security work was not duplicated. No shared/Production database writes, migrations, payment actions, DNS/secrets/payment setting changes, deployment, branch deletion or force-push. Render and all existing branches, PRs, worktrees, backups and audit artefacts remain preserved.
+
+
+---
+
+## Automation run 11 — fresh delivery verification — 2027-01-01 13:58 IST
+
+### Canonical evidence inspected
+- Repository: `recruitosapp-collab/RecruitOS`.
+- Product review branch inspected: `codex/worker-billing-subscription-get-readonly-20270101`.
+- Latest handoff commit fetched directly: `7037ad7c244d4f5635d2b21e5a59c5bd95c920f6`; commit message `docs: correct PR mergeability and CI state`. The fetched handoff blob before this update was `3aa55cd874b3543f00e14c2cf7677512abff117e`.
+- PR #321 is open and Draft. Its current mergeability/head SHA could not be independently obtained from the issue-shaped connector response; historical head values in its body are not treated as current.
+- PR #333 is open and Draft. Its description confirms it is stacked on #321 and must not be merged independently.
+- PR #334 is open and Draft. Its changed-file list is exactly: `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`, `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`, and `worker-api/publicApiRoutes.test.js`. It is stacked on #333/#321. Current mergeability was not returned by the available issue lookup and is not inferred.
+
+### Code/configuration inspection
+- `wrangler.jsonc` blob: `80e0797020696a4ee3003b1cabc2602b2c6c0f07`. Worker entry `worker.js`, compatibility date `2026-11-19`; billing-read, platform-admin, backup-read and local-AI compatibility flags are all `false`.
+- `worker-api/billingReadRoutes.js` blob: `52aa120cfcd29139a20cfc05045fdf698bc559f3`. Subscription GET derives the response from the current settings snapshot and does not invoke subscription mutation; owner-only subscription POST retains atomic persistence requirements. AI task aggregation uses a null-prototype map for persisted task names.
+- Billing route remains disabled in checked-in Wrangler configuration. No route flag was enabled.
+
+### Exact CI evidence
+- Handoff commit `7037ad7c244d4f5635d2b21e5a59c5bd95c920f6` has successful pull-request workflow runs:
+  - RecruitOS CI #1156, run `53026019146`: `npm ci`, `npm test`, `npm run build`, and `npm run lint` all completed successfully.
+  - Quality Checks #1755, run `53026019037`: locked dependency install, tests, production build and lint all completed successfully.
+- Job-step results were fetched from both runs and each listed step completed successfully.
+- Exact source commit `6bde5e3561c61e49f964adb3162999a13a5ce58c` and test commit `0e06731b189a86220907ad81703b245f82ca29c2` have no separately returned push or pull_request workflow runs. The successful #1156/#1755 workflows ran on the later handoff commit that contains the current source tree; no local execution was performed in this automation environment.
+
+### Supabase and Cloudflare
+- Fresh Supabase project list and individual project reads:
+  - Production `smabksaqfsnycavanyyv`: `INACTIVE`, PostgreSQL `17.12.0.002`, `ap-south-1`.
+  - Development `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL `17.12.0.002`, `ap-south-1`.
+- RecruitOS Cloudflare `whoami` request returned “User input required” in this non-interactive run. Live account/Worker bindings, secrets and deployment settings could not be inspected. No secrets were requested or read.
+- No fresh deployment or Preview runtime smoke test is claimed. Preview remains read-only; genuine database isolation remains unproven.
+
+### Delivery decision and safety
+- No additional application-code change was justified by the inspected source evidence; no speculative patch was made.
+- No local tests/build/lint were run. The CI evidence above is the actual GitHub Actions evidence.
+- No Supabase writes/migrations, Cloudflare configuration/deployment, DNS/secrets/payment setting changes, live payment actions, merges, force-pushes, branch deletions or Render changes.
+- Preserve PR ancestry #321 → #333 → #334 and continue to keep these PRs Draft/unmerged pending review and isolation gates.
+- Next product-workstream action: after live Cloudflare access is available, verify Worker bindings against the checked-in route flags and Preview environment matrix; then choose a source-level parity gap with an executable focused test. Do not duplicate Migration & Security's PostgreSQL replay, backup/restore, RLS/grants or security-definer validation.
