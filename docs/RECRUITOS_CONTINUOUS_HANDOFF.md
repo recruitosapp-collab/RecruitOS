@@ -5986,3 +5986,8 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Handoff commit `10ed4a08a6ad588b55f90167c45d298a250326e7` was fetched back successfully; resulting handoff blob SHA is `08c77648c83fa40abdde39a0b09f212e6f34ef60`.
 - A fresh PR #334 fetch after that commit reports the PR head at `10ed4a08a6ad588b55f90167c45d298a250326e7`, Open/Draft/unmerged, base `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, and mergeable=false. This supersedes the pre-handoff application-head mergeable=true snapshot above. No merge attempted.
 - The successful CI #1165 and Quality checks #1764 are for the preceding application head `2adca14dc426ac47df931bbf79f574135ede0759`; the new documentation-only commit includes `[skip ci]` and has no separate CI run. Keep the PR Draft and do not infer the new mergeability=false cause without exact conflict evidence.
+
+
+### Final PR metadata reconciliation — 2027-01-01 11:00 IST
+- A subsequent fresh PR #334 fetch observed the second handoff-only commit `162a8be48f7b1a5038773c04da8252a06d79aca5` as the live PR head, Open/Draft/unmerged, with mergeable=true. This supersedes the immediately preceding transient mergeable=false observation for head `10ed4a08a6ad588b55f90167c45d298a250326e7`.
+- The handoff update is documentation-only; application/test head remains `2adca14dc426ac47df931bbf79f574135ede0759`, whose CI #1165 and Quality #1764 both passed. No separate CI is expected for the `[skip ci]` documentation commits.
