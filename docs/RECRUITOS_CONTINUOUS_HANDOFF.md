@@ -5680,3 +5680,39 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - No migration replay, DB regression tests, application tests/build/lint were run in this execution. No disposable PostgreSQL 17 service was established. Existing out-of-order migration-ledger question remains a merge/replay blocker.
 - Attempted to inspect Cloudflare Worker API spec for the stable Preview through the connected Cloudflare tool; the connector requested interactive user input and could not proceed in this non-interactive run. Public web access to https://recruitos-platform-preview.recruitos-app.workers.dev/, /api/edge-health, and /api/health was also unavailable. Therefore the Preview URL remains the previously configured candidate, but its live health/current deployed commit was not verified in this run.
 - No PR merge/close/retarget, branch deletion/force-push, deploy, shared database write, payment action, DNS or secret change occurred.
+
+---
+
+## Product integration automation run — 2027-01-01 15:00 IST
+
+### Canonical GitHub state rechecked
+- Repository default branch: main; repository is public and connected GitHub permissions report admin/maintain/push.
+- PR #321: Open/Draft/unmerged, base development, head branch codex/recruitos-clean-consolidation-20261129, exact head d22d0d8a9da3418b63d4e12d214601acc151c8b7, 487 commits, 203 changed files, mergeable=false. Keep Draft; no merge attempted.
+- PR #333: Open/Draft/unmerged, mergeable=true, head 12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f, base PR #321 head d22d0d8a9da3418b63d4e12d214601acc151c8b7. It remains stacked and must not be merged independently.
+- PR #334: Open/Draft/unmerged, mergeable=true at current head 2c3b56838176a23a3ef2b5ca9370f5d22377a5c4, base PR #333 head 12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f. It remains stacked; no merge.
+- PR #282: Open/Draft/unmerged, mergeable=false, head 92e718340e5b4075ac7ce3d55d554f689cd0189c. Current PR description says newly authored CFB allocation/worksheet regression tests are not executed and current-head full test/build/lint evidence is absent. Keep Draft.
+- PR #285: Open/Draft/unmerged, mergeable=true, head 0fdf388c4d8d4df3338d6efab6749ccf801cc48b. Its 11/11 focused Node harness result is historical focused evidence only; full repository test/build/lint and current runtime verification remain absent. Keep Draft.
+
+### Product-code/configuration inspection
+- Fetched current consolidation branch wrangler.jsonc (blob 80e0797020696a4ee3003b1cabc2602b2c6c0f07): Worker entry worker.js, compatibility date 2026-11-19, nodejs_compat; platform-admin, billing-read, backup-read and local-AI compatibility route flags all remain false.
+- Fetched worker-api/billingReadRoutes.js (blob 52aa120cfcd29139a20cfc05045fdf698bc559f3). Source confirms subscription GET computes an expired-trial/Free projection without invoking the mutation path; owner-authorized subscription POST still requires stores.updateSubscriptionWithAudit and fails closed when atomic persistence is unavailable. Paid checkout/activation remains gated by verified Cashfree payment. AI-ledger adjustment POST requires owner authorization and an atomic aiCredits.adjustLedger implementation.
+- AI usage aggregation uses Object.create(null) for persisted task names, preserving keys such as __proto__ and constructor as ordinary counters.
+- No application code or Worker configuration was changed in this run.
+
+### CI evidence
+- Exact application/test head for PR #333: 9cc7d88e6309a6b9b11201beb8018c4f3c0e3ad1; RecruitOS CI #1151 (run 53009073818) and Quality checks #1750 (run 53009073881) completed successfully.
+- Exact predecessor application/test head for PR #334: 3b4a3398d1de59431d5511d46c47af8f4ed87560; RecruitOS CI #1154 (run 53025950770) and Quality checks #1753 (run 53025950785) completed successfully. Current PR #334 head 2c3b568... includes later documentation-only updates; no current-head CI result was returned for that documentation head.
+- Exact PR #321 current head d22d0d8a9da3418b63d4e12d214601acc151c8b7: No pull_request workflow runs returned; absence of evidence, not a pass.
+- No local checkout was available in this run; no local test/build/lint was executed. No Actions rerun was triggered.
+
+### Connected infrastructure verification
+- Supabase project listing and individual project reads: Production smabksaqfsnycavanyyv = INACTIVE; Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY. Both PostgreSQL 17.12.0.002 in ap-south-1.
+- Cloudflare RecruitOS account identity/read inspection was attempted, but the connector required interactive user input and could not proceed in this scheduled non-interactive run. Live Worker deployments, bindings, secrets and account settings are therefore unverified. Checked-in Wrangler configuration above is not evidence of live account configuration.
+- No Supabase writes/migrations, Cloudflare configuration changes, deployment, DNS/secrets/payment changes or write-capable Preview tests.
+
+### Blockers and next actions
+1. PR #321 remains blocked by its 48 development-only commits and separate migration/security validation gates owned by Migration & Security. Do not duplicate that task's PostgreSQL replay/rollback, backup/restore, RLS/grants or SECURITY DEFINER work.
+2. Candidate Intake PR #282 remains blocked on execution of newly authored current-head regression tests and complete current-head acceptance evidence.
+3. Cloudflare live account/binding verification is blocked by interactive authorization; no settings were changed.
+4. Keep Preview read-only while database/tenant isolation is unproven. Keep Render until Cloudflare cutover gates pass.
+5. Preserve all branches, PRs, worktrees, backups and audit records; no merge, force-push, branch deletion or deployment.
