@@ -5949,3 +5949,34 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Last recorded Cloudflare bot deployment evidence is Preview `https://28f8ee9c-recruitos.recruitos-app.workers.dev`, deployment ID `28f8ee9c-806d-4390-ab3a-391f22b5bbce`, for source `3eae7c4...`. No new deployment or runtime request was made.
 - Blockers: parent consolidation PR #321 mergeability=false (last verified 08:56); direct PR metadata read unavailable in this connector run; live Cloudflare settings unavailable; Preview database isolation unproven; Production Supabase currently inactive.
 - Safety: no merge, push, branch/ref mutation, deployment, DNS/secret/payment setting change, payment action, database write or migration. Render, branches, PRs, worktrees, backups and audit files preserved.
+
+
+## Product integration automation — fresh verification 2027-01-01 11:00 IST
+
+### Canonical repository and PR state
+- Re-fetched repository metadata, PR #321/#333/#334, changed-file lists for #321 and #334, and review threads for #321 through the connected RecruitOS GitHub account.
+- PR #321: Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false, 487 commits and 203 changed files. The review-thread endpoint returned no review threads. This confirms a mergeability blocker but does not identify its exact conflicting files or root cause; no merge or conflict-resolution write was attempted.
+- PR #333: Open/Draft/unmerged, base PR #321 branch `codex/recruitos-clean-consolidation-20261129`, head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, mergeable=true.
+- PR #334: Open/Draft/unmerged, base PR #333 branch `codex/worker-billing-task-counter-prototype-20261231`, head `2adca14dc426ac47df931bbf79f574135ede0759`, mergeable=true, 19 commits and 4 changed files. Changed paths remain the continuous handoff and three Worker billing/public API test/source files.
+- Exact PR #334 head workflow lookup returned RecruitOS CI #1165 (run `53089221777`) and Quality checks #1764 (run `53089221823`), both completed with conclusion=success for `2adca14dc426ac47df931bbf79f574135ede0759`. These are GitHub Actions results; no local tests/build/lint were run.
+- Preserve stack order #321 → #333 → #334. Do not merge #333/#334 independently of the blocked consolidation parent.
+
+### Relevant Worker source and checked-in configuration
+- Re-fetched `worker.js`, `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`, `worker-api/publicApiRoutes.test.js` and `wrangler.jsonc` from the PR #334 branch.
+- `worker.js` retains Preview fail-closed collision checks for API origin, tenant, Supabase project/secret, document encryption, backup signing, setup, webhook encryption, Gemini and Cashfree/production bindings. The edge diagnostics route is read-only. No runtime source change was made because live bindings and Preview isolation cannot be confirmed from repository configuration alone.
+- `billingReadRoutes.js` keeps subscription GET read-only; subscription POST and AI credit adjustment POST are owner-authorized mutation paths that require atomic persistence. The null-prototype AI usage aggregation preserves special persisted task names.
+- Checked-in `wrangler.jsonc` blob SHA `80e0797020696a4ee3003b1cabc2602b2c6c0f07`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`, static assets `./dist`. Platform-admin, billing-read, backup-read and local-AI compatibility route flags remain `false`. This is checked-in configuration only, not proof of live Cloudflare settings.
+
+### Cloudflare and Supabase
+- Attempted live Cloudflare account identity/configuration inspection using the connected RecruitOS Cloudflare account. The tool returned `User input required` in this non-interactive run. Live account identity, Worker bindings, secret metadata and deployed settings remain unverified. No Cloudflare write or deployment was attempted.
+- Fresh connected Supabase project listing and individual reads:
+  - Production `smabksaqfsnycavanyyv` (RecruitOS): `INACTIVE`.
+  - Development `pwgmfghqmujgvofjmyqf` (RecruitOS-Development): `ACTIVE_HEALTHY`.
+  - Both PostgreSQL `17.12.0.002`, region `ap-south-1`.
+- Supabase calls were project metadata reads only. No SQL, table, migration, data or policy operation was performed. Preview/Production database isolation remains unproven; Preview must remain read-only. Migration & Security's PostgreSQL replay, backup/restore, RLS/grants and security-definer validation were not duplicated.
+
+### Delivery decision, tests and blockers
+- Exact application PR #334 head `2adca14dc426ac47df931bbf79f574135ede0759` has both required GitHub workflows successful (#1165 and #1764). No local test/build/lint environment was exercised.
+- No new application source code was changed. PR #321 remains the parent blocker (mergeable=false); its 203-file scope and 487 commits make speculative edits or an attempted merge unsafe without exact conflict-file evidence and the separate migration/security gates. No review threads were returned.
+- Next safe product work remains Worker API/runtime parity and workflow integration, but only on a validated reviewable base with focused test execution. Keep billing and other write-capable Preview routes disabled until live Cloudflare bindings and genuine DB/tenant isolation are verified.
+- No Production/shared Supabase writes, migrations, payment actions, deployment, DNS/secrets/payment-setting changes, force-push, branch deletion or merge. Render, all existing branches, PRs, worktrees, backups and audit artefacts remain preserved.
