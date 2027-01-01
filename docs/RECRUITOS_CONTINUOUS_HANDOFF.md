@@ -5991,3 +5991,8 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 ### Final PR metadata reconciliation — 2027-01-01 11:00 IST
 - A subsequent fresh PR #334 fetch observed the second handoff-only commit `162a8be48f7b1a5038773c04da8252a06d79aca5` as the live PR head, Open/Draft/unmerged, with mergeable=true. This supersedes the immediately preceding transient mergeable=false observation for head `10ed4a08a6ad588b55f90167c45d298a250326e7`.
 - The handoff update is documentation-only; application/test head remains `2adca14dc426ac47df931bbf79f574135ede0759`, whose CI #1165 and Quality #1764 both passed. No separate CI is expected for the `[skip ci]` documentation commits.
+
+
+### Last-read PR #334 snapshot — 2027-01-01 11:00 IST
+- After the prior documentation reconciliation, a fresh GitHub read returned PR #334 head `f86beb61698687de6700303c590a0c2ec4e2a828`, Open/Draft/unmerged, mergeable=false. GitHub's mergeability field changed between closely spaced reads of successive documentation-only heads; treat this latest read as the last observed state, not a diagnosed conflict cause. Do not merge.
+- This handoff file's blob at the time of this append was the exact source SHA supplied to the update call; the resulting commit SHA is recorded by the GitHub update response and must be fetched back before treating it as the new canonical head.
