@@ -5996,3 +5996,34 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 ### Last-read PR #334 snapshot — 2027-01-01 11:00 IST
 - After the prior documentation reconciliation, a fresh GitHub read returned PR #334 head `f86beb61698687de6700303c590a0c2ec4e2a828`, Open/Draft/unmerged, mergeable=false. GitHub's mergeability field changed between closely spaced reads of successive documentation-only heads; treat this latest read as the last observed state, not a diagnosed conflict cause. Do not merge.
 - This handoff file's blob at the time of this append was the exact source SHA supplied to the update call; the resulting commit SHA is recorded by the GitHub update response and must be fetched back before treating it as the new canonical head.
+
+
+
+## Product integration automation — fresh connected verification 2027-01-01 13:04 IST
+
+### Canonical GitHub state
+- Re-read PR metadata directly from GitHub:
+  - PR #321 is Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false, 487 commits and 203 changed files.
+  - PR #333 is Open/Draft/unmerged, base PR #321's consolidation branch, head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, mergeable=true.
+  - PR #334 is Open/Draft/unmerged, base PR #333's branch, head `0c5c6c4def91c6b7083c321c69ceb3f4503a2b1e`, mergeable=true, 23 commits and 4 changed files.
+- This fresh PR #334 metadata supersedes earlier transient mergeability=false snapshots for prior documentation-only heads. The parent #321 remains blocked, so do not merge #333 or #334 independently.
+- PR #334 changed paths remain `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`, `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`, and `worker-api/publicApiRoutes.test.js`.
+- Fresh workflow lookup for exact current PR #334 head `0c5c6c4...` returned zero runs. Lookups for source commit `6bde5e3...` and test commit `0e06731...` also returned zero pull_request runs. Do not represent historical CI for older application heads as current-head verification.
+
+### Worker implementation and configuration
+- Re-fetched `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`, `worker-api/publicApiRoutes.test.js` and `wrangler.jsonc` from the PR #334 branch.
+- Billing subscription GET is implemented as a read-only projection; owner-only subscription POST and AI credit adjustment POST remain mutation paths requiring same-origin checks and atomic persistence. The AI usage per-task aggregate uses `Object.create(null)`, with regression coverage for `__proto__`, `constructor` and `prototype`.
+- Checked-in `wrangler.jsonc` blob SHA: `80e0797020696a4ee3003b1cabc2602b2c6c0f07`. Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`, assets `./dist`; platform-admin, billing-read, backup-read and local-AI compatibility flags are all explicitly `false`.
+- No independently evidenced application defect was found in this inspected billing slice that justified a new source change without runnable focused tests. No application code was changed.
+
+### Supabase and Cloudflare
+- Fresh Supabase project listing: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`. Both PostgreSQL `17.12.0.002`, region `ap-south-1`.
+- Supabase check was metadata-only. No SQL, table, migration, data or policy operations.
+- No authorized RecruitOS Cloudflare account settings read was available from the connected tools in this run. The separate Recruzant Cloudflare connector is not evidence for RecruitOS and was not used. Live Worker bindings, secrets and deployed settings remain unverified.
+- Preview database isolation remains unproven; keep Preview read-only and all write-capable Worker route flags disabled. No deployment or runtime smoke test.
+
+### Verification and blockers
+- No tests/build/lint were run locally. Exact current PR #334 head and its two identified source/test commits returned zero pull_request workflow runs in the fresh lookup.
+- Last handoff section previously recorded CI #1165 and Quality #1764 passing for older application head `2adca14dc426ac47df931bbf79f574135ede0759`; that evidence does not verify current head `0c5c6c4...`.
+- Main blocker remains PR #321 (mergeable=false; 487 commits/203 files). Exact conflict files/root cause were not established by this run. Do not merge, rebase, force-push or modify its consolidation branch without a patch-level dependency/conflict review.
+- Migration & Security work was not duplicated. No shared/Production database writes, migrations, payment actions, DNS/secrets/payment setting changes, deployment, branch deletion or force-push. Render and all existing branches, PRs, worktrees, backups and audit artefacts remain preserved.
