@@ -5990,7 +5990,7 @@ These results apply only to the exact PR heads listed, not to PR #321 or any sub
 
 ### Fresh connected GitHub and dependency state
 - Re-fetched this handoff from `codex/recruitos-clean-consolidation-20261129`; pre-update blob SHA: `dbbcc4269bf605e52962b9787b41e2f0b90aeb04`.
-- PR #321 is Open / Draft / unmerged / mergeable=false. Fresh comparison `development...${branch}` is `diverged`, **497 ahead / 66 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; development head `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`. Preserve the divergence; no merge/rebase.
+- PR #321 is Open / Draft / unmerged / mergeable=false. Fresh pre-update comparison `development...codex/recruitos-clean-consolidation-20261129` was `diverged`, **497 ahead / 66 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; development head `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`. Preserve the divergence; no merge/rebase.
 - PR #332 Preview isolation remains Open / Draft / unmerged / mergeable=true; head recorded in its PR description as `011a706546e0609edb63181e5b65bf6d771a2bb6`; exact-head pull_request workflow lookup returned zero runs.
 - PR #333 AI task counters remains Open / Draft / unmerged / mergeable=false; head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`. Exact-head RecruitOS CI #1152 (run `53017722147`) and Quality checks #1751 (run `53017722171`) completed successfully.
 - PR #334 read-only subscription GET remains Open / Draft / unmerged / mergeable=true; head `e3bfa457dedd1c848e8605b460dd88eb213961a2`; stacked on #333. Exact-head RecruitOS CI #1168 (run `53132010914`) and Quality checks #1767 (run `53132010964`) completed successfully. Preserve #321 → #333 → #334 dependency order.
