@@ -5806,3 +5806,41 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - No application code changed; no trusted local checkout/dependency environment was available, so no local tests/build/lint were run. CI claims above are limited to the exact PR heads and workflow run IDs stated.
 - Next safe product task remains exact-head CI and full route-family review for PR #332, followed by coordination on the 66-commit divergence and #333/#334 stacked-base reconciliation. Do not duplicate Migration & Security's PostgreSQL replay, backup/restore, RLS/grants or SECURITY DEFINER work.
 - No merge, rebase, deployment, DNS/secrets/payment-setting change, force-push, branch deletion, Production/shared Supabase write, live payment action or Render change. Preserve all branches, PRs, worktrees, backups and audit files.
+
+
+---
+
+## Automation run — 2027-01-01 20:56 IST (connected integration verification)
+
+Repository: `recruitosapp-collab/RecruitOS`.
+
+### Canonical consolidation / PR state (fresh GitHub connector reads)
+- PR #321: Open / Draft / unmerged; base `development`; mergeable=false.
+- Exact PR #321 head: `a16e0e51ff54f02275e02d47f9e4a9f83c435eef`.
+- PR #321 reports 491 commits and 203 changed files. Do not infer merge readiness from commit count; GitHub reports non-mergeable.
+- PR #333: Open / Draft / unmerged; head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; base is canonical consolidation branch at older base SHA `d22d0d8a9da3418b63d4e12d214601acc151c8b7`; mergeable=false.
+- PR #334: Open / Draft / unmerged; head `e3bfa457dedd1c848e8605b460dd88eb213961a2`; base is PR #333 head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; mergeable=true. Keep dependency order; no merge performed.
+- Exact PR #321 head Actions lookup for `pull_request` returned zero workflow runs in this run. Do not claim current-head CI success.
+
+### Code evidence
+- Fetched `wrangler.jsonc` at the canonical branch: Worker entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; platform-admin, billing-read, backup-read and local-AI compatibility route flags are all `false`.
+- Fetched `worker-api/billingReadRoutes.js` at the canonical branch. `monthlyAiUsageFromLedger` still aggregates into a normal `{}` object; this is the specific task-name-key edge case addressed by PR #333. The canonical branch has not yet incorporated that fix.
+- Billing route code continues to distinguish read-only GET from owner-only POST mutations, and rejects paid activation without verified Cashfree checkout. This is source inspection, not runtime execution.
+
+### Supabase / Cloudflare live configuration
+- Supabase project listing and individual project reads: Production `smabksaqfsnycavanyyv` is `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` is `ACTIVE_HEALTHY`; both report PostgreSQL 17.12 in `ap-south-1`.
+- Cloudflare RecruitOS account `whoami` and read-only API/search attempts returned `User input required` because this scheduled run is non-interactive. Actual deployed Worker settings, bindings and secrets could not be inspected. Checked-in Wrangler config above is not proof of deployed configuration.
+- No Supabase SQL, writes, migrations, Cloudflare changes or deployments were performed. Preview remains read-only; Render is preserved.
+
+### Tests / preview evidence
+- Exact-head workflow lookups were requested for PR #321, #333 and #334. PR #321 returned zero runs. (PR #333/#334 returned workflow-run records only if explicitly listed by the connector; no test execution is claimed from this handoff entry.)
+- No local build, lint or test command was run in this scheduled environment.
+- No Preview URL smoke test or deployment evidence was obtained.
+
+### Blockers / next safe work
+- Consolidation PR #321 remains non-mergeable and Draft.
+- PR #333 is based on an older consolidation SHA and is non-mergeable; PR #334 is stacked on PR #333. Reconcile the stack only after reviewing exact file-level conflicts and current branch heads; do not retarget or merge blindly.
+- Cloudflare live verification is blocked by interactive authorization in the scheduled environment.
+- Migration & Security owns PostgreSQL replay/rollback, backup/restore, RLS/grants and SECURITY DEFINER validation; this workstream did not duplicate those tasks.
+- No application code was changed in this run. Only this handoff document is intended to change.
+- Safety: no merge, force-push, branch deletion, deployment, DNS/secrets/payment setting changes, live payment action or Production/shared Supabase write.
