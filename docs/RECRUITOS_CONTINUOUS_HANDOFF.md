@@ -5777,3 +5777,32 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - Next product integration candidate is PR #324's requirement/interview lifecycle synchronization, subject to #282 parent acceptance and review. First resolve the 66-commit canonical-branch divergence with Migration & Security's independent gates; do not duplicate PostgreSQL replay/backup/RLS/grants/SECURITY DEFINER validation.
 - Keep #321, #332, #333, #334, #282 and #324 Draft/unmerged pending their dependencies and acceptance evidence. Keep Preview read-only; keep Render until Cloudflare cutover gates pass.
 - No merges, rebase, force-push, branch deletion, deployment, Production/shared Supabase writes/migrations, payment actions, DNS/secrets/payment-setting changes or Render changes. Preserve all branches, PRs, worktrees, backups and audit files.
+
+
+---
+
+## Product integration automation run — 2027-01-01 19:02 IST
+
+### Canonical GitHub state (fresh connected-account reads)
+- Repository default branch: `main`; consolidation PR #321 targets `development`.
+- PR #321 remains Open/Draft/unmerged at exact head `df2559dc29601e1a0b7436bcdd9d419cac6194ea` (490 commits, 203 changed files). Exact-head `pull_request` workflow lookup returned zero runs. Current mergeability was not supplied by the metadata response; do not infer it.
+- Fresh comparison `df2559dc...` (candidate) against `development`: candidate is 490 commits ahead and 66 behind; common merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`; comparison status `diverged`. No merge/rebase attempted.
+- PR #332 Preview isolation remains Open/Draft/unmerged, mergeable=true, head `011a706546e0609edb63181e5b65bf6d771a2bb6`; exact-head workflow lookup returned zero runs. Its stated fail-closed isolation gate is not evidence that actual database isolation has been proven.
+- PR #333 AI task counters remains Open/Draft/unmerged, mergeable=false, head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; exact-head RecruitOS CI #1152 (run `53017722147`) and Quality checks #1751 (run `53017722171`) passed.
+- PR #334 read-only subscription GET remains Open/Draft/unmerged, mergeable=true, head `e3bfa457dedd1c848e8605b460dd88eb213961a2`; exact-head RecruitOS CI #1168 (run `53132010914`) and Quality checks #1767 (run `53132010964`) passed. It remains stacked on #333/#321; do not merge independently.
+- The latest fetched handoff blob before this append was `1a8efc818ea58b2f830a7e24f4a75942f22f9b2a`. Prior run's 18:01 IST snapshot is superseded by the exact refs and run results above.
+
+### Relevant source/configuration inspection
+- Fetched canonical `wrangler.jsonc` at PR #321 head; blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`. Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; checked-in flags for platform-admin, billing-read, backup-read and local-AI compatibility routes are all `false`. This is repository configuration only, not proof of live Cloudflare state.
+- Fetched canonical `worker-api/billingReadRoutes.js`; blob `ac20ec34a41d30f0d6a381c554de7fd66c6c4136`. Its `monthlyAiUsageFromLedger` aggregation still reduces into a plain `{}` object. PR #333 contains the separate null-prototype task-counter fix and regression tests; its passing CI is on its exact PR head, but it is not yet in the canonical branch. Preserve the stacked dependency and do not cherry-pick/merge blindly.
+- PR #321 changed-file inventory includes application, Worker, tests, SQL migrations, CI/deployment workflows and documentation (203 paths). Database/security migration validation remains with the separate Migration & Security workstream.
+
+### Live connected infrastructure
+- Supabase project reads: Production `smabksaqfsnycavanyyv` is `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` is `ACTIVE_HEALTHY`. Both PostgreSQL `17.12.0.002`, region `ap-south-1`. No database writes, migrations or schema/security validation were performed.
+- RecruitOS Cloudflare connector identity/read was attempted; the connector returned non-interactive `User input required`. Live Worker deployments, bindings and secrets remain unverified. No Cloudflare setting or deployment was changed.
+- Preview remains read-only pending independent database and tenant isolation proof. Render remains preserved.
+
+### Execution and next product actions
+- No application code changed; no trusted local checkout/dependency environment was available, so no local tests/build/lint were run. CI claims above are limited to the exact PR heads and workflow run IDs stated.
+- Next safe product task remains exact-head CI and full route-family review for PR #332, followed by coordination on the 66-commit divergence and #333/#334 stacked-base reconciliation. Do not duplicate Migration & Security's PostgreSQL replay, backup/restore, RLS/grants or SECURITY DEFINER work.
+- No merge, rebase, deployment, DNS/secrets/payment-setting change, force-push, branch deletion, Production/shared Supabase write, live payment action or Render change. Preserve all branches, PRs, worktrees, backups and audit files.
