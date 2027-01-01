@@ -5872,3 +5872,26 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 ### Post-commit recheck — 2027-01-01 07:06 IST
 - After the handoff commit, a fresh PR #334 fetch reports head `1a501dc86b90a1e630d74be326a7baea3bdc0a67`, Open/Draft/unmerged, mergeable=false. This supersedes the earlier pre-write mergeable=true snapshot in this run. No merge attempted.
 - Exact source commit `34978c9974d5efbfe5bf6fc07df74e96328f5942` currently has Quality checks #1760 (run `53069888693`) in progress. No RecruitOS CI run was returned for that exact source commit at recheck time. Do not claim CI pass.
+
+
+## Product integration automation run 11 — 2027-01-01 07:57 IST (fresh follow-up)
+
+### Exact GitHub head and CI reconciliation
+- Re-fetched PR #321, #333 and #334 through the connected GitHub account. PR #321 is Open/Draft/unmerged, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, base `development`, mergeable=false. PR #333 is Open/Draft/unmerged, head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, stacked on #321, mergeable=true. PR #334 is Open/Draft/unmerged, head `7067a0b2e19361f8adab62dd87aa634c22b384fd`, stacked on #333, mergeable=true. Preserve dependency order; no merge attempted.
+- Exact-head Actions lookup for PR #334 head `7067a0b2e19361f8adab62dd87aa634c22b384fd` returned RecruitOS CI #1163 (run `53069915858`) and Quality checks #1762 (run `53069915801`), both completed with conclusion=success. This supersedes the 07:06 in-progress note for the prior source commit. The exact current PR head has both workflows green.
+- Source commit `34978c9974d5efbfe5bf6fc07df74e96328f5942` corrects only a stale JSDoc statement in `worker-api/billingReadRoutes.js`; no runtime behavior changed. The current PR head includes that source correction plus handoff updates. No local tests/build/lint were run in this GitHub-only execution.
+- Current handoff file was fetched from the PR #334 branch before this append; exact blob SHA: `2b66d2e9243bb6caed316fd9fef8d014b518b409`.
+
+### Worker and configuration evidence
+- Re-fetched `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`, `worker-api/publicApiRoutes.test.js` and `wrangler.jsonc` from the PR #334 branch. The billing handler's subscription GET remains read-only; owner POST mutations require the atomic subscription/audit store method. AI usage task counters use a null-prototype object to safely represent special task keys.
+- Checked-in `wrangler.jsonc` still identifies Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`, assets `./dist`; platform-admin, billing-read, backup-read and local-AI compatibility route flags are all `false`. This is repository configuration, not live Cloudflare state.
+- Attempted the connected RecruitOS Cloudflare identity/configuration lookup. It returned “User input required” in this non-interactive run. Therefore live Cloudflare bindings, secret metadata and deployed service settings could not be verified; no Cloudflare change or deployment was attempted.
+
+### Supabase and safety
+- Fresh connected Supabase project list: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. This was project metadata only; no SQL/data query, write or migration.
+- Preview/Production DB isolation remains unproven. Keep Preview read-only and all write-capable feature flags disabled. Migration & Security's PostgreSQL replay, backup/restore, RLS/grants and security-definer validation were not duplicated.
+- No Production/shared Supabase write, migration, payment action, deployment, DNS/secret/payment-setting change, force-push, branch deletion or merge. Render and all existing branches, PRs, worktrees, backups and audit artefacts remain preserved.
+
+### Delivery decision / next task
+- Both required GitHub workflows now pass for exact PR #334 head `7067a0b2e19361f8adab62dd87aa634c22b384fd`. PR #334 remains Draft and is not merged because its parent chain ultimately depends on blocked PR #321.
+- No new application code was introduced in this follow-up. Next safe work is to inspect the specific PR #321 merge-blocking evidence and the next independent Worker/product integration gap after its ancestry is understood; do not repeat the Migration & Security database/security work. Keep billing routes disabled until live Cloudflare config and Preview isolation are verified.
