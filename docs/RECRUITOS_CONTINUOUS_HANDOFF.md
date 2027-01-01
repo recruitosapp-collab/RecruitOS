@@ -5716,3 +5716,34 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 3. Cloudflare live account/binding verification is blocked by interactive authorization; no settings were changed.
 4. Keep Preview read-only while database/tenant isolation is unproven. Keep Render until Cloudflare cutover gates pass.
 5. Preserve all branches, PRs, worktrees, backups and audit records; no merge, force-push, branch deletion or deployment.
+
+
+---
+
+## Product integration automation run — 2027-01-01 15:58 IST
+
+### Fresh GitHub state (connected repository: recruitosapp-collab/RecruitOS)
+- Default branch is `main`; the active consolidation review branch is `codex/recruitos-clean-consolidation-20261129`.
+- PR #321 remains Open/Draft/unmerged, base `development`, head `f3cfc28bb171bd873fecddc09102a0251fcee86e`, 488 commits, mergeable=false. Its latest exact-head pull_request workflow lookup returned zero runs. No merge attempted.
+- PR #333 remains Open/Draft/unmerged, base PR #321 head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, mergeable=false. Exact-head RecruitOS CI #1152 (run `53017722147`) and Quality checks #1751 (run `53017722171`) both completed successfully. The branch remains stacked on #321; no independent merge.
+- PR #334 remains Open/Draft/unmerged, base PR #333 head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, head `2c3b56838176a23a3ef2b5ca9370f5d22377a5c4`, mergeable=true. Exact-current-head RecruitOS CI #1167 (run `53113280801`) and Quality checks #1766 (run `53113280803`) both completed successfully. It is still stacked on #333/#321; mergeability is not permission to merge out of order.
+- PR #332 is Open/Draft/unmerged, base `development`, head `011a706546e0609edb63181e5b65bf6d771a2bb6`, mergeable=true. Exact-head pull_request and push workflow lookups returned zero runs. Its Worker change and regression test patch were inspected; keep Draft until current-head CI and isolation review evidence exist.
+
+### Product/runtime source evidence
+- Current consolidation-branch `wrangler.jsonc` blob: `80e0797020696a4ee3003b1cabc2602b2c6c0f07`. Worker entry is `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; platform-admin, billing-read, backup-read and local-AI compatibility route flags are all false. This is checked-in configuration, not proof of live Cloudflare settings.
+- PR #332 changes `worker.js` to require `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED=true` before Preview can call Worker-native auth, documents, workspace, team or settings routes, or proxy to a Preview API origin. Without the explicit gate, Preview API requests fail closed with no-store 503. The separate `/api/edge-health` endpoint remains database-independent.
+- PR #332's `worker.test.js` patch covers blocked Preview proxying, blocked native auth before Supabase fetch, explicit-gate positive proxy behavior, and blocking documents/workspace/roles/users/audit/settings routes before isolation. These tests are present in the patch but were not executed in this run.
+- PR #334 billing patch makes subscription GET a pure projection: expired trial status is projected without calling the mutation RPC or writing an audit event. Owner-authorized subscription POST retains atomic persistence requirements. Current-head CI/Quality passed as recorded above.
+- Agency settings Worker route source was inspected: GET field visibility is role-aware; PUT is owner-only and requires `replaceSettingsWithAudit` atomic persistence. No source change was justified without an executable test environment.
+
+### Supabase and Cloudflare
+- Fresh Supabase project listing and individual project reads: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`. Both PostgreSQL `17.12.0.002`, region `ap-south-1`.
+- No database writes, migrations, schema/security validation or Preview data writes were performed; PostgreSQL migration/RLS/grants/SECURITY DEFINER work remains with Migration & Security.
+- No connected RecruitOS Cloudflare account-management action was available in this scheduled runtime. Live Worker deployments, environment bindings and secrets remain unverified. Do not infer live state from Wrangler files or old handoff snapshots.
+- Preview remains read-only until independent database and tenant isolation are proven. Render remains in place.
+
+### Execution and blockers
+- No local checkout/dependency environment was available; no local tests, build or lint were run. CI evidence above is tied to the exact PR heads stated.
+- No application code was changed. This run prioritized a verified, safe handoff correction rather than making an untested runtime change or duplicating the existing Preview-isolation PR #332.
+- Next product task: obtain exact-head CI for PR #332, then review its Preview isolation gate against all Worker-native and proxy route families before any rollout. In parallel, resolve PR #321's consolidation blockers with Migration & Security owning the database/security gates; PR #333 must be reconciled before its stacked PR #334 can be considered.
+- No merge, deployment, DNS/secrets/payment setting changes, force-push, branch deletion, Production/shared Supabase write or live payment action. Existing branches, PRs, worktrees, backups and audit files preserved.
