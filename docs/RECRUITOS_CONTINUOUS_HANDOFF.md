@@ -5895,3 +5895,26 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 ### Delivery decision / next task
 - Both required GitHub workflows now pass for exact PR #334 head `7067a0b2e19361f8adab62dd87aa634c22b384fd`. PR #334 remains Draft and is not merged because its parent chain ultimately depends on blocked PR #321.
 - No new application code was introduced in this follow-up. Next safe work is to inspect the specific PR #321 merge-blocking evidence and the next independent Worker/product integration gap after its ancestry is understood; do not repeat the Migration & Security database/security work. Keep billing routes disabled until live Cloudflare config and Preview isolation are verified.
+
+
+## Product integration automation — fresh verification 2027-01-01 08:56 IST
+
+### Exact GitHub state and CI
+- Re-fetched the handoff, `wrangler.jsonc`, Worker billing source/tests, and PR #321/#333/#334/#282 metadata through the connected RecruitOS GitHub account.
+- PR #321 remains Open/Draft/unmerged, base `development`, head `d22d0d8a9da3418b63d4e12d214601acc151c8b7`, mergeable=false. PR #333 remains Open/Draft/unmerged, head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`, mergeable=true, stacked on #321. PR #334 remains Open/Draft/unmerged, head `3eae7c428625e54c17b23a9f566a1b5986fcbd91`, mergeable=true, stacked on #333. PR #282 remains Open/Draft/unmerged and mergeable=false at `92e718340e5b4075ac7ce3d55d554f689cd0189c`. No merge attempted.
+- Exact-head workflow lookup for PR #334 head `3eae7c428625e54c17b23a9f566a1b5986fcbd91` returned RecruitOS CI #1164 (run `53075948330`) and Quality checks #1763 (run `53075948200`), both completed with conclusion=success. These are exact-head GitHub Actions results; no local tests/build/lint were run in this GitHub-only execution.
+- PR #334 source confirms subscription GET is a pure read and the test checks that an expired-trial GET does not call subscription mutation or write to the store. AI usage aggregation uses a null-prototype object for task names such as `__proto__` and `constructor`. No new application code was changed in this run.
+
+### Cloudflare / Worker evidence
+- Re-fetched checked-in `wrangler.jsonc`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`, static assets `./dist`. Platform-admin, billing-read, backup-read and local-AI compatibility flags remain explicitly `false`.
+- PR #334's Cloudflare bot comment records deployment status Deployed for exact commit `3eae7c428625e54c17b23a9f566a1b5986fcbd91`, deployment ID `28f8ee9c-806d-4390-ab3a-391f22b5bbce`, and Preview URL `https://28f8ee9c-recruitos.recruitos-app.workers.dev`. This is GitHub bot deployment evidence only; no runtime smoke test or database-isolation proof is claimed.
+- Direct Cloudflare account API inspection was attempted with the connected RecruitOS account but the tool returned `User input required` in this non-interactive run. Live bindings, secret metadata and deployed service settings therefore remain unverified. No Cloudflare configuration change or manual deployment was attempted.
+
+### Supabase read-only status and safety
+- Fresh Supabase project list and individual project reads: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`. Both PostgreSQL `17.12.0.002`, region `ap-south-1`.
+- No SQL/data query, write or migration. Preview/Production database isolation remains unproven; Preview remains read-only. Migration & Security's PostgreSQL replay, backup/restore, RLS/grants and security-definer validation were not duplicated.
+- No Production/shared Supabase writes, migrations, payment actions, DNS/secrets/payment-setting changes, force-push, branch deletion, merge or manual deployment. Render and existing branches, PRs, worktrees, backups and audit artefacts are preserved.
+
+### Delivery decision
+- Both exact-head GitHub workflows pass for PR #334 application head `3eae7c428625e54c17b23a9f566a1b5986fcbd91`. PR #334 remains Draft and must not be merged independently of its parent chain because PR #321 remains blocked.
+- No new application code was introduced. The next product-code change should wait for a validated, reviewable integration base and runnable test execution; do not enable Worker billing routes while the checked-in flag is false and live Preview isolation is unproven.
