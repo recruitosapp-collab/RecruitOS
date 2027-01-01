@@ -5918,3 +5918,33 @@ These results apply only to the exact PR heads listed, not to PR #321 or any sub
 - No local repository checkout/dependency runtime was available; no local tests, build or lint were run. Exact CI results above are attributed only to the exact PR heads and workflow run IDs listed.
 - No application code was changed. The next code task should not duplicate PR #333's already-existing special-key fix or PR #334's already-existing read-only subscription fix. First resolve the 66-commit consolidation divergence and stale PR #333/#334 stack with exact file-level dependency review; then obtain exact-head CI for #332 and prove Preview isolation before any write-capable Preview E2E.
 - Migration & Security retains PostgreSQL replay/rollback, backup/restore, RLS/grants and SECURITY DEFINER validation. No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Preserve all branches, PRs, worktrees, backups and audit files.
+
+
+---
+
+## Product integration automation run 11 — 2027-01-01 23:57 IST
+
+### Fresh canonical GitHub state
+- Repository: `recruitosapp-collab/RecruitOS`; canonical consolidation branch `codex/recruitos-clean-consolidation-20261129`.
+- PR #321 fetched live: Open / Draft / unmerged / mergeable=false; base `development`; current HEAD `9b82fb2f939f541898a8f6d95810497f4c6feb6e`; 495 commits and 203 changed files. The latest commit is a handoff-only documentation update; no application changes were introduced in this run.
+- Fresh comparison `development...codex/recruitos-clean-consolidation-20261129`: diverged, 495 ahead / 66 behind; development head `30b8fd8639ec2d5ef5296b82435f3f163700ce5c`; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. PR #321 exact-head pull_request workflow lookup and combined status returned zero entries. Keep Draft; no merge/rebase.
+- PR #332 Preview isolation: Open / Draft / unmerged / mergeable=true; HEAD `011a706546e0609edb63181e5b65bf6d771a2bb6`; 12 commits / 3 changed files. Exact-head pull_request workflow lookup and combined status returned zero entries.
+- PR #333 AI task counters: Open / Draft / unmerged / mergeable=false; HEAD `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; base branch canonical consolidation at older SHA `d22d0d8a9da3418b63d4e12d214601acc151c8b7`. Exact-head RecruitOS CI run `53017722147` and Quality checks run `53017722171` completed successfully.
+- PR #334 read-only subscription GET: Open / Draft / unmerged / mergeable=true; HEAD `e3bfa457dedd1c848e8605b460dd88eb213961a2`; stacked on #333 at base SHA `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`. Exact-head RecruitOS CI run `53132010914` and Quality checks run `53132010964` completed successfully. Preserve dependency order; do not merge independently.
+
+### Relevant code/config review
+- Fetched PR #332 `worker.js` at its exact head (blob `5012a7c1b09d014bd11e42feefb4e07217b0a915`) and reviewed its full 214-line source. Preview isolation gate checks the Preview hostname and explicit `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED === 'true'` before native auth, documents, workspace, team, settings routes and configured Preview API proxy. The PR adds regression tests for blocked proxy/native auth, all listed native data-route groups and confirmed proxy behavior.
+- PR #332 remains code-level fail-closed protection only; actual Preview DB and tenant isolation are not proven. Do not set the confirmation variable or enable write-capable Preview APIs.
+- Fetched canonical `wrangler.jsonc` from the consolidation branch (blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`): Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; checked-in platform-admin, billing-read, backup-read and local-AI compatibility route flags remain `false`. This is repository config only, not live Cloudflare state.
+- The PR #321 compare shows deployment workflow changes: production deploy is now manual from `main` with an explicit confirmation input and rollback-origin validation; Preview deploy workflow is added. These workflows require dedicated security/release-boundary review; no workflow was dispatched and no deployment was performed.
+- Existing #333 null-prototype AI task aggregation and #334 side-effect-free subscription GET are already implemented on their PR branches. Do not duplicate or cherry-pick blindly.
+
+### Live infrastructure
+- Supabase projects individually fetched read-only: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. No SQL, schema/security validation, writes or migrations; Migration & Security remains owner of those tasks.
+- RecruitOS Cloudflare account identity lookup returned `User input required` in this non-interactive run. Live deployed Worker settings, bindings and secrets remain unverified. No Cloudflare mutation or deployment.
+- Preview remains read-only; Render preserved.
+
+### Execution, preview and blockers
+- No local checkout/dependency runtime was available through the connected GitHub environment; no local tests, build or lint were run. CI evidence is limited to the exact #333/#334 heads and run IDs above. #321/#332 have zero exact-head workflow runs/status entries. No Preview URL smoke test/deployment evidence was obtained.
+- No application source change was made. Next safe actions: coordinate the 66-commit divergence with Migration & Security; reconcile #333/#334 stacked bases only after file-level conflict review; obtain exact-head CI for #332; independently prove Preview DB/tenant isolation before enabling any Preview route; review #321 deployment workflow changes before any release.
+- No merge, rebase, deployment, DNS/secrets/payment-setting change, force-push, branch deletion, Production/shared Supabase write/migration or live payment action. Preserve branches, PRs, worktrees, backups and audit files.
