@@ -5844,3 +5844,10 @@ Repository: `recruitosapp-collab/RecruitOS`.
 - Migration & Security owns PostgreSQL replay/rollback, backup/restore, RLS/grants and SECURITY DEFINER validation; this workstream did not duplicate those tasks.
 - No application code was changed in this run. Only this handoff document is intended to change.
 - Safety: no merge, force-push, branch deletion, deployment, DNS/secrets/payment setting changes, live payment action or Production/shared Supabase write.
+
+
+### CI result clarification — 2027-01-01 20:56 IST
+The exact-head Actions lookups for the stacked PRs returned these completed successful runs:
+- PR #333 head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`: RecruitOS CI run `53017722147` (success); Quality checks run `53017722171` (success).
+- PR #334 head `e3bfa457dedd1c848e8605b460dd88eb213961a2`: RecruitOS CI run `53132010914` (success); Quality checks run `53132010964` (success).
+These results apply only to the exact PR heads listed, not to PR #321 or any subsequent documentation commit. No current-head CI success is asserted for #321.
