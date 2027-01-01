@@ -5842,3 +5842,28 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 - The PR #334 subscription GET implementation and test changes now have two successful exact-head CI workflows. It remains Draft because the parent consolidation PR #321 is still mergeability-blocked; do not merge the stack out of order.
 - No new application source change was made in this run: the available safe action was to verify current exact-head CI, PR ancestry and configuration. No new independent product change was started without a validated integration base and runnable local test environment.
 - No Production/shared Supabase writes, migrations, payment actions, deployment, DNS/secrets/payment-setting changes, force-push, branch deletion or merge. Render and all existing branches, PRs, worktrees, backups and audit artefacts remain preserved.
+
+
+## Product integration automation run 11 — 2027-01-01 07:03 IST
+
+### Fresh repository and dependency verification
+- Re-fetched this handoff from PR #334 head branch, PR #334/#321/#282 metadata, PR #334 changed-file list, Worker billing source/tests, and checked-in `wrangler.jsonc`.
+- PR #334 is Open/Draft/unmerged, currently reports mergeable=true, and is stacked on PR #333 branch `codex/worker-billing-task-counter-prototype-20261231` at base SHA `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`. Its pre-run head SHA was `47c71a14be1d83e3b5610a03c82b08856b44230a`.
+- PR #321 remains Open/Draft/unmerged and mergeable=false. PR #282 remains Open/Draft/unmerged and mergeable=false. No merge attempted; preserve the existing stack and review states.
+- PR #334 changed paths before this run were `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`, `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`, and `worker-api/publicApiRoutes.test.js`.
+
+### Safe source correction
+- Source inspection found a stale JSDoc comment in `worker-api/billingReadRoutes.js`: it claimed expired trials were persisted during billing GET, contradicting the implemented read-only subscription GET and its regression test.
+- Corrected the comment to distinguish read-only GET projection from owner-initiated POST mutation with atomic audit persistence. No runtime logic or test behavior changed.
+- Exact source/documentation commit: `34978c9974d5efbfe5bf6fc07df74e96328f5942`; changed path: `worker-api/billingReadRoutes.js` only. This commit is on the existing PR #334 branch. No new branch or PR created.
+- No local test/build/lint environment was available through the connected GitHub execution path. Exact-head GitHub Actions for this new commit have not yet been observed; do not claim CI pass.
+
+### Configuration and connected infrastructure
+- Checked-in `wrangler.jsonc` identifies Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`, and assets `./dist`. Billing-read, platform-admin, backup-read and local-AI compatibility route flags remain explicitly false.
+- Cloudflare account identity inspection returned a user-input-required error in this non-interactive run. Live Cloudflare bindings, secrets and deployed settings remain unverified; no deployment/configuration change.
+- Fresh Supabase project listing: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. This is a project-list read only; no SQL/data query, write or migration.
+- Preview/Production database isolation remains unproven. Keep Preview read-only. Migration & Security PostgreSQL replay, backup/restore, RLS/grants and security-definer validation were not duplicated.
+
+### Safety and next gate
+- No Production/shared Supabase write, migration, payment action, deployment, DNS/secret/payment-setting change, force-push, branch deletion or merge. Render and all existing branches, PRs, worktrees, backups and audit artefacts preserved.
+- Next: verify exact-head CI for `34978c9974d5efbfe5bf6fc07df74e96328f5942`; then continue the Worker billing/AI integration review only after the parent consolidation dependency is reconciled. Do not enable billing routes while Preview isolation and live Worker configuration are unverified.
