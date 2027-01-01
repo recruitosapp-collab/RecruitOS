@@ -5918,3 +5918,34 @@ Each branch was compared against exact candidate SHA `f5803f1a...`; its current 
 ### Delivery decision
 - Both exact-head GitHub workflows pass for PR #334 application head `3eae7c428625e54c17b23a9f566a1b5986fcbd91`. PR #334 remains Draft and must not be merged independently of its parent chain because PR #321 remains blocked.
 - No new application code was introduced. The next product-code change should wait for a validated, reviewable integration base and runnable test execution; do not enable Worker billing routes while the checked-in flag is false and live Preview isolation is unproven.
+
+
+
+## Product integration automation — fresh verification 2027-01-01 10:05 IST
+
+### Exact repository and PR evidence
+- Connected GitHub branch search confirmed the existing branch `codex/worker-billing-subscription-get-readonly-20270101` remains present. The latest verified commit on the branch from the prior handoff is `e9c350c43a28d2b479d4d61e3f40bf5adcfe9078`; its fetched commit diff contains only `docs/RECRUITOS_CONTINUOUS_HANDOFF.md` and explicitly skips CI. No new application source commit was created in this run.
+- Re-fetched the PR #334 changed-file list: `docs/RECRUITOS_CONTINUOUS_HANDOFF.md`, `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`, and `worker-api/publicApiRoutes.test.js`.
+- Re-fetched PR #321 changed-file list. It spans CI/deployment workflows, migration/security docs and SQL, Worker API modules, UI, tests and billing/AI integrations. No review threads were returned by the connected review-thread query. The available evidence does not isolate a single actionable merge-conflict cause; do not infer one or attempt a merge.
+- PR #282 changed-file list confirms the BIFF8 intake/parser work and associated tests/docs. Its existing release/Preview acceptance gates remain in force.
+- The available GitHub connector in this run did not expose a read-only PR metadata fetch action. Therefore PR open/draft/mergeability fields are carried forward only from the latest verified 08:56 IST handoff, not represented as freshly re-read in this run: #321 Open/Draft/unmerged/mergeable=false at `d22d0d8a9da3418b63d4e12d214601acc151c8b7`; #333 Open/Draft/unmerged/mergeable=true at `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; #334 Open/Draft/unmerged/mergeable=true at `3eae7c428625e54c17b23a9f566a1b5986fcbd91`. The handoff-only commit `e9c350c...` followed that application head. No merge attempted.
+
+### Worker configuration and code review
+- Re-fetched checked-in `wrangler.jsonc`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`, assets `./dist`. Platform-admin, billing-read, backup-read and local-AI compatibility flags are explicitly `false`.
+- Re-fetched `worker-api/billingReadRoutes.js`. Subscription GET remains read-only; subscription POST and AI ledger adjustment POST are write-capable paths and require owner authorization plus configured atomic persistence. Paid checkout is rejected from this route and directs callers to the Cashfree checkout route; paid plan activation requires verified payment.
+- The connected tool inventory did not provide an authorized RecruitOS Cloudflare account settings read in this non-interactive run. Live Worker bindings, secret metadata, environment variables and current deployed service configuration remain unverified. No Cloudflare deployment/configuration change or runtime smoke test was performed.
+- Decision: do not flip the billing flag or add a write-path change while live Preview isolation and deployed bindings remain unverified. No safe, independently testable application-source change was evidenced in the inspected slice; preserve the existing PR stack rather than make speculative edits.
+
+### Supabase read-only status
+- Fresh connected Supabase project listing and individual project reads at 10:05 IST:
+  - Production `smabksaqfsnycavanyyv` (RecruitOS): `INACTIVE`.
+  - Development `pwgmfghqmujgvofjmyqf` (RecruitOS-Development): `ACTIVE_HEALTHY`.
+  - Both report PostgreSQL `17.12.0.002`, region `ap-south-1`.
+- These are project metadata reads only. No SQL, table, migration, data, or security-policy inspection was performed. Production/shared writes and migrations remain prohibited. Migration & Security's replay, backup/restore, RLS/grants and security-definer work was not duplicated.
+- Preview/Production database isolation is still unproven; Preview must remain read-only.
+
+### Tests, deployment evidence and blockers
+- No new CI run was triggered. The last exact application-head CI evidence retained from the prior verified handoff is PR #334 RecruitOS CI #1164 (run `53075948330`) and Quality Checks #1763 (run `53075948200`), both successful for application head `3eae7c428625e54c17b23a9f566a1b5986fcbd91`. These do not verify the later documentation-only `e9c350c...` commit. No local tests/build/lint were run.
+- Last recorded Cloudflare bot deployment evidence is Preview `https://28f8ee9c-recruitos.recruitos-app.workers.dev`, deployment ID `28f8ee9c-806d-4390-ab3a-391f22b5bbce`, for source `3eae7c4...`. No new deployment or runtime request was made.
+- Blockers: parent consolidation PR #321 mergeability=false (last verified 08:56); direct PR metadata read unavailable in this connector run; live Cloudflare settings unavailable; Preview database isolation unproven; Production Supabase currently inactive.
+- Safety: no merge, push, branch/ref mutation, deployment, DNS/secret/payment setting change, payment action, database write or migration. Render, branches, PRs, worktrees, backups and audit files preserved.
