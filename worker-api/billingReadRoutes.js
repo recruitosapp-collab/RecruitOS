@@ -58,8 +58,9 @@ async function authenticate(request, { sessions, stores, now, ownerOnly = false 
 }
 
 /**
- * Worker billing parity. Expired trials are persisted through the tenant-locked
- * owner RPC so the settings snapshot and audit event commit atomically.
+ * Worker billing parity. Subscription GET is read-only and projects expired
+ * trials as Free without mutating billing state. Owner-initiated subscription
+ * POST mutations use the tenant-locked owner RPC and atomic audit persistence.
  */
 export async function handleBillingReadRoute(request, { sessions, stores, aiCredits, provider, cryptoImpl = globalThis.crypto, now = () => Date.now() } = {}) {
   const url = new URL(request.url);
