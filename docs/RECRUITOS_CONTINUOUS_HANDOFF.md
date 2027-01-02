@@ -6240,3 +6240,29 @@ These results apply only to the exact PR heads listed, not to PR #321 or any sub
 - No trusted local checkout/dependency runtime was available; no local tests/build/lint were run. CI evidence is limited to the exact commit workflow runs listed above.
 - No application source change was made: candidate intake already exists in #282, and its branch is 310 commits behind the current canonical head; #332 has no exact-head CI; #333/#334 fixes already exist in dependent PRs. A new application patch would duplicate or cross unresolved ancestry/security boundaries.
 - This handoff update is documentation-only. No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
+
+
+---
+
+## Product integration automation run 11 — 2027-01-02 09:58 IST
+
+### Fresh canonical GitHub verification
+- Fetched PR #321 directly from GitHub. It remains Open / Draft / unmerged / mergeable=false; base branch `development`, base SHA `ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6`; head branch `codex/recruitos-clean-consolidation-20261129`, exact head `05eb9246ae9a0b2b0d47454da19b1c10405e222e`; 506 commits / 203 changed files.
+- Fresh GitHub compare of the PR's recorded base SHA to exact head returned `diverged`, 506 ahead / 48 behind, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. This supersedes the earlier 505/66 figure recorded before the PR base advanced. Do not compare against an assumed development tip; the directly fetched PR base SHA is the evidence used here.
+- Exact-head `pull_request` workflow lookup for #321 returned zero runs; exact-head `push` workflow lookup also returned zero. No fresh tests/build/lint evidence for this head.
+- PR #282 remains Open / Draft / unmerged / mergeable=false; head `92e718340e5b4075ac7ce3d55d554f689cd0189c`, base branch candidate consolidation with recorded base SHA `cd1b014badfa050fdf91e8ed2acec613d41e069b`, 230 commits / 23 changed files. Fresh compare from #321 head `05eb924...` to #282 head `92e7183...` returned diverged, 230 ahead / 311 behind, merge base `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Keep #282 and Issue #281 open; do not retarget, rebase, cherry-pick or merge without an isolated reconciliation and exact-head acceptance.
+- Exact #282 head workflow lookup returned RecruitOS CI #1001 (run `48341019815`) and Quality checks #1600 (run `48341019691`), both completed successfully. This is historical CI for exact head `92e7183...`, not evidence for a reconciled/new head. Exact #321 head has no workflow runs in the two checked event classes.
+
+### Source and config inspection
+- Re-fetched `src/Candidates.jsx` at canonical #321 head `05eb924...`: it does not import/render `CandidateIntake`. Re-fetched the same file at #282 head `92e7183...`: it imports `CandidateIntake`. The integration gap is confirmed, but the ancestry conflict above makes a direct merge unsafe.
+- Re-fetched canonical `wrangler.jsonc` at `05eb924...`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; `previews` is empty; platform-admin, billing-read, backup-read and local-AI compatibility flags are false.
+- Re-fetched `wrangler.preview.jsonc` at `05eb924...`: separate Worker name `recruitos-platform-preview`; legacy API fallback disabled; health route enabled; platform-admin, billing-read, backup-read, local AI, AI generation, Gemini and Cashfree flags disabled; explicit Preview allowed origin and production-tenant-reference requirement. This checked-in file does not establish the live Supabase URL/tenant binding.
+- Fresh Supabase project list and individual metadata reads: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. Metadata only; no SQL, data, schema, migration, RLS, grants or SECURITY DEFINER validation. Migration & Security retains DB/security ownership.
+- RecruitOS Cloudflare connection's `whoami` and a read-only `GET /accounts?name=RecruitOS` both returned non-interactive `User input required`. Live Worker scripts/configuration, Preview bindings, vars and secret metadata remain unverified. No Cloudflare mutation/deployment.
+- Current official Cloudflare docs rechecked 2027-01-02: Preview variables/secrets/bindings are distinct, but account-level resources bound to the same resource ID/name share data/instances; separate resources are required for isolation. Sources (docs last updated 2026-11-30 and 2026-12-16): https://developers.cloudflare.com/workers/previews/ and https://developers.cloudflare.com/workers/previews/resources/ . Do not set the Preview isolation confirmation flag or perform write-capable Preview tests.
+
+### Delivery decision
+- No independent source patch was safe in this run: #333/#334 corrections are already in dependent PRs; #282 candidate intake is present but diverges 311 commits from the canonical head; #321 has no exact-head CI; Preview isolation cannot be established because Cloudflare account authorization is blocked and live bindings are unknown.
+- No new application code, local tests, build or lint were run. Existing #282 CI is reported only as historical exact-head evidence.
+- This entry records corrected current compare figures (506 ahead / 48 behind for PR #321; 230 ahead / 311 behind for #282), avoiding the stale 505/66 and 230/310 values in earlier run notes.
+- No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
