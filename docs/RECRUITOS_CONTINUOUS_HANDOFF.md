@@ -6203,3 +6203,40 @@ These results apply only to the exact PR heads listed, not to PR #321 or any sub
 - No trusted local checkout/dependency runtime was available in this run; no local tests/build/lint were run. CI evidence is limited to the exact PR heads and workflow/job steps stated above.
 - No application source change was made. Existing AI/billing fixes are in #333/#334; Candidate Intake exists in #282 but is not reconciled to the current base; #332 has no exact-head CI and no deployed Preview evidence. Avoid duplicate or speculative code changes.
 - This run updates only this handoff. No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
+
+
+---
+
+## Product integration automation run 11 — 2027-01-02 08:59 IST
+
+### Canonical branch and consolidation
+- Re-fetched PR #321 and the exact candidate branch ref. PR #321 remains Open / Draft / unmerged / mergeable=false, base `development`, 505 commits / 203 changed files. Exact candidate branch HEAD before this documentation update: `52c4f03fefa7e7c72713779793de789e536c3169`.
+- Fresh compare `development...52c4f03...`: diverged, **505 ahead / 66 behind**, merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. The 203-path diff still includes production and Preview deployment workflow changes. No merge/rebase.
+- Candidate branch is not protected according to the branch API response; this is not a reason to bypass review or push application changes directly.
+
+### Candidate Intake PR #282 — deeper integration review
+- PR #282 remains Open / Draft / unmerged / mergeable=false. Branch `codex/candidate-intake-cv-bulk-281`, exact head `92e718340e5b4075ac7ce3d55d554f689cd0189c`, base `codex/recruitos-clean-consolidation-20261129`; PR metadata reports 230 commits / 23 changed files.
+- Fresh compare from current canonical HEAD `52c4f03...` to intake head `92e7183...`: diverged, **230 ahead / 310 behind**, common merge base `cd1b014badfa050fdf91e8ed2acec613d41e069b`. Do not merge, retarget, rebase or cherry-pick blindly.
+- Exact-head workflow lookup for #282 returned RecruitOS CI run `48341019815` (#1001) and Quality checks run `48341019691` (#1600), both completed successfully. Job detail confirms dependency installation, tests, production build and lint all succeeded. This is historical exact-head CI for `92e7183...`, not validation of any future rebased head.
+- PR #282's actual integration point is `src/Candidates.jsx`: it imports `CandidateIntake` and renders it in the candidate page at lines 165–166. The current canonical `src/Candidates.jsx` does not import or render it. `src/App.jsx` on both refs still mounts the Candidates page in the normal route; the missing integration is within the Candidates component, not an App route.
+- The intake branch includes CV extraction/review, CSV/XLSX import, a bounded custom BIFF8 preflight/parser, editable row preview, duplicate/field validation, explicit confirmation, recruiter/vendor checks, and private CV persistence. The BIFF8 security review explicitly rejects direct use of TabularJS 2.2.0 due unbounded MiniFAT traversal, directory cycles and partial/truncated workbook acceptance; legacy .xls is only allowed through the custom preflight path. Do not add the rejected parser dependency.
+- The migration file `supabase/migrations/20261130084827_recruitos_preview_atomic_owner_setup_rpc_reconcile.sql` has the same Git blob SHA on the intake branch and current canonical branch (`2322d3aebd7a0afc38df9f39e63d0b80f6b0393a`); no migration-body delta was found for this path. Migration/security validation remains with Migration & Security.
+- Decision: keep #282 and Issue #281 open. The 310-commit behind divergence and shared ancestor mismatch make direct merge unsafe. Next safe step is an isolated code/patch reconciliation on a disposable review branch after establishing the correct base and retaining parser tests/security review; do not duplicate the intake implementation.
+
+### Existing dependent product PRs and exact-head CI
+- #332 Preview isolation: exact head `011a706546e0609edb63181e5b65bf6d771a2bb6`; Open/Draft/unmerged; exact-head pull_request workflow lookup returned zero runs. Its bot status remains Skipped / Not deployed. No Preview deployment or DB isolation claim.
+- #333 AI task counters: exact head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; exact-head RecruitOS CI run `53017722147` (#1152) and Quality run `53017722171` (#1751) completed successfully.
+- #334 subscription GET: exact head `e3bfa457dedd1c848e8605b460dd88eb213961a2`; exact-head RecruitOS CI run `53132010914` (#1168) and Quality run `53132010964` (#1767) completed successfully. Preserve ancestry #321 → #333 → #334; no merge/retarget.
+- Existing #333 and #334 fixes remain in their PRs; do not duplicate the special-key aggregation or read-only subscription projection.
+
+### Configuration and infrastructure
+- Re-fetched `wrangler.preview.jsonc` (blob `dc62db7185412fe70dbb94dcb1c6e277e0790eb0`): separate Worker name `recruitos-platform-preview`; billing, platform-admin, backup, local AI, AI generation, Gemini and Cashfree flags are false; Preview allowed origin is the platform-preview Worker URL. This is checked-in configuration only and does not identify live Supabase bindings.
+- Re-fetched canonical `worker-api/billingReadRoutes.js` (blob `ac20ec34a41d30f0d6a381c554de7fd66c6c4136`): `monthlyAiUsageFromLedger` still aggregates into `{}`; #333 already contains the `Object.create(null)` correction.
+- Fresh Supabase project metadata: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. Metadata only; no SQL, writes, migrations, RLS/grants or SECURITY DEFINER validation.
+- RecruitOS Cloudflare identity lookup again returned non-interactive `User input required`. Live Worker scripts, bindings, variables and secret metadata remain unverified. No Cloudflare mutation/deployment.
+- Current public Cloudflare Previews and Resources/isolation docs were searched this run. The documented distinction remains: Preview configuration is separate, but account-level resources are shared when the same resource ID is bound; separate resource bindings are required for data isolation. References: https://developers.cloudflare.com/workers/previews/ and https://developers.cloudflare.com/workers/previews/resources/ . No live isolation inference is made from the checked-in Wrangler file.
+
+### Execution and safety
+- No trusted local checkout/dependency runtime was available; no local tests/build/lint were run. CI evidence is limited to the exact commit workflow runs listed above.
+- No application source change was made: candidate intake already exists in #282, and its branch is 310 commits behind the current canonical head; #332 has no exact-head CI; #333/#334 fixes already exist in dependent PRs. A new application patch would duplicate or cross unresolved ancestry/security boundaries.
+- This handoff update is documentation-only. No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
