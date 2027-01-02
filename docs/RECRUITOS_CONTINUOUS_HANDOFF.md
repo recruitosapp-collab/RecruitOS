@@ -6140,3 +6140,34 @@ These results apply only to the exact PR heads listed, not to PR #321 or any sub
 - No application source change: the existing AI/billing corrections are already in dependent PRs; #332 has no exact-head CI and no live isolation proof; #321 remains 66 commits behind development. No additional independently reviewable product patch was justified by current evidence without crossing the migration/security boundary.
 - No trusted local checkout/dependency runtime was available; no local tests, build or lint were run. Only exact-head CI results for #333/#334 above are claimed.
 - No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
+
+
+---
+
+## Product integration automation run 11 — 2027-01-02 06:59 IST
+
+### Fresh repository and PR verification
+- Repository: `recruitosapp-collab/RecruitOS`; scope limited to this repository.
+- Re-fetched this handoff before update; verified current blob SHA `d3085e7fa6f58900d41005c658999501a4987a5f`.
+- PR #321: Open / Draft / unmerged / mergeable=false; branch `codex/recruitos-clean-consolidation-20261129`; exact head before this handoff-only update `6f00202863b67c01572ca5ecc751fdc3fca5a2d6`; base `development`; 503 commits / 203 changed files. Fresh compare against development: diverged, 503 ahead / 66 behind; merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. No merge or rebase.
+- PR #332: Open / Draft / unmerged / mergeable=true; exact head `011a706546e0609edb63181e5b65bf6d771a2bb6`; 12 commits / 3 files; exact-head pull_request workflow lookup returned zero runs.
+- PR #333: Open / Draft / unmerged / mergeable=false; exact head `12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f`; exact-head RecruitOS CI run `53017722147` (#1152) and Quality checks run `53017722171` (#1751) completed successfully.
+- PR #334: Open / Draft / unmerged / mergeable=true; exact head `e3bfa457dedd1c848e8605b460dd88eb213961a2`, base is PR #333 head `12b037be...`; exact-head RecruitOS CI run `53132010914` (#1168) and Quality checks run `53132010964` (#1767) completed successfully. Preserve dependency chain #321 -> #333 -> #334; do not merge or retarget while parent/base is blocked.
+- PR changed-file scope: #332 changes only handoff, `worker.js`, `worker.test.js`; #333 changes handoff, `worker-api/billingReadRoutes.js`, `worker-api/billingReadRoutes.test.js`; #334 changes handoff, those billing files, and `worker-api/publicApiRoutes.test.js`.
+
+### Code and configuration review
+- Re-fetched candidate `wrangler.jsonc`, blob `80e0797020696a4ee3003b1cabc2602b2c6c0f07`: Worker `recruitos`, entry `worker.js`, compatibility date `2026-11-19`, `nodejs_compat`; `previews` is empty; platform-admin, billing-read, backup-read and local-AI compatibility flags are `false`. This is repository configuration only, not live Cloudflare state.
+- Re-read PR #332 patch: Preview-host API proxy and Worker-native auth/documents/workspace/team/settings routes are fail-closed unless `RECRUITOS_PREVIEW_DB_ISOLATION_CONFIRMED=true`. Regression tests cover blocked Preview requests and no upstream/Supabase call before confirmation. This is a guard, not proof of actual resource isolation; do not set the flag.
+- Re-read PR #333 patch: AI usage task aggregation changes from `{}` to `Object.create(null)`, with regression coverage for `__proto__`, `constructor`, and `prototype`. Existing correction; no duplicate patch.
+- Re-read PR #334 patch: subscription GET computes the expired/Free projection without persisting expiry or emitting a mutation/audit write; test asserts no subscription mutation/store write. Existing correction; no duplicate patch.
+
+### Infrastructure and current public guidance
+- Fresh Supabase project list and individual metadata reads: Production `smabksaqfsnycavanyyv` = `INACTIVE`; Development `pwgmfghqmujgvofjmyqf` = `ACTIVE_HEALTHY`; both PostgreSQL `17.12.0.002`, region `ap-south-1`. Metadata only; no SQL, data, schema, migration, RLS, grants or SECURITY DEFINER operation. Migration & Security owns those checks.
+- Retried RecruitOS Cloudflare account identity/API access via connected Cloudflare integration; it again returned non-interactive `User input required`. Live Worker script/config, Preview bindings, variables and secrets therefore remain unverified. No Cloudflare mutation or deployment.
+- Cloudflare's current public docs (Previews last updated 2026-11-30; Resources and isolation last updated 2026-12-16) say Preview variables/secrets/bindings are distinct, but two Previews bound to the same account-level resource ID/name share data; isolation requires a separate resource binding. Sources: https://developers.cloudflare.com/workers/previews/ and https://developers.cloudflare.com/workers/previews/resources/ . The checked-in empty `previews` block does not prove isolation.
+- PR #334's Cloudflare bot comment is historical and internally conflicting: its encoded metadata says Preview URL unavailable while the rendered table lists `https://35bc4980-recruitos.recruitos-app.workers.dev` for deployment `35bc4980-1c91-4d06-8fdc-562211a51ceb`, commit `e3bfa457...`. No current HTTP smoke test was run. Do not treat this as current runtime or database-isolation evidence.
+
+### Execution and delivery decision
+- No trusted local checkout/dependency runtime was available; no local tests, build or lint were run. Only the exact-head CI runs for #333 and #334 above are claimed. #321 and #332 have no exact-head pull_request runs in the lookup.
+- No independent application patch was justified this run: #332 already implements the Preview fail-closed gate, #333/#334 already contain the reviewed AI/billing corrections, and their dependency chain remains unintegrated. Avoid speculative duplicate work while the consolidation parent is 66 commits behind.
+- This run changes only this handoff. No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
