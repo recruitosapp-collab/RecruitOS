@@ -6266,3 +6266,27 @@ These results apply only to the exact PR heads listed, not to PR #321 or any sub
 - No new application code, local tests, build or lint were run. Existing #282 CI is reported only as historical exact-head evidence.
 - This entry records corrected current compare figures (506 ahead / 48 behind for PR #321; 230 ahead / 311 behind for #282), avoiding the stale 505/66 and 230/310 values in earlier run notes.
 - No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
+
+
+---
+
+## Product integration automation run 11 — 2027-01-02 11:01 IST
+
+### Fresh canonical GitHub state
+- Fetched PR #321 metadata and compared its recorded base SHA ed4616a47aa95a3269ec9d4a4d711279a8ddc2e6 to exact head 9bc0e1f0bbe2c9d378b2e6432741882cb5bb5fb6. PR #321 remains Open / Draft / unmerged / mergeable=false, base development, 507 commits / 203 changed files. Compare result: diverged, 507 ahead / 48 behind; merge base b714c7a6840ca05a1760b106e3437d2c2667beba. The compare file list includes Cloudflare production and Preview deployment workflows, migration/security paths and Worker API implementation; no blind merge or workflow changes.
+- Exact-head pull_request workflow lookup for #321 at 9bc0e1f0bbe2c9d378b2e6432741882cb5bb5fb6 returned zero runs. No current-head tests/build/lint evidence.
+- PR #282 remains Open / Draft / unmerged / mergeable=false, head 92e718340e5b4075ac7ce3d55d554f689cd0189c, 230 commits / 23 changed files, base codex/recruitos-clean-consolidation-20261129. Fresh compare from current #321 head to #282 head: diverged, 230 ahead / 312 behind, merge base cd1b014badfa050fdf91e8ed2acec613d41e069b. Preserve PR #282 and Issue #281; no retarget, rebase, cherry-pick or merge.
+- PR #332 remains Open/Draft/unmerged, head 011a706546e0609edb63181e5b65bf6d771a2bb6, mergeable=true. PR #333 remains Open/Draft/unmerged, head 12b037be3a68cbeb8f6d9fa4ffcb5fe1516cc30f, mergeable=false. PR #334 remains Open/Draft/unmerged, head e3bfa457dedd1c848e8605b460dd88eb213961a2, mergeable=true, stacked on #333. Preserve dependency order #321 -> #333 -> #334; no merge or retarget.
+
+### Source and infrastructure verification
+- Re-fetched canonical src/Candidates.jsx at #321 head; it still has no CandidateIntake import/render. The integration gap remains real, but #282's 312-commit divergence means no safe direct integration on the current branch. Its historical exact-head CI remains historical and does not validate a reconciled head.
+- Re-fetched canonical worker-api/billingReadRoutes.js; monthlyAiUsageFromLedger still aggregates byTask into {}. PR #333 already contains the null-prototype aggregation correction; do not duplicate it on the consolidation branch while #333 is stacked and unmerged.
+- Re-fetched wrangler.preview.jsonc: separate recruitos-platform-preview Worker, legacy API fallback disabled, health route enabled, platform-admin/billing/backup/local-AI/AI-generation/Gemini/Cashfree flags disabled, Preview origin allowlisted and production-tenant-reference requirement set. This is checked-in configuration only; it does not prove live resource bindings or database isolation.
+- Supabase list_projects freshly returned Production smabksaqfsnycavanyyv = INACTIVE, Development pwgmfghqmujgvofjmyqf = ACTIVE_HEALTHY; both PostgreSQL 17.12.0.002 in ap-south-1. Metadata only; no SQL, data/schema writes, migration, RLS, grants or SECURITY DEFINER validation. Migration & Security retains DB/security ownership.
+- Cloudflare connector identity lookup could not execute because its linked-account selector returned 'link_id must identify an eligible linked account'. Live Worker scripts, bindings, variables and secrets therefore remain unverified in this run. No Cloudflare mutation or deployment.
+- Official Cloudflare Preview and resource-isolation documentation was searched on this run. Preview config is separate but shared account-level resources remain shared when the same resource is bound; separate resources are required for data isolation. References: https://developers.cloudflare.com/workers/previews/ and https://developers.cloudflare.com/workers/previews/resources/ .
+
+### Delivery decision and safety
+- No application source patch was safe: candidate intake remains in #282 with 312 commits of divergence; AI-credit and billing corrections are already in #333/#334; Preview live bindings cannot be verified through the current Cloudflare connection; #321 has no exact-head CI. Avoid duplicate/speculative changes.
+- No local checkout/dependency runtime was available; no local tests/build/lint were run. The only CI statement for this exact #321 head is zero pull_request workflow runs.
+- This run updates only this handoff. No merge, rebase, force-push, branch deletion, deployment, DNS/secrets/payment-setting change, live payment action, Production/shared Supabase write or migration. Render and all branches, PRs, worktrees, backups and audit files remain preserved.
