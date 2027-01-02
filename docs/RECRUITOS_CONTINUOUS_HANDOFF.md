@@ -1892,3 +1892,49 @@ Safety: no Supabase reads/writes, migration apply, write-capable E2E, deployment
 1. Obtain independent proof of isolated Preview database identity and tenant/private-CV acceptance; keep PR #282 Draft until this and every other gate passes.
 2. Execute the four dedicated Candidate Intake suites on a trusted checkout at exact head `21f90cc95fa64343627789b2c4b2bd97f22fc36a`, then full `npm test`, build and lint.
 3. Continue PR #288 exact-head document route tests, then Collections, interview linking, reporting/dashboard and Vendors regressions.
+
+
+## Automation run 11 — repository state reconciliation (2027-01-02 13:02 IST)
+
+### Authoritative repository references checked
+
+- Repository default branch is `main`.
+- Exact `main` HEAD inspected: `c2c47cbd062e3427bb21c05bebce2554c35290d6` (commit message: `docs: record automation run 11 exact-head Candidate Intake verification`, 2026-12-09T06:46:50Z).
+- The previous handoff branch reference `codex/recruitos-clean-consolidation-20261129` no longer resolves in GitHub. The prior conversation's reported PR #321 and PR #282 were not returned by the connected GitHub account's current open-PR listing or targeted issue search; do not treat their earlier reported status/head/CI as current until their live PRs are directly re-identified.
+- The branch `codex/worker-ai-billing-current-data-migration-main-20261129-r1` resolves to commit `310dd9cef76f25c27f56a5a9fd051200df732356` (commit message: `Port tenant-scoped Gemini, AI credit, subscription and Cashfree sandbox Worker integration`).
+- Compared with `main` at `c2c47cbd062e3427bb21c05bebce2554c35290d6`, that integration branch is **392 commits ahead and 1 commit behind**, with merge base `b714c7a6840ca05a1760b106e3437d2c2667beba`. The diff includes extensive Worker/API, AI/Billing, public API, data-migration and Supabase migration/security files. This is not a safe direct merge; preserve the branch and coordinate its migration/security contents with the separate Migration & Security workstream.
+- The older handoff's Candidate Intake branch `codex/candidate-intake-cv-bulk-281` and consolidation branch `codex/recruitos-clean-consolidation-20261129` were not found by current branch search. The main-branch `src/Candidates.jsx` inspected in this run does not import/render `CandidateIntake`; `src/candidateBulkImport.js` is absent from `main`. Candidate Intake implementation and CI therefore remain unverified against current `main`.
+
+### Runtime/code evidence
+
+- `main:worker.js` blob: `a62684bb4f5d2eeabd7a4af41b582a1a277b664f`. It registers Worker-native auth/session, private documents, workspace, team-read and settings handlers, then proxies other API paths to `https://recruitos-api.onrender.com` by default. Preview API calls fail closed unless `RECRUITOS_PREVIEW_API_ORIGIN` is set.
+- `main:wrangler.jsonc` blob: `f31adcb3b83341f186f2500fd2a302f803942ca4`. It has an empty `previews` object and no checked-in Preview resource bindings.
+- The integration branch's `worker.js` blob is `42d84501dbfd170cfdc82a5ac78d268f2bb9667f`; `worker-api/routeConfig.js` blob is `eb154429744b9a11897c86fb722011be2b884940`. That branch adds centralized route-family configuration and handlers for public API, Gemini consent/generation and Cashfree sandbox billing, alongside data-migration and other Worker modules. These are branch-source findings, not proof of deployment or production readiness.
+- Integration branch CI lookup for commit `310dd9cef76f25c27f56a5a9fd051200df732356` returned no workflow runs and no combined status records. No tests/build/lint were run in this automation environment.
+
+### Actual connected infrastructure metadata
+
+- Supabase project `RecruitOS`, ref `smabksaqfsnycavanyyv`: `INACTIVE`, PostgreSQL 17.12, `ap-south-1`.
+- Supabase project `RecruitOS-Development`, ref `pwgmfghqmujgvofjmyqf`: `ACTIVE_HEALTHY`, PostgreSQL 17.12, `ap-south-1`.
+- Only project metadata was read. No SQL, database writes, migrations, backup/restore or RLS/grant/security-definer checks were performed; those remain with Migration & Security.
+- Cloudflare identity lookup could not run because the connector requested interactive input while this automation run is non-interactive. Actual Worker deployment, bindings, secrets metadata and Preview resource mappings are **not verified**. No Cloudflare changes or deployment were attempted.
+- Preview remains read-only. Shared Supabase/Preview isolation is not proven. Render must remain until the Cloudflare cutover gates pass.
+
+### Work performed in this run
+
+- Reconciled the current default branch and the extant Worker AI/Billing integration branch instead of relying on stale branch/PR claims.
+- Read current main handoff, `worker.js`, `wrangler.jsonc`, `src/Candidates.jsx`, package scripts, and the integration branch route registry, workspace/team/public API modules and Worker tests.
+- Confirmed the integration branch is highly divergent (392 ahead / 1 behind) and contains a substantial set of Migration & Security-owned migration files. No branch merge, rebase, force push, branch deletion, migration, deployment or secret/payment setting change was performed.
+- No application code was changed. No local tests, build or lint were run; no CI run was triggered.
+
+### Next safe actions
+
+1. Re-identify the current canonical development/consolidation PRs and their exact heads from live GitHub metadata; the previously referenced #321/#282 and their old branch names were not discoverable in this run.
+2. Coordinate the 392-ahead/1-behind Worker integration branch with Migration & Security before considering any integration; do not replay or duplicate its database/security work.
+3. Establish a complete checkout/test environment and run focused Worker route tests and full tests/build/lint against an exact reviewed head before proposing application-code changes.
+4. Obtain interactive Cloudflare account authorization in an eligible session and verify Worker Preview bindings without changing settings. Keep Preview read-only until separate database isolation is evidenced.
+5. Reconcile Candidate Intake source from a currently discoverable branch/PR; keep binary XLS rejection and all existing upload safety gates unless the exact code and tests prove otherwise.
+
+### Safety
+
+No Production/shared Supabase writes or migrations, no Cloudflare deployment or configuration changes, no DNS/secrets/payment changes, no live payment actions, no merge/rebase, no force push, no branch deletion and no Render removal. All existing branches and audit artifacts are preserved.
